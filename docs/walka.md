@@ -1115,7 +1115,8 @@ Port:
 - Cancelled i Lost: zadanie zakończone bez powodzenia;
 - Won: powodzenie;
 - Join i Dismiss: według tego, czy postać idzie z bohaterem;
-- EnclaveFriend i PoliticalFriend: otwarte. To zgadywane, bo nie trzymamy jeszcze nastawienia grup;
+- EnclaveFriend i PoliticalFriend: reputacja odpowiednio miasta i stronnictwa musi osiągnąć 75. Nie oznacza to
+  automatycznego otwarcia bramy ani przejścia przez strażnika;
 - Back: otwarte, gdy pod tą samą rozmową nadrzędną jest jeszcze inna otwarta;
 - zadania Arena i Sparring: cel jak przy Defeat, czyli przeciwnik pokonany. To zgadywane, walki areny nie odczytano.
 
@@ -4128,9 +4129,13 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
 - Punkty miast: `gCInteraction_PS` z `UseType` 57–109. Pominięte: 87 (bez znaczenia w rutynach), 101 i 108 (punkt
   ataku). Duplikaty jednego typu w promieniu 20 cm są łączone. W logu: `seats of …, interaction points N`.
 - `FUN_10007c90` buduje tablicę (`DAT_10118acc`, krok 0xa8 na typ użycia): najbliższy wolny (`IsFreeDestination`)
-  punkt każdego typu. Bez kotwicy szuka w tej samej strefie, w promieniu `DAT_10107588` = **1000 cm** od celu.
+  punkt każdego typu. Gdy cel ma `AnchorPoint`, szuka wśród punktów tej kotwicy; bez kotwicy szuka w tej samej
+  strefie, w promieniu `DAT_10107588` = **1000 cm** od celu.
 - `FUN_1000cce0` / `FUN_10008090` dodają punkt do listy losowania, `FUN_10008190` zwraca wpis tablicy.
 - `FUN_10008490`: k-ty najbliższy wolny punkt tego samego typu (rolnik, stolarz, zamiatanie).
+- Port (Fix 886) odczytuje GUID `AnchorPoint` celu i punktów interakcji. Przy kotwicy filtruje po tym GUID i szuka
+  w całej jej grupie; bez kotwicy pozostaje przybliżenie strefy: promień 1000 cm i różnica wysokości do 300 cm.
+  `gCAnchor_PS` jako punkt docelowy, pojemność `MaxUsers`/`UserCount` i kolejność patrolu nie są jeszcze przeniesione.
 
 ### Czasy
 
@@ -4199,7 +4204,8 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
   - Pee: akcja 124, 10 s;
   - Chest: Kneel 78 i akcja 99, 10–20 s;
   - WaterBarrel: akcja 91, 10–20 s.
-- **HaveABreak** (0x1008c390): punkt celu z kotwicą → `ContinueRoutine`, inaczej `ZS_Break`. Wołają go Barbecue, Bard,
+- **HaveABreak** (0x1008c390): punkt celu z kotwicą → `ContinueRoutine`, inaczej `ZS_Break`. Port pomija przerwę,
+  gdy odczytał kotwicę celu. Wołają go Barbecue, Bard,
   Cook, Grind, Lumberjack, Digger (PickOre, PickGround, DigGround) i Woodwork_SawLog.
 - **ZS_Smith:** `TaskPosition`++ przy każdym wejściu:
   1. Forge (89, 30–60 s);

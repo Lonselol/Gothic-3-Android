@@ -178,18 +178,19 @@ const RtnPart* partOf(const std::string& name) {
 
 // FUN_10007c90 for one use: the nearest free interaction point of the use round the destination (its own point
 // first: that one is free for it). Free: no user, or itself (IsFreeDestination 0x100a9d00: PSInteraction::GetUser).
-// [guess] Without the anchors of the points (gCAnchor_PS is not read): within DAT_10107588 = 1000 cm of the
-// destination, as the game does for points without an anchor; the height within 300 cm (one floor)
+// For an anchored destination, its interaction points share AnchorPoint. Without one, the port approximates the
+// zone search with DAT_10107588 = 1000 cm around the destination and a 300 cm height limit.
 int World::routineNear(const Npc& n, int use) const {
   const long self = long(&n-npcs.data());
   const Float3 c = n.rtnHasDest ? n.rtnDest : n.home;
   int best = -1;
-  float bd = 1000.f*1000.f;
+  float bd = n.rtnAnchor.empty() ? 1000.f*1000.f : 1e30f;
   for(size_t k=0; k<ipoints.size(); ++k) {
     const auto& p = ipoints[k];
     if(p.use!=use || (p.user>=0 && p.user!=self) || int(k)==n.rtnBad) continue;
+    if(!n.rtnAnchor.empty() && p.anchorPoint!=n.rtnAnchor) continue;
     const float dx = p.pos.x-c.x, dz = p.pos.z-c.z, d = dx*dx+dz*dz;
-    if(d>bd || std::fabs(p.pos.y-c.y)>300.f) continue;
+    if(d>bd || (n.rtnAnchor.empty() && std::fabs(p.pos.y-c.y)>300.f)) continue;
     if(heroVisible) {
       // the hero standing on it: GotoStatus 6 - the engine's "occupied" (as a user)
       const float hx = heroAt.x-p.pos.x, hz = heroAt.z-p.pos.z;
@@ -200,18 +201,20 @@ int World::routineNear(const Npc& n, int use) const {
   return best;
   }
 
-// FUN_10008230 / FUN_10008490: the free points of the same use as its point, its own left out, nearest first; the
-// k-th of them (the field: index 0, then 1)
+// FUN_10008230 / FUN_10008490: the free points of the same use and anchor as its point, its own left out, nearest
+// first; the k-th of them (the field: index 0, then 1)
 int World::routineNext(const Npc& n, int use, int k) const {
   if(n.rtnPoint<0) return -1;
   const long self = long(&n-npcs.data());
   const Float3 c = ipoints[size_t(n.rtnPoint)].pos;
+  const std::string& anchor = ipoints[size_t(n.rtnPoint)].anchorPoint;
   std::vector<std::pair<float,int>> list;
   for(size_t i=0; i<ipoints.size(); ++i) {
     const auto& p = ipoints[i];
     if(int(i)==n.rtnPoint || int(i)==n.rtnBad || p.use!=use || (p.user>=0 && p.user!=self)) continue;
+    if(!anchor.empty() && p.anchorPoint!=anchor) continue;
     const float dx = p.pos.x-c.x, dz = p.pos.z-c.z, d = dx*dx+dz*dz;
-    if(d<=1000.f*1000.f && std::fabs(p.pos.y-c.y)<=300.f) list.push_back({d,int(i)});
+    if(!anchor.empty() || (d<=1000.f*1000.f && std::fabs(p.pos.y-c.y)<=300.f)) list.push_back({d,int(i)});
     }
   std::sort(list.begin(),list.end());
   return k<int(list.size()) ? list[size_t(k)].second : -1;
@@ -264,7 +267,7 @@ void World::routineReset(Npc& n, bool keepDest) {
   n.rtnStage = 0; n.rtnAct = 0; n.rtnT = 0; n.rtnStep = 0; n.rtnMoves = 0; n.rtnStateT = 0;
   n.rtnItemL.clear(); n.rtnItemR.clear();
   n.rtnFirst = true;
-  if(!keepDest) { n.rtnHasDest = false; n.rtnBad = -1; }
+  if(!keepDest) { n.rtnHasDest = false; n.rtnBad = -1; n.rtnAnchor.clear(); }
   }
 
 // _AI_Goto_Ext to a point (OnGoto): it is its user from now on
@@ -361,6 +364,7 @@ void World::routineStart(Npc& n, const char* sub, int point, bool near) {
   if(near && onLog)
     onLog("routine: " + n.e.name + " " + s + (n.rtnPoint>=0 ? " at " + ipoints[size_t(n.rtnPoint)].name + " (use " +
           std::to_string(ipoints[size_t(n.rtnPoint)].use) + ")" : std::string(" (no point)")) +
+          (n.rtnAnchor.empty() ? std::string() : ", AnchorPoint " + n.rtnAnchor) +
           (p->ani ? ", _AI_AniStateAction " + std::to_string(p->ani) : std::string()) +
           (act ? ", _AI_Action " + std::to_string(act) : std::string()) +
           (p->enjoy ? ", _AI_Enjoy " + std::string(item ? item : "") : std::string()) +
@@ -769,11 +773,13 @@ bool World::routineStep(Npc& n, float dt, bool near) {
       n.rtnSub.clear(); n.rtnStage = 0; n.rtnItemL.clear(); n.rtnItemR.clear();
       break;
     case ABreak: {
-      // HaveABreak (0x1008c390): the point of its destination has no anchor -> ZS_Break ([guess] the anchors are not
-      // read: always a break, the game: no break at points of an anchor)
-      if(near && onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " done: HaveABreak -> ZS_Break");
-      n.task = "ZS_Break";
-      n.rtnSub.clear(); n.rtnStage = 0; n.rtnItemL.clear(); n.rtnItemR.clear();
+      if(n.rtnAnchor.empty()) {
+        if(near && onLog) onLog("routine: " + n.e.name + " " + n.rtnSub + " done: HaveABreak -> ZS_Break");
+        n.task = "ZS_Break";
+        n.rtnSub.clear(); n.rtnStage = 0; n.rtnItemL.clear(); n.rtnItemR.clear();
+        }
+      else
+        routineContinue(n,near,"HaveABreak: destination has an anchor");
       break;
       }
     default:

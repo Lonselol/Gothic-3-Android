@@ -1235,7 +1235,7 @@ class World {
       std::vector<std::pair<std::string,int>> loot;            // what it carries (made at the first search)
       // the plan of the day: its places (work, rest, sleep: World::Place), home (where it stood in the file),
       // the phase of the day it follows, walking there (1) or being there (2)
-      struct Place { Float3 pos; float yaw = 0; int use = -1; std::string name; bool ok = false; };
+      struct Place { Float3 pos; float yaw = 0; int use = -1; std::string name, anchorPoint; bool ok = false; };
       Place                                 place[3];
       bool                                  placesLooked = false;
       Float3                                guardPos;            // its GuardPoint (hasGuardPt: found)
@@ -1347,8 +1347,9 @@ class World {
       // _AI_AniStateAction), rtnT the seconds left of it, rtnStep PSRoutine TaskPosition (ZS_Smith) / the points of
       // a field done / the line of a sermon, rtnPoint the interaction point (World::ipoints), rtnMain the state of
       // its destination (ContinueRoutine goes back to it), rtnFirst the first run (StatePosition 0), the items in
-      // its hands (_AI_HoldItems / _AI_Enjoy), its destination (PSNavigation current destination point)
-      std::string                           rtnSub, rtnMain, rtnItemL, rtnItemR;
+      // its hands (_AI_HoldItems / _AI_Enjoy), its destination (PSNavigation current destination point), rtnAnchor
+      // the GUID of its gCAnchor_PS from that point's gCInteraction_PS.AnchorPoint
+      std::string                           rtnSub, rtnMain, rtnItemL, rtnItemR, rtnAnchor;
       int                                   rtnStage = 0, rtnAct = 0, rtnStep = 0, rtnPoint = -1, rtnDestUse = -1, rtnMoves = 0, rtnBad = -1;
       float                                 rtnT = 0, rtnStateT = 0;
       bool                                  rtnFirst = true, rtnHasDest = false, rtnOn = false;
@@ -1976,8 +1977,8 @@ class World {
     static std::string routineTask(const std::string& kind, int use, std::string& sub, const char*& act);
     std::unordered_map<std::string,bool> placesDone;      // cities whose places were looked up
     // Fix 820: the interaction points of the towns (gCInteraction_PS UseType 57..109: anvils, benches, bookstands,
-    // fields ...) with the one using it (PSInteraction::GetUser: an index of npcs, -1 none)
-    struct IPoint { Float3 pos; float yaw = 0; int use = -1; std::string name; long user = -1; };
+    // fields ...) with their AnchorPoint and the one using each (PSInteraction::GetUser: an index of npcs, -1 none)
+    struct IPoint { Float3 pos; float yaw = 0; int use = -1; std::string name, anchorPoint; long user = -1; };
     std::vector<IPoint>               ipoints;
     // the states of the routines (src/routine.cpp)
     bool                              routineStep(Npc& n, float dt, bool near);

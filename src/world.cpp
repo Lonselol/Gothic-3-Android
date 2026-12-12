@@ -4532,19 +4532,20 @@ void World::resolvePlaces(const std::string& city) {
       ++seatKinds[e.use==83 ? 0 : e.use==84 ? 1 : 2];
       seats.push_back(std::move(st));
       }
-    // Fix 820: every interaction point of the town (gEUseType 57 Anvil .. 109 Roam): what the states of the
-    // routines look for round their destination (FUN_10007c90: the nearest free one of each use)
+    // Fix 820 / 886: every interaction point of the town (gEUseType 57 Anvil .. 109 Roam), including its
+    // gCInteraction_PS.AnchorPoint for selecting routine points of the same anchor.
     {
       static const std::vector<int> uses = [] { std::vector<int> u; for(int k=57; k<=109; ++k) if(k!=87 && k!=101 && k!=108) u.push_back(k); return u; }();
       for(auto& e:g3::findUsables(data,uses)) {
         IPoint ip;
         ip.pos = Float3{e.m[12],e.m[13],e.m[14]};
         ip.yaw = std::atan2(e.m[8],e.m[10]);
-        ip.use = e.use; ip.name = e.name;
+        ip.use = e.use; ip.name = e.name; ip.anchorPoint = e.anchorPoint;
         bool twice = false;
         for(size_t k=ipoints0; k<ipoints.size() && !twice; ++k) {
           const float dx = ipoints[k].pos.x-ip.pos.x, dz = ipoints[k].pos.z-ip.pos.z;
-          twice = ipoints[k].use==ip.use && dx*dx+dz*dz<20.f*20.f && std::fabs(ipoints[k].pos.y-ip.pos.y)<50.f;
+          twice = ipoints[k].use==ip.use && ipoints[k].anchorPoint==ip.anchorPoint &&
+                  dx*dx+dz*dz<20.f*20.f && std::fabs(ipoints[k].pos.y-ip.pos.y)<50.f;
           }
         if(!twice) ipoints.push_back(std::move(ip));
         }
@@ -4710,6 +4711,7 @@ void World::resolvePlaces(const std::string& city) {
         p.yaw  = std::atan2(it->second.m[8],it->second.m[10]);
         p.use  = it->second.use;
         p.name = it->second.name;
+        p.anchorPoint = it->second.anchorPoint;
         p.ok   = true;
         ++placed;
         break;
@@ -5220,7 +5222,8 @@ void World::planDay(Npc& n, float dt, bool near) {
     // they look round where the person stands (FUN_10007c90: the person itself)
     n.rtnMain = n.task;
     n.rtnHasDest = p!=nullptr;
-    if(p) { n.rtnDest = p->pos; n.rtnDestYaw = p->yaw; n.rtnDestUse = p->use; }
+    n.rtnAnchor.clear();
+    if(p) { n.rtnDest = p->pos; n.rtnDestYaw = p->yaw; n.rtnDestUse = p->use; n.rtnAnchor = p->anchorPoint; }
     n.rtnFirst = true;
     if(n.task!=was && near && onLog)
       onLog("task: " + n.e.name + " " + n.task + (n.taskSub.empty() ? "" : " (" + n.taskSub + ")") +
