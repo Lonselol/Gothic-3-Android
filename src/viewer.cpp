@@ -583,7 +583,7 @@ void Viewer::tick(float dt) {
   const float sr = stickRadius();
   bool overshoot = false;
   for(auto& t:touches) {
-    if(t.active && t.button==BtnAttack && !t.longAction && walk && world!=nullptr) {
+    if(t.active && t.button==BtnFinish && !t.longAction && walk && world!=nullptr) {
       t.hold += dt;
       if(t.hold>=3.f && world->heroFightCanFinish()) {
         world->heroFightInput(combat::Action::FinishingAttack);
@@ -1547,6 +1547,7 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnWeapon: return { W-r*7.1f, H-r*1.7f, r };   // draw / put away the weapon, left of the action
     case BtnAttack: return { W-r*7.1f, H-r*4.4f, r*1.1f };   // a blow (again: the next of the combo)
     case BtnParry:  return { W-r*9.8f, H-r*1.7f, r };        // the parade while held
+    case BtnFinish: return { W-r*4.4f, H-r*4.4f, r*1.1f };   // finish the focused unconscious NPC
     }
   return {};
   }
@@ -1581,6 +1582,8 @@ bool Viewer::buttonShown(int b) const {
   // the blow and the parade: with the weapon drawn (the fight of src/combat)
   if(b==BtnAttack || b==BtnParry)
     return (walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) || editLayout;
+  if(b==BtnFinish)
+    return (walk && world!=nullptr && world->heroFightCanFinish()) || editLayout;
   if(b==BtnWeapon)
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
   return true;
@@ -1831,6 +1834,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         heroYaw = yaw;
         world->heroFightInput(combat::Action::BlockPress);     // held while the finger stays on it
         }
+      } else if(t.button==BtnFinish) {
+      // The skull button is a held action; Viewer::tick sends FinishingAttack after three seconds.
       } else if(t.button==BtnRun) {
       // walking slowly, then sneaking (Fix 644: gEAniState 3), then neither
       if(!runToggle && !sneakOn) runToggle = true;
@@ -5642,7 +5647,7 @@ void Viewer::paintHud(Painter& p) {
   // the pictures of the buttons over their rings (drawControls), the gold under the bag
   for(int b=0; b<BtnCount; ++b) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
-                                          "settings","weapon","attack","block"};
+                                          "settings","weapon","attack","block","finish"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];

@@ -436,9 +436,11 @@ gracza (`GetZoneAttitudeToPlayer`) ≠ 1; reszta (m.in. 9 ReactToDamage, 6 React
   `ZS_PiercedKO`, `ZS_LieKnockDown`, `ZS_Unconscious` – powalenie na czas, potem wstanie.
 - Port (Fix 898): `_AI_FinishingAttack` i akcja 15 dobija wyłącznie nieprzytomny własny cel NPC przy powodach
   12/13/19/20. Zwykłe siedzenie nie jest celem dobijania. Warunki strefowe dla powodów 10/11 pozostają nieodczytane.
-- Port (Fix 899): przytrzymanie przycisku ataku przez 3 s wysyła akcję 15 tylko dla aktywnego focusu na leżącym,
+- Port (Fix 899): trzysekundowe przytrzymanie wejścia do dobijania wysyła akcję 15 tylko dla aktywnego focusu na leżącym,
   nieprzytomnym NPC w zasięgu `FinishingAttack`. Nadal nieprzeniesione są pełne `Defeat` (odzyskiwanie broni),
   `OnNPCKilled` i `DefeatedByPlayer`.
+- Port (Fix 900): osobny przycisk `finish` z ikoną czaszki pojawia się tylko przy takim focusie; jego przytrzymanie
+  przez 3 s uruchamia akcję 15. Zwykły przycisk ataku nie uruchamia już dobijania.
 
 ### `IsDeadlyDamage` z DLL (Fix 561)
 

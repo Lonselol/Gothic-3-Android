@@ -5,6 +5,7 @@
   (`android/assets/touch-icons`), autor: borsuczyna. Repozytorium jest na licencji MIT.
 - `sprint`: z forka [matixds99/OpenGothic-Android](https://github.com/matixds99/OpenGothic-Android),
   gałąź `touch-ui` (dodana tam).
+- `finish`: nowa ikona czaszki wykonana dla portu (CC0).
 
 Kształty części ikon przypominają ikony Font Awesome Free; jeśli nimi są, obowiązuje też licencja CC BY 4.0
 (https://fontawesome.com/license/free).
