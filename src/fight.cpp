@@ -1502,7 +1502,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.spMax = 100;
     d.canParade = kindParades(n.e.kind);
     d.staffParade = n.npcClass==1 && n.weaponInHand() && !n.weaponDropped &&
-                    (n.weaponUseType==0xc || n.weaponUseType==0xf);
+                    g3::rules::staffMagicParadeUseType(n.weaponUseType);
     d.targetable = !companion(n);
     d.partyMember = companion(n);
     d.protectedFromPlayer = companion(n);

@@ -168,6 +168,9 @@ int main() {
     expect(!areaSpellMayHitHero(-1,false) && !areaSpellMayHitHero(3,true),
            "the hero's own spell and an allied NPC's spell do not target the hero");
     }
+  expect(g3::rules::staffMagicParadeUseType(0xc) && g3::rules::staffMagicParadeUseType(0xf) &&
+         !g3::rules::staffMagicParadeUseType(2),
+         "only the two staff-parade UseTypes qualify");
   std::printf("-- NPC combat speed modifiers\n");
   {
     MoveSet moves;

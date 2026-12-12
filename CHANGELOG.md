@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 895: Parada magiczna bohatera rozpoznaje oba dozwolone typy (`UseType` 0xc i 0xf) z `HasStaffMagicParade`; wcześniej obsługiwany był tylko 0xc.
 - Fix 894: Ochrony bohatera przed ogniem, lodem i błyskawicami są przekazywane do walki i uwzględniane przy obliczaniu obrażeń.
 - Fix 893: Ekwipowanie respektuje wymóg pustej drugiej ręki, a tarcza jest łączona tylko z bronią jednoręczną. Brak uzbrojenia NPC z zestawu skarbów uzupełniają statystyki broni z szablonu; nie zastępują one znalezionej broni, gdy nie załaduje się jej model. Log oznacza brak `DamageType` w szablonie.
 - Fix 892: Czary obszarowe NPC uwzględniają bohatera jako cel, gdy rzucający jest wrogi; czar bohatera nie trafia jego samego. Parada czaru działa też u maga NPC z kosturem (`gEClass` 1, `UseType` 0xc/0xf). NPC nadal nie wybiera sojusznika do `MagicHealOther`, bo kryteriów wyboru nie potwierdzono w DLL.

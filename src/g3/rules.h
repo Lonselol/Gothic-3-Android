@@ -79,6 +79,9 @@ inline bool burnFreezeImmune(int species) {
 inline bool areaSpellMayHitHero(int owner, bool ownerOnPlayerSide) {
   return owner>=0 && !ownerOnPlayerSide;
   }
+inline bool staffMagicParadeUseType(int useType) {
+  return useType==0xc || useType==0xf;
+  }
 inline bool isBig(int species) { return species==7 || species==21 || species==52; }
 // ZS_Freeze picks eff_magic_icespell_target_0N / _burst_0N: 1 for humanoids (0x10010f20: 0 human, 5 orc) and the
 // ambient creatures (0x10010140), else 3 for the large ones (0x10057ec0), else 2

@@ -8700,7 +8700,7 @@ void Viewer::fightTick(float dt) {
   hf.armed  = world->heroArmed();
   hf.shield = !shield.empty();
   hf.shieldPerk2 = itemCount("Perk_Shield_2")>0;
-  // HasStaffMagicParade (0x1000dc20): the player needs Perk_StaffMagic and a staff (gEUseType 0xc) in the hand
+  // HasStaffMagicParade (0x1000dc20): the player needs Perk_StaffMagic and UseType 0xc or 0xf in the hand
   for(auto& e:inventory)
     if(!weapon.empty() && e.tmpl.name==weapon) {
       // GetQualityBonus (0x1006af10) is added to the blow in AssessHit; here to the damage of the weapon (the game adds it
@@ -8716,7 +8716,7 @@ void Viewer::fightTick(float dt) {
       hf.bladeFrom = {e.tmpl.bladeFrom[0],e.tmpl.bladeFrom[1],e.tmpl.bladeFrom[2]};
       hf.bladeTo = {e.tmpl.bladeTo[0],e.tmpl.bladeTo[1],e.tmpl.bladeTo[2]};
       }
-  hf.staffParade = itemCount("Perk_StaffMagic")>0 && hf.useType==0xc && hf.armed;
+  hf.staffParade = itemCount("Perk_StaffMagic")>0 && g3::rules::staffMagicParadeUseType(hf.useType) && hf.armed;
   world->fightUpdate(dt,heroPos,heroYaw,hf);
   // PS_Ranged (src/ranged.cpp): aiming at the middle of the screen, the draw, the shot, the projectiles in flight
   {

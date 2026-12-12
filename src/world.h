@@ -381,7 +381,7 @@ class World {
       bool  bladeKnown = false;
       combat::Vec3 bladeFrom, bladeTo;
       bool  armed = false, shield = false, invulnerable = false;
-      bool  staffParade = false;         // a staff in the hand and Perk_StaffMagic (HasStaffMagicParade 0x1000dc20)
+      bool  staffParade = false;         // UseType 0xc / 0xf and Perk_StaffMagic (HasStaffMagicParade 0x1000dc20)
       bool  shieldPerk2 = false;         // Perk_Shield_2: the parade with a shield costs half (AssessHit 0x1002c67e)
       bool  weaponPoisoned = false;      // the weapon in hand has quality 0x4 (a poison potion put on it)
       uint32_t weaponQuality = 0;        // gEItemQuality of the weapon in hand (its template's Quality and what was put on it)

@@ -3851,7 +3851,7 @@ potem `AssessAgressor`. W porcie wpięte w obsługę zachwiania w `fight.cpp`.
 **Parada magii kosturem (Fix 790):** `HasStaffMagicParade` (0x1000dc20): kostur (para typów użycia 0xc, 0xf) i bohater z
 `Perk_StaffMagic` albo NPC o `gEClass` 1. `CanParadeMagic` (0x1000dd70): to + parada trzymana (`IsInParadeMode`) + atakujący
 w polu widzenia. W `AssessHit` czar zatrzymany tak kosztuje cały cios (bez połowy, bez bonusu tarczy), potem `ZS_ParadeStumble`.
-Port: `FighterData::staffParade` (bohater: `Perk_StaffMagic` i kostur 0xc w ręce; NPC: `gEClass` 1 i kostur
+Port: `FighterData::staffParade` (bohater: `Perk_StaffMagic` i `UseType` 0xc albo 0xf w ręce; NPC: `gEClass` 1 i kostur
 `UseType` 0xc albo 0xf w ręce), `CombatSystem::resolve` dla pocisku czaru. Log walki potwierdza aktywny warunek
 `HasStaffMagicParade` dla maga NPC. Opcja +0x1ea (przeliczenie przez `FUN_10033720`) nie przeniesiona.
 
