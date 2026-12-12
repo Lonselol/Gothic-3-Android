@@ -139,6 +139,23 @@ int main() {
     std::fprintf(stderr,"diagonal slash rotation failed\n");
     return 1;
     }
+  {
+    using g3::rules::shouldDrinkHealthPotion;
+    expect(shouldDrinkHealthPotion(0,39,1,701.f,700.f,true,true),
+           "a melee NPC may drink below 40 percent when farther than 700 cm");
+    expect(shouldDrinkHealthPotion(3,39,1,701.f,700.f,false,false),
+           "a non-melee NPC may drink when its target has no dangerous weapon");
+    expect(!shouldDrinkHealthPotion(3,39,1,701.f,700.f,false,true),
+           "a non-melee NPC does not drink while facing a dangerous weapon");
+    expect(!shouldDrinkHealthPotion(1,39,1,701.f,700.f,true,false) &&
+           !shouldDrinkHealthPotion(2,39,1,701.f,700.f,true,false),
+           "NPC classes 1 and 2 do not drink");
+    expect(!shouldDrinkHealthPotion(-1,39,1,701.f,700.f,true,false) &&
+           !shouldDrinkHealthPotion(3,40,1,701.f,700.f,true,false) &&
+           !shouldDrinkHealthPotion(3,39,0,701.f,700.f,true,false) &&
+           !shouldDrinkHealthPotion(3,39,1,700.f,700.f,true,false),
+           "unknown class, 40 percent life, no potion, or exactly 700 cm prevents drinking");
+    }
   std::printf("-- NPC combat speed modifiers\n");
   {
     MoveSet moves;

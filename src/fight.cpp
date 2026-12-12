@@ -524,6 +524,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     int      logged = 0, selLogged = 0;
     int      othersOnFoe = 0;              // the other NPCs in a fight with the same foe (FUN_100019a0)
     int      potions = 0, npcClass = -1;   // It_Potion_Health it has (the treasure sets); gEClass
+    bool     meleeMode = false, foeDangerousWeapon = true;
     int      drinkPhase = -1;
     bool     misted = false;               // PSNpc::HasStatusEffects(0x40): FAI_Misted (0x10050a20); nothing in the port sets the status
     int      magicKind = 0;                // a spell in its hands: FAI_Magic (0x10050550)
@@ -923,9 +924,12 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       int move = select(self,foe,dist,coming);
       // ZS_Attack_Loop (0x10014d70, after SelectCombatMove): not a class 1 / 2, life under 40 %, an It_Potion_Health in its
       // inventory and (a melee fighter) the foe farther than 0x101074c4 - ZS_Attack_DrinkPotion (0x31)
-      if(npcClass!=1 && npcClass!=2 && potions>0 && self.hpMax>0.f && int(self.hp*100.f/self.hpMax)<40 && dist>ac.drinkRange) {
+      const int hpPercent = self.hpMax>0.f ? int(self.hp*100.f/self.hpMax) : 100;
+      if(g3::rules::shouldDrinkHealthPotion(npcClass,hpPercent,potions,dist,ac.drinkRange,meleeMode,foeDangerousWeapon)) {
         if(log) log("ZS_Attack_Loop: " + selfName + " life " + std::to_string(int(self.hp*100.f/self.hpMax)) + " %, " + std::to_string(potions) +
-                    " It_Potion_Health, the foe " + std::to_string(int(dist)) + " cm away: ZS_Attack_DrinkPotion (0x31)");
+                    " It_Potion_Health, melee mode " + (meleeMode ? "yes" : "no") + ", target dangerous " +
+                    (foeDangerousWeapon ? "yes" : "no") + ", the foe " + std::to_string(int(dist)) +
+                    " cm away: ZS_Attack_DrinkPotion (0x31)");
         move = 0x31;
         }
       if(move==16) {
@@ -1554,6 +1558,19 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
                     combat::length(wd.bladeTo-wd.bladeFrom)>1.f;
     prepareWeapon(n.weaponMesh,wd);
     return wd;
+    }
+  bool hasDangerousWeapon(combat::FighterId id) const {
+    if(id==hero)
+      return (w.heroArmed() && (w.heroHandUseType==2 || w.heroHandUseType==3)) ||
+             w.heroRangedDrawn() || w.heroMagicActive();
+    for(const auto& s:slots) if(s.id==id) {
+      const auto& n = w.npcs[s.npc];
+      if(!n.weaponInHand()) return false;
+      if(n.rangedKind>0 || (n.weapon && (n.weaponUseType==2 || n.weaponUseType==3))) return true;
+      // HasDangerousWeapon excludes some named spells; their full allowlist is not available here, so magic is treated as dangerous.
+      return !n.weapon && !n.spellGuid.empty();
+      }
+    return true;
     }
 
   void enlist(size_t i) {
@@ -2370,6 +2387,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         }
       if(!b.shout.empty()) { F.shout(s.id,b.shout); b.shout.clear(); }
       b.potions = n.healthPotions; b.npcClass = n.npcClass; b.rangedKind = n.rangedKind;
+      b.meleeMode = n.weapon && (n.weaponUseType==2 || n.weaponUseType==3);
       b.levelMax = std::max(1,n.levelMax);
       b.foeSpecies = 0;
       if(cs.target(s.id)!=combat::kNone && cs.target(s.id)!=F.hero) if(auto* fs = F.slotOf(cs.target(s.id))) b.foeSpecies = std::max(0,npcs[fs->npc].species);
@@ -2591,6 +2609,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       }
     cs.setTarget(s.id,best);
     best = cs.target(s.id);
+    s.brain->foeDangerousWeapon = F.hasDangerousWeapon(best);
     // ZS_Attack (0x10014480) against the player: LastFightAgainstPlayer Running (4)
     if(best==F.hero && was!=F.hero) setNpcLastFight(s.npc,4);
     // ZS_Attack (0x10014480) says StartSayAttackReason as it starts: the reason ReactToDamage (9) when the target

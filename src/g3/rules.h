@@ -524,6 +524,11 @@ struct AttackConst {
   float phaseMargin = 75.f;     // 0x101073e0 (double, read; 0x10107560 = 150, 0x10107668 = 120) FAI_Active animal branch: the margins of the ranges
   float minHit      = 6.f;      // ge3.ini [Game] MinHitDuration (game seconds): PSNpc::CanHit(0x1ec) - the time between its blows
   };
+inline bool shouldDrinkHealthPotion(int npcClass, int hpPercent, int potions, float distance, float range,
+                                    bool meleeMode, bool targetHasDangerousWeapon) {
+  return npcClass>=0 && npcClass!=1 && npcClass!=2 && hpPercent<40 && potions>0 && distance>range &&
+         (meleeMode || !targetHasDangerousWeapon);
+  }
 // FAI_Active (0x1004ee00), the branch of the animals (species outside the list of 0x100067c0) - the rolls 51 / 70 / 40 of
 // the script. Flags as FUN_10006b30 sets them in the context: hasAction (+0x40: its last action 1..14), inRange (+0x43: the
 // foe within GetAttackRange(1) less the margin), mode (+0x48: 2 the fight against the one, 1 among several). Returns the gEAction

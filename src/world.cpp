@@ -4449,7 +4449,10 @@ void World::armNpc(Npc& n) {
     if(n.spellGuid.empty() && !cached->second.spell.empty()) { n.spellGuid = cached->second.spell; n.spellItem = cached->second.spellItem; }
     }
   if(!n.spellGuid.empty() && onLog) onLog("npc " + n.e.name + ": spell item " + n.spellItem + " in its treasure sets (ZS_Attack_Cast, FAI_Magic)");
-  if(n.healthPotions>0 && onLog) onLog("npc " + n.e.name + ": " + std::to_string(n.healthPotions) + " It_Potion_Health in its treasure sets (ZS_Attack_DrinkPotion)");
+  if(n.healthPotions>0 && onLog) {
+    onLog("npc " + n.e.name + ": " + std::to_string(n.healthPotions) + " It_Potion_Health in its treasure sets (ZS_Attack_DrinkPotion)");
+    if(n.npcClass<0) onLog("npc " + n.e.name + ": gEClass Class is unavailable; health potion use is skipped");
+    }
   for(auto& ts:g3::npcTemplateTreasure(tdata)) {
     const std::string lts = g3::lowerName(ts);
     if(lts.find("weaponry")==std::string::npos)

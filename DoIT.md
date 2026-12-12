@@ -72,7 +72,8 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[częściowo] Walka NPC (`ZS_Attack`, Fix 764–783).** Przeniesione: maszyna stanów ruchu (`Goto`, `Sprint`, `GoBack`,
   `StrafeLeft/Right`, `TurnLeft/Right`, `Wait`, `WaitForFlee`, `WaitOnShore`, `WaitForDialog`, `ChangePosition`), wywołania
   zwrotne `OnAttack_*`, `GetCombatWalkMode`, porzucenie pościgu, parada, `CanHit`, gałąź zwierząt (51 / 70 / 40), tryb +0x48,
-  `ZS_Attack_DrinkPotion` (minimalny ekwipunek), wstawanie z ciosem / paradą (cios z `getUpBlow`), łucznicy (`FAI_Ranged`,
+  `ZS_Attack_DrinkPotion` (warunki klasy, życia, zasięgu, trybu walki i broni celu; stan picia, animacja, zużycie mikstury
+  i `ModAttrib` HP), wstawanie z ciosem / paradą (cios z `getUpBlow`), łucznicy (`FAI_Ranged`,
   `ZS_Attack_Shoot`, `_AI_Shoot`, liczenie strzał: `AssureItems` 10–19 przy każdym wejściu, jedna strzała na strzał, `_AI_Reload`
   = `_AI_HoldItems`), magowie (`FAI_Magic`, `ZS_Attack_Cast`, `_AI_Cast`: pociski, `MagicInstant` przez interpreter skryptów,
   `MagicSummon` stanów obszarowych fali / deszczu / mgły; wybór mocy `FUN_10052a10`; mana NPC = 1000 bez ubytku),
@@ -466,10 +467,7 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[zgad]** Narzędzia pracy (Fix 626): siekiera drwala w prawej ręce (gra daje ją przez `_AI_HoldInventoryItems`,
   slot nieodczytany); położenie przedmiotu w slocie bez przesunięć z szablonu. `ZS_Break` i `_AI_Enjoy` – Fix 820–827.
 - **[brak]** Pełne stany i animacje `CurrentTask` dla postaci z mniej niż dwoma punktami.
-- **[brak]** Picie mikstur przez NPC w walce (większe: stan SI z animacją): `ZS_Attack_Loop` 0x10014d70 – klasa NPC
-  (`gEClass`) nie 1 ani 2, `GetHitPointsPercent` < 40, ma `It_Potion_Health`, cel bez groźnej broni
-  (`HasDangerousWeapon` 0x10010630) albo dalej niż 700 cm (0x101074c4) → `ZS_Attack_DrinkPotion` 0x10018c50.
-  Też `CanHealSelf` 0x100a66b0 / `ZS_HealSelf` 0x100a6820 poza walką.
+- **[brak]** `CanHealSelf` / `ZS_HealSelf` poza walką (0x100a66b0 / 0x100a6820).
 
 ## Skrypty gry w interpreterze: przestępstwa, kradzież, walka (Fix 558–562)
 

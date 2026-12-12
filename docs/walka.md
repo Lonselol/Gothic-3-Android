@@ -1304,9 +1304,13 @@ Przebieg `AssessHit`, gdy cios nie zabija:
 `ZS_Attack_Loop` (0x10014d70) – picie mikstury (ruch 0x31, `ZS_Attack_DrinkPotion`):
 - warunki: klasa postaci (`gEClass`) inna niż 1 i 2, życie < 40%, w plecaku `It_Potion_Health`, cel dalej niż
   700 cm;
-- gdy cel jest w trybie walki 1 i ma groźną broń (`HasDangerousWeapon`), postać nie pije.
+- po sprawdzeniu trybu walki: postać z bronią białą może pić, a pozostałe tylko wtedy, gdy cel nie ma
+  `HasDangerousWeapon` (0x10010630).
 
-Port tego jeszcze nie ma.
+Port (Fix 887): liczba mikstur pochodzi ze zbiorów skarbów NPC, ruch używa `Use_Begin` / `Use_End`, a leczenie
+odczytuje `ModAttrib` HP przedmiotów. Tryb wręcz to UseType 2 lub 3. Gdy `gEClass` nie został odczytany, mikstura
+nie jest używana i przyczyna trafia do logu. Wyjątki magiczne z `HasDangerousWeapon` nie są w pełni rozpoznane;
+port ostrożnie traktuje tryb magii celu jako groźny.
 
 `PS_Melee_Loop` (0x1007e7c0) – cel bohatera:
 - cel z zablokowanego celu, jeśli jest w ±45° w poziomie i w pionie;
@@ -3897,10 +3901,12 @@ poza stanem sprintu: zasięg + tryb 2 → rolka < 51 Attack, < 70 Quick/Power, <
 rolka < `0x32 - B`; brak zasięgu → Goto (0x34) albo Sprint (0x38). Część „akcja + tryb 2 + faza celu” (0x1004f5dd) odczytana
 częściowo (zgadywane: wynik 0x33 / 0x34).
 
-**Mikstura (Fix 773).** `ZS_Attack_Loop` (0x10014d70) po `SelectCombatMove`: klasa ≠ 1, 2, `FUN_100357a0` (% życia) < 40,
-`PSInventory::HasItems("It_Potion_Health")`, `FUN_10003240` = 1 (broń biała) lub cel bez groźnej broni (`FUN_10010630`), odległość
-> `0x101074c4` (700) → ruch 0x31 → `ZS_Attack_DrinkPotion` (0x10018c50: `_AI_UseItem`). Port: liczba mikstur z `It_Potion_Health` zbiorów skarbów,
-`Hero_Stand_None_Potion_P0_Use_Begin/_End`, `ModAttrib` HP.
+**Mikstura (Fix 773, dopięcie portu Fix 887).** `ZS_Attack_Loop` (0x10014d70) po `SelectCombatMove`: klasa ≠ 1, 2,
+`FUN_100357a0` (% życia) < 40, `PSInventory::HasItems("It_Potion_Health")`, `FUN_10003240` = 1 (broń biała) lub
+cel bez groźnej broni (`FUN_10010630`), odległość > `0x101074c4` (700) → ruch 0x31 →
+`ZS_Attack_DrinkPotion` (0x10018c50: `_AI_UseItem`). Port: minimalna liczba mikstur z zestawów skarbów NPC,
+`Hero_Stand_None_Potion_P0_Use_Begin/_End` i `ModAttrib` HP. Tryb magii celu traktowany jest zachowawczo jako groźny,
+bo pełna lista wyjątków `HasDangerousWeapon` nie jest odczytana.
 
 **Stałe z oryginalnego `Script_Game.dll` (Fix 774).** `0x10107420` 500 (double), `0x10107450` 0,4 (double), `0x10107488` 0,6 (double),
 `0x1010746c` 600 (float), `0x10107588` 1000, `0x10107480` 2000 (double), `0x10107468` 0,5 (float), `0x101076b0` 25, `0x101073e0` 75,
