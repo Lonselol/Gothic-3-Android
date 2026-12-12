@@ -202,29 +202,6 @@ bool irisCenter(const g3::Image& img, float u0, float u1, float v0, float v1, fl
   return true;
   }
 
-void World::updateEffectAudio(float dt) {
-  auto sounds = delayedFightSounds.begin();
-  while(sounds!=delayedFightSounds.end()) {
-    sounds->delay -= dt;
-    if(sounds->delay<=0.f) {
-      fightSounds.push_back(std::move(sounds->sound));
-      sounds = delayedFightSounds.erase(sounds);
-      }
-    else
-      ++sounds;
-    }
-  auto triggers = delayedMusicTriggers.begin();
-  while(triggers!=delayedMusicTriggers.end()) {
-    triggers->delay -= dt;
-    if(triggers->delay<=0.f) {
-      musicTriggers.push_back(std::move(triggers->trigger));
-      triggers = delayedMusicTriggers.erase(triggers);
-      }
-    else
-      ++triggers;
-    }
-  }
-
 // The eyes of a head lie in their bind pose looking aside (the game turns them by moving the uv of the
 // picture): move the uv of each eye so that the iris sits on its front-most point, looking ahead.
 std::string centerEyes(std::vector<g3::Vertex>& v, const g3::Image& img) {
@@ -312,6 +289,29 @@ std::vector<uint32_t> eyeBalls(const g3::ActorMesh& m) {
   }
 
 }
+
+void World::updateEffectAudio(float dt) {
+  auto sounds = delayedFightSounds.begin();
+  while(sounds!=delayedFightSounds.end()) {
+    sounds->delay -= dt;
+    if(sounds->delay<=0.f) {
+      fightSounds.push_back(std::move(sounds->sound));
+      sounds = delayedFightSounds.erase(sounds);
+      }
+    else
+      ++sounds;
+    }
+  auto triggers = delayedMusicTriggers.begin();
+  while(triggers!=delayedMusicTriggers.end()) {
+    triggers->delay -= dt;
+    if(triggers->delay<=0.f) {
+      musicTriggers.push_back(std::move(triggers->trigger));
+      triggers = delayedMusicTriggers.erase(triggers);
+      }
+    else
+      ++triggers;
+    }
+  }
 
 // A plain wooden-doll figure 180 cm tall made of boxes: the stand-in of the hero (feet at 0, looking along +z)
 std::unique_ptr<World::GpuMesh> World::makeHero(const std::string& bodyFile, int materialSwitch) {
@@ -9897,7 +9897,7 @@ void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
     const bool ocean = meshName.find("_oceanmesh_")!=std::string::npos;
     const bool river = meshName.find("_rivermesh_")!=std::string::npos;
     if(ocean || river) {
-      Cell::WaterSoundZone z;
+      WaterSoundZone z;
       z.center = Mat4::fromRaw(o.m).transformPoint(Float3{o.waterRadiusOffset[0],o.waterRadiusOffset[1],o.waterRadiusOffset[2]});
       z.radius = std::sqrt(std::max(o.waterSquareRadius,0.f));
       z.ocean = ocean;

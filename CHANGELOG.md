@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 891: Naprawa kompilacji po Fix 890: `World::updateEffectAudio` stała wewnątrz anonimowej przestrzeni nazw w `world.cpp` (błąd „cannot define or redeclare … here”), a strefy szumu wody używały nieistniejącego `Cell::WaterSoundZone` zamiast `World::WaterSoundZone`.
 - Fix 890: Dźwięki efektów respektują `TimeOffset`; działają polecenia `PlayVoice` i `MusicTrigger`. Dodano kroki humanoidalnych NPC oraz szum brzegu, fal i rzek ze stref `gCWaterZone_PS`.
 - Fix 889: Komunikaty `PrintGameMessage` są wyświetlane w kolejce HUD przez 3 sekundy. Wpisy `AddQuestLog` trafiają do dziennika po zakończeniu informacji i są dzielone według separatora `#`.
 - Fix 888: Siatki postaci zachowują teraz wszystkie 17 wpływów kości na wierzchołek, zamiast ograniczać ich liczbę do 8. Utrata wag przy ramionach i stawach rozciągała lub przesuwała fragmenty modeli postaci. Dodano test przekazania 17. wpływu kości do skórzowania.
