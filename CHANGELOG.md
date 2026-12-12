@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 888: Siatki postaci zachowują teraz wszystkie 17 wpływów kości na wierzchołek, zamiast ograniczać ich liczbę do 8. Utrata wag przy ramionach i stawach rozciągała lub przesuwała fragmenty modeli postaci. Dodano test przekazania 17. wpływu kości do skórzowania.
 - Fix 886: Rutyny odczytują `AnchorPoint` punktów interakcji. Przy celu z kotwicą NPC szuka wolnego punktu tej kotwicy, a `HaveABreak` wraca do rutyny zamiast robić przerwę. Bez kotwicy zachowane jest dotychczasowe wyszukiwanie w promieniu 1000 cm.
 - Fix 885: Ruchy walki wręcz chorej postaci są wolniejsze (×0,75), a w walce na arenie na trudnym poziomie szybsze (×1,25), zgodnie z `0x100042a0`. Stan choroby i powód ataku są odczytywane przy rozpoczęciu ruchu; log ciosu podaje zastosowane warunki i szybkość. Ruchy łuku i rzucania czarów nadal wymagają podłączenia tych mnożników.
 - Fix 884: Wytrzymałość bohatera zmienia się raz na sekundę jak w `OnTick` (`Script_Game.dll` 0x100b0ef0 / 0x100b0520): sprint −10 (z `Perk_Sprinter` −5), skok 0, w pozostałych przypadkach +10. Sprint wcześniej nic nie kosztował: ubytek w każdej klatce był mniejszy niż próg wymiany z systemem walki i ginął nadpisany jego wartością. Własne odnawianie systemu walki (18/s po 0,8 s, szybsze w postawie, wolniejsze przy paradzie) było nasze. Postacie odnawiają teraz 10/s, jak w grze.

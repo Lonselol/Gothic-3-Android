@@ -117,7 +117,7 @@ class Skeleton {
 
 // bone influences of one vertex (skeleton node indices), weights summing to 1
 struct Influence {
-  static constexpr int kMax = 8;    // the bodies have up to 17; 4 lost up to a third of the weight at the shoulders
+  static constexpr int kMax = 17;   // the actors have up to 17 bone influences per original vertex
   uint16_t bone[kMax]   = {};
   float    weight[kMax] = {1};
   };

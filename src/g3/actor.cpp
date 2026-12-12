@@ -114,7 +114,7 @@ std::vector<g3::ActorMesh> g3::loadActor(const std::vector<uint8_t>& d) {
         for(uint8_t k=0; k<n && q+8<=e; ++k, q+=8) {
           uint16_t bone = 0; float w = 0;
           get(d,q,bone); get(d,q+4,w);
-          // the four strongest
+          // keep the strongest influences; the actor format has up to 17 for one vertex
           int slot = -1;
           for(int s2=0; s2<Influence::kMax; ++s2)
             if(slot<0 || in.weight[s2]<in.weight[slot]) slot = s2;

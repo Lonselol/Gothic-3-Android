@@ -1,4 +1,5 @@
 #include "g3/assets.h"
+#include "g3/animation.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -186,6 +187,23 @@ std::vector<uint8_t> hero() {
 }
 
 int main() {
+  static_assert(g3::Influence::kMax>=17, "actor skinning must keep all 17 bone influences");
+  g3::Influence influence;
+  for(int k=0;k<g3::Influence::kMax;++k) {
+    influence.bone[k] = uint16_t(k);
+    influence.weight[k] = k==16 ? 1.f : 0.f;
+    }
+  g3::Vertex bind{}; bind.pos[0]=10.f; bind.pos[1]=20.f; bind.pos[2]=30.f;
+  std::vector<g3::Affine> matrices(g3::Influence::kMax);
+  matrices[16].t[0]=7.f;
+  matrices[16].t[1]=-2.f;
+  matrices[16].t[2]=3.f;
+  std::vector<g3::Vertex> skin;
+  g3::skin({bind},{influence},matrices,skin);
+  if(skin.size()!=1 || skin[0].pos[0]!=17.f || skin[0].pos[1]!=18.f || skin[0].pos[2]!=33.f) {
+    std::fprintf(stderr,"the seventeenth bone influence was not applied to actor skinning\n");
+    return 1;
+    }
   const auto player = g3::loadNpcEntities(hero(),false);
   if(player.size()!=1 || player[0].name!="PC_Hero" ||
      player[0].inventory!=std::vector<std::pair<std::string,int>>{{"0102030405060708090a0b0c0d0e0f10",4}}) {
