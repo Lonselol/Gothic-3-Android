@@ -854,8 +854,7 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
     if(a.wave && a.inner!=0.f && d2<=a.inner*a.inner) continue;
     c.emplace_back(i,std::sqrt(d2));
     }
-  if(a.owner>=0 && size_t(a.owner)<npcs.size() && fightImpl && !fightImpl->heroDead &&
-     fightImpl->hero!=combat::kNone &&
+  if(a.owner>=0 && size_t(a.owner)<npcs.size() && heroFightAlive() &&      // (Fix 896: FightImpl is known only in fight.cpp)
      g3::rules::areaSpellMayHitHero(a.owner,npcs[size_t(a.owner)].ally || npcs[size_t(a.owner)].militia ||
                                             npcPartyMember(size_t(a.owner)) || npcs[size_t(a.owner)].summoned)) {
     const Float3 d = hero-a.pos;

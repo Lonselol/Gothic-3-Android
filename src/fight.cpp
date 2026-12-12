@@ -2048,6 +2048,7 @@ float World::heroParadeWalkSpeed(int way) const {
   }
 
 bool World::heroFightDead() const { return fightImpl && fightImpl->heroDead; }
+bool World::heroFightAlive() const { return fightImpl && !fightImpl->heroDead && fightImpl->hero!=combat::kNone; }
 
 // PSNpc::GetPrimaryPose for a character that fights: the pose its motion of the fight stands in now (the same
 // TrackCurrentPose the combination of blows runs on). Outside the fight - P0 (1), as the stance is

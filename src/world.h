@@ -397,6 +397,7 @@ class World {
     // how fast the hero walks holding the parade (way 0 fwd, 1 back, 2 left, 3 right): its walking motion
     float          heroParadeWalkSpeed(int way) const;
     bool           heroFightDead() const;
+    bool           heroFightAlive() const;         // Fix 896: the hero is a fighter of the fight and not dead
     int            npcPrimaryPose(size_t npc) const;   // GetPrimaryPose of an NPC in the fight (gEPose 1..4), 1 outside it
     bool           heroInFight() const;            // an enemy fights him (stamina comes back by the fight)
     // the enemy he fights (the HUD: its name over its head, its life in a bar at the top)
