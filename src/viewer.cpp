@@ -1835,7 +1835,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         world->heroFightInput(combat::Action::BlockPress);     // held while the finger stays on it
         }
       } else if(t.button==BtnFinish) {
-      // The skull button is a held action; Viewer::tick sends FinishingAttack after three seconds.
+      // The skull button is a held action; Viewer::tick sends FinishingAttack after one second.
       } else if(t.button==BtnRun) {
       // walking slowly, then sneaking (Fix 644: gEAniState 3), then neither
       if(!runToggle && !sneakOn) runToggle = true;
@@ -7128,7 +7128,8 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
       return false;
       }
     const Float3 p = world->npcPos(size_t(owner));
-    const float d = combat::length(combat::flat(p-at));
+    const combat::Vec3 delta{p.x-at.x,p.y-at.y,p.z-at.z};
+    const float d = combat::length(combat::flat(delta));
     if(d>1000.f) {
       log("theft: chest " + chest + ": owner " + z->owner + " is " + std::to_string(int(d)) + " cm away");
       return false;
