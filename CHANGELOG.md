@@ -13,7 +13,7 @@
 
 ## Historia
 - Fix 900: dodano osobny przycisk z czaszką do dobijania. Pojawia się tylko przy aktywnym focusie na leżącym,
-  nieprzytomnym NPC; przytrzymanie go przez 3 sekundy uruchamia `FinishingAttack`.
+  nieprzytomnym NPC; przytrzymanie go przez 1 sekundę uruchamia `FinishingAttack`.
 - Fix 899: obsługa trzysekundowego przytrzymania wejścia do dobijania, wyłącznie dla leżącego, nieprzytomnego NPC
   wskazanego przez aktywny focus i znajdującego się w zasięgu.
 - Fix 898: NPC dobija (`FinishingAttack`, akcja 15) wyłącznie własny nieprzytomny cel i tylko przy potwierdzonych

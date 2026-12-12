@@ -440,7 +440,7 @@ gracza (`GetZoneAttitudeToPlayer`) ≠ 1; reszta (m.in. 9 ReactToDamage, 6 React
   nieprzytomnym NPC w zasięgu `FinishingAttack`. Nadal nieprzeniesione są pełne `Defeat` (odzyskiwanie broni),
   `OnNPCKilled` i `DefeatedByPlayer`.
 - Port (Fix 900): osobny przycisk `finish` z ikoną czaszki pojawia się tylko przy takim focusie; jego przytrzymanie
-  przez 3 s uruchamia akcję 15. Zwykły przycisk ataku nie uruchamia już dobijania.
+  przez 1 s uruchamia akcję 15. Zwykły przycisk ataku nie uruchamia już dobijania.
 
 ### `IsDeadlyDamage` z DLL (Fix 561)
 

@@ -585,10 +585,10 @@ void Viewer::tick(float dt) {
   for(auto& t:touches) {
     if(t.active && t.button==BtnFinish && !t.longAction && walk && world!=nullptr) {
       t.hold += dt;
-      if(t.hold>=3.f && world->heroFightCanFinish()) {
+      if(t.hold>=1.f && world->heroFightCanFinish()) {
         world->heroFightInput(combat::Action::FinishingAttack);
         t.longAction = true;
-        if(world->onLog) world->onLog("fight: touch attack held 3 s -> FinishingAttack on focused unconscious NPC");
+        if(world->onLog) world->onLog("fight: skull button held 1 s -> FinishingAttack on focused unconscious NPC");
       }
     }
     if(!t.active || !t.move)
