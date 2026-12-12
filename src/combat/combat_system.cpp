@@ -249,11 +249,14 @@ void CombatSystem::enter(Fighter& f, State s, const MoveData* m, bool loop) {
   if(!blow) {
     namespace rules = g3::rules;
     float sp = 1.f;
+    bool combatMove = true;
     if(f.nextSpeed>0.f)                                         sp = f.nextSpeed;
     else if(m==&f.moves.paradeBegin)                            sp = rules::combatMoveSpeed(16,0,f.data.species);
     else if(m==&f.moves.paradeStumble)                          sp = rules::combatMoveSpeed(21,0,f.data.species);
     else if(m==&f.moves.quickStumble)                           sp = rules::combatMoveSpeed(25,0,f.data.species);
     else if(m==&f.moves.stumbleL || m==&f.moves.stumbleR)      sp = rules::combatMoveSpeed(26,0,f.data.species);
+    else if(s!=State::Dodge)                                    combatMove = false;
+    if(combatMove) sp *= rules::combatMoveModifier(f.data.hero,f.data.diseased,f.data.hardArena);
     f.rate = sp;
     f.nextSpeed = 0.f;
     }
@@ -286,6 +289,10 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
         }
       }
     f.rate = speedOf(f,a,false)*f.speedRatio;
+    if(!f.data.hero && (f.data.diseased || f.data.hardArena))
+      log("fight: " + f.data.name + " combat speed (0x100042a0): disease " +
+          (f.data.diseased ? "yes" : "no") + ", hard arena " + (f.data.hardArena ? "yes" : "no") +
+          ", rate " + std::to_string(f.rate));
     f.action = a;
     f.struck.clear();
     f.bladePrev = false;
@@ -723,7 +730,8 @@ int CombatSystem::sideOf(Fighter& f, Action a) {
 
 float CombatSystem::speedOf(const Fighter& f, Action a, bool powerHit) const {
   const int useType = f.weapon.fist ? 8 : f.weapon.useType ? f.weapon.useType : f.moves.useType;
-  return g3::rules::combatMoveSpeed(gameAction(a),useType,f.data.species,powerHit);
+  return g3::rules::combatMoveSpeed(gameAction(a),useType,f.data.species,powerHit) *
+         g3::rules::combatMoveModifier(f.data.hero,f.data.diseased,f.data.hardArena);
   }
 
 float CombatSystem::harmAfter(Action a) const {

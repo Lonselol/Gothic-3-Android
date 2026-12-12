@@ -139,6 +139,55 @@ int main() {
     std::fprintf(stderr,"diagonal slash rotation failed\n");
     return 1;
     }
+  std::printf("-- NPC combat speed modifiers\n");
+  {
+    MoveSet moves;
+    moves.blows[0][0].hit.valid = true;
+    for(int flags=0; flags<4; ++flags) {
+      Duel d(5000,80.f,false,moves);
+      FighterData npc; npc.name = "Orc"; npc.species = 5; npc.team = 1;
+      npc.hpMax = 5000; npc.spMax = 100;
+      npc.diseased = (flags&1)!=0; npc.hardArena = (flags&2)!=0;
+      d.cs.setData(d.orc,npc);
+      d.cs.input(d.orc,Action::Attack);
+      d.cs.update(1.f/60.f);
+      const float expected = (npc.diseased ? 0.75f : 1.f)*(npc.hardArena ? 1.25f : 1.f);
+      expect(std::fabs(d.oa.lastRate-expected)<0.001f,"NPC attack uses disease and hard arena modifiers");
+      }
+    Duel d(5000,80.f,false,moves);
+    FighterData npc; npc.name = "Orc"; npc.species = 5; npc.team = 1;
+    npc.hpMax = 5000; npc.spMax = 100;
+    d.cs.setData(d.orc,npc);
+    d.cs.input(d.orc,Action::Attack); d.cs.update(1.f/60.f);
+    npc.diseased = true;
+    d.cs.setData(d.orc,npc);
+    expect(std::fabs(d.oa.lastRate-1.f)<0.001f,"changing status does not alter a move already started");
+    d.run(1.f);
+    d.cs.input(d.orc,Action::Attack); d.cs.update(1.f/60.f);
+    expect(std::fabs(d.oa.lastRate-0.75f)<0.001f,"the next NPC attack reads the changed disease status");
+    expect(g3::rules::combatMoveModifier(true,true,true)==1.f,"NPC modifiers do not change hero moves");
+    MoveSet power;
+    power.blows[1][0].raise.valid = power.blows[1][0].hit.valid = true;
+    power.blows[1][0].raise.duration = 0.2f;
+    power.blows[1][0].hit.duration = 1.f;
+    Duel p(5000,80.f,false,power);
+    npc.diseased = true; npc.hardArena = true;
+    p.cs.setData(p.orc,npc);
+    p.cs.input(p.orc,Action::PowerAttack); p.cs.update(1.f/60.f);
+    expect(std::fabs(p.oa.lastRate-0.9375f)<0.001f,"power attack raise uses both modifiers");
+    p.run(0.3f);
+    expect(std::fabs(p.oa.lastRate-0.65625f)<0.001f,"power attack hit keeps both modifiers with its own base speed");
+    MoveSet reactions;
+    reactions.paradeBegin.valid = reactions.dodge.valid = reactions.stumbleL.valid = reactions.stumbleR.valid = true;
+    Duel block(5000,80.f,false,reactions), dodge(5000,80.f,false,reactions), stumble(5000,80.f,false,reactions);
+    for(auto* fighter:{&block,&dodge,&stumble}) fighter->cs.setData(fighter->orc,npc);
+    block.cs.input(block.orc,Action::BlockPress); block.cs.update(1.f/60.f);
+    expect(std::fabs(block.oa.lastRate-1.3f*0.9375f)<0.001f,"parade uses NPC modifiers");
+    dodge.cs.input(dodge.orc,Action::Dodge); dodge.cs.update(1.f/60.f);
+    expect(std::fabs(dodge.oa.lastRate-0.9375f)<0.001f,"dodge uses NPC modifiers");
+    expect(stumble.cs.stumble(stumble.orc),"stumble starts");
+    expect(std::fabs(stumble.oa.lastRate-1.3f*0.9375f)<0.001f,"stumble uses NPC modifiers");
+  }
   std::printf("-- player attacks peaceful characters\n");
   for(int team:{0,kBystanders}) {
     Duel d(200,80.f,false);

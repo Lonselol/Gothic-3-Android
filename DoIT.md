@@ -425,7 +425,7 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   sprawdza to sterowanie gracza w silniku, nie odczytano.
 - **[brak]** Numery slotów `gESlot` przyjęte po kolejności nazw w Game.dll (1 RightHand … 9 Armor); port zakłada
   przedmiot ze slotu po jego rodzaju (pancerz, tarcza, broń), nie po numerze slotu.
-- **[brak]** Szybkość ruchów walki z `0x100042a0`: chory NPC ×0,75 i Arena na trudnym ×1,25 nieprzeniesione; w trybie
+- **[częściowo]** Szybkość ruchów walki z `0x100042a0`: od Fix 885 chory NPC ×0,75 i Arena na trudnym ×1,25 działają w walce wręcz; ruchy dystansowe i rzucanie czarów nadal nie korzystają z tych mnożników. W trybie
   alternatywnym kara za wytrzymałość liczona jako stosunek (baza+kara)/baza – nasze odczytanie.
 - **[zgad]** Odmowa założenia przedmiotu bez wymagań (Fix 539): komunikat `HUD_MissingAttrib` i „DoesntWork” jak w
   skryptach; czy silnik (`gCInventory_PS::CanEquip`) pokazuje ten sam – nieodczytane. `DamageHitMultiplier` z
