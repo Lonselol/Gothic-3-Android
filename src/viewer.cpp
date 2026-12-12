@@ -583,6 +583,14 @@ void Viewer::tick(float dt) {
   const float sr = stickRadius();
   bool overshoot = false;
   for(auto& t:touches) {
+    if(t.active && t.button==BtnAttack && !t.longAction && walk && world!=nullptr) {
+      t.hold += dt;
+      if(t.hold>=3.f && world->heroFightCanFinish()) {
+        world->heroFightInput(combat::Action::FinishingAttack);
+        t.longAction = true;
+        if(world->onLog) world->onLog("fight: touch attack held 3 s -> FinishingAttack on focused unconscious NPC");
+      }
+    }
     if(!t.active || !t.move)
       continue;
     float sx = float(t.x-t.x0)/sr, sy = float(t.y-t.y0)/sr;
@@ -1803,6 +1811,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     t.active = true;
     t.button = buttonAt(e.x,e.y);
     t.move   = false;
+    t.hold   = 0.f;
+    t.longAction = false;
     if(t.button==BtnJump) {
       // In combat the button dodges; with a drawn weapon outside combat it jumps normally.
       if(walk && world!=nullptr && world->heroArmed() && world->heroInFight()) world->heroFightInput(combat::Action::Dodge);

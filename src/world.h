@@ -391,6 +391,7 @@ class World {
     void           heroFightInput(combat::Action a);
     void           heroFightAttackHeld(bool held);
     bool           heroFightBusy() const;          // in a blow, reeling, down: he does not walk
+    bool           heroFightCanFinish() const;     // focus is an unconscious NPC in FinishingAttack reach
     bool           heroFightBlocking() const;
     bool           heroKnockedOut() const;
     bool           heroSitting() const;            // ZS_SitKnockDown: he sits till his attack or parade key

@@ -2006,6 +2006,18 @@ bool World::heroFightBusy() const {
   return s!=State::Idle && s!=State::Block;
   }
 
+bool World::heroFightCanFinish() const {
+  if(!fightImpl || fightImpl->hero==combat::kNone) return false;
+  const combat::FighterId self = fightImpl->control();
+  if(self==combat::kNone) return false;
+  const combat::FighterId target = fightImpl->cs->target(self);
+  if(target==combat::kNone || target==fightImpl->hero) return false;
+  const auto me = fightImpl->cs->view(self), foe = fightImpl->cs->view(target);
+  if(!foe.unconscious || foe.state!=combat::State::KnockDown) return false;
+  const auto d = combat::flat(foe.pos-me.pos);
+  return combat::length(d)<=fightImpl->cs->tuning().finishReach+50.f;
+  }
+
 // Fix 809: the hero lies knocked out (the unconscious time of the fight): gEAIMode 8 Down for the scripts and the
 // watchers of his fight
 bool World::heroKnockedOut() const {

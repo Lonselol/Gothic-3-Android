@@ -865,6 +865,8 @@ class Viewer final : public Tempest::Window {
       bool  move   = false;  // left half: movement stick, right half: look
       int   button = -1;     // pressed a button
       int   x0 = 0, y0 = 0, x = 0, y = 0;
+      float hold = 0.f;      // duration of the current button press
+      bool  longAction = false;
       };
     std::array<Touch,10> touches;
     int castTouch = -1;      // the finger on the quick bar slot of a cast: held 0.7 s it is a PowerCast (OnMagicHandleInput)

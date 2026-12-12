@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 899: przytrzymanie dotykowego przycisku ataku przez 3 sekundy uruchamia `FinishingAttack`, ale tylko gdy
+  aktywny focus wskazuje leżącego, nieprzytomnego NPC w zasięgu dobijania.
 - Fix 898: NPC dobija (`FinishingAttack`, akcja 15) wyłącznie własny nieprzytomny cel i tylko przy potwierdzonych
   powodach `HasAttackReasonToKill` 12/13/19/20. Zwykłe siedzenie nie jest traktowane jako cel dobijania; warunki
   strefowe dla powodów 10/11 pozostają niepotwierdzone.
