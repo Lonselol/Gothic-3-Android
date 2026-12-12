@@ -441,6 +441,8 @@ gracza (`GetZoneAttitudeToPlayer`) ≠ 1; reszta (m.in. 9 ReactToDamage, 6 React
   `OnNPCKilled` i `DefeatedByPlayer`.
 - Port (Fix 900): osobny przycisk `finish` z ikoną czaszki pojawia się tylko przy takim focusie; jego przytrzymanie
   przez 1 s uruchamia akcję 15. Zwykły przycisk ataku nie uruchamia już dobijania.
+- Port (Fix 901): gdy percepcja skryptowa skrzyni nie zwróci świadka, port sprawdza właściciela wykrytej strefy AI
+  przy skrzyni; właściciel NPC w promieniu 10 m dostaje awaryjnie atak z powodem 5 i okrzyk.
 
 ### `IsDeadlyDamage` z DLL (Fix 561)
 

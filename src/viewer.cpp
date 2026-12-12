@@ -7114,9 +7114,35 @@ void Viewer::murderPerception(size_t victim) {
 // interaction ends without the lockpick
 bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
   auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  auto fallbackOwner = [&]() {
+    if(world==nullptr) return false;
+    const long zi = world->ownerZoneAt(at);
+    const auto* z = zi>=0 ? world->ownerZone(size_t(zi)) : nullptr;
+    if(z==nullptr || z->security<=0 || z->owner.empty()) {
+      log("theft: chest " + chest + ": no owned AI zone at the chest for owner fallback");
+      return false;
+      }
+    const int owner = world->npcByEntity(z->owner);
+    if(owner<0 || !world->npcAlive(size_t(owner)) || !world->npcPerson(size_t(owner))) {
+      log("theft: chest " + chest + ": owned zone " + z->name + " owner " + z->owner + " is not a nearby NPC");
+      return false;
+      }
+    const Float3 p = world->npcPos(size_t(owner));
+    const float d = combat::length(combat::flat(p-at));
+    if(d>1000.f) {
+      log("theft: chest " + chest + ": owner " + z->owner + " is " + std::to_string(int(d)) + " cm away");
+      return false;
+      }
+    attackReasons[size_t(owner)] = 5; // UseInteractObject / Theft
+    world->npcAttackHero(size_t(owner));
+    if(std::find(attackSays.begin(),attackSays.end(),size_t(owner))==attackSays.end()) attackSays.push_back(size_t(owner));
+    log("theft: chest " + chest + ": fallback owner " + z->owner + " attacks the hero (UseInteractObject / Theft)");
+    sayAttackReasons();
+    return true;
+    };
   if(!scriptDll) {
     log("theft: chest " + chest + " used; Script_Game.dll not loaded: not judged");
-    return false;
+    return fallbackOwner();
     }
   scriptDll->item = ScriptDll::ItemInfo{chest,{at.x,at.y,at.z},106,false};
   scriptDll->heroTarget = ScriptDll::kItem;
@@ -7142,6 +7168,8 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
   // witnesses)
   if(witnesses>0) log("theft: chest " + chest + " seen by " + std::to_string(witnesses));
   sayAttackReasons();
+  if((r&0xff)==0 && witnesses==0)
+    return fallbackOwner();
   return ok && (r&0xff)!=0;
   }
 
