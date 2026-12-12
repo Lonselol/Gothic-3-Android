@@ -1501,6 +1501,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.hpMax = int(std::max(1.f,n.hpMax));
     d.spMax = 100;
     d.canParade = kindParades(n.e.kind);
+    d.staffParade = n.npcClass==1 && n.weaponInHand() && !n.weaponDropped &&
+                    (n.weaponUseType==0xc || n.weaponUseType==0xf);
     d.targetable = !companion(n);
     d.partyMember = companion(n);
     d.protectedFromPlayer = companion(n);
@@ -1601,6 +1603,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     s.brain->parades = d.canParade;
     s.id = cs->add(d,weaponOf(n),moves ? *moves : none,s.body.get(),s.anim.get(),s.brain.get());
     cs->setResources(s.id,n.hp,n.hpMax,100.f,100.f);
+    if(d.staffParade && w.onLog)
+      w.onLog("fight: " + n.e.name + " HasStaffMagicParade (0x1000dc20): gEClass 1, staff UseType " +
+              std::to_string(n.weaponUseType));
     n.fid = s.id;
     n.fClip = -1;
     slots.push_back(std::move(s));
@@ -2164,7 +2169,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   hd.strength = hf.strength;
   hd.dexterity = hf.dexterity;
   hd.intelligence = hf.intelligence;
-  for(int k=0; k<3; ++k) hd.protection[k] = hf.protection[k];
+  for(int k=0; k<6; ++k) hd.protection[k] = hf.protection[k];
   hd.hpMax = int(hf.hpMax); hd.spMax = int(hf.spMax);
   // CanBeKilled (Script_Game.dll 0x1002da00): the player cannot be killed on Easy or Medium below level 3
   hd.humanoid = true;

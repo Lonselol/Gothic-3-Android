@@ -4669,6 +4669,13 @@ void Viewer::equipWeapon(const std::string& name) {
   const g3::ItemTemplate* t = nullptr;
   for(auto& e:inventory)
     if(!name.empty() && e.tmpl.name==name) { weapon = name; mesh = e.tmpl.mesh; t = &e.tmpl; }
+  if(t!=nullptr && g3::rules::requiresEmptyOffHand(t->useType) && !shield.empty()) {
+    const std::string removed = shield;
+    equipShield("");
+    if(world!=nullptr && world->onLog)
+      world->onLog("equipment: " + t->name + " (UseType " + std::to_string(t->useType) +
+                   ") requires an empty second hand; unequipped " + removed + " (FUN_10002d30)");
+    }
   if(world!=nullptr)
     world->setHeroWeapon(mesh);
   // a bow (gEUseType 5) or a crossbow (6): PS_Ranged (src/ranged.cpp) with the ammunition of the bag
@@ -4748,6 +4755,17 @@ bool Viewer::isShield(const g3::ItemTemplate& t) {
   }
 
 void Viewer::equipShield(const std::string& name) {
+  if(!name.empty() && !weapon.empty()) {
+    for(const auto& e:inventory)
+      if(e.tmpl.name==weapon && e.tmpl.useType!=2) {
+        toast = "Tarcza wymaga broni jednoręcznej";
+        toastUntil = Application::tickCount()+2000;
+        if(world!=nullptr && world->onLog)
+          world->onLog("equipment: refused shield " + name + " with " + weapon + " (UseType " +
+                       std::to_string(e.tmpl.useType) + "); only UseType 2 + 9 is supported (FUN_10002d30)");
+        return;
+        }
+    }
   shield.clear();
   std::string mesh;
   for(auto& e:inventory)
@@ -8661,7 +8679,7 @@ void Viewer::fightTick(float dt) {
     if(world->onLog) world->onLog("hero fighting level " + std::to_string(hf.fightLevel) + " (" + perk + "2/3, weapon " +
                                   (weapon.empty() ? std::string("none") : weapon) + " useType " + std::to_string(ut) + ")");
     }
-  for(int k=0; k<3; ++k) hf.protection[k] = heroProtection(k);
+  for(int k=0; k<6; ++k) hf.protection[k] = heroProtection(k);
   {
     // the hero's protection as the scripts give it, once per change (GetProtection 0x1002de50 for the blows,
     // GetProtectionForHUD 0x1002ea60 for the view)

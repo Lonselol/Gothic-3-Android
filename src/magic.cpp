@@ -854,6 +854,15 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
     if(a.wave && a.inner!=0.f && d2<=a.inner*a.inner) continue;
     c.emplace_back(i,std::sqrt(d2));
     }
+  if(a.owner>=0 && size_t(a.owner)<npcs.size() && fightImpl && !fightImpl->heroDead &&
+     fightImpl->hero!=combat::kNone &&
+     g3::rules::areaSpellMayHitHero(a.owner,npcs[size_t(a.owner)].ally || npcs[size_t(a.owner)].militia ||
+                                            npcPartyMember(size_t(a.owner)) || npcs[size_t(a.owner)].summoned)) {
+    const Float3 d = hero-a.pos;
+    const float d2 = d.x*d.x+d.y*d.y+d.z*d.z;
+    if(d2<=a.radius*a.radius && (!a.wave || a.inner==0.f || d2>a.inner*a.inner))
+      c.emplace_back(size_t(-1),std::sqrt(d2));
+    }
   if(c.empty()) {
     if(a.wave) {
       if(onLog) onLog("magic: " + a.name + " (" + a.state + ") no one left in " + std::to_string(int(a.radius)) + " cm after " +
@@ -882,7 +891,8 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
   const size_t i = c[who].first;
   ++a.hits;
   if(i==size_t(-1)) {
-    if(onLog) onLog("magic: " + a.name + " (" + a.state + ") strikes the hero " + std::to_string(int(c[who].second)) + " cm from its centre: DoDamage " + std::to_string(dmg));
+    if(onLog) onLog("magic: " + a.name + " (" + a.state + ") strikes the hero " + std::to_string(int(c[who].second)) +
+                    " cm from its centre: DoDamage " + std::to_string(dmg) + " type " + std::to_string(a.damageType));
     areaHitHero(a,dmg);
     return;
     }

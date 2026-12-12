@@ -76,6 +76,9 @@ inline int protectionKind(int damageType) {
 inline bool burnFreezeImmune(int species) {
   return species==3 || species==4 || species==7 || species==48 || species==49 || species==52;
   }
+inline bool areaSpellMayHitHero(int owner, bool ownerOnPlayerSide) {
+  return owner>=0 && !ownerOnPlayerSide;
+  }
 inline bool isBig(int species) { return species==7 || species==21 || species==52; }
 // ZS_Freeze picks eff_magic_icespell_target_0N / _burst_0N: 1 for humanoids (0x10010f20: 0 human, 5 orc) and the
 // ambient creatures (0x10010140), else 3 for the large ones (0x10057ec0), else 2
@@ -785,6 +788,14 @@ inline int speciesAttitude(int self, int selfAlignment, int other, bool otherIsP
 inline bool dropsFromHand(int useType) {
   switch(useType) {
     case 2: case 3: case 5: case 6: case 9: case 0xc: case 0x18: case 0x33: case 0x34: return true;
+    default: return false;
+    }
+  }
+
+// FUN_10002af0 / FUN_10002d30: these right-hand use types require an empty second hand.
+inline bool requiresEmptyOffHand(int useType) {
+  switch(useType) {
+    case 3: case 5: case 6: case 8: case 0xc: case 0x33: case 0x34: return true;
     default: return false;
     }
   }

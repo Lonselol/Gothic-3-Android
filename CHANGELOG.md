@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 894: Ochrony bohatera przed ogniem, lodem i błyskawicami są przekazywane do walki i uwzględniane przy obliczaniu obrażeń.
+- Fix 893: Ekwipowanie respektuje wymóg pustej drugiej ręki, a tarcza jest łączona tylko z bronią jednoręczną. Brak uzbrojenia NPC z zestawu skarbów uzupełniają statystyki broni z szablonu; nie zastępują one znalezionej broni, gdy nie załaduje się jej model. Log oznacza brak `DamageType` w szablonie.
+- Fix 892: Czary obszarowe NPC uwzględniają bohatera jako cel, gdy rzucający jest wrogi; czar bohatera nie trafia jego samego. Parada czaru działa też u maga NPC z kosturem (`gEClass` 1, `UseType` 0xc/0xf). NPC nadal nie wybiera sojusznika do `MagicHealOther`, bo kryteriów wyboru nie potwierdzono w DLL.
 - Fix 891: Naprawa kompilacji po Fix 890: `World::updateEffectAudio` stała wewnątrz anonimowej przestrzeni nazw w `world.cpp` (błąd „cannot define or redeclare … here”), a strefy szumu wody używały nieistniejącego `Cell::WaterSoundZone` zamiast `World::WaterSoundZone`.
 - Fix 890: Dźwięki efektów respektują `TimeOffset`; działają polecenia `PlayVoice` i `MusicTrigger`. Dodano kroki humanoidalnych NPC oraz szum brzegu, fal i rzek ze stref `gCWaterZone_PS`.
 - Fix 889: Komunikaty `PrintGameMessage` są wyświetlane w kolejce HUD przez 3 sekundy. Wpisy `AddQuestLog` trafiają do dziennika po zakończeniu informacji i są dzielone według separatora `#`.

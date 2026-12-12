@@ -20,10 +20,13 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[brak] Magia – dalsze części (Fix 691–699 dały rzucanie z paska, pociski, `MagicInstant`, przywołania i czary obszarowe;
   Fix 744–757 `CanCast` (z `Spl_AnimalForm` i `Spl_DuskToDawn`), PowerCast przez przytrzymanie, `PS_Magic_Reload`, `FlameSword`, mgłę, światło,
   bańkę czasu (także dla bohatera), sen i ogłuszenie z potknięciem, pogodę `Wth_Hailstorm`, stan `PS_Magic` / `_Jump` / `_Sneak`,
-  `PS_Magic_Summon_Abort`, rzucanie z księgi zaklęć).** Brak: parada kosturem (`PS_Magic_StaffParade`, `CanParadeMagic`, `HasStaffMagicParade` – bohater od
-  Fix 790, NPC nie), `ZS_Misted` nie odgrywa `_AI_StandUp` i obrotu ku rzucającemu, `FAI_Misted` tylko jako „nie podchodzi,
+  `PS_Magic_Summon_Abort`, rzucanie z księgi zaklęć; Fix 892 dodał brakujące cele bohatera czarów obszarowych i warunek
+  parady kosturem NPC).** Brak: `ZS_Misted` nie odgrywa `_AI_StandUp` i obrotu ku rzucającemu, `FAI_Misted` tylko jako „nie podchodzi,
   bije w zasięgu” (bez Cast / Shoot w 700 cm), `ZS_FetchWeapon` po śnie tylko jako wpis w logu, przywoływanie stworzeń
-  przez NPC (`MagicSummonDemon` …). Przemiany i wędrówka duszy: Fix 724–743, czary NPC: Fix 776, 781.
+  przez NPC (`MagicSummonDemon` …), oraz wybór przez NPC-czarodzieja celu-sojusznika dla `MagicHealOther` (obecna SI
+  wybiera cel walki; kryteria selekcji sojusznika nie są odczytane). Ochrona bohatera od ognia, lodu i błyskawic (Fix 894) jest
+  liczona z jego sześciu statystyk; ochrony żywiołowe NPC i stany podpalenia/zamrożenia bohatera po czarach NPC
+  pozostają niezaimplementowane. Przemiany i wędrówka duszy: Fix 724–743, czary NPC: Fix 776, 781.
   **[zgad]**: `ShootVelocity` x100 cm/s (bez niej 2000); `FindSpawnPose` (miejsce przywołania: 2 m od bohatera, kilku w kole);
   stan `ZS_*` encji czaru szukany wśród napisów jej szablonu; ciało przywołańca z postaci świata o tej nazwie albo
   `G3_<Słowo>_Body_01`; promień mgły (1000 cm, gdy DLL nie podaje `DAT_10107680`); tor światła (50 cm, 220 cm nad bohaterem);
@@ -188,6 +191,28 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - obrażenia w oknie (`OnPlayerGetDamage`);
   - szybkie sloty (`OnPlayerAssignStackKey`, `OnPlayerUseQuickSlot`), mikstury (`OnPlayerPotionQuickUse`);
   - `OnPlayerCanTransfer`.
+
+  Z analizy `ekwipunek.txt`:
+  - **[zrobione, częściowo]** Wybór strzał i bełtów w kolejności z `FUN_10002af0`, komunikat `MissingItem`,
+    nakładanie `ModAttrib` przedmiotów zużywalnych, blokada otwierania HUD podczas animacji jedzenia/picia,
+    generowanie łupów skrzyń i ciał oraz podstawowe liczenie kradzieży i percepcja świadków już działają.
+  - **[zrobione]** Przy założeniu łuku, kuszy, broni dwuręcznej, kostura, pięści lub specjalnej broni prawidłowo
+    zdejmowana jest założona tarcza; tarcza nie daje się założyć do broni innej niż jednoręczna.
+  - **[zrobione, ograniczone danymi]** Stworzenia bez broni z zestawu skarbów dostają ukryte statystyki broni
+    naturalnej (`Fist`, `TrollFist`, miecz demona lub topór ogra), jeśli jej szablon znaleziono w danych gry.
+    Znalezionych statystyk broni nie zastępuje fallback, gdy nie udało się załadować jej modelu; brakujący
+    `DamageType` jest jawnie logowany, a istniejący typ obrażeń pozostaje bez zmian.
+  - **[brak]** Dwie bronie jednoręczne z `Perk_1H1H_1`: model ekwipunku i walka obsługują tylko jedną broń oraz
+    tarczę; nie znamy pełnej tabeli kompatybilności `FUN_10002d30`.
+  - **[brak]** Losowe narzędzia niewolników/robotników przy aktywacji enklawy: brakuje potwierdzonego warunku
+    wyzwolenia tego `AssureItems` i źródłowego generatora losowego; rutynowe narzędzia pracy są już rysowane.
+  - **[brak]** `PS_MagicPotion` dla mikstur z czarem; zwykłe modyfikatory przedmiotów są stosowane, ale nie odtwarzają
+    osobnego stanu mikstury magicznej.
+  - **[częściowo]** Łupy czytają `TreasureSet1..5` i zakres `MinTransferStacks..MaxTransferStacks`; rozkłady
+    `Mining`, `Pickpocket` i handlowe mają osobne ścieżki, ale nie zweryfikowano wszystkich pozostałych rozkładów
+    w `GeneratePlunderInvFromTreasureSets`.
+  - **[częściowo]** Liczniki enklaw i ostrzeżenia straży są przekazywane skryptom gry, gdy DLL jest dostępna;
+    progi i eskalacja do statusu przestępcy nie mają niezależnego fallbacku portu.
 
   Zostało:
   - **[brak]** Osobne okno mapy (`PlayerOpenMap`, strona 1): port otwiera Dokumenty; mapa jest widoczna na stronie

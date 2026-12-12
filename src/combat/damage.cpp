@@ -23,7 +23,7 @@ int combat::blowDamage(const DamageInput& in, bool alt) {
   // fists and none: Impact)
   const int dt = in.weapon && !in.weapon->fist ? in.weapon->damageType : 1;
   const int kind = rules::protectionKind(dt);
-  const int prot = kind<3 ? v.protection[kind] : 0;
+  const int prot = kind<6 ? v.protection[kind] : 0;
   // the alternative balance takes the protection off as a number only for the hero struck not from afar (a bow is
   // gEUseType 5, a crossbow 6 in the templates of the game; their damage Missile 3)
   const bool ranged = in.weapon && !in.weapon->fist && (in.weapon->useType==5 || in.weapon->useType==6);
@@ -40,7 +40,7 @@ std::string combat::protectionNote(const DamageInput& in, bool alt) {
   const int kind = rules::protectionKind(dt);
   const bool ranged = in.weapon && !in.weapon->fist && (in.weapon->useType==5 || in.weapon->useType==6);
   const bool asNumber = alt && in.victim->hero && !ranged;
-  return std::string(", protection ") + nm[kind] + " " + std::to_string(kind<3 ? in.victim->protection[kind] : 0) +
+  return std::string(", protection ") + nm[kind] + " " + std::to_string(kind<6 ? in.victim->protection[kind] : 0) +
          (asNumber ? " taken off as a number (alternative balance)" : "%") + " (damage type " + std::to_string(dt) + ")";
   }
 

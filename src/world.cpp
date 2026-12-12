@@ -4444,6 +4444,36 @@ const World::MotionSet* World::setOf(const NpcChar& c) const {
 // The weapon of a character: the first item of its weapon treasure sets (TS_Weaponry_*) that has a model and damage
 void World::armNpc(Npc& n) {
   n.armed = true;
+  auto assureNaturalWeapon = [&]() {
+    if(n.e.kind.empty())
+      return;
+    const std::string actor = g3::lowerName(n.e.name);
+    const std::string kind = g3::lowerName(n.e.kind);
+    const char* item = "Fist";
+    if(actor.find("troll")!=std::string::npos || kind.find("troll")!=std::string::npos)
+      item = "TrollFist";
+    else if(actor.find("demon")!=std::string::npos || kind.find("demon")!=std::string::npos)
+      item = "It_2H_DemonSword_01";
+    else if(actor.find("ogre")!=std::string::npos || kind.find("ogre")!=std::string::npos)
+      item = "It_Axe_OgreMorningStar_01";
+    const auto* t = findItemTemplate(item);
+    if(t==nullptr || t->damage<=0) {
+      if(onLog) onLog("npc " + n.e.name + ": natural weapon template " + item +
+                      (t==nullptr ? " not found" : " has no DamageAmount") + "; keeping existing combat stats");
+      return;
+      }
+    n.weaponDamage = t->damage;
+    n.weaponUseType = t->useType;
+    if(t->damageType>0)
+      n.weaponDamageType = t->damageType;
+    if(onLog) {
+      const std::string damageType = t->damageType>0 ? std::to_string(t->damageType) :
+                                     "unavailable; retained " + std::to_string(n.weaponDamageType);
+      onLog("npc " + n.e.name + ": hidden natural weapon " + t->name + ", DamageAmount " +
+            std::to_string(t->damage) + ", template DamageType " + damageType +
+            " (AssureItems; item template values)");
+      }
+    };
   // its template: <folder>_<name>.tple with a character in it (Level of gCNPC_PS). Not the treasure set of the same
   // ending: Trophies_Monster_TS_Trophy_Wolf.tple ends like Wolf_Wolf.tple and came first
   const std::string me = "_" + g3::lowerName(n.e.name) + ".tple";
@@ -4453,8 +4483,10 @@ void World::armNpc(Npc& n) {
     auto d = vfs.read(f);
     if(g3::npcTemplateLevel(d)>=0) { tdata = std::move(d); break; }
     }
-  if(tdata.empty())
+  if(tdata.empty()) {
+    assureNaturalWeapon();
     return;
+    }
   if(n.level<0) n.level = g3::npcTemplateLevel(tdata);
   if(n.levelMax<0) n.levelMax = g3::templateLong(tdata,"LevelMax");
   n.voice = g3::templateText(tdata,"Voice");
@@ -4508,6 +4540,7 @@ void World::armNpc(Npc& n) {
     onLog("npc " + n.e.name + ": " + std::to_string(n.healthPotions) + " It_Potion_Health in its treasure sets (ZS_Attack_DrinkPotion)");
     if(n.npcClass<0) onLog("npc " + n.e.name + ": gEClass Class is unavailable; health potion use is skipped");
     }
+  bool weaponTemplateFound = false;
   for(auto& ts:g3::npcTemplateTreasure(tdata)) {
     const std::string lts = g3::lowerName(ts);
     if(lts.find("weaponry")==std::string::npos)
@@ -4519,6 +4552,7 @@ void World::armNpc(Npc& n) {
       for(auto& g:g3::treasureGuids(d)) {
         auto it = itemsByGuid.find(g);
         if(it==itemsByGuid.end() || it->second.mesh.empty() || it->second.damage<=0) continue;
+        weaponTemplateFound = true;
         if(it->second.useType==5 || it->second.useType==6) {
           // a bow (UseType 5) or a crossbow (6): FAI_Ranged / ZS_Attack_Shoot - the A.I. shoots with it
           n.rangedKind = it->second.useType-4; n.rangedDamage = it->second.damage; n.rangedName = it->second.name;
@@ -4538,6 +4572,8 @@ void World::armNpc(Npc& n) {
         if(n.weapon) return;
         }
       }
+    if(!n.weapon && !weaponTemplateFound)
+      assureNaturalWeapon();
     }
   }
 

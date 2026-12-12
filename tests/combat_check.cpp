@@ -139,6 +139,12 @@ int main() {
     std::fprintf(stderr,"diagonal slash rotation failed\n");
     return 1;
     }
+  expect(g3::rules::requiresEmptyOffHand(3) && g3::rules::requiresEmptyOffHand(5) &&
+         g3::rules::requiresEmptyOffHand(6) && g3::rules::requiresEmptyOffHand(8) &&
+         g3::rules::requiresEmptyOffHand(0xc) && g3::rules::requiresEmptyOffHand(0x33) &&
+         g3::rules::requiresEmptyOffHand(0x34) && !g3::rules::requiresEmptyOffHand(2) &&
+         !g3::rules::requiresEmptyOffHand(9),
+         "two-handed, ranged, staff, fist and special weapons require the second hand empty");
   {
     using g3::rules::shouldDrinkHealthPotion;
     expect(shouldDrinkHealthPotion(0,39,1,701.f,700.f,true,true),
@@ -155,6 +161,12 @@ int main() {
            !shouldDrinkHealthPotion(3,39,0,701.f,700.f,true,false) &&
            !shouldDrinkHealthPotion(3,39,1,700.f,700.f,true,false),
            "unknown class, 40 percent life, no potion, or exactly 700 cm prevents drinking");
+    }
+  {
+    using g3::rules::areaSpellMayHitHero;
+    expect(areaSpellMayHitHero(3,false),"an enemy NPC's area spell may include the hero");
+    expect(!areaSpellMayHitHero(-1,false) && !areaSpellMayHitHero(3,true),
+           "the hero's own spell and an allied NPC's spell do not target the hero");
     }
   std::printf("-- NPC combat speed modifiers\n");
   {
@@ -1669,6 +1681,15 @@ int main() {
     const float lost = before-d.cs.resources(d.orc)->hp();
     std::printf("  outcome %s, lost %.0f\n",outcomeName(o),lost);
     expect(o==Outcome::Hit && lost>0.f && lost<=180.f,"a spell's blow: (min(blow,100) x 2) + that x INT/100, less the protection");
+    auto resistant = std::make_unique<Duel>(5000,80.f,false);
+    resistant->cs.setData(resistant->hero,h);
+    FighterData fireResistant; fireResistant.name = "FireResistant"; fireResistant.team = 1;
+    fireResistant.hpMax = 5000; fireResistant.protection[3] = 50;
+    resistant->cs.setData(resistant->orc,fireResistant);
+    const float resistantBefore = resistant->cs.resources(resistant->orc)->hp();
+    resistant->cs.missileHit(resistant->hero,resistant->orc,fire,1.f,false,Vec3{0,100,120},Vec3{0,0,1},true,30);
+    expect(resistantBefore-resistant->cs.resources(resistant->orc)->hp()<lost,
+           "a fire spell uses the victim's Fire protection");
     Duel k(10,80.f,false);
     FighterData pp; pp.name = "Peasant"; pp.hpMax = 10; pp.team = combat::kBystanders; pp.attitudeToHero = 2;
     k.cs.setData(k.orc,pp);
@@ -1676,6 +1697,28 @@ int main() {
     expect(o2==Outcome::Killed,"a spell kills even a peaceful person (IsDeadlyDamage: a spell is deadly)");
   }
 
+  std::printf("-- a spell's parade (CanParadeMagic 0x1000dd70)\n");
+  {
+    WeaponData spell; spell.fist = false; spell.damage = 40; spell.damageType = 4;
+    {
+      auto d = std::make_unique<Duel>(5000,80.f,false);
+      FighterData mage; mage.name = "Mage"; mage.kind = "orc"; mage.species = 5; mage.level = 10;
+      mage.strength = 60; mage.hpMax = 5000; mage.team = 1; mage.attitudeToHero = 4;
+      mage.staffParade = true;
+      d->cs.setData(d->orc,mage);
+      d->cs.input(d->orc,Action::BlockPress);
+      d->run(0.6f);
+      const auto parried = d->cs.missileHit(d->hero,d->orc,spell,1.f,false,Vec3{0,100,120},Vec3{0,0,1},true,30);
+      expect(parried==Outcome::Blocked,"a mage with HasStaffMagicParade stops a spell while holding the parade");
+      }
+    {
+      auto ordinary = std::make_unique<Duel>(5000,80.f,false);
+      ordinary->cs.input(ordinary->orc,Action::BlockPress);
+      ordinary->run(0.6f);
+      const auto hit = ordinary->cs.missileHit(ordinary->hero,ordinary->orc,spell,1.f,false,Vec3{0,100,120},Vec3{0,0,1},true,30);
+      expect(hit==Outcome::Hit,"a held ordinary parade without a staff does not stop a spell");
+      }
+    }
   std::printf("-- an area spell (MagicAreaDamageTick -> DoDamage: the damager is no projectile, 0x1002af20 false)\n");
   {
     Duel d(5000,80.f,false), e(5000,80.f,false);

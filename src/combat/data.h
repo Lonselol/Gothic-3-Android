@@ -76,8 +76,7 @@ struct FighterData {
   int   dexterity  = 10;         // the hero: DEX (AssessHit: half of it on the blow of a projectile)
   int   intelligence = 0;        // the hero: INT (AssessHit: the blow of a spell + blow x INT / 100)
   int   strength   = 10;         // the hero: STR; NPC: rules::npcStrength(current level) - also its blow
-  int   protection[3] = {0,0,0}; // percent against Blade, Impact, Missile (hero: rules::heroProtection; NPC:
-                                 // rules::npcProtection(levelMax))
+  int   protection[6] = {0,0,0,0,0,0}; // percent against Blade, Impact, Missile, Fire, Ice, Lightning
   int   hpMax      = 100;
   int   spMax      = 100;
   bool  canParade  = true;       // CanParade of the scripts: people, orcs, skeletons, zombies, minecrawlers

@@ -2410,6 +2410,15 @@ każdy z bitów 0x20, 0x40, 0x80 – ten sam wynik co `GetQualityBonus`.
 - gracz ma status 0x80 (duch, `MagicSoulTravel`);
 - skąd = gracz, a dokąd ma `PSNavigation` (postać).
 
+**Ręce i broń (`FUN_10002d30`).** Przy założeniu broni wymagającej pustej drugiej ręki port zdejmuje założoną
+tarczę: `UseType` 3, 5, 6, 8, 0xc, 0x33 i 0x34. Tarcza (`UseType` 9) jest dopuszczona tylko z jednoręczną bronią
+(`UseType` 2) albo bez broni. Druga broń jednoręczna z perkiem `Perk_1H1H_1` nie jest obsługiwana: obecny model
+postaci ma tylko prawą broń i tarczę na lewej ręce, a pełna tabela `FUN_10002d30` nie jest odczytana.
+
+**Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
+broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej
+statystyk. Brak `DamageType` w szablonie jest odnotowany w logu; kod zachowuje dotychczasowy typ obrażeń.
+
 **Szybkie sloty – przypisanie (`OnPlayerAssignStackKey` 0x1006b900).**
 - Wolno tylko z `gEUseType`: 1H, 2H, Arrow, Bow, CrossBow, Bolt (2–7), Shield 9, Staff 12, Cast 15, Potion…Bowl
   (16–23), Torch 24, Smoke 32, Letter 44, Halberd 51, Axe 52.
@@ -2996,9 +3005,13 @@ Szybkość ruchu `FUN_100042a0`: zwykły balans – napinanie kuszy (0x2b) gracz
 - parada pocisku: tylko z tarczą (`FUN_100040f0(9,2)`), parada trzymana (`FUN_1000d870`), strzelający w polu widzenia
   (`FUN_1000de80`); koszt wytrzymałości = cały cios (z `Perk_Shield_2` połowa), potem `ParadeStumble`;
 - `IsDeadlyDamage`: pocisk-przedmiot zabija, pocisk typu Impact (strzała tępa) człekokształtnego tylko ogłusza;
-- ochrona: Missile (gEDamageType 3) procentowo, także w alternatywnym balansie;
+- ochrona (Fix 894): typy obrażeń 1–6 wybierają odpowiednio Impact, Blade, Missile, Fire, Ice i Lightning (`GetProtection`
+  0x1002de50); bohater przekazuje do walki wszystkie sześć obliczonych ochron, również żywiołowych;
 - `CanBePoisoned`: pocisk dystansowy zatruwa przy jakości 0x4 (`PoisonArrow`); `CanBurn`: jakość 0x8 i
   `HitMultiplier ≥ DAT_10107468`.
+
+Ochrony Fire/Ice/Lightning NPC nie są jeszcze odczytywane z danych postaci. Stany podpalenia i zamrożenia po trafieniu
+czarem NPC nie są też stosowane do bohatera; efekty na NPC są obsługiwane w `missileStrike`.
 
 Port (Fix 658–662):
 - Fix 658: zestawy ruchów łuku i kuszy, dobycie lewą ręką na `Slot_Bow`/`Slot_CrossBow` ↔ `Slot_LeftHand_Weapon`,
@@ -3197,6 +3210,9 @@ promień, obrażenia w środku, na brzegu}`:
 - fala: bez tych w promieniu wewnętrznym (gdy ≠ 0). Pusto → 0 i stan przechodzi w `ZS_Decay`. Inaczej najbliższy,
   obrażenia `round(środek + odl / promień × (brzeg − środek))`, promień wewnętrzny = odl + 5 (0x10107540);
 - deszcz: `los(100) > szansa + min(5 × liczba, 70)` → nic; inaczej losowy cel, `los(los) + podstawa`;
+- czar NPC w walce uwzględnia też bohatera w zasięgu, jeśli rzucający nie należy do drużyny gracza; czar bohatera
+  i czar sprzymierzeńca nie dodają bohatera jako celu. Wcześniej `areaHitHero` istniała, ale lista kandydatów nigdy
+  nie zawierała bohatera.
 - `Entity::DoDamage(cel, encja, obrażenia, rodzaj)` → `gCEntity::DoDamage` (`Game.dll` 0x100666d0) ustawia
   `DamageAmount` i `DamageType` encji i woła `OnDamage` celu: `AssessHit` z encją czaru jako zadającym (czar, nie pocisk:
   0x1002af20 sprawdza własność pocisku, więc bez `min(cios,100) × 2`).
@@ -3835,9 +3851,9 @@ potem `AssessAgressor`. W porcie wpięte w obsługę zachwiania w `fight.cpp`.
 **Parada magii kosturem (Fix 790):** `HasStaffMagicParade` (0x1000dc20): kostur (para typów użycia 0xc, 0xf) i bohater z
 `Perk_StaffMagic` albo NPC o `gEClass` 1. `CanParadeMagic` (0x1000dd70): to + parada trzymana (`IsInParadeMode`) + atakujący
 w polu widzenia. W `AssessHit` czar zatrzymany tak kosztuje cały cios (bez połowy, bez bonusu tarczy), potem `ZS_ParadeStumble`.
-Port: `FighterData::staffParade` (bohater: `Perk_StaffMagic` i kostur 0xc w ręce – kostur działa w porcie jak broń 1H, jego
-ruchy `Hero_*_Staff_Cast` nie są użyte), `CombatSystem::resolve` dla pocisku czaru. NPC: brak (port nie zna `gEClass` NPC
-ani nie rzuca czarów NPC). Opcja +0x1ea (przeliczenie przez `FUN_10033720`) nie przeniesiona.
+Port: `FighterData::staffParade` (bohater: `Perk_StaffMagic` i kostur 0xc w ręce; NPC: `gEClass` 1 i kostur
+`UseType` 0xc albo 0xf w ręce), `CombatSystem::resolve` dla pocisku czaru. Log walki potwierdza aktywny warunek
+`HasStaffMagicParade` dla maga NPC. Opcja +0x1ea (przeliczenie przez `FUN_10033720`) nie przeniesiona.
 
 **Skradanie (Fix 785, 786, 791, 792):** zestawy `Hero_Sneak_Bow_None` / `_Bow_Arrow` / `_CrossBow_None` / `_CrossBow_Bolt`
 (amunicja na cięciwie), `Hero_Sneak_Staff_None` (kostur 0xc), `Hero_Sneak_Torch_None` (pochodnia 0x18 w ręce); `None_Cast` i

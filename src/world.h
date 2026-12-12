@@ -374,7 +374,7 @@ class World {
     void rangedReset();                       // a game loaded: no projectile, nothing aimed
     struct HeroFight {
       int   level = 1, strength = 10, dexterity = 10, intelligence = 0, fightLevel = 0;
-      int   protection[3] = {0,0,0};     // blade, impact, missile (percent)
+      int   protection[6] = {0,0,0,0,0,0}; // blade, impact, missile, fire, ice, lightning (percent)
       float hp = 100, hpMax = 100, sp = 100, spMax = 100;
       int   weaponDamage = 0, damageType = 2, useType = 0;   // useType: gEUseType of the weapon (2 1H, 3 2H ...)
       std::string weaponMesh;
