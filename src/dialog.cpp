@@ -72,6 +72,19 @@ bool Dialogs::allSingleDeliveries(const QuestDef& q, const std::function<bool(co
   return true;
   }
 
+std::vector<std::string> Dialogs::questLogTextParts(const std::string& text) {
+  std::vector<std::string> parts;
+  size_t begin = 0;
+  while(begin<text.size()) {
+    const size_t end = text.find('#',begin);
+    const std::string part = text.substr(begin,end==std::string::npos ? std::string::npos : end-begin);
+    if(!part.empty()) parts.push_back(part);
+    if(end==std::string::npos) break;
+    begin = end+1;
+    }
+  return parts;
+  }
+
 bool Dialogs::has(const std::string& owner) const {
   return byOwner.find(lower(owner))!=byOwner.end();
   }

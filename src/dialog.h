@@ -93,6 +93,7 @@ class Dialogs {
     bool   prerequisitesDone(const std::string& quest, const State& st) const;
     bool   overtime(const std::string& quest, const State& st) const;
     static bool allSingleDeliveries(const QuestDef& quest, const std::function<bool(const std::string&)>& matches);
+    static std::vector<std::string> questLogTextParts(const std::string& text);
     size_t size() const { return infos.size(); }
     bool   has(const std::string& owner) const;
     // all the infos of an owner, open or not

@@ -240,6 +240,8 @@ class Viewer final : public Tempest::Window {
       std::string            speaker, text;
       float                  t = 0, dur = 0;
       bool                   endAfter = false;
+      struct QuestLogEntry { std::string quest, speaker, text; };
+      std::vector<QuestLogEntry> questLogPending;
       std::vector<const g3::Info*> choices;          // shown when nothing is told
       Tempest::SoundEffect   voice;
       float                  camA = 0;                // the camera going slowly round the two
@@ -268,6 +270,8 @@ class Viewer final : public Tempest::Window {
     void                     talkBeginObject(const std::string& owner, const std::string& title, const Float3& pos);
     Float3                   talkPos() const;   // where the one talked to stands (a person or an object)
     void                     talkStart(const g3::Info* in);
+    void                     flushQuestLog();
+    void                     addQuestLog(const std::string& quest, const std::string& speaker, const std::string& text);
     bool                     scriptCommand(const g3::InfoLine& l);
     // a Teach info chosen (gCInfo_PS::OnEndInfo case 16, Game 0x101c16f8): the perk or spell learned (LP - its
     // LearnPoints) or the attribute raised (TeachAttribValue, x4 for HP/MP/SP; LP - TeachAttribValue); false when

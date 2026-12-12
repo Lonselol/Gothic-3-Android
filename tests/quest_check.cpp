@@ -35,6 +35,14 @@ int main() {
           !g3::bookVoiceFile("svm_player_bookofflood_08_english.ogg","bookofflood_08","polish"),
           "unrelated SVM was matched");
     }
+  {
+    check(Dialogs::questLogTextParts("first#second#third")==std::vector<std::string>{"first","second","third"},
+          "AddQuestLog did not split its text at #");
+    check(Dialogs::questLogTextParts("single")==std::vector<std::string>{"single"} &&
+          Dialogs::questLogTextParts("first##third")==std::vector<std::string>{"first","third"} &&
+          Dialogs::questLogTextParts("").empty(),
+          "AddQuestLog mishandled a single, empty, or repeated separator");
+    }
 
   Dialogs dialogs;
   dialogs.loadQuest("[Quest]\nName=TestQuest\nType=2\nExperiencePoints=2000\n"

@@ -190,7 +190,8 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - `OnPlayerCanTransfer`.
 
   Zostało:
-  - **[brak]** Mapa świata na stronie zadań (`PlayerOpenMap`; strona 1 portu to dokumenty) – potrzebne zrzuty z PC.
+  - **[brak]** Osobne okno mapy (`PlayerOpenMap`, strona 1): port otwiera Dokumenty; mapa jest widoczna na stronie
+    zadań, ale jej osobny układ wymaga porównania ze zrzutem z PC.
   - **[brak]** `OnToggleQuickSlots` (pokaż/ukryj pasek): port pokazuje pasek zawsze, brak przycisku.
   - **[brak]** Klawisze mikstur 0x2d–0x2f: `potionQuickUse` jest tylko w konsoli (`OnPlayerPotionQuickUse 0..2`), bez
     przycisku na ekranie.
@@ -210,8 +211,8 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
     też tylko w logu.
   - **[brak]** `PSInfoManager::ChildMode` (po udanej wymówce/łapówce false): port nie ma trybu rozmów podrzędnych,
     po rozmowie i tak wraca do wszystkich wyborów.
-  - **[brak]** `AddQuestLog`: gra dopisuje wpis w `gCInfo_PS::OnEndInfo` (Game 0x101c1270; tekst z `#` dzielony na
-    części, nieodczytane do końca), port od razu przy poleceniu.
+  - `AddQuestLog`: wpisy są odkładane do `OnEndInfo` i dzielone po `#`; dokładna obsługa nietypowych pustych części
+    pozostaje do potwierdzenia w DLL.
   - **[zgad]** `CanAttack` bez DLL: przyjmowane true (warunek Animal 36 wtedy zamknięty, `EndDialogTimestamp`
     zapisywany po każdej rozmowie). `HasGuardNews` bez DLL: Type 1 i poziom kradzieży lub morderstw > 0 (bez
     `IsGuard` i bloku SVM `GuardAndBoss`).
@@ -586,6 +587,13 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 
 ## Interfejs i ustawienia
 
+- **[częściowo] Interfejs gry:** natywne strony portu blokują sterowanie i walkę podczas ekwipunku, mapy, dziennika
+  i handlu; kategoria kupca oraz pojedynczy/hurtowy handel są obsługiwane. HUD aktualizuje paski z atrybutów bohatera,
+  pokazuje celownik przy celowaniu, nazwę fokusu i pasek życia przeciwnika w walce. Komunikaty `PrintGameMessage`
+  trafiają teraz do kolejki HUD (maks. 10, `DecayDelaySeconds=3`); zachowane kolory typów są z palety portu.
+  Brakuje wiązań DLL `GUI2::GetActivePage` / `IsAnyPageOpen`, pełnej konfiguracji kanałów `log.ini` (w tym
+  `Battle.L0–L2`) i `PSInfoManager::ChildMode`. `PlayerOpenMap` nadal otwiera stronę Dokumenty; zgodność z osobną
+  stroną Map z gry wymaga potwierdzenia na zrzucie z PC.
 - **[zgad]** Wybór poziomu trudności jest w menu Inne portu, nie w oknie trudności gry (nazwy już z
   `HUD_Difficulty_*`, Fix 541).
 - **[zgad]** Trofea zwierząt (Fix 585): przedmiot z `TS_Trophy_*` tylko przy nauczonych `RequiredSkill1..2` – nasze

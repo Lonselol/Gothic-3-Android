@@ -5725,18 +5725,18 @@ void Viewer::paintHud(Painter& p) {
     p.drawText(int(W*0.5f-tw*0.5f),int(y),toast);
     }
   // the messages of the game (gCGUIManager::PrintGameMessage): the area "Game Messages" 87,308,937,524 of 1024 x 768,
-  // centred lines, the newest at the bottom and the older above; 6 s each, fading in and out, drifting up 20 px/s
+  // centred lines, the newest at the bottom and the older above; DecayDelaySeconds is 3, they drift up 20 px/s
   if(walk && !gameMessages.empty()) {
     const uint64_t now = Application::tickCount();
     gameMessages.erase(std::remove_if(gameMessages.begin(),gameMessages.end(),
-                       [now](const GameMessage& m) { return now>=m.at+6000; }),gameMessages.end());
+                       [now](const GameMessage& m) { return now>=m.at+3000; }),gameMessages.end());
     p.setFont(fontSmall);
     const float k = H/768.f, lineH = 20.f*k;
     const int shown = int(std::min<size_t>(gameMessages.size(),10));
     for(int n=0; n<shown; ++n) {
       const GameMessage& m = gameMessages[gameMessages.size()-1-size_t(n)];
       const float age = float(now-m.at)/1000.f;
-      const float a = std::min({1.f,age/0.3f,(6.f-age)/1.f});
+      const float a = std::min({1.f,age/0.3f,(3.f-age)/1.f});
       const float tw = textW(fontSmall,m.text);
       const float y = 524.f*k-lineH*float(n)-20.f*k*age;
       p.setBrush(Brush(Color(0,0,0,0.7f*a)));
@@ -6412,6 +6412,23 @@ void Viewer::giveItem(const std::string& name, int n) {
 void Viewer::printGameMessage(const std::string& line, int tone) {
   gameMessages.push_back({line,tone,Application::tickCount()});
   if(gameMessages.size()>10) gameMessages.erase(gameMessages.begin());
+  }
+
+void Viewer::addQuestLog(const std::string& quest, const std::string& speaker, const std::string& text) {
+  if(quest.empty())
+    return;
+  for(auto& part:Dialogs::questLogTextParts(text))
+    talk.questLogPending.push_back({quest,speaker,part});
+  }
+
+void Viewer::flushQuestLog() {
+  if(talk.questLogPending.empty())
+    return;
+  for(auto& entry:talk.questLogPending)
+    talkState.log[entry.quest].emplace_back(entry.speaker,entry.text);
+  if(world!=nullptr && world->onLog)
+    world->onLog("quest-log: committed " + std::to_string(talk.questLogPending.size()) + " AddQuestLog entries after OnEndInfo");
+  talk.questLogPending.clear();
   }
 
 void Viewer::giveXp(int amount) {
@@ -7373,7 +7390,7 @@ void Viewer::scriptSelfTest() {
     if(which==4) stats.mana = std::clamp(float(v),0.f,stats.manaMax);
     };
   host.gameMessage   = [this,log](const std::string& t, int type) {
-    toast = t;
+    printGameMessage(t,type);
     log("scriptdll: PrintGameMessage (" + std::to_string(type) + "): " + t);
     };
   host.lookAt        = [this](size_t n, ScriptDll::V3 p) { world->npcFace(n,Float3{p.x,p.y,p.z}); };
@@ -8838,6 +8855,7 @@ void Viewer::storyUpdate() {
         }
       const int qs = Dialogs::told(*in,talkState);
       if(qs>=0) questChanged(in->quest,qs);
+      flushQuestLog();
       if(world->onLog) world->onLog("story: info of sh " + in->name + " carried out:" + (done.empty() ? std::string(" nothing") : done));
       }
     if(waiting!=shWaiting) {
@@ -9736,9 +9754,12 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     if(world->onLog) world->onLog("reputation " + l.id1 + ": " + std::to_string(talkState.reput[g3::lowerName(l.id1)]));
     }
   else if(c=="addquestlog") {
-    // a line into the log of a quest (ID1), its text (Text) as the lines of the talks
-    if(!l.id1.empty() && !l.text.empty())
-      talkState.log[l.id1].emplace_back(l.entity1.empty() || lowerEq(l.entity1,"npc") ? talk.owner : l.entity1,l.text);
+    // OnEndInfo writes each # separated Text part into the quest log.
+    if(!l.id1.empty() && !l.text.empty()) {
+      const std::string speaker = l.entity1.empty() || lowerEq(l.entity1,"npc") ? talk.owner :
+                                  lowerEq(l.entity1,"player") ? "player" : l.entity1;
+      addQuestLog(l.id1,speaker,l.text);
+      }
     }
   else if(c=="playsound") {
     // a sound of the game by its name (ID1)
@@ -10202,6 +10223,7 @@ void Viewer::talkNext() {
       questChanged(in.quest,qs);
     questAfterInfo(in);
   }
+  flushQuestLog();
   talk.info = nullptr;
   // gCInfoManager_PS::OnInfoScriptFinished (Game 0x101cd5a0): after an info of the conditions End 51, NothingToSay
   // 50, Trade 17 or MasterThief 23 (or of the type 0) EndInfoManager - the talk is over (Fix 845; before: the
@@ -10287,6 +10309,7 @@ void Viewer::dialogCamera(float dt) {
   }
 
 void Viewer::talkEnd() {
+  flushQuestLog();
   if(world!=nullptr)
     world->npcSpeak(talk.npc,{});
   if(sleepStep==11 && world!=nullptr) {

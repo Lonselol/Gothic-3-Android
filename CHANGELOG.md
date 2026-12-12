@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 889: Komunikaty `PrintGameMessage` są wyświetlane w kolejce HUD przez 3 sekundy. Wpisy `AddQuestLog` trafiają do dziennika po zakończeniu informacji i są dzielone według separatora `#`.
 - Fix 888: Siatki postaci zachowują teraz wszystkie 17 wpływów kości na wierzchołek, zamiast ograniczać ich liczbę do 8. Utrata wag przy ramionach i stawach rozciągała lub przesuwała fragmenty modeli postaci. Dodano test przekazania 17. wpływu kości do skórzowania.
 - Fix 887: NPC używają mikstur leczenia podczas walki według progu życia, klasy, odległości i broni celu. Mikstury są zużywane, a HP zwiększa wartość `ModAttrib`; brak odczytanej klasy jest widoczny w logu.
 - Fix 886: Rutyny odczytują `AnchorPoint` punktów interakcji. Przy celu z kotwicą NPC szuka wolnego punktu tej kotwicy, a `HaveABreak` wraca do rutyny zamiast robić przerwę. Bez kotwicy zachowane jest dotychczasowe wyszukiwanie w promieniu 1000 cm.
