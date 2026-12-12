@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 884: Wytrzymałość bohatera zmienia się raz na sekundę jak w `OnTick` (`Script_Game.dll` 0x100b0ef0 / 0x100b0520): sprint −10 (z `Perk_Sprinter` −5), skok 0, w pozostałych przypadkach +10. Sprint wcześniej nic nie kosztował: ubytek w każdej klatce był mniejszy niż próg wymiany z systemem walki i ginął nadpisany jego wartością. Własne odnawianie systemu walki (18/s po 0,8 s, szybsze w postawie, wolniejsze przy paradzie) było nasze. Postacie odnawiają teraz 10/s, jak w grze.
 - Fix 883: Strefy SI (`gCAIZone_PS`) są czytane także z plików komórek świata przy ich wczytaniu. W Reddock nie znaleziono ich ani w plikach nawigacji, ani w plikach lokacji, a od nich zależy, czy mieszkańcy obserwują bohatera w swoim domu i czy reagują na kradzież ze skrzyni. Log: `cell …: AI zones (gCAIZone_PS) in the cell's own file: …`.
 - Fix 882: Gdy bohater padnie nieprzytomny, każdy, kto z nim walczy, kończy walkę (`ZS_Attack_End`), chyba że ma powód, by go dobić (`HasAttackReasonToKill`; dobijanie – `FinishingAttack` – port jeszcze nie ma).
 - Fix 881: Ograniczenie ciosu przy `CanBeKilled` = fałsz (najwyżej 30, a cios większy niż reszta życia nie zabiera nic) dotyczy tylko postaci, nie bohatera. Tak jest w `AssessHit` (0x1002cb89 porównuje trafionego z `GetPlayer`). Bohater na poziomie poniżej 3 nie ginie, tylko pada nieprzytomny. Wcześniej stał z 2 punktami życia, dostawał ciosy za 0, a buntownicy bili go bez końca.

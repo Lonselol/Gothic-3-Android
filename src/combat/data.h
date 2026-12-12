@@ -198,9 +198,11 @@ struct Tuning {
   // 0x100401d0..0x10040d10) are another thing (AddStaminaPoints 0) and not in the port
   float costDodge = 10.f;
   float minStaminaToAct = 1.f;        // under it no blow, no jump back
-  float regenPerSec = 18.f;           // as the port's hero now (viewer: 18/s standing and walking) - ours
-  float regenDelay  = 0.8f;           // after spending, before it comes back - GUESSED
-  float regenBlockFactor = 0.25f;     // holding the parade: a quarter of it - GUESSED
+  // Fix 884: OnTick (0x100b0ef0) of every person, once a second: AddStamina of 0x100b0520 = +10 for anyone but the
+  // player, whatever it does (no delay after spending, none slower in the parade - those were ours); taken as 10/s
+  float regenPerSec = 10.f;
+  float regenDelay  = 0.f;
+  float regenBlockFactor = 1.f;
   // the parade. _AI_Parade (0x10046810) plays Parade_Begin; OnAI_Parade (0x10046d80) makes it hold (AniState 4,
   // which IsInParadeMode 0x1000d870 asks) once the state has run 0.5 s (0x10107468; 0.3 s, 0x10107708, with the
   // option byte +0x1eb of the engine setup). Before that a blow goes in as on anyone. No parry window, no counter:
@@ -248,7 +250,7 @@ struct Tuning {
   bool  cleave        = false;        // a blow of the player strikes others in its arc too (false: only his target
                                       // when it is in reach, else the first body met - and that one becomes his target)
   // the jump back needs the whole cost
-  float regenIdleFactor = 1.6f;       // standing in the stance (no blow, no parade): stamina back faster
+  float regenIdleFactor = 1.f;        // (Fix 884: no faster standing in the game's OnTick)
   // optional port approximation: a light hit does not interrupt an ongoing strike
   bool  poiseInStrike = false;
   // the tokens of attacking: how many go for one target at a time (the rest keep distance and circle)

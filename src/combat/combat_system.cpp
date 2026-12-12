@@ -1416,7 +1416,8 @@ void CombatSystem::update(float dt) {
     if(f->state==State::Strike && f->freeze<=0.f && f->t>=f->dur) finishStrike(*f);
   for(auto& f:fighters_) {
     // stamina back: slower holding the parade, faster standing in the stance (the action stopped)
-    if(f->state!=State::Dead) f->res.update(dt,tuning_,f->state==State::Block,f->state==State::Idle);
+    // Fix 884: the player's stamina comes back in the viewer's OnTick (0x100b0520), not here
+    if(f->state!=State::Dead && f->id!=player_) f->res.update(dt,tuning_,f->state==State::Block,f->state==State::Idle);
     f->sinceFought += dt;
     f->paradeT = f->state==State::Block ? f->paradeT+dt : 0.f;
     if(f->res.takeDirty())

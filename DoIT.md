@@ -834,3 +834,6 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[brak]** `ZS_FollowNPC` (postać idzie za inną postacią) i `ZS_TravelToDestination` (`AIMode` 0, `_AI_Goto_Ext` do
   celu) – port ich nie woła.
 - **[zgad]** Wiadomość `WaitPlayerParty` to `GO_SlaveDismiss` – taki klucz podaje DLL, choć nazwa sugeruje niewolnika.
+- **[brak]** Fix 884: w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
+  `Perk_ResistCold`) – port daje wtedy +10. Odnawianie życia (0x100b0360) i many (0x100b0790) z `OnTick` też jeszcze
+  nie są przeniesione (mana w porcie: +0,5/s, nasze).

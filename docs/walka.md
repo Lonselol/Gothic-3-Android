@@ -1526,7 +1526,7 @@ w `Script_Game.dll` / `Game.dll`.
 - **Zmęczenie**:
   - Cios przy SP poniżej kosztu, ale ≥ `minStaminaToAct`, nadal wychodzi, tylko wolniej (`tiredRate` 0,75) i słabiej (`tiredDamage` 0,6).
   - Unik wymaga pełnego kosztu.
-  - W postawie bez akcji (Idle) regeneracja SP jest ×1,6 (`regenIdleFactor`), przy trzymaniu bloku ×0,25.
+  - (Do Fix 884: w postawie bez akcji regeneracja SP ×1,6, przy bloku ×0,25 – nasze; teraz bez mnożników, jak w `OnTick`.)
 - **Parowanie**:
   - Okno parowania to pierwsze 0,2 s podniesienia bloku.
   - Udane parowanie wybija atakującego potknięciem `parryReel` (Stumble, mocniejszym niż szybkie) i daje parującemu okno kontry 0,6 s.
@@ -4655,4 +4655,19 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
   są teraz szukane także w plikach komórek świata przy ich wczytaniu (log `cell …: AI zones …`). Bez strefy z
   właścicielem i `SecurityLevel` ani `AssessPlayerZone` (obserwowanie w domu), ani `IsBotheredByPlayerTheftOf`
   (kradzież ze skrzyni) nie reagują – tak samo w grze.
+
+### Wytrzymałość (Fix 884)
+
+- **Przyczyna braku zużycia:** sprint odejmował 10/s co klatkę w `Viewer::tick` (ok. 0,17 na klatkę), a
+  `fightUpdate` przenosi wartość do systemu walki dopiero przy różnicy > 0,5, a potem nadpisuje nią `stats.sta`. Ubytek
+  każdej klatki znikał, a do tego system walki dodawał własne odnawianie (18/s po 0,8 s – nasze).
+- **W grze:** `OnTick` (0x100b0ef0) każdej postaci co sekundę (gdy AIMode ≠ 9; przy równoważeniu alternatywnym nie przy
+  otwartej stronie GUI) woła `AddStamina` (0x10036900) z wartością 0x100b0520. Dla postaci innej niż gracz: +10. Dla
+  gracza: sprint −10 (`Perk_Sprinter` −5; przy równoważeniu alternatywnym −8 / −4), z `UsedByPlayer` (MagicSpeedUp) −1;
+  skok 0; choroba +1; upał / zimno bez `Perk_ResistHeat` / `Perk_ResistCold` (temperatura miejsca, +0xd0) +2; w
+  pozostałych przypadkach +10. Przy `GuardStatus` 0 (MagicKeepStamina) `AddStamina` nic nie zmienia.
+- **Port:** `Viewer::heroStaminaTick` co sekundę (`heroTickT`); zmiana trafia do `stats.sta` po wymianie z walką, więc
+  walka przejmuje ją w następnej klatce. System walki nie odnawia już wytrzymałości bohatera, a postaciom odnawia
+  10/s bez opóźnienia i bez mnożników. Brak w porcie: choroby i temperatury miejsca (te przypadki dają +10). Log:
+  `stamina: OnTick (0x100b0520) N a second (…), now a/b` przy każdej zmianie wartości.
 

@@ -422,6 +422,9 @@ class Viewer final : public Tempest::Window {
     float                    heroSpellTimer = 0.f, heroKeepStaminaT = 0.f;
     bool                     heroSpeedUp = false;      // PSInteraction UsedByPlayer of the hero (MagicSpeedUp)
     float                    heroTickT = 0.f, heroTickDec = 1.f;   // OnTick of the hero: seconds since the last, DAT_101074d8
+    void                     heroStaminaTick();         // Fix 884: AddStamina of OnTick (0x100b0520)
+    float                    staTickDelta = 0.f;
+    int                      staTickLogged = 99;
     bool                     sprintCostLogged = false;
     float                    sprintCostLast = 0.f;
     std::set<std::string>    deadlyLogged;       // IsDeadlyDamage of the script: the pairs already in the log

@@ -599,27 +599,10 @@ void Viewer::tick(float dt) {
   if(walk) {
     (void)overshoot;   // the stick past its edge does not sprint: the sprint button does
     // stamina: sprinting uses it (out of it: the sprint ends), standing and walking bring it back
-    if(sprintOn && heroSpeed>30.f) {
-      // OnTick (0x100b0ef0, once a second) asks 0x100b0520 for the change of the stamina and AddStamina (0x10036900)
-      // applies it: sprinting -10 (-5 with Perk_Sprinter; -8 / -4 with the alternative balancing, setup byte +0x1ea);
-      // with PSInteraction UsedByPlayer set (MagicSpeedUp) only -1; none at all while GuardStatus is 0
-      // (MagicKeepStamina). Taken here as a steady drain per second (the tick is a second of real time: gCNPCAdmin
-      // +0x14 = 1.0 x 1000 ms, Game.dll 0x102baf94 / 0x10308038)
-      const bool sprinter = itemCount("Perk_Sprinter")>0;
-      const float perSecond = heroSpeedUp ? 1.f : settings.altBalance ? (sprinter ? 4.f : 8.f) : (sprinter ? 5.f : 10.f);
-      if(heroKeepStaminaT<=0.f)
-        stats.sta = std::max(0.f,stats.sta-perSecond*dt);
-      if(!sprintCostLogged || sprintCostLast!=perSecond) {
-        sprintCostLogged = true; sprintCostLast = perSecond;
-        if(world && world->onLog)
-          world->onLog("stamina: sprinting costs " + std::to_string(int(perSecond)) + " a second (0x100b0520: " +
-                       (heroSpeedUp ? "UsedByPlayer set by MagicSpeedUp" : sprinter ? "Perk_Sprinter" : "no perk") +
-                       (settings.altBalance ? ", alternative balancing" : "") + (heroKeepStaminaT>0.f ? "; MagicKeepStamina: no change at all" : "") + ")");
-        }
-      if(stats.sta<=0.f)
-        sprintOn = false;
-      }
-    // (standing and walking it comes back by the fight of src/combat: World::fightUpdate, 18/s after 0.8 s)
+    // Fix 884: the stamina changes once a second in OnTick (Viewer::heroStaminaTick); here only: out of it, the
+    // sprint ends
+    if(sprintOn && stats.sta<=0.f)
+      sprintOn = false;
     stats.mana = std::min(stats.manaMax,stats.mana+0.5f*dt);
     tickWalk(dt*(world!=nullptr ? world->heroTimeScale : 1.f),mx,mz,sprintOn || keys[6]);
     return;
@@ -8708,6 +8691,7 @@ void Viewer::fightTick(float dt) {
     heroTickT += dt;
     while(heroTickT>=1.f) {
       heroTickT -= 1.f;
+      heroStaminaTick();               // Fix 884
       if(heroSpeedUp) {
         heroSpellTimer = std::max(0.f,heroSpellTimer-heroTickDec);
         if(heroSpellTimer<=0.f) { heroSpeedUp = false; if(world->onLog) world->onLog("magic: the hero's SecondsTransformRemain ran out: UsedByPlayer false (0x100b0dc0)"); }
@@ -8722,6 +8706,13 @@ void Viewer::fightTick(float dt) {
   world->setHero(true,heroPos,heroYaw);
   stats.hp  = hf.hp;
   if(heroKeepStaminaT<=0.f) stats.sta = hf.sp;   // (MagicKeepStamina: AddStamina changes nothing while GuardStatus is 0)
+  // Fix 884: the change of OnTick after the fight's own (blows, jumps back): the fight takes it over in the next
+  // frame (a whole step of 10, past its 0.5 threshold - the old drain of 10/s in steps of a frame stayed under it and
+  // was overwritten each frame by the fight's value: sprinting cost nothing)
+  if(staTickDelta!=0.f) {
+    stats.sta = std::clamp(stats.sta+staTickDelta,0.f,stats.staMax);
+    staTickDelta = 0.f;
+    }
   for(auto& fs:world->takeFightSounds())
     playSfx(fs.name,fs.pos);
   if(const int xp = world->takeKillXp(); xp>0)
@@ -12938,4 +12929,32 @@ void Viewer::runCoverage() {
   const uint64_t c0 = Application::tickCount();
   scriptDll->coverageReport(people);
   log("scriptdll: coverage took " + std::to_string(Application::tickCount()-c0) + " ms (at the first pause, Fix 877)");
+  }
+
+// Fix 884: the stamina of the hero in OnTick (Script_Game.dll 0x100b0ef0, every second, of every person): AddStamina
+// (0x10036900) of what 0x100b0520 gives. For the player: sprinting -10 (Perk_Sprinter -5; with the alternative
+// balancing, setup byte +0x1ea, -8 / -4), with UsedByPlayer (MagicSpeedUp) -1; jumping 0; diseased +1 (the port has
+// no disease); in heat / cold without Perk_ResistHeat / Perk_ResistCold +2 (the temperature of the place, +0xd0, is
+// not in the port); else +10. Not with AIMode 9 (dead), nor - with the alternative balancing - while a page of the
+// GUI is open; AddStamina nothing while GuardStatus is 0 (MagicKeepStamina). Before: a drain per frame the fight's
+// value overwrote, and a refill of ours (18/s after 0.8 s, faster standing, slower in the parade)
+void Viewer::heroStaminaTick() {
+  if(world==nullptr || stats.hp<=0.f) return;
+  if(settings.altBalance && screen!=Screen::Game) return;
+  if(heroKeepStaminaT>0.f) return;
+  const bool sprinting = sprintOn && heroSpeed>30.f;
+  int d = 10;
+  std::string why = "+10";
+  if(sprinting) {
+    const bool sprinter = itemCount("Perk_Sprinter")>0;
+    d = heroSpeedUp ? -1 : settings.altBalance ? (sprinter ? -4 : -8) : (sprinter ? -5 : -10);
+    why = heroSpeedUp ? "sprinting, UsedByPlayer (MagicSpeedUp)" : sprinter ? "sprinting, Perk_Sprinter" : "sprinting";
+    }
+  else if(heroJumped && !onGround) { d = 0; why = "jumping"; }
+  staTickDelta += float(d);
+  if(world->onLog && (staTickLogged!=d)) {
+    staTickLogged = d;
+    world->onLog("stamina: OnTick (0x100b0520) " + std::to_string(d) + " a second (" + why + "), now " + std::to_string(int(stats.sta)) +
+                 "/" + std::to_string(int(stats.staMax)));
+    }
   }
