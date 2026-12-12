@@ -98,17 +98,17 @@ std::vector<uint8_t> creature(int aiProperties) {
   return data;
   }
 
-std::vector<uint8_t> interaction(bool hasUseFunc, uint16_t useFunc, bool used) {
+std::vector<uint8_t> interaction(bool hasUseFunc, uint16_t useFunc, bool used, bool anchored = false) {
   const std::vector<std::string> strings = {
     "", "", "", "UseType", "bTPropertyContainer<enum gEUseType>",
-    "UseFunc", "bCString", "BS_Smith", "UsedByPlayer", "bool"
+    "UseFunc", "bCString", "BS_Smith", "UsedByPlayer", "bool", "AnchorPoint", "eCEntityProxy"
     };
   std::vector<uint8_t> data(14);
   std::memcpy(data.data(),"GENOMFLE",8);
   float matrix[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 1000,0,1000,1};
   for(int i=0;i<2;++i)
     for(float f:matrix) append(data,f);
-  append(data,uint16_t(0x1e)); append(data,uint32_t(hasUseFunc ? 3 : 2));
+  append(data,uint16_t(0x1e)); append(data,uint32_t((hasUseFunc ? 3 : 2) + int(anchored)));
   std::vector<uint8_t> value;
   append(value,uint16_t(1)); append(value,uint32_t(64));
   property(data,3,4,value);
@@ -117,6 +117,40 @@ std::vector<uint8_t> interaction(bool hasUseFunc, uint16_t useFunc, bool used) {
     property(data,5,6,value);
     }
   property(data,8,9,{uint8_t(used)});
+  if(anchored) {
+    value.assign(23,0);
+    value[0] = 1; value[2] = 1;
+    for(int i=0; i<16; ++i) value[size_t(3+i)] = uint8_t(i+1);
+    property(data,10,11,value);
+    }
+  const uint32_t offset = uint32_t(data.size());
+  std::memcpy(data.data()+10,&offset,sizeof(offset));
+  append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(strings.size()));
+  for(const auto& s:strings) {
+    append(data,uint16_t(s.size()));
+    data.insert(data.end(),s.begin(),s.end());
+    }
+  return data;
+  }
+
+std::vector<uint8_t> anchoredEntity() {
+  const std::vector<std::string> strings = {"", "", "", "RoutinePoint", "AnchorPoint", "eCEntityProxy"};
+  std::vector<uint8_t> data(14);
+  std::memcpy(data.data(),"GENOMFLE",8);
+  append(data,uint16_t(0x31));
+  append(data,uint16_t(1));
+  for(int i=0; i<16; ++i) append(data,uint8_t(i+1));
+  append(data,uint32_t(0));
+  append(data,uint32_t(0));
+  append(data,uint16_t(3));
+  float matrix[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 1000,0,1000,1};
+  for(int i=0; i<2; ++i)
+    for(float f:matrix) append(data,f);
+  append(data,uint16_t(0x1e)); append(data,uint32_t(1));
+  std::vector<uint8_t> anchor(23,0);
+  anchor[0] = 1; anchor[2] = 1;
+  for(int i=0; i<16; ++i) anchor[size_t(3+i)] = uint8_t(i+1);
+  property(data,4,5,anchor);
   const uint32_t offset = uint32_t(data.size());
   std::memcpy(data.data()+10,&offset,sizeof(offset));
   append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(strings.size()));
@@ -192,6 +226,15 @@ int main() {
      empty.size()!=1 || empty[0].useFunc!=std::string() || empty[0].usedByPlayer ||
      missing.size()!=1 || missing[0].useFunc) {
     std::fprintf(stderr,"interaction properties or absent/empty distinction were lost\n");
+    return 1;
+    }
+  const std::string expectedAnchor = "0102030405060708090a0b0c0d0e0f10";
+  const auto anchoredUsable = g3::findUsables(interaction(false,0,false,true),{64});
+  const auto anchoredRoutine = g3::findEntities(anchoredEntity(),{"0102030405060708090a0b0c0d0e0f10"});
+  if(anchoredUsable.size()!=1 || anchoredUsable[0].anchorPoint!=expectedAnchor ||
+     anchoredRoutine.size()!=1 || !anchoredRoutine[0].second.own ||
+     anchoredRoutine[0].second.anchorPoint!=expectedAnchor) {
+    std::fprintf(stderr,"routine or interaction AnchorPoint GUID was not preserved\n");
     return 1;
     }
   return 0;

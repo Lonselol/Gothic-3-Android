@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <regex>
+#include <unordered_map>
 #include <unordered_set>
 
 using namespace g3;
@@ -314,6 +315,34 @@ bool isMatrix(const float* v) {
       return false;
     }
   return std::fabs(v[12])<1e6f && std::fabs(v[13])<1e6f && std::fabs(v[14])<1e6f;
+  }
+
+std::string anchorGuid(const Property& prop) {
+  if(prop.name!="AnchorPoint" || prop.type!="eCEntityProxy" || prop.size!=23 ||
+     prop.data[0]!=1 || prop.data[1]!=0 || prop.data[2]!=1)
+    return {};
+  static const char* hex = "0123456789abcdef";
+  std::string guid;
+  guid.reserve(32);
+  for(int i=0; i<16; ++i) {
+    guid += hex[prop.data[3+i]>>4];
+    guid += hex[prop.data[3+i]&15];
+    }
+  return guid==std::string(32,'0') ? std::string() : guid;
+  }
+
+std::unordered_map<size_t,std::string> entityAnchors(const std::vector<uint8_t>& data, const std::vector<std::string>& strings,
+                                                     size_t end, const std::vector<size_t>& entities) {
+  std::unordered_map<size_t,std::string> anchors;
+  scanPropertyBlocks(data,strings,14,end,[&](size_t block, const std::vector<Property>& properties) {
+    const auto entity = std::upper_bound(entities.begin(),entities.end(),block);
+    if(entity==entities.begin()) return;
+    for(const auto& prop:properties) {
+      std::string guid = anchorGuid(prop);
+      if(!guid.empty()) anchors[*(entity-1)] = std::move(guid);
+      }
+    });
+  return anchors;
   }
 
 }
@@ -1129,6 +1158,7 @@ std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::v
       }
     ++p;
     }
+  const auto anchors = entityAnchors(d,S,end,ents);
   const auto ut = std::find(S.begin(),S.end(),std::string("UseType"));
   auto unhex = [](const std::string& g, uint8_t* o) {
     for(int i=0; i<16; ++i) {
@@ -1218,6 +1248,10 @@ std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::v
     ge.pre[0] = pre[0]; ge.pre[1] = pre[1];
     ge.nextGap = nextM!=ents.end() ? int(*nextM-off) : -1;
     std::memcpy(ge.m,d.data()+at+64,64);
+    if(own) {
+      auto anchor = anchors.find(at);
+      if(anchor!=anchors.end()) ge.anchorPoint = anchor->second;
+      }
     uint16_t x = 0;
     if(at>=2) std::memcpy(&x,d.data()+at-2,2);
     if(x<S.size()) ge.name = S[x];
@@ -1261,6 +1295,7 @@ std::vector<g3::GuidEntity> g3::findUsables(const std::vector<uint8_t>& d, const
       }
     ++p;
     }
+  const auto anchors = entityAnchors(d,S,end,ents);
   // each UseType property (as findEntities reads it) belongs to the entity whose matrices come before it
   const uint16_t id = uint16_t(ut-S.begin());
   size_t lastAt = SIZE_MAX;
@@ -1282,6 +1317,8 @@ std::vector<g3::GuidEntity> g3::findUsables(const std::vector<uint8_t>& d, const
     lastAt = at;
     GuidEntity ge;
     std::memcpy(ge.m,d.data()+at+64,64);
+    auto anchor = anchors.find(at);
+    if(anchor!=anchors.end()) ge.anchorPoint = anchor->second;
     uint16_t x = 0;
     if(at>=2) std::memcpy(&x,d.data()+at-2,2);
     if(x<S.size()) ge.name = S[x];

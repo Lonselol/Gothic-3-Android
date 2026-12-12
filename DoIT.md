@@ -103,7 +103,10 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   - `ZS_CarryStones` (65/66);
   - `GotoStatus` 15 → `ZS_Deadlock` (port wybiera inny punkt).
 - **[zgad] Rutyny dnia (Fix 820–827, `src/routine.cpp`):**
-  - kotwice nieczytane: szukanie zawsze w promieniu 1000 cm, `HaveABreak` zawsze daje przerwę;
+  - punkty interakcji `gCInteraction_PS.AnchorPoint` są czytane i przy kotwicy wybierane z jej grupy;
+    bez kotwicy nadal przybliżamy strefę promieniem 1000 cm; `HaveABreak` omija przerwę przy kotwicy;
+  - gesty rozmowy to przybliżenie: zwykle `Say_Ambient`, czasem gest przypisany nazwie NPC; ruchu dla konkretnej
+    kwestii nie da się ustalić z danych dostępnych w porcie, a gesty gniewu, smutku i błagania nie są dobierane;
   - punkty: pas wysokości ± 300 cm; „bohater na punkcie” = 60 cm;
   - punkt nieosiągalny → wybór innego (zamiast `ZS_Deadlock`);
   - `SendPerceptionPreach`: zasięg 2000 cm; strażnik bramy = NPC z punktem straży;
@@ -455,8 +458,9 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 
 - **[zgad]** Rutyny dnia (`World::planDay`): tabela godzin 0–6 sen, 6–20 praca, 20–24 odpoczynek; jednostka czasu
   czekania (2160 jako sekundy gry) zgadywana.
-- **[brak]** Kotwice (`gCAnchor_PS`): pierwszy wolny punkt interakcji kotwicy, `UserCount`/`MaxUsers`, wędrówka
-  (typ 1) i patrol (typ 2) – odczytane (`docs/walka.md`), nieprzeniesione; w danych gry rzadkie.
+- **[częściowo]** Kotwice (`gCAnchor_PS`): `gCInteraction_PS.AnchorPoint` grupuje punkty interakcji rutyny i
+  `HaveABreak` rozpoznaje cel z kotwicą. Nadal brak wyboru punktu docelowego kotwicy, `UserCount`/`MaxUsers`,
+  wędrówki (typ 1) i patrolu (typ 2); dane gry są rzadkie.
 - **[brak]** Rutyny zwierząt: tabela godzin jest (`World::routineTime`, Fix 628), ale zwierzęta nie przechodzą przez
   `planDay` (brak ich punktów). Pełne wiązanie punktów według `RoutineNames`.
 - **[zgad]** Narzędzia pracy (Fix 626): siekiera drwala w prawej ręce (gra daje ją przez `_AI_HoldInventoryItems`,
