@@ -1,0 +1,21 @@
+PATCH: Miasta, zadania i zdarzenia świata
+==========================================
+
+Przed kodowaniem sprawdź, które wpisy w DoIT.md nadal są aktualne, oraz odczytaj powiązane miejsca w src/world.cpp,
+src/dialog.cpp, src/viewer.cpp i src/gamedll.cpp. Szczególną ostrożność zachowaj przy poprawkach GUID enklaw:
+DoIT.md opisuje nierozstrzygnięte wyniki testów Fix 862/869.
+
+Zweryfikuj z DLL i danymi gry:
+- NotifyEnclave, TriggerRevolution, OnRevolutionAttack, cele miasta i warunki muzyki;
+- zadania, FollowNpc, utratę celu, DeliveryAmounts i raportowanie ukończenia;
+- OnResetPlayer, OnCheatDefeat, ZS_Land, OnExit_Gorn, OnTouchDamage i ostrzeżenia areny;
+- encje gCMagicBarrier_PS, jej właściwości, granice modeli oraz zdarzenia wejścia/wyjścia/dotyku;
+- powody ataku, nastawienie i wyjątki dla postaci/miast.
+
+Nie uznawaj za potwierdzone żadnego GUID, progu, identyfikatora miasta ani domyślnej wartości, jeśli nie pochodzi
+z DLL lub raportu danych. W razie braku materiału zostaw punkt jako [dane] i opisz dokładnie, jakiego raportu/logu
+potrzeba. Nie dodawaj danych gry ani tekstów dialogów do repozytorium.
+
+Każda nowa ścieżka ma log z funkcją, identyfikatorem/celem i przyczyną. Dodaj testy dla logiki możliwej do
+odtworzenia. Zaktualizuj DoIT.md i właściwą dokumentację. Pracuj na dev po `git pull --rebase origin dev`,
+zachowaj cudze zmiany, DLL poza repo, nowy numer Fix w CHANGELOG.md i kompilacja przed zakończeniem.

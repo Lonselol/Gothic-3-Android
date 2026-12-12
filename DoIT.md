@@ -8,21 +8,39 @@ Oznaczenia: **[brak]** – nie ma tego w porcie; **[zgad]** – jest, ale warto�
 `.pak`); **[nasze]** – dodatek portu, którego oryginał nie ma (do sprawdzenia, czy usunąć); **[dane]** – czekamy na
 plik lub log od użytkownika.
 
-## Przegląd: czego port jeszcze nie ma (stan na Fix 699)
+## Przegląd: aktualność audytu skryptów (do Fix 896)
 
-Sposób sprawdzenia: z 895 funkcji `Script_Game.dll` w `src/gamescript_index.inc` 476 nie występuje z nazwy nigdzie w
-kodzie portu (ani jako wywołanie interpretera, ani jako odpowiednik), 26 to puste funkcje w DLL. Interpreter ma
-podpiętych 226 z ok. 810 importów silnika. Gotowe zadania na sesje (lista funkcji z adresami, cel, kontekst portu)
-są w `docs/prompty/` (00 – jak używać i kolejność). Część z nich port robi po swojemu (np. sen i
-praca NPC przez `planDay`, sterowanie bohaterem bez `OnPlayerGameKeyPressed`), więc lista niżej to systemy, których
-nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych systemów – w sekcjach dalej.
+To jest przegląd źródeł repozytorium, a nie świeża dekompilacja DLL. W repozytorium nie ma folderu `Data`, a we
+wskazanym katalogu pobranych plików nie znaleziono `Script_Game.dll` ani `Game.dll`; nie ma więc materiału do
+ponownego potwierdzenia pseudokodu, importów ani wartości z gry. Nie należy traktować dawnych liczników ani
+historycznych promptów 01–14 jako aktualnego spisu braków.
 
-- **[brak] Magia – dalsze części (Fix 691–699 dały rzucanie z paska, pociski, `MagicInstant`, przywołania i czary obszarowe;
+Kontrola nazw w aktualnym `src/gamescript_index.inc`: 895 wpisów, 893 różne nazwy i 848 różnych adresów. W plikach
+`src/*.cpp`, `src/*.h` i `src/*.inc` (bez samego indeksu) znaleziono dokładne wystąpienia 689 wpisów; 206 wpisów nie
+ma tam dokładnego wystąpienia nazwy. To tylko statystyka tekstowa: obecność nazwy nie dowodzi kompletnej implementacji,
+a jej brak nie dowodzi braku zachowania (część skryptów jest obsługiwana ogólnie albo przez interpreter).
+W `src/gamedll.cpp` jest 309 wywołań `M.bind`; nie jest to liczba unikalnych ani wszystkich importów DLL. Dawne wartości
+226 podpiętych i 142 brakujących importów wymagają ponownego uruchomienia kontroli na DLL i nie są tu potwierdzone.
+
+Sprawdzone w kodzie i changelogu poprawki względem starszych list:
+- podstawowy wybór `FAI_Misted` rzucającego czary/łucznika (Cast/Shoot do dystansu z konfiguracji walki) już istnieje;
+- podstawowe strzelanie NPC (`FAI_Ranged`, `npcShoot`, `ZS_Attack_Shoot`) już istnieje; nie oznacza to kompletnej
+  obsługi przeładowania, amunicji, animacji ani balansu;
+- parada magii kosturem bohatera i maga NPC jest obsługiwana (Fix 892 i 895);
+- ochrona bohatera przed ogniem, lodem i błyskawicami jest uwzględniana (Fix 894);
+- NPC używa mikstur leczenia podczas walki (Fix 887).
+
+Poniższe sekcje zachowują ustalenia historyczne i wymagają sprawdzenia przed użyciem. Nowe, ograniczone prompty
+znajdują się w `docs/prompty/aktualne/`; każdy każe najpierw porównać wskazany zakres z aktualnym kodem, `DoIT.md`
+i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest już zrobiona, ani zgadywać stałych.
+
+- **[częściowo] Magia – dalsze części (Fix 691–699 dały rzucanie z paska, pociski, `MagicInstant`, przywołania i czary obszarowe;
   Fix 744–757 `CanCast` (z `Spl_AnimalForm` i `Spl_DuskToDawn`), PowerCast przez przytrzymanie, `PS_Magic_Reload`, `FlameSword`, mgłę, światło,
   bańkę czasu (także dla bohatera), sen i ogłuszenie z potknięciem, pogodę `Wth_Hailstorm`, stan `PS_Magic` / `_Jump` / `_Sneak`,
   `PS_Magic_Summon_Abort`, rzucanie z księgi zaklęć; Fix 892 dodał brakujące cele bohatera czarów obszarowych i warunek
-  parady kosturem NPC, a Fix 895 rozszerzył parę bohatera na `UseType` 0xc/0xf).** Brak: `ZS_Misted` nie odgrywa `_AI_StandUp` i obrotu ku rzucającemu, `FAI_Misted` tylko jako „nie podchodzi,
-  bije w zasięgu” (bez Cast / Shoot w 700 cm), `ZS_FetchWeapon` po śnie tylko jako wpis w logu, przywoływanie stworzeń
+  parady kosturem NPC, a Fix 895 rozszerzył parę bohatera na `UseType` 0xc/0xf).** Brak: `ZS_Misted` wymaga
+  sprawdzenia zachowania przy wejściu/wyjściu ze stanu, w tym `_AI_StandUp` i obrotu ku rzucającemu; podstawowy wybór
+  Cast/Shoot przez `FAI_Misted` już istnieje. `ZS_FetchWeapon` po śnie jest tylko wpisem w logu; przywoływanie stworzeń
   przez NPC (`MagicSummonDemon` …), oraz wybór przez NPC-czarodzieja celu-sojusznika dla `MagicHealOther` (obecna SI
   wybiera cel walki; kryteria selekcji sojusznika nie są odczytane). Ochrona bohatera od ognia, lodu i błyskawic (Fix 894) jest
   liczona z jego sześciu statystyk; ochrony żywiołowe NPC i stany podpalenia/zamrożenia bohatera po czarach NPC
@@ -278,8 +296,8 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[zgad]** Skradanie z wyciągniętym mieczem (`PS_Melee_Sneak` 0x100809c0, AniState 4): zestawu `Hero_Sneak` 1H/2H gra nie ma,
   port gra chód wyciągniętej broni z prędkością skradania. Tabela póz broni `DAT_10118ac0` jest wypełniana w czasie działania, w
   dekompilacji nie ma zapisu do niej (Fix 800: nieodtworzona; poza po `gEUseType` rozpoznaje port). Stała `_DAT_101074cc` tylko w logu.
-- **[brak]** Parada magii kosturem u NPC (`gEClass` 1; port nie zna klasy NPC ani nie rzuca czarów NPC), opcja +0x1ea
-  (przeliczenie kosztu przez `FUN_10033720`).
+- **[częściowo]** Parada magii kosturem bohatera i maga NPC (`gEClass` 1) jest obsługiwana od Fix 892/895.
+  Opcja +0x1ea (przeliczenie kosztu przez `FUN_10033720`) nadal wymaga potwierdzenia w DLL i sprawdzenia w kodzie.
 - **[nasze/zgad] Ciosy specjalne `PS_Melee` (Fix 794-798):** silnik ma `PierceAttack`, `HackAttack`, `SimpleWhirl`, `WhirlAttack`,
   `FinishingAttack` (koszty, opóźnienia `OnAI_*`, parady). Dotyk: przycisk ataku przytrzymany z parowaniem (> 100 ms) to
   Pierce (1H) / Hack / Finishing, krótkie dotknięcie to zwykły cios; Hack puszczony w 0,2 s to Whirl - **mapowanie jest nasze**
@@ -407,8 +425,9 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
   decyduje, czy cios sięga leżącego, nieodczytany. Strzały nadal trafiają leżących.
 - **[brak]** Osobne animacje `ZS_Unconscious` (LieKnockOut), `ZS_LieKnockDown`, `ZS_PiercedKO` – port używa jednego
   powalenia (siadanie i wstawanie).
-- **[brak]** Czary w walce i gałąź `IsDeadlyDamage` dla czaru (zawsze zabija); mnożniki trudności Hard dla pocisków
-  w `AssessHit`. Łuk i kusza bohatera są od Fix 658–661 (sekcja niżej).
+- **[częściowo]** Czary bohatera i NPC w walce są obsługiwane, ale gałąź `IsDeadlyDamage` dla czaru oraz mnożniki
+  trudności Hard dla pocisków w `AssessHit` wymagają odrębnej weryfikacji i implementacji. Łuk i kusza bohatera są
+  od Fix 658–661 (sekcja niżej).
 - **[zgad]** Nastawienie liczy `GetAttitude` z `Script_Game.dll` (Fix 561), ale z danych portu. Przybliżone są:
   miasto postaci (z nazwy sektora zamiast pola `Enclave` szablonu, GUID); dopasowanie encji `gCEnclave_PS` do miasta po
   nazwie; `GetCurrentTarget` postaci tylko gracz albo nikt (walki NPC między sobą skrypt widzi jako brak celu);
@@ -697,8 +716,9 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 - **[brak]** Kamera celowania (tryb 2 w `PS_Ranged`), animacja cięciwy (`StartPlayAni` na przedmiocie łuku), dźwięki
   strzału poza efektem `eff_ani_fight_bow_shoot_01`, skradanie z łukiem/kuszą (`PS_Ranged_Sneak`,
   `PS_Ranged_CrossBowSneak_Loop`), skok z łukiem (`PS_Ranged_Jump`), klawisz przeładowania (0x27) na ekranie.
-- **[brak]** Łucznicy NPC: `ZS_Attack_Shoot`, `_AI_Shoot`, `_AI_Reload`, `FAI_Ranged` (wybór walki dystansowej),
-  naprowadzanie pocisku NPC na kręgosłup celu (ścieżka 0), nieskończona amunicja NPC. Port: NPC walczą tylko wręcz.
+- **[częściowo]** Podstawowe strzelanie NPC istnieje (`FAI_Ranged`, `npcShoot`, `ZS_Attack_Shoot`).
+  Do sprawdzenia z DLL i dokończenia: `_AI_Reload`/uzupełnianie amunicji, naprowadzanie pocisku NPC na kręgosłup celu
+  (ścieżka 0), animacje oraz zachowanie amunicji. Nie opisuj już portu jako walczącego wyłącznie wręcz.
 - **[brak]** Ruchy z amunicją po strzale: port chodzi zestawem `_Arrow_`/`_Bolt_` także z pustą ręką (gra: `_None_`).
 - **[brak]** Strzała wybuchowa (jakość 0x8 jak ognista – wybuch i obszar nieodczytane), strzała tępa i ostra: tylko
   obrażenia i typ z szablonu.

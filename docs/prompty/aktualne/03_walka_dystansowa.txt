@@ -1,0 +1,24 @@
+PATCH: Walka dystansowa — NPC, przeładowanie i ruchy
+=====================================================
+
+Podstawowe strzelanie NPC już istnieje (`FAI_Ranged`, `npcShoot`, `ZS_Attack_Shoot`). Nie implementuj go drugi raz.
+Sprawdź aktualny kod w src/fight.cpp, src/world.cpp i src/magic.cpp oraz wpisy o łuku i kuszy w DoIT.md.
+
+Z DLL i danymi gry zweryfikuj, które z poniższych elementów nadal są brakujące:
+- `_AI_Reload`, uzupełnianie amunicji NPC i warunki/ilość z `AssureItems`;
+- właściwe cele i tor pocisku NPC (w tym PathStyle 0), obrażenia i HitMultiplier;
+- odróżnienie ruchów z amunicją od ruchów z pustą ręką po strzale;
+- brakujące ruchy bohatera: kamera celowania, animacja cięciwy, dźwięki, skradanie/skok z łukiem lub kuszą,
+  przeładowanie z wejścia dotykowego;
+- strzały wybuchowe/tępe/ostre oraz mnożniki szybkości ruchów dystansowych.
+
+Nie zmieniaj podstawowego wyboru FAI_Ranged ani ochrony/obrażeń bohatera bez wykazanej rozbieżności. Nie zakładaj,
+że NPC ma nieskończoną amunicję ani że jego HitMultiplier wynosi 1 — obecny kod oznacza tę wartość jako zgadywaną.
+Wartości, animacje i input odczytaj z DLL lub nazw zasobów gry; jeśli nie da się ich potwierdzić, oznacz jako
+niezweryfikowane i nie implementuj zgadywanego zachowania.
+
+Dodaj testy do logiki nowo zmienionej. Loguj strzelca, broń, typ amunicji, liczbę amunicji, cel, dystans, tor i
+powód wyboru. Zaktualizuj docs/walka.md i DoIT.md.
+
+Pracuj na dev po `git pull --rebase origin dev`; zachowaj cudze zmiany. DLL oraz zasoby gry poza repo. Zaktualizuj
+CHANGELOG.md nowym numerem Fix. Zbuduj projekt i napisz, czy testowano w grze.

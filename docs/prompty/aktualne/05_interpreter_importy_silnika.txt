@@ -1,0 +1,21 @@
+PATCH: Interpreter — importy silnika i atrybuty
+================================================
+
+Nie używaj historycznych liczników z DoIT.md ani promptu 14 jako aktualnych. Wykonaj świeżą, ograniczoną kontrolę
+wiązań dla konkretnej grupy funkcji potrzebnej przez bieżące poprawki.
+
+Przed zmianą sprawdź src/gamedll.cpp, src/gamescript_index.inc, skrypty narzędziowe w tools/ i aktualne testy
+interpreterów. Ponownie policz unikalne importy tylko z DLL dostępnej poza repo i porównaj je z realnymi wiązaniami.
+309 wywołań `M.bind` w źródle nie oznacza 309 unikalnych importów ani określonej liczby braków.
+
+Zacznij od jednego połączonego obszaru z DoIT, np. GUI2::GetActivePage/IsAnyPageOpen, PSRoutine::GetStateTime /
+StatePosition, Entity::Spawn/FindSpawnPose, PSInteraction::SetOwner lub PSCharacterMovement::GetLastMovementMode.
+Ustal, czy port potrzebuje tych funkcji do konkretnego skryptu; nie próbuj wiązać całego API bez testu użycia.
+
+Dla każdej funkcji zapisz nazwę, bibliotekę, ABI/argumenty, typ zwracany i warunki błędu na podstawie DLL/Ghidry.
+Nie dodawaj atrap, które udają powodzenie. Jeśli import jest niedostępny, zgłoś to jawnie i zachowaj bezpieczne
+zachowanie portu. Nie używaj rzutowań omijających typy ani pustych handlerów.
+
+Dodaj test wiązania i test zachowania skryptu, który go potrzebuje. Zaktualizuj DoIT.md i docs/formats.md lub
+docs/walka.md zależnie od obszaru. DLL/dekompilacja poza repo. Pracuj na dev po `git pull --rebase origin dev`,
+zachowaj cudze zmiany, dodaj Fix do CHANGELOG.md i uruchom najmniejszy właściwy zestaw testów oraz build.

@@ -1,0 +1,21 @@
+PATCH: Interakcje, interfejs, dialogi i handel
+===============================================
+
+Sprawdź aktualny stan w DoIT.md, CHANGELOG.md oraz src/viewer.cpp, src/dialog.cpp, src/world.cpp i src/gamedll.cpp.
+Wykonaj tylko rzeczywiste braki; nie traktuj dawnych list funkcji z promptów 10–12 jako aktualnych.
+
+Zakres do przejrzenia:
+- zachowanie mapy i stron GUI oraz importy GUI2 (PlayerOpenMap obecnie wymaga porównania z osobną stroną Map);
+- kompletność kanałów log.ini i PSInfoManager::ChildMode;
+- interakcje z drzwiami, siedziskami, stanowiskami pracy, kotwicami i właścicielem stref;
+- warunki dialogów/zadań, informacje, komentarze oraz handel pojedynczy i hurtowy;
+- kategorie i komunikaty kupca oraz blokowanie walki/sterowania, gdy otwarte są strony interfejsu.
+
+Przed implementacją odczytaj funkcje i wartości z DLL oraz sprawdź dane .pak raportem tools/skan.py, jeśli są
+dostępne. Nie wymyślaj kluczy tekstów, warunków dialogów, nazw akcji ani stawek handlu. Nie kopiuj tekstów gry
+do repo. Jeśli brakuje danych, poproś o raport lub próbkę nazw plików zgodnie z README projektu.
+
+Dodaj testy dla zmienionej logiki interakcji/dialogu i log z funkcją oraz przyczyną. Zaktualizuj DoIT.md,
+odpowiednią dokumentację i CHANGELOG.md. Pracuj na dev po `git pull --rebase origin dev`, nie nadpisuj zmian.
+DLL/dekompilacja i dane gry pozostają poza repo. Uruchom właściwe testy oraz build; w odpowiedzi podaj, czy gra
+została przetestowana.

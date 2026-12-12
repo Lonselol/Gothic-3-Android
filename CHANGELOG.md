@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 897: Odświeżono przegląd braków skryptów DLL, poprawiono nieaktualne informacje o funkcjach już zaimplementowanych i dodano osobne prompty do dalszych, zweryfikowanych prac.
 - Fix 896: Naprawa kompilacji po Fix 892–895: `magic.cpp` sięgał do pól `World::FightImpl`, który jest zdefiniowany tylko w `fight.cpp` (błąd „member access into incomplete type”). Teraz korzysta z `World::heroFightAlive()`.
 - Fix 895: Parada magiczna bohatera rozpoznaje oba dozwolone typy (`UseType` 0xc i 0xf) z `HasStaffMagicParade`; wcześniej obsługiwany był tylko 0xc.
 - Fix 894: Ochrony bohatera przed ogniem, lodem i błyskawicami są przekazywane do walki i uwzględniane przy obliczaniu obrażeń.
