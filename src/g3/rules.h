@@ -606,6 +606,11 @@ inline int combatWalkMode(int species, int attackReason) {
     default: return 2;
     }
   }
+// HasAttackReasonToKill (Script_Game.dll 0x100103b0). Reasons 10/11 also depend on
+// GetZoneAttitudeToPlayer; callers must check those separately once zone data exists.
+inline bool confirmedFinishingAttackReason(int attackReason) {
+  return attackReason==12 || attackReason==13 || attackReason==19 || attackReason==20;
+  }
 // The time its chase of a foe lasts (0x10010240, as OnAttack_Goto asks it): a wolf (10) 20 s, 15 s when the player
 // sprints; with the extended A.I. (engine option +0x1eb, AIMode) everyone that is not a human or an orc 9 s; the rest
 // 5 s. AttackReason 11 (Intruder) never gives up (OnAttack_Goto does not ask)

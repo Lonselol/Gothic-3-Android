@@ -37,6 +37,7 @@ struct FighterView {
   int       team = 0;
   bool      blocking = false;
   bool      hero = false;
+  bool      unconscious = false;    // ZS_Unconscious / ZS_LieKnockDown; sitting is not enough for FinishingAttack
   FighterId target = kNone;
   bool      token = true;            // may strike now (the tokens of attacking); false: keep distance, circle
   Vec3      push;                    // the push going on (cm/s)
@@ -187,7 +188,7 @@ class CombatSystem {
     int   sideOf(Fighter& f, Action a);            // sAICombatMoveStart: Fwd / Left / Right to its target
     void  aimAt(Fighter& f);                       // the turning speed of the motion just begun
     float harmAfter(Action a) const;
-    Fighter* downedFoe(const Fighter& f);          // the foe lying down in reach (FinishingAttack), the fighter's own target first
+    Fighter* downedFoe(const Fighter& f, bool fallback = true); // an unconscious foe in reach; NPCs may require their own target
     int   poseNow(const Fighter& f) const;    // gCNPC_PS::TrackCurrentPose
     float speedOf(const Fighter& f, Action a, bool powerHit) const;   // 0x100042a0
     void  softLock(Fighter& f);                    // the player: his target chosen

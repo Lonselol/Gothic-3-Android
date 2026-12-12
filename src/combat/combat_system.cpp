@@ -169,15 +169,16 @@ void CombatSystem::setAttackHeld(FighterId id, bool held) {
   f->attackHeld = held;
   }
 
-CombatSystem::Fighter* CombatSystem::downedFoe(const Fighter& f) {
+CombatSystem::Fighter* CombatSystem::downedFoe(const Fighter& f, bool fallback) {
   if(!f.body) return nullptr;
   Fighter* best = nullptr;
   float bestScore = 1e9f;
   for(auto& vp:fighters_) {
     Fighter& v = *vp;
-    if(&v==&f || !v.body || v.state==State::Dead || !(v.state==State::KnockDown || v.unconscious)) continue;
+    if(&v==&f || !v.body || v.state==State::Dead || !v.unconscious) continue;
     const float dist = length(flat(v.body->position()-f.body->position()))-v.data.radius;
     if(dist>tuning_.finishReach) continue;
+    if(!fallback && v.id!=f.target) continue;
     const float score = dist - (v.id==f.target ? 1000.f : 0.f);
     if(score<bestScore) { bestScore = score; best = &v; }
     }
@@ -889,7 +890,7 @@ void CombatSystem::strikes(Fighter& f) {
   // fighter's own, else the nearest downed one in reach before it
   if(f.action==Action::FinishingAttack) {
     if((f.blowT>tuning_.finishKillAfter || f.t>=f.dur*0.9f) && f.body && f.struck.empty()) {
-      Fighter* victim = downedFoe(f);
+      Fighter* victim = downedFoe(f, f.id==player_);
       f.struck.insert(victim ? victim->id : kNone);
       if(victim) {
         log("fight: " + f.data.name + " FinishingAttack kills " + victim->data.name + " lying down (OnAI_FinishingAttack 0x10041900, FUN_10032720)");
@@ -1442,6 +1443,7 @@ FighterView CombatSystem::view(FighterId id) const {
   v.hp = f->res.hp(); v.hpMax = f->res.hpMax(); v.sp = f->res.sp(); v.spMax = f->res.spMax();
   v.blocking = f->state==State::Block;
   v.hero = f->data.hero;
+  v.unconscious = f->unconscious;
   v.target = f->target;
   v.token = !f->brain || tokens_.has(f->id);
   v.push = f->kb.vel;

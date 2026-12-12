@@ -171,6 +171,14 @@ int main() {
   expect(g3::rules::staffMagicParadeUseType(0xc) && g3::rules::staffMagicParadeUseType(0xf) &&
          !g3::rules::staffMagicParadeUseType(2),
          "only the two staff-parade UseTypes qualify");
+  expect(g3::rules::confirmedFinishingAttackReason(12) &&
+         g3::rules::confirmedFinishingAttackReason(13) &&
+         g3::rules::confirmedFinishingAttackReason(19) &&
+         g3::rules::confirmedFinishingAttackReason(20) &&
+         !g3::rules::confirmedFinishingAttackReason(9) &&
+         !g3::rules::confirmedFinishingAttackReason(10) &&
+         !g3::rules::confirmedFinishingAttackReason(11),
+         "only confirmed HasAttackReasonToKill reasons enable NPC finishing attacks");
   std::printf("-- NPC combat speed modifiers\n");
   {
     MoveSet moves;
@@ -1774,8 +1782,10 @@ int main() {
     expect(w.saw(Outcome::Hit),"WhirlAttack hits a foe behind");
     // FinishingAttack kills a foe lying down, not one on his feet
     MoveSet om; om.sitDown.valid = om.sitUp.valid = true;
-    Duel f1(5000,80.f,false,om), f2(5000,80.f,false,om);
-    expect(f1.cs.knockDown(f1.orc),"the foe is knocked down");
+    Duel f1(100,80.f,false,om), f2(5000,80.f,false,om);
+    WeaponData blunt; blunt.fist = false; blunt.damage = 100; blunt.damageType = 1;
+    expect(f1.cs.missileHit(f1.hero,f1.orc,blunt,1.f,false,Vec3{0,100,120},Vec3{0,0,1})==Outcome::Hit &&
+           f1.cs.unconscious(f1.orc),"the foe is knocked unconscious by a blunt projectile");
     f1.cs.input(f1.hero,Action::FinishingAttack); f1.run(1.5f);
     expect(f1.ev.deaths==1,"FinishingAttack kills a foe lying down");
     f2.cs.input(f2.hero,Action::FinishingAttack); f2.run(1.5f);

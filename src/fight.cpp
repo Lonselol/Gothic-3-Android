@@ -498,6 +498,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     bool     parades = true;
     bool     active = false;     // it has a foe and fights
     bool     extended = false, heroParty = false;
+    bool     canFinishDownedTarget = false; // HasAttackReasonToKill; zone-dependent reasons stay unconfirmed
     std::string selfName;
     std::function<void(const std::string&)> log;
     float    wait = 0.3f;        // till its next blow (s) - the classic A.I. only (ours); the extended one has CanHit
@@ -546,7 +547,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // no files in the archives at all: CombatSystem plays it on the PowerAttack motion (MoveSet::blow) - GUESSED stand-in
     bool  hasSpecial(int act) const {
       if(!moves) return false;
-      const int k = act==11 ? 0 : act==14 ? 1 : act==6 ? 2 : act==10 ? 3 : -1;
+      const int k = act==11 ? 0 : act==14 ? 1 : act==6 ? 2 : act==10 ? 3 : act==15 ? 4 : -1;
       if(k<0) return false;
       if(moves->special[size_t(k)].hit.valid) return true;
       return act==14 && has(1);
@@ -789,6 +790,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         return Action::None;
         }
       if(self.state!=State::Idle) { if(mv!=AM::Loop && self.state!=State::Dodge) mv = AM::Loop; return Action::None; }
+      // HasAttackReasonToKill (Script_Game.dll 0x100103b0): only the confirmed
+      // unconditional reasons may finish this NPC's own unconscious target.
+      if(canFinishDownedTarget && foe->unconscious && foe->state==combat::State::KnockDown &&
+         foe->id==self.target && hasSpecial(15))
+        return act(15,dist,"HasAttackReasonToKill: own unconscious target");
       return loopStep(self,*foe,dist,coming);     // (the classic A.I. too: its FAI_Active is classicMove)
       // ---- the earlier classic A.I. (engine option +0x1eb off): ours, as before
       if(coming) {
@@ -2375,6 +2381,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       b.ac = attackConst;
       const int ar = npcAttackReason ? npcAttackReason(s.npc) : 0;
       b.attackReason = ar>0 ? ar : 12;
+      b.canFinishDownedTarget = g3::rules::confirmedFinishingAttackReason(b.attackReason);
       b.chaseLimit = g3::rules::chaseGiveUp(std::max(0,n.species),heroSprinting && cs.target(s.id)==F.hero,aiModeCP);
       b.foeSwimming = heroSwimming && cs.target(s.id)==F.hero;
       b.selfTalking = talkNpc==int(s.npc);

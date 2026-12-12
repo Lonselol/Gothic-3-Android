@@ -434,8 +434,9 @@ gracza (`GetZoneAttitudeToPlayer`) ≠ 1; reszta (m.in. 9 ReactToDamage, 6 React
 - Skryptowe `Kill`, `_AI_Die`, `OnCheatKill`, `ZS_Dead`, `ZS_RagDollDead`, `ZS_PiercedDead` idą ścieżką śmierci
   (`World::killNpc`, `World::killHero`) – na dobre. `knocked` i `_AI_LieKnockDown`, `ZS_SitKnockDown`,
   `ZS_PiercedKO`, `ZS_LieKnockDown`, `ZS_Unconscious` – powalenie na czas, potem wstanie.
-- Nie przeniesione: dobijanie z `HasAttackReasonToKill` / `_AI_FinishingAttack`, pełne `Defeat` (odzyskiwanie
-  broni), `OnNPCKilled`, `DefeatedByPlayer`.
+- Port (Fix 898): `_AI_FinishingAttack` i akcja 15 dobija wyłącznie nieprzytomny własny cel NPC przy powodach
+  12/13/19/20. Zwykłe siedzenie nie jest celem dobijania. Warunki strefowe dla powodów 10/11 pozostają nieodczytane.
+  Nadal nieprzeniesione są pełne `Defeat` (odzyskiwanie broni), `OnNPCKilled` i `DefeatedByPlayer`.
 
 ### `IsDeadlyDamage` z DLL (Fix 561)
 
@@ -4707,4 +4708,3 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
   walka przejmuje ją w następnej klatce. System walki nie odnawia już wytrzymałości bohatera, a postaciom odnawia
   10/s bez opóźnienia i bez mnożników. Brak w porcie: choroby i temperatury miejsca (te przypadki dają +10). Log:
   `stamina: OnTick (0x100b0520) N a second (…), now a/b` przy każdej zmianie wartości.
-

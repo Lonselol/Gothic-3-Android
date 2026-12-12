@@ -414,15 +414,16 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 
 ## Walka – śmierć, ogłuszenie, dobijanie
 
-- **[brak]** Dobijanie leżących: `HasAttackReasonToKill` (0x100103b0) i `_AI_FinishingAttack`; akcja
-  `FinishingAttack` (15) w `IsDeadlyDamage`.
+- **[częściowo]** Dobijanie leżących: port obsługuje `_AI_FinishingAttack` dla nieprzytomnego własnego celu NPC
+  przy potwierdzonych powodach 12/13/19/20 (`HasAttackReasonToKill`, 0x100103b0) oraz akcję `FinishingAttack` (15).
+  Powody 10/11 zależne od `GetZoneAttitudeToPlayer` pozostają **[dane]**.
 - **[brak]** Pełne `Defeat` (0x10027510) po ogłuszeniu: zresetowanie celu, odzyskiwanie broni, okrzyk `BattleWon`.
 - **[brak]** `OnNPCKilled`, `DefeatedByPlayer`, korekta lidera drużyny, wyjątek Talchefa przy `Kill`.
 - **[zgad]** Arena (Fix 683): 20 s leżenia i +15 życia na sekundę według `AttackReason` 18 z `SendToArena` (gra patrzy
   na `LastPlayerAR` 0x12, którego port nie prowadzi).
-- **[zgad]** Fix 682: zwykły cios nie trafia leżącego nieprzytomnego (`ZS_Unconscious`). W grze leżącego zabija tylko
-  `FinishingAttack` (akcja 15, `PS_Melee_FinishingAttack`), którego port nie ma; test silnika (`Game.dll`), który
-  decyduje, czy cios sięga leżącego, nieodczytany. Strzały nadal trafiają leżących.
+- **[częściowo]** Fix 682: zwykły cios nie trafia leżącego nieprzytomnego (`ZS_Unconscious`), a `FinishingAttack`
+  (akcja 15) zabija wyłącznie nieprzytomny cel. Zwykłe siedzenie (`ZS_SitKnockDown`) nie wystarcza. Strzały nadal
+  trafiają leżących.
 - **[brak]** Osobne animacje `ZS_Unconscious` (LieKnockOut), `ZS_LieKnockDown`, `ZS_PiercedKO` – port używa jednego
   powalenia (siadanie i wstawanie).
 - **[częściowo]** Czary bohatera i NPC w walce są obsługiwane, ale gałąź `IsDeadlyDamage` dla czaru oraz mnożniki

@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 898: NPC dobija (`FinishingAttack`, akcja 15) wyłącznie własny nieprzytomny cel i tylko przy potwierdzonych
+  powodach `HasAttackReasonToKill` 12/13/19/20. Zwykłe siedzenie nie jest traktowane jako cel dobijania; warunki
+  strefowe dla powodów 10/11 pozostają niepotwierdzone.
 - Fix 897: Odświeżono przegląd braków skryptów DLL, poprawiono nieaktualne informacje o funkcjach już zaimplementowanych i dodano osobne prompty do dalszych, zweryfikowanych prac.
 - Fix 896: Naprawa kompilacji po Fix 892–895: `magic.cpp` sięgał do pól `World::FightImpl`, który jest zdefiniowany tylko w `fight.cpp` (błąd „member access into incomplete type”). Teraz korzysta z `World::heroFightAlive()`.
 - Fix 895: Parada magiczna bohatera rozpoznaje oba dozwolone typy (`UseType` 0xc i 0xf) z `HasStaffMagicParade`; wcześniej obsługiwany był tylko 0xc.
