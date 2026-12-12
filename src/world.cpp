@@ -202,6 +202,29 @@ bool irisCenter(const g3::Image& img, float u0, float u1, float v0, float v1, fl
   return true;
   }
 
+void World::updateEffectAudio(float dt) {
+  auto sounds = delayedFightSounds.begin();
+  while(sounds!=delayedFightSounds.end()) {
+    sounds->delay -= dt;
+    if(sounds->delay<=0.f) {
+      fightSounds.push_back(std::move(sounds->sound));
+      sounds = delayedFightSounds.erase(sounds);
+      }
+    else
+      ++sounds;
+    }
+  auto triggers = delayedMusicTriggers.begin();
+  while(triggers!=delayedMusicTriggers.end()) {
+    triggers->delay -= dt;
+    if(triggers->delay<=0.f) {
+      musicTriggers.push_back(std::move(triggers->trigger));
+      triggers = delayedMusicTriggers.erase(triggers);
+      }
+    else
+      ++triggers;
+    }
+  }
+
 // The eyes of a head lie in their bind pose looking aside (the game turns them by moving the uv of the
 // picture): move the uv of each eye so that the iris sits on its front-most point, looking ahead.
 std::string centerEyes(std::vector<g3::Vertex>& v, const g3::Image& img) {
@@ -556,6 +579,7 @@ void World::loadHeroMotions() {
     if(data.empty())
       return -1;
     auto m = std::make_unique<g3::Motion>(g3::loadMotion(data));
+    m->name = g3::lowerName(file);
     m->move = g3::motionMoveOf(file);
     m->side = g3::motionSideOf(file);
     if(m->tracks.empty()) {
@@ -1233,6 +1257,16 @@ std::vector<std::pair<std::string,int>> World::miningStacks(const Focus& f) cons
           }
       break;
       }
+    }
+  return out;
+  }
+
+std::vector<World::WaterSoundZone> World::loadedWaterSoundZones() const {
+  std::vector<WaterSoundZone> out;
+  for(auto& [k,c]:cells) {
+    if(!c.loaded)
+      continue;
+    out.insert(out.end(),c.waterSoundZones.begin(),c.waterSoundZones.end());
     }
   return out;
   }
@@ -1985,7 +2019,7 @@ const g3::ParticleTemplate* World::vfxTemplate(const std::string& guid, int& tex
   }
 
 bool World::startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach,
-                        std::vector<uint32_t>* persistent) {
+                        std::vector<uint32_t>* persistent, const std::string& voice) {
   if(name.empty())
     return false;
   if(effectMapState==0) {
@@ -2011,6 +2045,12 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
   uint32_t r = partSeed*2654435761u;
   auto rnd = [&r]() { r = r*1664525u+1013904223u; return float(r>>8)/float(1u<<24); };
   std::string what;
+  auto soundAt = [&](FightSound sound, float timeOffset) {
+    if(timeOffset>0.f)
+      delayedFightSounds.push_back({timeOffset,std::move(sound)});
+    else
+      fightSounds.push_back(std::move(sound));
+    };
   // gCEffectCommandPlaySound: one file by its weight (played by its stem: the archive's .ogg for a .wav named)
   for(auto& s:e.sounds) {
     if(persistent) break;              // the world's effects: their sounds not played (looping ones: not done yet)
@@ -2020,10 +2060,22 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
     float pick = rnd()*total;
     const std::string* file = &s.files.back().first;
     for(auto& f:s.files) { pick -= std::max(0.f,f.second); if(pick<0.f) { file = &f.first; break; } }
-    std::string stem = g3::lowerName(*file);
-    if(auto dot = stem.rfind('.'); dot!=std::string::npos) stem.resize(dot+1);
-    fightSounds.push_back({stem,at});
-    what += " sound " + stem;
+    const std::string sample = g3::lowerName(*file);
+    soundAt(FightSound{sample,at,{},s.volume,s.minDistance,s.maxDistance,false,true},s.timeOffset);
+    what += " sound " + sample;
+    }
+  for(auto& v:e.voices) {
+    if(persistent) break;
+    if(v.sample.empty()) continue;
+    soundAt(FightSound{g3::lowerName(v.sample),at,voice,v.volume,v.minDistance,v.maxDistance,true,true},v.timeOffset);
+    what += " voice " + v.sample + (voice.empty() ? std::string() : " (" + voice + ")");
+    }
+  for(auto& t:e.musicTriggers) {
+    if(t.timeOffset>0.f)
+      delayedMusicTriggers.push_back({t.timeOffset,t});
+    else
+      musicTriggers.push_back(t);
+    what += " music trigger " + t.location + "/" + t.situation;
     }
   // gCEffectCommandSpawnEntity: the particles of its template, at the point moved by Offset (the bone and link of
   // the command not followed: the port starts it where the blade met)
@@ -3230,6 +3282,7 @@ void World::setTakenItems(const std::unordered_set<uint64_t>& t) {
     c.instances.clear();
     c.fires.clear();
     c.weatherZones.clear();
+    c.waterSoundZones.clear();
     for(auto& f:c.effects) for(auto id:f.ids) particles.stop(id);
     c.effects.clear();
     c.trees.clear();
@@ -3850,6 +3903,7 @@ void World::loadNpcs() {
     auto data = vfs.read(f);
     if(data.empty()) return;
     auto m = std::make_unique<g3::Motion>(g3::loadMotion(data));
+    m->name = g3::lowerName(f);
     m->move = g3::motionMoveOf(f);
     m->side = g3::motionSideOf(f);
     if(m->tracks.empty()) return;
@@ -4088,6 +4142,7 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
     auto data = vfs.read(f);
     if(data.empty()) return;
     auto m = std::make_unique<g3::Motion>(g3::loadMotion(data));
+    m->name = g3::lowerName(f);
     m->move = g3::motionMoveOf(f);
     m->side = g3::motionSideOf(f);
     if(m->tracks.empty()) return;
@@ -8090,6 +8145,7 @@ void World::ragdoll(Npc& n, float dt) {
 void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   frameDt = std::max(dt,0.f);
   ++animTick;
+  updateEffectAudio(frameDt);
   updateDroppedItems(dt);
   updateWorldEffects(hero);
   worldFxLog = std::max(0.f,worldFxLog-dt);
@@ -8457,6 +8513,33 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       auto gesture = [&](int m) { return c.person && c.motions==&npcMotions && m>=0 && size_t(m)>=c.idleEnd && size_t(m)<npcGestureEnd; };
       if(n.fight==0 && (gesture(c.cur) || gesture(c.shown))) c.fadeTime = 0.35f;
       c.shown = c.cur;
+      }
+    const auto& currentMotion = *motions[size_t(c.cur)];
+    int stepGait = -1;
+    if(c.person) {
+      if(currentMotion.name.find("_walk_")!=std::string::npos) stepGait = 0;
+      else if(currentMotion.name.find("_run_")!=std::string::npos) stepGait = 1;
+      else if(currentMotion.name.find("_sprint_")!=std::string::npos) stepGait = 2;
+      }
+    const float motionDuration = std::max(currentMotion.duration,0.05f);
+    const float stepTime = std::fmod(std::max(c.t,0.f),motionDuration);
+    if(stepGait>=0) {
+      const float contacts[2] = {motionDuration*0.1f,motionDuration*0.6f};
+      for(int foot=0; foot<2; ++foot) {
+        const float contact = contacts[foot];
+        const bool crossed = c.stepMotion==c.cur
+            ? (c.stepTime<=stepTime ? c.stepTime<contact && stepTime>=contact
+                                    : contact>c.stepTime || contact<=stepTime)
+            : stepTime>=contact;
+        if(crossed)
+          humanStepEffect(stepGait,foot==1,n.pos,false);
+        }
+      c.stepMotion = c.cur;
+      c.stepTime = stepTime;
+      }
+    else {
+      c.stepMotion = -1;
+      c.stepTime = 0;
       }
     c.tShown = std::min(c.t,motions[size_t(c.cur)]->duration);
     if(!fightHeld)
@@ -9556,6 +9639,10 @@ const Texture2d* World::uiTexture(const std::string& name) {
   }
 
 bool World::heroStepEffect(int gait, bool right, const Float3& feet) {
+  return humanStepEffect(gait,right,feet,true);
+  }
+
+bool World::humanStepEffect(int gait, bool right, const Float3& feet, bool hero) {
   // Game.dll 0x100dd870: the name of the eEShapeMaterial; None (and the values without a name) by the climate of
   // the weather (eCWeatherAdmin::GetCurrentClimate: 1 Snow, 2 Sand, else Earth). The climate of a place is not in
   // the world files (only the ambient sounds .ams have one): Varant taken as 2, Nordmar as 1 - ours
@@ -9566,11 +9653,11 @@ bool World::heroStepEffect(int gait, bool right, const Float3& feet) {
   // surface: the floor material is Water (OnFloorMaterialChanged(3)) - the steps splash (eff_step_human_*_water)
   float wy = 0;
   if(waterHeight(feet.x,feet.z,feet.y+400.f,wy) && wy-feet.y>1.f) {
-    if(onLog && !heroInWaterLogged) onLog("hero steps in water: " + std::to_string(int(wy-feet.y)) + " cm deep (floor material Water)");
-    heroInWaterLogged = true;
+    if(hero && onLog && !heroInWaterLogged) onLog("hero steps in water: " + std::to_string(int(wy-feet.y)) + " cm deep (floor material Water)");
+    if(hero) heroInWaterLogged = true;
     m = 3;
     }
-  else heroInWaterLogged = false;
+  else if(hero) heroInWaterLogged = false;
   const char* mat = m<21 ? names[m] : nullptr;
   if(mat==nullptr) {
     const std::string r = regionAt(feet);
@@ -9805,6 +9892,19 @@ int World::cellCentre(float v) {
 // the effect of an entity (gCEffect_PS, Fix 502; of the static sectors too since Fix 505) and the trees of the
 // ambient sounds (Fix 504)
 void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
+  if(o.waterZone) {
+    const std::string meshName = g3::lowerName(o.mesh);
+    const bool ocean = meshName.find("_oceanmesh_")!=std::string::npos;
+    const bool river = meshName.find("_rivermesh_")!=std::string::npos;
+    if(ocean || river) {
+      Cell::WaterSoundZone z;
+      z.center = Mat4::fromRaw(o.m).transformPoint(Float3{o.waterRadiusOffset[0],o.waterRadiusOffset[1],o.waterRadiusOffset[2]});
+      z.radius = std::sqrt(std::max(o.waterSquareRadius,0.f));
+      z.ocean = ocean;
+      z.river = river;
+      c.waterSoundZones.push_back(z);
+      }
+    }
   if(o.weatherZone.any) {
     Cell::Zone z;
     z.z = o.weatherZone;
@@ -10335,6 +10435,7 @@ bool World::update(const Float3& cam) {
       c.instances.shrink_to_fit();
       c.fires.clear();
       c.weatherZones.clear();
+      c.waterSoundZones.clear();
       for(auto& f:c.effects) for(auto id:f.ids) particles.stop(id);
       c.effects.clear();
       c.trees.clear();

@@ -696,11 +696,20 @@ Czytnik: `src/g3/effects.h/.cpp`.
 - efekt: `u16` nazwa (indeks w tablicy napisów), `u16` 1, `u32` liczba poleceń;
 - polecenie: bajty `01 00 01 01 00 01`, `u16` klasa (napis), bajty `01 00 00 53 00 53 00`, `u32` rozmiar, potem blok
   właściwości (`u16` 0x1E, `u32` liczba, wpisy `u16` nazwa, `u16` typ, `u16` 0x1E, `u32` rozmiar, dane) i dane klasy;
-- klasy: `gCEffectCommandPlaySound` (właściwości Volume, MinDistance, MaxDistance, TimeOffset; dane `u16` wersja,
-  `u32` n, n × (`u16` plik, `f32` waga)), `gCEffectCommandSpawnEntity` (TemplateEntity – `eCTemplateEntityProxy`:
-  `u16` 1, `u8` 1, 16 bajtów GUID szablonu, 4 bajty zera; BoneName, CoordinateSystem, AutoKill, Offset `bCRange3`,
-  TimeOffset; dane `01 00`), pozostałe nie są odgrywane: CreateDecal, Earthquake, KillEntity, ModifyEntity,
-  MusicTrigger, PlayVoice, Sequence, TriggerEntity.
+- klasy:
+  - `gCEffectCommandPlaySound`: Volume, MinDistance, MaxDistance, TimeOffset; dane `u16` wersja, `u32` n, n ×
+    (`u16` plik, `f32` waga). Wybór pliku jest ważony; dźwięk jest odtwarzany przestrzennie.
+  - `gCEffectCommandPlayVoice`: Sample, Volume, MinDistance, MaxDistance, TimeOffset. `(voice)` w Sample zastępuje
+    głos encji wywołującej efekt.
+  - `gCEffectCommandMusicTrigger`: Location, Situation, DayTime, Variation, Transition, TransitionMode, Exit,
+    Entrance, ConnectIn, ConnectOut, IsStopTrigger, WaitForBegin i TimeOffset; parametry trafiają do
+    `gCMusicSequencer::Trigger`.
+  - `gCEffectCommandSpawnEntity`: TemplateEntity (`eCTemplateEntityProxy`: `u16` 1, `u8` 1, 16 bajtów GUID
+    szablonu, 4 bajty zera), BoneName, CoordinateSystem, AutoKill, Offset (`bCRange3`) i TimeOffset; dane `01 00`.
+    Emitery są uruchamiane po ich przesunięciu czasu.
+  Pozostałe polecenia, m.in. CreateDecal, Earthquake, KillEntity, ModifyEntity i TriggerEntity, nie są odtwarzane.
+- `gCEffectCommandSequence::Read` (Game.dll 0x10051a80) sortuje polecenia po `TimeOffset`; port odkłada dźwięk,
+  głos i wyzwalacz muzyki do wskazanego czasu, a cząsteczki obsługują to samo przesunięcie.
 
 **eCParticle_PS** (w `.tple` szablonu VFX): blok właściwości z nazwami jak w emiterach Unreal Engine (MaxNumParticles,
 ParticlesPerSecond, AutomaticSpawning, LifetimeRange, StartLocationShape, StartBoxLocation, StartSphereRadius,

@@ -415,8 +415,23 @@ class World {
     bool           npcCompanion(size_t i) const;
     int            takeKillXp() { const int x = killXpPending; killXpPending = 0; return x; }
     void           fightReset();                   // a game loaded, a new game: no one fights
-    struct FightSound { std::string name; Float3 pos; };
-    std::vector<FightSound> takeFightSounds() { return std::move(fightSounds); }
+    struct FightSound {
+      std::string name;
+      Float3 pos;
+      std::string voice;
+      float volume = 1, minDistance = 0, maxDistance = 0;
+      bool voiceCommand = false, effectCommand = false;
+      };
+    std::vector<FightSound> takeFightSounds() {
+      auto out = std::move(fightSounds);
+      fightSounds.clear();
+      return out;
+      }
+    std::vector<g3::EffectMusicTrigger> takeMusicTriggers() {
+      auto out = std::move(musicTriggers);
+      musicTriggers.clear();
+      return out;
+      }
     bool           cityCentre(const std::string& city, Float3& out) const;
     // a guard (gCNPC_PS GuardPoint, GuardStatus of the entity): where the entity it guards stands (known once the
     // places of its town were looked up); its status from the world file
@@ -701,6 +716,8 @@ class World {
     void nearLights(const Float3& p, float night, SceneUbo& ubo) const;
     // the weather zones of the loaded cells (eCWeatherZone_PS): the zone and the matrix of its entity
     std::vector<std::pair<const g3::WeatherZone*,const float*>> loadedWeatherZones() const;
+    struct WaterSoundZone { Float3 center; float radius = 0; bool ocean = false, river = false; };
+    std::vector<WaterSoundZone> loadedWaterSoundZones() const;
     // with a flame of a fire or torch (minFlame 85: only campfires and fireplaces)
     bool nearestFire(const Float3& p, Float3& at, float& dist, float minFlame = 30.f, bool noTorch = false) const;
     // the flames of the fires near the camera (additive, after the solid world)
@@ -722,7 +739,7 @@ class World {
     // the processing range), and where they stand (one picked at random gives the place of an ambient sound)
     void ambientTrees(const Float3& at, float radius, int counts[6], std::vector<Float3>& where) const;
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
-                     std::vector<uint32_t>* persistent = nullptr);
+                     std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {});
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
@@ -1109,6 +1126,8 @@ class World {
       std::vector<g3::Skeleton::Bound>      bound;      // the motions of the people, bound to this skeleton
       int                                   cur = 0;
       float                                 t = 0, wait = 6;
+      int                                   stepMotion = -1;
+      float                                 stepTime = 0;
       // the motion before, faded out over a fifth of a second (no jump from one pose to the next)
       int                                   shown = -1, prev = -1;
       float                                 tShown = 0, tPrev = 0, fade = 1;
@@ -1847,6 +1866,7 @@ class World {
     std::unordered_map<std::string,int> partTextureSlot;
     const g3::ParticleTemplate*       vfxTemplate(const std::string& guid, int& texSlot);
     void                              updateWorldEffects(const Float3& at);
+    bool                              humanStepEffect(int gait, bool right, const Float3& feet, bool hero);
     void                              addEntityExtras(Cell& c, const g3::PlacedObject& o);
     float                             worldFxLog = 0;     // seconds to the next line of the world's effects
     const g3::Vfs&    vfs;
@@ -1913,6 +1933,7 @@ class World {
       // (OnEnterProcessingRange / OnExitProcessingRange -> eCWeatherAdmin::RegisterWeatherZone 0x1028cf00)
       struct Zone { g3::WeatherZone z; float m[16]; };
       std::vector<Zone>                weatherZones;
+      std::vector<WaterSoundZone>      waterSoundZones;
       // the effects of the entities (gCEffect_PS): at the matrix of the entity moved by Offset; started while near
       // (OnEnterProcessingRange), killed when far (OnExitProcessingRange) - Game.dll 0x10061210
       struct Fx { Float3 pos; std::string effect; std::vector<uint32_t> ids; bool on = false; };
@@ -2074,6 +2095,12 @@ class World {
     std::unique_ptr<FightImpl,FightDel> fightImpl;
     int                               killXpPending = 0;
     std::vector<FightSound>           fightSounds;
+    struct TimedFightSound { float delay = 0; FightSound sound; };
+    struct TimedMusicTrigger { float delay = 0; g3::EffectMusicTrigger trigger; };
+    std::vector<TimedFightSound>      delayedFightSounds;
+    std::vector<TimedMusicTrigger>    delayedMusicTriggers;
+    std::vector<g3::EffectMusicTrigger> musicTriggers;
+    void                              updateEffectAudio(float dt);
     void                              fightNpcMotion(Npc& n, NpcChar& c, float dt);
     friend struct FightImpl;
     std::vector<Shout>                shouts;

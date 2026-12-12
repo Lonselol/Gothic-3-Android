@@ -134,6 +134,47 @@ std::vector<uint8_t> interaction(bool hasUseFunc, uint16_t useFunc, bool used, b
   return data;
   }
 
+std::vector<uint8_t> waterZone() {
+  const std::vector<std::string> strings = {
+    "", "", "", "ResourceFileName", "bCMeshResourceString", "StaticLightingType",
+    "RadiusOffset", "bCVector", "SquareRadius", "float", "FaceNormal", "CoveringPoint",
+    "bTValArray<class bCVector>", "MinX", "MinZ", "MaxX", "MaxZ", "G3_Object_Oceanmesh_01.xcmsh"
+    };
+  std::vector<uint8_t> data(14);
+  std::memcpy(data.data(),"GENOMFLE",8);
+  append(data,uint16_t(3));
+  float matrix[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 1000,0,2000,1};
+  for(int i=0;i<2;++i)
+    for(float f:matrix) append(data,f);
+  append(data,uint16_t(0x1e));
+  append(data,uint32_t(10));
+  std::vector<uint8_t> value;
+  append(value,uint16_t(17));
+  property(data,3,4,value);
+  value.clear(); append(value,uint32_t(0));
+  property(data,5,9,value);
+  value.clear(); append(value,3.f); append(value,4.f); append(value,5.f);
+  property(data,6,7,value);
+  value.clear(); append(value,2500.f);
+  property(data,8,9,value);
+  value.clear(); append(value,0.f); append(value,1.f); append(value,0.f);
+  property(data,10,7,value);
+  value.assign(53,0);
+  property(data,11,12,value);
+  for(uint16_t i=13;i<=16;++i) {
+    value.clear(); append(value,float(i));
+    property(data,i,9,value);
+    }
+  const uint32_t offset = uint32_t(data.size());
+  std::memcpy(data.data()+10,&offset,sizeof(offset));
+  append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(strings.size()));
+  for(const auto& s:strings) {
+    append(data,uint16_t(s.size()));
+    data.insert(data.end(),s.begin(),s.end());
+    }
+  return data;
+  }
+
 std::vector<uint8_t> anchoredEntity() {
   const std::vector<std::string> strings = {"", "", "", "RoutinePoint", "AnchorPoint", "eCEntityProxy"};
   std::vector<uint8_t> data(14);
@@ -244,6 +285,13 @@ int main() {
      empty.size()!=1 || empty[0].useFunc!=std::string() || empty[0].usedByPlayer ||
      missing.size()!=1 || missing[0].useFunc) {
     std::fprintf(stderr,"interaction properties or absent/empty distinction were lost\n");
+    return 1;
+    }
+  const auto water = g3::loadSectorObjects(waterZone());
+  if(water.size()!=1 || water[0].mesh!="G3_Object_Oceanmesh_01.xcmsh" || !water[0].waterZone ||
+     water[0].waterRadiusOffset[0]!=3.f || water[0].waterRadiusOffset[1]!=4.f ||
+     water[0].waterRadiusOffset[2]!=5.f || water[0].waterSquareRadius!=2500.f) {
+    std::fprintf(stderr,"gCWaterZone_PS properties were not preserved\n");
     return 1;
     }
   const std::string expectedAnchor = "0102030405060708090a0b0c0d0e0f10";

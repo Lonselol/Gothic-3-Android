@@ -1373,7 +1373,10 @@ void Viewer::render() {
       if(walk && worldRunning) fightTick(dt);
       // the sounds of effects started outside the walk (a level reached in a talk): played at once
       else if(world!=nullptr)
-        for(auto& fs:world->takeFightSounds()) playSfx(fs.name,fs.pos);
+        for(auto& fs:world->takeFightSounds()) {
+          if(fs.effectCommand) playEffectSound(fs);
+          else playSfx(fs.name,fs.pos);
+          }
       }
     if(world!=nullptr && walk && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint ||
                                   screen==Screen::Loot))      // (kneeling at the open chest or the body searched)
@@ -7498,8 +7501,9 @@ void Viewer::scriptSelfTest() {
   host.effectOn    = [this,log](const std::string& name, uint32_t h) {
     size_t n;
     if(!scriptActs) return;
-    if(h==ScriptDll::kHero) world->startEffect(name,heroPos,"spell effect on the hero",false);
-    else if(ScriptDll::isNpc(h,n) && n<world->npcCount()) world->startEffect(name,world->npcPos(n),"spell effect on " + world->npcEntity(n),false);
+    if(h==ScriptDll::kHero) world->startEffect(name,heroPos,"spell effect on the hero",false,nullptr,"Player");
+    else if(ScriptDll::isNpc(h,n) && n<world->npcCount())
+      world->startEffect(name,world->npcPos(n),"spell effect on " + world->npcEntity(n),false,nullptr,world->npcVoice(n));
     else log("scriptdll: StartEffect " + name + ": no place for the entity");
     };
   world->partyTypeOf = [this](const std::string& lo) { auto it = talkState.nums.find("partytype."+lo); return it==talkState.nums.end() ? 0 : it->second; };
@@ -8730,8 +8734,10 @@ void Viewer::fightTick(float dt) {
     stats.sta = std::clamp(stats.sta+staTickDelta,0.f,stats.staMax);
     staTickDelta = 0.f;
     }
-  for(auto& fs:world->takeFightSounds())
-    playSfx(fs.name,fs.pos);
+  for(auto& fs:world->takeFightSounds()) {
+    if(fs.effectCommand) playEffectSound(fs);
+    else playSfx(fs.name,fs.pos);
+    }
   if(const int xp = world->takeKillXp(); xp>0)
     giveXp(xp);
   // Death is final (ZS_RagDollDead of the player, a blow IsDeadlyDamage let through, or a script Kill): the hero
@@ -9626,7 +9632,8 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     const bool hero = lowerEq(l.entity1,"player");
     const long n = hero ? -1 : world->npcByEntity(l.entity1.empty() || lowerEq(l.entity1,"npc") ? talk.owner : l.entity1);
     const Float3 at = hero ? heroPos : n>=0 ? world->npcPos(size_t(n)) : talkPos();
-    const bool ok = world->startEffect(l.id1,at,"dialog StartEffect [" + l.entity1 + "]");
+    const std::string voice = hero ? "Player" : n>=0 ? world->npcVoice(size_t(n)) : std::string();
+    const bool ok = world->startEffect(l.id1,at,"dialog StartEffect [" + l.entity1 + "]",true,nullptr,voice);
     if(world->onLog) world->onLog("dialog StartEffect " + l.id1 + " [" + l.entity1 + "]: " + (ok ? "started" : "no such effect"));
     }
   else if(c=="saysound") {
@@ -11058,6 +11065,19 @@ void Viewer::updateSounds(float dt) {
     ambience->musicPlace(world->cityAt(heroPos),world->regionAt(heroPos));
     }
   ambience->update(dt,hour,lis,fw,worldOn,settings.music!=0 && !musicSeq);
+  float oceanDistance = std::numeric_limits<float>::infinity();
+  float riverRatio = std::numeric_limits<float>::infinity();
+  const Float3 waterListener = walk ? heroPos : camPos;
+  for(const auto& z:world->loadedWaterSoundZones()) {
+    if(z.radius<=0.f)
+      continue;
+    const float dx = waterListener.x-z.center.x, dy = waterListener.y-z.center.y, dz = waterListener.z-z.center.z;
+    if(z.ocean)
+      oceanDistance = std::min(oceanDistance,std::max(0.f,std::hypot(dx,dz)-z.radius));
+    if(z.river)
+      riverRatio = std::min(riverRatio,std::sqrt(dx*dx+dy*dy+dz*dz)/(z.radius*1.25f));
+    }
+  ambience->waterSounds(dt,oceanDistance,riverRatio,lis,worldOn && screen!=Screen::Pause);
   if(musicSeq && world!=nullptr) {
     if(worldOn && started) {
       // gCMusicModule::Process: the location of the weather (eCWeatherAdmin::GetCurrentMusicLocation) each frame.
@@ -11086,8 +11106,29 @@ void Viewer::updateSounds(float dt) {
         else                                         musicSeq->triggerExplore();
         }
       }
+    for(auto& t:world->takeMusicTriggers()) {
+      MusicSequencer::Trigger trigger;
+      trigger.location = t.location;
+      trigger.situation = t.situation;
+      trigger.dayTime = t.dayTime;
+      trigger.variation = t.variation;
+      trigger.transition = t.transition;
+      trigger.mode = t.mode;
+      trigger.time = t.time;
+      trigger.position = t.position;
+      trigger.connectIn = t.connectIn;
+      trigger.connectOut = t.connectOut;
+      trigger.stop = t.stop;
+      trigger.waitBegin = t.waitBegin;
+      musicSeq->trigger(trigger,"gCEffectCommandMusicTrigger (g3.efm)");
+      }
     // the volume of the music: OURS 0.4 (the game's music volume of its options not read); quiet in the menus
     musicSeq->process(worldOn && started && settings.music!=0 ? 0.4f : 0.f,lis);
+    }
+  else if(world!=nullptr) {
+    const auto triggers = world->takeMusicTriggers();
+    if(!triggers.empty() && world->onLog)
+      world->onLog("music: discarded " + std::to_string(triggers.size()) + " effect triggers (no music sequencer)");
     }
   if(world!=nullptr && ambience->hasLibrary()) {
     // the trees registered by the ambient module: those in the processing range (ge3.ini Entity.ROI 4000) of the
@@ -11281,6 +11322,78 @@ void Viewer::playSfx(const std::string& prefix, const Float3& at) {
   last = now;
   // a whole name up to its dot (the sound of an effect of g3.efm): .ogg or .wav, as the archive holds it
   playFrom(prefix,prefix.ends_with('.') ? "" : ".ogg",at,loud,fight);
+  }
+
+void Viewer::playEffectSound(const World::FightSound& event) {
+  if(!sound || world==nullptr)
+    return;
+  std::string sample = g3::lowerName(event.name);
+  if(event.voiceCommand && sample.find("(voice)")!=std::string::npos) {
+    if(event.voice.empty()) {
+      if(world->onLog) world->onLog("fx voice: no speaker for " + sample);
+      return;
+      }
+    const std::string voice = g3::lowerName(event.voice);
+    size_t at = 0;
+    while((at=sample.find("(voice)",at))!=std::string::npos) {
+      sample.replace(at,7,voice);
+      at += voice.size();
+      }
+    }
+  const size_t dot = sample.rfind('.');
+  const std::string stem = dot==std::string::npos ? sample : sample.substr(0,dot);
+  std::string file;
+  for(const auto& candidate:world->findFiles(stem)) {
+    const std::string lower = g3::lowerName(candidate);
+    if(lower==stem+".ogg") { file=candidate; break; }
+    if(file.empty() && lower==stem+".wav") file=candidate;
+    if(file.empty() && lower.starts_with(stem) &&
+       (lower.ends_with(".ogg") || lower.ends_with(".wav")))
+      file=candidate;
+    }
+  if(file.empty()) {
+    if(world->onLog) world->onLog("fx sound: no audio file for " + sample);
+    return;
+    }
+  const float dx = event.pos.x-camPos.x, dy = event.pos.y-camPos.y, dz = event.pos.z-camPos.z;
+  const float distance = std::sqrt(dx*dx+dy*dy+dz*dz);
+  float volume = std::max(0.f,event.volume);
+  if(event.maxDistance>0.f && distance>event.maxDistance)
+    return;
+  if(event.minDistance>0.f && distance>event.minDistance)
+    volume *= event.minDistance/distance;
+  if(volume<=0.001f)
+    return;
+  fightPlaying.erase(std::remove_if(fightPlaying.begin(),fightPlaying.end(),
+                                    [](const SoundEffect& e){ return e.isFinished(); }),fightPlaying.end());
+  if(fightPlaying.size()>=8)
+    return;
+  try {
+    auto& decoded = sfxCache[file];
+    if(!decoded) {
+      auto data = world->readFile(file);
+      if(data.empty()) {
+        if(world->onLog) world->onLog("fx sound: empty audio file " + file);
+        return;
+        }
+      MemReader rd(data.data(),data.size());
+      decoded = std::make_unique<Sound>(rd);
+      }
+    if(decoded->isEmpty()) {
+      if(world->onLog) world->onLog("fx sound: could not decode " + file);
+      return;
+      }
+    fightPlaying.push_back(sound->load(*decoded));
+    auto& playing = fightPlaying.back();
+    playing.setPosition(event.pos.x,event.pos.y,event.pos.z);
+    if(event.maxDistance>0.f)
+      playing.setMaxDistance(event.maxDistance);
+    playing.setVolume(volume);
+    playing.play();
+    }
+  catch(const std::exception& e) {
+    if(world->onLog) world->onLog("fx sound " + file + ": " + e.what());
+    }
   }
 
 void Viewer::startBookSpeech(std::vector<std::string> keys) {

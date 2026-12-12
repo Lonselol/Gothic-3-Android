@@ -1810,8 +1810,10 @@ Wszystko według DLL; zgadywane rzeczy wymienione osobno.
 **Interpretacje (nie z plików):**
 - klimat miejsca nie występuje w plikach świata (właściwość `Climate` mają tylko dźwięki otoczenia `.ams`), więc
   Varant = 2 (piasek), Nordmar = 1 (śnieg), reszta 0;
-- kroki tylko bohatera (NPC jeszcze nie);
 - modele bez encji z kształtem kolizji (teren z siatek sektorów) mają materiał 0, czyli według klimatu.
+
+NPC humanoidalni używają tych samych kontaktów stóp odczytanych z `Game.dll` (0,1 i 0,6 cyklu ruchu), materiału
+pod stopami i efektów `EFF_Step_Human_*` co bohater. Pozostałe typy aktorów nie dostają efektu Human.
 
 **Log:** `fx: effect eff_step_human_walk_left_earth_01 … (step, material N)` (każda nazwa raz),
 `fx: effect eff_ani_fight_draw_1hsword_01 … (draw NAZWA, damage type N, use type N)`,
@@ -1948,6 +1950,13 @@ kategorii (czasy z `.rdata`, kategorie nieodczytane – port ich nie stosuje).
 - `SetEffectsByMode` (0x100e7c50): tryb 12 `eff_ani_slide_<materiał>` (zapasowo `_earth_01`), 7
   `eff_ani_swim_waves_01` (przesunięcie y −128), 10 `eff_ani_wade_waves_01` (y 113 albo `max(SwimDepth − 50, 85)`).
   Te efekty są tylko wizualne (w `g3.efm` bez dźwięku).
+- `gCAmbientSequencer::UpdateWaterSounds` (Game.dll 0x101bab90): odległość od oceanu to
+  `max(0, odległość XZ od środka − promień)`; dla rzek stosunek odległości 3D do `1,25 × promień`. Gdy aktywne:
+  `water_coast_01.ogg` przy odległości < 10000 cm, głośność `(1 − d/10000) × 0,3`;
+  `water_oceanwaves_01.ogg` przy < 2000 cm, `(1 − d/2000) × 0,2`;
+  `water_river_01.ogg` przy stosunku ≤ 1, `(1 − r × 1,4) × 0,18`.
+  Port czyta strefy `gCWaterZone_PS` z komórek `.node`; środek wyznacza macierzą encji i `RadiusOffset`, a promień
+  jako pierwiastek z `SquareRadius`.
 - `OnMovementModeChanged` (Script_Game 0x100adbf0): tryb 13 (upadek) → 7 daje `ZS_DiveIn` (0x100af3e0), a ten
   `eff_ani_dropinwater_01` (`sfx_ani_fallinwater_01`). Upadek na ziemię: czas spadania t > 0,9 s (0x101075a0) →
   obrażenia `floor((t − 0,9)² · 160)` (0x10107660; potęga 0x100af980, `floor` 0x100c9710); z `Perk_Acrobatic`

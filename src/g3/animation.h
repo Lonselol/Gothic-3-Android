@@ -25,6 +25,7 @@ std::vector<ActorNode> loadActorNodes(const std::vector<uint8_t>& data);
 // Its nodes form their own, thinner hierarchy: the helper nodes of the actor (..._ROOT, ..._END) are left out,
 // so the transform of a node is relative to its nearest ancestor that the motion also has.
 struct Motion {
+  std::string        name;
   struct Track {
     std::string                         node;
     Vec3                                pos;

@@ -17,6 +17,16 @@ struct EffectSound {
   std::vector<std::pair<std::string,float>> files;   // name as written in the map (.wav/.ogg), weight
   float volume = 1, minDistance = 0, maxDistance = 0, timeOffset = 0;
   };
+struct EffectVoice {
+  std::string sample;
+  float volume = 1, minDistance = 0, maxDistance = 0, timeOffset = 0;
+  };
+struct EffectMusicTrigger {
+  std::string location, situation, dayTime, variation, transition;
+  int mode = 1, time = 1, position = 0, connectIn = 0, connectOut = 0;
+  bool stop = false, waitBegin = false;
+  float timeOffset = 0;
+  };
 // gCEffectCommandSpawnEntity: an entity made from a template (eCTemplateEntityProxy: its GUID)
 struct EffectSpawn {
   std::string templateGuid;            // hex of the 16 bytes, as g3::templateGuids gives them
@@ -28,6 +38,8 @@ struct EffectSpawn {
   };
 struct Effect {
   std::vector<EffectSound> sounds;
+  std::vector<EffectVoice> voices;
+  std::vector<EffectMusicTrigger> musicTriggers;
   std::vector<EffectSpawn> spawns;
   std::vector<std::string> otherCommands;   // the classes not played yet (decals, earthquakes, ...)
   };

@@ -319,25 +319,21 @@ nie ma w ogóle albo są tylko w małej części. Szczegóły pojedynczych syste
 
 ## Dźwięk
 
-- **[brak]** Szum wody przy brzegu i rzekach: `Game.dll` `gCAmbientSequencer::UpdateWaterSounds` 0x101bab90 –
-  wzory odczytane, brakuje stref wody: gra liczy odległość od zarejestrowanych encji `gCWaterZone_PS` (322 w plikach
-  `.node`), których `MeshVisual` ma w nazwie `_Oceanmesh_` albo `_Rivermesh_` (`GetDistanceToOcean` 0x1011fc20,
-  `GetDistanceToRiver` 0x1011fe10). Ocean: max(0, odległość 2D do środka − promień); rzeka: w promieniu×1,25,
-  stosunek = odległość 3D / (promień×1,25). Dźwięki: `water_coast_01.ogg` gdy ocean < 10000, głośność
-  (1−d/10000)×0,3; `water_oceanwaves_01.ogg` gdy ocean < 2000, (1−d/2000)×0,2; `water_river_01.ogg` gdy stosunek ≤ 1,
-  max(0, (1−r×1,4)×0,18). Do zrobienia: czytanie `gCWaterZone_PS` (środek +0x30, promień +0x54) z komórek.
+- **[zgad]** Strefa wody: parser odczytuje `RadiusOffset` i `SquareRadius` z komórek; port przelicza
+  `SquareRadius` pierwiastkiem na promień. Wzory i progi dźwięków pochodzą z `UpdateWaterSounds`
+  (Game.dll 0x101bab90); trzeba potwierdzić w logu telefonu odległości i poziomy `water_coast_01.ogg`,
+  `water_oceanwaves_01.ogg` oraz `water_river_01.ogg`.
 - **[zgad]** Muzyka (Fix 567–570): głośność 0,4 (opcja głośności muzyki gry nieodczytana).
-- **[nasze]** Muzyka miast: gra ustawia lokację (trelis, braga…) przez `gCEffectCommandMusicTrigger` encji miasta –
-  nieodczytane; port bierze miasto z `cityAt`, gdy biblioteka `g3.mul` ma muzykę tej lokacji. Zwycięstwo
-  (`TriggerVictory`) przy uwolnieniu miasta z historii portu zamiast stanu enklawy 2 i `MusicPlayed`.
+- **[częściowo]** Muzyka miast: `gCEffectCommandMusicTrigger` z `g3.efm` trafia teraz do sekwencera; lokacja
+  `cityAt` nadal jest ustawiana co klatkę jako fallback. Zwycięstwo (`TriggerVictory`) przy uwolnieniu miasta
+  nadal wynika z historii portu, a nie stanu enklawy 2 i `MusicPlayed`.
 - **[brak]** Polecenia rozmów `PlayMusic` / `SaySound`: obsługi nie znaleziono w DLL (napis tylko w `Script_Game`).
 - **[nasze]** Muzyka menu: osobny utwór `myrtana_title_day_01.ogg`, nie przez sekwencer (gra: lokacja `myrtana`,
   sytuacja `title`). Stare pętle muzyki w `Ambience` grają tylko bez `g3.mul` / dekodera Ogg.
 - **[zgad]** Głośność dźwięków otoczenia: `Volume × MinDistance / odległość` – nasza interpretacja wygaszania FMOD.
-- **[brak]** Kroki NPC (są tylko kroki bohatera).
 - **[nasze]** Stare tła portu (dzień, noc, wiatr) i losowe ptaki – grają tylko bez `g3.ams`; do usunięcia, gdy
   `g3.ams` zawsze działa.
-- **[brak]** Dźwięk pływania `eff_ani_swim_sound_01` (kto go uruchamia – nieodczytane, pewnie zdarzenie ruchu).
+- **[brak]** Dźwięk pływania `eff_ani_swim_sound_01` (wyzwalacz w DLL nieodczytany; nie dodano zgadywanego czasu).
 - **[zgad]** Upadek (Fix 521, 636): wzór i gałęzie z `OnMovementModeChanged`, ale czas spadania wynika z naszej
   grawitacji `kGravity` = 2200 cm/s² (grawitacja gry jest w `Engine.dll`/PhysX, nieodczytana). Od której wysokości
   boli – sprawdzić na PC. `ZS_Acrobat` bez ruchu (akcja 0x3c ruchu walki, nazwa nieodczytana); efekt stanu 0x80 i

@@ -98,6 +98,38 @@ bool g3::loadEffectMap(const std::vector<uint8_t>& d, std::unordered_map<std::st
           }
         fx.sounds.push_back(std::move(s));
         }
+      else if(cls=="gCEffectCommandPlayVoice") {
+        EffectVoice v;
+        uint16_t sample = 0;
+        for(auto& pr:props) {
+          if(pr.name=="Sample" && pr.u16(sample)) v.sample = str(sample);
+          else if(pr.name=="Volume") v.volume = f32(pr);
+          else if(pr.name=="MinDistance") v.minDistance = f32(pr);
+          else if(pr.name=="MaxDistance") v.maxDistance = f32(pr);
+          else if(pr.name=="TimeOffset") v.timeOffset = f32(pr);
+          }
+        fx.voices.push_back(std::move(v));
+        }
+      else if(cls=="gCEffectCommandMusicTrigger") {
+        EffectMusicTrigger t;
+        for(auto& pr:props) {
+          uint16_t id = 0;
+          if(pr.name=="Location" && pr.u16(id)) t.location = str(id);
+          else if(pr.name=="Situation" && pr.u16(id)) t.situation = str(id);
+          else if(pr.name=="DayTime" && pr.u16(id)) t.dayTime = str(id);
+          else if(pr.name=="Variation" && pr.u16(id)) t.variation = str(id);
+          else if(pr.name=="Transition" && pr.u16(id)) t.transition = str(id);
+          else if(pr.name=="TransitionMode") t.mode = int(pr.enumValue());
+          else if(pr.name=="Exit") t.time = int(pr.enumValue());
+          else if(pr.name=="Entrance") t.position = int(pr.enumValue());
+          else if(pr.name=="ConnectIn" && pr.size==4) t.connectIn = int(rd<int32_t>(pr.data));
+          else if(pr.name=="ConnectOut" && pr.size==4) t.connectOut = int(rd<int32_t>(pr.data));
+          else if(pr.name=="IsStopTrigger" && pr.size==1) t.stop = pr.data[0]!=0;
+          else if(pr.name=="WaitForBegin" && pr.size==1) t.waitBegin = pr.data[0]!=0;
+          else if(pr.name=="TimeOffset") t.timeOffset = f32(pr);
+          }
+        fx.musicTriggers.push_back(std::move(t));
+        }
       else if(cls=="gCEffectCommandSpawnEntity") {
         EffectSpawn s;
         for(auto& pr:props) {

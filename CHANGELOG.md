@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 890: Dźwięki efektów respektują `TimeOffset`; działają polecenia `PlayVoice` i `MusicTrigger`. Dodano kroki humanoidalnych NPC oraz szum brzegu, fal i rzek ze stref `gCWaterZone_PS`.
 - Fix 889: Komunikaty `PrintGameMessage` są wyświetlane w kolejce HUD przez 3 sekundy. Wpisy `AddQuestLog` trafiają do dziennika po zakończeniu informacji i są dzielone według separatora `#`.
 - Fix 888: Siatki postaci zachowują teraz wszystkie 17 wpływów kości na wierzchołek, zamiast ograniczać ich liczbę do 8. Utrata wag przy ramionach i stawach rozciągała lub przesuwała fragmenty modeli postaci. Dodano test przekazania 17. wpływu kości do skórzowania.
 - Fix 887: NPC używają mikstur leczenia podczas walki według progu życia, klasy, odległości i broni celu. Mikstury są zużywane, a HP zwiększa wartość `ModAttrib`; brak odczytanej klasy jest widoczny w logu.

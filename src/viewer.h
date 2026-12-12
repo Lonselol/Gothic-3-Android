@@ -612,6 +612,7 @@ class Viewer final : public Tempest::Window {
     std::set<std::string>    svmLipLogged;
     std::string              scriptSaid;                       // the last key StartSaySVM of the DLL said (Fix 667)
     void                     playSfx(const std::string& prefix, const Float3& at);
+    void                     playEffectSound(const World::FightSound& sound);
     void                     drawEffects(bool draw);
     std::unordered_map<std::string,uint64_t> sfxLast;   // when each sound was last played
     uint64_t                 sfxFar = 0;

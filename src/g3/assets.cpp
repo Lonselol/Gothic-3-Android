@@ -468,7 +468,8 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
     }
 
   // effects (gCEffect_PS: Effect) and lights (eCStaticPointLight_PS: Color, bCFloatColor)
-  struct Extra { size_t at; std::string effect; float effectOffset[3] = {}; bool light = false; float color[3] = {1,1,1};
+  struct Extra { size_t at; std::string effect; float effectOffset[3] = {}; bool waterZone = false;
+                 float waterRadiusOffset[3] = {}, waterSquareRadius = 0; bool light = false; float color[3] = {1,1,1};
                  float range = -1, intensity = -1;
                  int useType = -1, lockStatus = -1, lockDifficulty = -1, keyAmount = -1; std::string key;
                  std::string useFunc; bool hasUseFunc = false, usedByPlayer = false, hasUsedByPlayer = false;
@@ -488,6 +489,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
     Extra e;
     e.at = at;
     bool any = false;
+    uint8_t waterProperties = 0;
     for(auto& pr:props) {
       uint16_t id = 0;
       if(pr.name=="Effect" && pr.u16(id) && id<S.size() && !S[id].empty()) {
@@ -498,6 +500,22 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
       // gCEffect_PS::CreateEffect 0x10061210: the matrix of the entity moved by it)
       if(pr.name=="Offset" && pr.type=="bCVector" && pr.size>=12)
         std::memcpy(e.effectOffset,pr.data+(pr.size-12),12);
+      if(pr.name=="RadiusOffset" && pr.type=="bCVector" && pr.size==12) {
+        std::memcpy(e.waterRadiusOffset,pr.data,12);
+        waterProperties |= 1;
+        }
+      if(pr.name=="SquareRadius" && pr.type=="float" && pr.size==4) {
+        std::memcpy(&e.waterSquareRadius,pr.data,4);
+        waterProperties |= 2;
+        }
+      if(pr.name=="FaceNormal" && pr.type=="bCVector" && pr.size==12)
+        waterProperties |= 4;
+      if(pr.name=="CoveringPoint" && pr.type.find("bCVector")!=std::string_view::npos)
+        waterProperties |= 8;
+      if(pr.name=="MinX" && pr.type=="float" && pr.size==4) waterProperties |= 16;
+      if(pr.name=="MinZ" && pr.type=="float" && pr.size==4) waterProperties |= 32;
+      if(pr.name=="MaxX" && pr.type=="float" && pr.size==4) waterProperties |= 64;
+      if(pr.name=="MaxZ" && pr.type=="float" && pr.size==4) waterProperties |= 128;
       if(pr.name=="Color" && pr.type=="bCFloatColor" && pr.size>=12) {
         std::memcpy(e.color,pr.data+(pr.size-12),12);   // after a version: r, g, b
         e.light = true;
@@ -593,6 +611,10 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
         any = true;
         }
       }
+    if(waterProperties==255 && e.waterSquareRadius>=0.f && std::isfinite(e.waterSquareRadius)) {
+      e.waterZone = true;
+      any = true;
+      }
     if(any)
       extras.push_back(std::move(e));
     });
@@ -624,6 +646,11 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
         if(extras[k].intensity>0) o.lightIntensity = extras[k].intensity;
         }
       const auto& x = extras[k];
+      if(x.waterZone) {
+        o.waterZone = true;
+        std::memcpy(o.waterRadiusOffset,x.waterRadiusOffset,12);
+        o.waterSquareRadius = x.waterSquareRadius;
+        }
       if(x.zone.any)          o.weatherZone = x.zone;
       if(x.useType>=0)        o.useType = x.useType;
       if(x.shapeMaterial>=0 && o.shapeMaterial<0) o.shapeMaterial = x.shapeMaterial;

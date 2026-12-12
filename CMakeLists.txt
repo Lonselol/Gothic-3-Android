@@ -96,6 +96,8 @@ if(NOT ANDROID)
   add_executable(particles_check tests/particles_check.cpp src/particles.cpp)
   target_link_libraries(particles_check PRIVATE g3formats)
   target_include_directories(particles_check PRIVATE src)
+  add_executable(effects_check tests/effects_check.cpp)
+  target_link_libraries(effects_check PRIVATE g3formats)
 endif()
 
 if(ANDROID)

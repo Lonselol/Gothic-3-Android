@@ -50,6 +50,9 @@ struct PlacedObject {
   bool        vegetation = false;  // grass, herbs, small stones of eCVegetation_PS: drawn only nearby
   std::string effect;              // gCEffect_PS: the effect on it (eff_env_fire_campfire_02, eff_item_torch_01...)
   float       effectOffset[3] = {};  // gCEffect_PS Offset: in the space of the entity
+  bool        waterZone = false;    // gCWaterZone_PS on an ocean or river mesh
+  float       waterRadiusOffset[3] = {};
+  float       waterSquareRadius = 0;
   int         ambientEnvironment = -1; // eCSpeedTree_PS AmbientEnvironment (0 Forest .. 5 Town), -1 not a tree
   int         shapeMaterial = -1;  // eCCollisionShape Material (eEShapeMaterial: 1 Wood, 4 Stone, 5 Earth, 15 Grass...)
   bool        light = false;       // eCStaticPointLight_PS

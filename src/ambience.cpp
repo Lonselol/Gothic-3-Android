@@ -27,6 +27,9 @@ Ambience::Ambience(SoundDevice& dev, Read read, Find find, Log log)
   musicDay.file   = "myrtana_explore_day_01.ogg";
   musicNight.file = "myrtana_explore_night_01.ogg";
   crackle.file    = "sfx_env_fire_01.ogg";
+  waterCoast.file = "water_coast_01.ogg";
+  waterOcean.file = "water_oceanwaves_01.ogg";
+  waterRiver.file = "water_river_01.ogg";
   for(auto& f:this->find("bird")) {
     if(!f.ends_with(".ogg") && !f.ends_with(".wav"))
       continue;
@@ -175,6 +178,29 @@ void Ambience::weatherLoop(const std::string& file, float volume) {
     weather.file    = f;
     }
   weather.target = f.empty() ? 0.f : std::clamp(volume,0.f,1.f);
+  }
+
+void Ambience::waterSounds(float dt, float oceanDistance, float riverRatio, const float listener[3], bool on) {
+  const float coast = on && std::isfinite(oceanDistance) && oceanDistance<10000.f
+      ? std::max(0.f,(1.f-oceanDistance/10000.f)*0.3f) : 0.f;
+  const float waves = on && std::isfinite(oceanDistance) && oceanDistance<2000.f
+      ? std::max(0.f,(1.f-oceanDistance/2000.f)*0.2f) : 0.f;
+  const float river = on && std::isfinite(riverRatio) && riverRatio<=1.f
+      ? std::max(0.f,(1.f-riverRatio*1.4f)*0.18f) : 0.f;
+  waterCoast.target = coast;
+  waterOcean.target = waves;
+  waterRiver.target = river;
+  for(Loop* l:{&waterCoast,&waterOcean,&waterRiver})
+    updateLoop(*l,dt,listener);
+  waterLogT = std::max(0.f,waterLogT-dt);
+  if(log && waterLogT<=0.f && coast+waves+river>0.f) {
+    waterLogT = 4.f;
+    const std::string ocean = std::isfinite(oceanDistance) ? std::to_string(int(oceanDistance)) : "none";
+    const std::string riverRange = std::isfinite(riverRatio) ? std::to_string(riverRatio).substr(0,4) : "none";
+    log("water: ocean " + ocean + " cm, river ratio " + riverRange + ", volume coast/ocean/river " +
+        std::to_string(coast).substr(0,4) + "/" + std::to_string(waves).substr(0,4) + "/" +
+        std::to_string(river).substr(0,4) + " (UpdateWaterSounds)");
+    }
   }
 
 void Ambience::fighting(bool on) {
