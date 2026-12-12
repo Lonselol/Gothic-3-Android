@@ -128,8 +128,11 @@ struct StaminaSpeed { float base = 1.f, penalty = 0.f; };
 // 0x101074e8), 0.7 with a 2H, staff, axe or halberd (0x10107634), 1.4 for gESpecies 2 (0x101075f4), else 1.0;
 // PowerAttack: its Raise 1.5 (0x10107638; an orc 1.0), its Hit 1.0 (an orc 0.7, two 1H 0.9 - 0x10107528);
 // SprintAttack 1.5; SimpleWhirl, Parade (16-18), Stumble/R/L 1.3 (0x101075f0); ParadeStumble/R/L and QuickStumble
-// 2.0 (0x10107518); HeavyParadeStumble 1.0 (two 1H 0.7); anything else (QuickAttack, JumpBack...) 1.0. (A diseased
-// NPC x0.75, an arena fight on Hard x1.25 - not in the port.)
+// 2.0 (0x10107518); HeavyParadeStumble 1.0 (two 1H 0.7); anything else (QuickAttack, JumpBack...) 1.0.
+// NPC modifiers (disease 0x101075e0, Arena on Hard 0x101075d8) are applied by combatMoveModifier.
+inline float combatMoveModifier(bool hero, bool diseased, bool hardArena) {
+  return hero ? 1.f : (diseased ? 0.75f : 1.f)*(hardArena ? 1.25f : 1.f);
+  }
 inline float combatMoveSpeed(int action, int useType, int species, bool powerHit = false) {
   switch(action) {
     case 1:

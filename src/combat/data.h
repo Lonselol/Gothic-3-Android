@@ -51,6 +51,8 @@ struct FighterData {
   std::string kind;              // empty: a person; "orc", "wolf"... (rules::combatBodyRange)
   int   species    = 0;          // gESpecies: 0 Human, 5 Orc (reelOf: only these sit down / quick-stumble)
   bool  hero       = false;
+  bool  diseased   = false;    // PSNpc status 8, read when a combat move starts
+  bool  hardArena  = false;    // AttackReason Arena on Hard
   bool  targetable = true;     // excluded from the hero's automatic focus, e.g. a companion
   bool  partyMember = false;       // a companion of the hero: its kills give the hero experience
   bool  protectedFromPlayer = false;

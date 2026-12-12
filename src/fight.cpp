@@ -1513,6 +1513,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // FUN_10007790: the party of the player 5 s, LastPlayerAR 18 (Arena) 20 s and +15 life a second
     // (ZS_Unconscious_Loop), everyone else 30 s. The port: the AttackReason 18 SendToArena / ZS_Arena gave it (Fix 683)
     const bool arena = w.npcAttackReason && w.npcAttackReason(i)==18;
+    d.diseased = n.diseasedStatus;
+    d.hardArena = arena && w.difficulty==2;
     d.unconsciousTime = companion(n) ? 5.f : arena ? 20.f : 30.f;
     d.unconsciousHpBonus = arena && !companion(n) ? 5.f : 0.f;
     d.radius = w.personRadius(n);
