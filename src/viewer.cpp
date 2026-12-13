@@ -7213,6 +7213,31 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
   // (Fix 836: the count of the theft is FUN_10060930 of PS_Interact_Chest_Loop when the window closes, not the
   // witnesses)
+  if(witnesses==0) {
+    int fallback = 0;
+    for(size_t i=0; i<world->npcCount(); ++i) {
+      if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcPartyMember(i) ||
+         world->npcHostile(i) || world->npcFleeing(i)) continue;
+      const Float3 p = world->npcPos(i);
+      const float dx = p.x-at.x, dz = p.z-at.z;
+      if(!g3::rules::theftWitnessRange(dx,p.y-at.y,dz)) continue;
+      const Float3 o{p.x,p.y+135.f,p.z};
+      const Float3 q{at.x,at.y+135.f,at.z};
+      const float xv=q.x-o.x, yv=q.y-o.y, zv=q.z-o.z;
+      const float len=std::sqrt(xv*xv+yv*yv+zv*zv);
+      if(len<1.f) continue;
+      float hit=0;
+      if(world->raycast(o,{xv/len,yv/len,zv/len},len,hit)) continue;
+      attackReasons[i] = 5;
+      world->npcAttackHero(i);
+      if(world->attackStarted) world->attackStarted(i,-1,5);
+      if(std::find(attackSays.begin(),attackSays.end(),i)==attackSays.end()) attackSays.push_back(i);
+      ++fallback;
+      log("theft fallback: " + world->npcEntity(i) + " saw chest " + chest +
+          " at " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm; reason UseInteractObject 5");
+      }
+    witnesses=fallback;
+    }
   if(witnesses>0) log("theft: chest " + chest + " seen by " + std::to_string(witnesses));
   sayAttackReasons();
   if((r&0xff)==0 && witnesses==0)

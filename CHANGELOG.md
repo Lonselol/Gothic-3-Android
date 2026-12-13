@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 905: Naprawiono reakcje na kradzieże skrzyń i ponowny atak po ogłuszeniu. Otwieranie/łupienie skrzyni ma teraz
+  fallback widocznego NPC w promieniu 10 m i 3 m wysokości, gdy `SendPerceptionUseInteractObject` niczego nie rozpozna.
+  W walce dobytą broń bohatera nie włącza już wszystkich spokojnych NPC do systemu bojowego; reakcji należy
+  dokonać przez `ZS_ReactToWeapon`. Po ogłuszeniu bohatera NPC, którzy zakończyli z nim walkę, nie wchodzą ponownie
+  do ataku tylko z powodu stanu broni lub ponownego przetwarzania.
 - Fix 904: Naprawiono kradzież na otwartym terenie i w nocy: gdy brak rozpoznanej strefy AI, licznik przestępstwa
   trafia do enklawy najbliższej żywej osoby lub miasta, a widoczny NPC w promieniu 10 m i 3 m wysokości
   uruchamia reakcję Kradzież 3 jako fallback, nawet jeśli mapa stref komórki nie dała `IsBotheredByPlayerTheftOf`.

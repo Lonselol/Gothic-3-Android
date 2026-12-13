@@ -2306,8 +2306,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z, d2 = dx*dx+dz*dz;
     const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n));
     const float range = inRaid(n) ? 9000.f : 2500.f;
+    // Drawing a weapon is a perception reaction (ZS_ReactToWeapon), not a reason to enlist every nearby peaceful
+    // NPC into the combat simulation. Otherwise a person who was only defending against an earlier theft wakes,
+    // sees the hero's sword and is silently re-added to the fight (and chased as hostile).
     const bool want = !n.off && n.ch && !n.down() && !n.knocked && n.hitReq!=2 &&
-                      ((fighter && !storyMoving(i) && d2<range*range) || (hf.armed && d2<900.f*900.f));
+                      fighter && !storyMoving(i) && d2<range*range;
     if(want && n.fid==combat::kNone) F.enlist(i);
     }
   for(size_t k=F.slots.size(); k-->0;) {
@@ -2317,7 +2320,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     n.shotKeep = std::max(0.f,n.shotKeep-dt);
     const bool keep = !n.off && n.ch && !n.down() && (!n.knocked || n.knockedInCombat) &&
                       (dx*dx+dz*dz<range*range || n.knockedInCombat || (n.shotKeep>0.f && dx*dx+dz*dz<9500.f*9500.f)) &&
-                      (n.hostile || n.ally || n.militia || F.companion(n) || hf.armed || n.fight==1 || n.shotKeep>0.f ||
+                      (n.hostile || n.ally || n.militia || F.companion(n) || n.fight==1 || n.shotKeep>0.f ||
                        (companionNear && F.isOrc(n)));
     if(!keep) F.dismiss(k);
     }

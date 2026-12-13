@@ -874,6 +874,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   Fix 904 dodaje fallback kradzieży na otwartym terenie: brak strefy AI nie usuwa przestępstwa, jeśli można
   przypisać enklawę najbliższej osoby; widoczny żywy NPC w promieniu 10 m i 3 m wysokości uruchamia reakcję
   Kradzież 3.
+  Fix 905 dodaje fallback śledzenia kradzieży skrzyń i usuwa błędne werbowanie spokojnych NPC do walki tylko
+  dlatego, że bohater dobył broń. Po ogłuszeniu bohatera wcześniejsze walki są kończone; przeciwnik nie powinien
+  automatycznie ponawiać ataku po wstaniu.
 
 ## Handel i używanie przedmiotów (Fix 674–677)
 
