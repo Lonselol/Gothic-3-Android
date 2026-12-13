@@ -8901,6 +8901,9 @@ size_t World::warmUp(const Float3& at) {
   // first frame of the game (log: "slow frame: 17473 ms (game, 8 s)")
   const bool roadsNeeded = !roads.loaded;
   if(roadsNeeded) ++left;
+  // Fix 927: the enclave GUIDs (readEnclaveGuids, 17 s in the first call of the guards: "gateTown 16959 ms") are read here too
+  const bool enclavesNeeded = !enclaveGuidsRead_;
+  if(enclavesNeeded) ++left;
   Npc* place = nullptr; Npc* build = nullptr;
   for(auto& n:npcs) {
     if(n.off) continue;
@@ -8922,6 +8925,8 @@ size_t World::warmUp(const Float3& at) {
     buildCollision(at);
   else if(roadsNeeded)
     loadRoads();
+  else if(enclavesNeeded)
+    readEnclaveGuids();
   else if(build!=nullptr) {
     build->ch = buildNpc(build->e);
     build->failed = !build->ch;

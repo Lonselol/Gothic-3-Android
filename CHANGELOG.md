@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 927: Zawieszenie 17–25 s na starcie gry znalezione: `profile: guardsUpdate 16959 ms: IsGateGuard calls 0 took 0 ms, gateTown 16959 ms` -
+  pierwsze `npcEnclave` czytało GUID-y enklaw ze wszystkich plików encji (`readEnclaveGuids`) w pierwszej klatce gry. Teraz robi to
+  `World::warmUp` za ekranem wczytywania (kawałek jak drogi z Fix 913).
 - Fix 926: Prawdziwa przyczyna napisu „Wczytano grę (4)” w rozmowach i na arenie: zmiana stanu zadania (`questSetStatus`) przedłużała czas
   komunikatu (`toastUntil`), nie ustawiając jego tekstu, więc wracał ostatni tekst, który został w `toast` (po wczytaniu gry). Ta linia
   usunięta, a wygasły tekst komunikatu jest czyszczony przy rysowaniu HUD (Fix 925 czyści go dodatkowo na początku rozmowy).
