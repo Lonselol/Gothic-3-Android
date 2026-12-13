@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 908: Opcja „Skala interfejsu” obejmuje teraz także menu główne, menu pauzy, opcje (grupy i ustawienia), ekran
+  „O projekcie” i okrągły przycisk powrotu. Litery i wiersze rosną o wybrany procent tak daleko, jak strona mieści się
+  na ekranie (przy większej skali lista zaczyna się nieco wyżej); za szeroki napis zmniejsza się do szerokości
+  banera. Przy 100 % wszystko jak dotąd. Dodatek portu `[nasze]`.
 - Fix 907: Opcja „Skala interfejsu” (100/115/130/150 %), do tej pory tylko dla okien rozmów, powiększa też ekran zapisu i
   wczytania gry. Cała strona (obraz i lista zapisów) rośnie wokół środka listy, tak daleko, jak lista i przyciski
   jeszcze mieszczą się na ekranie; przy szerokim ekranie telefonu ogranicza to wysokość, więc największy dostępny

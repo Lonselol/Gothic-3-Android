@@ -11119,9 +11119,14 @@ void Viewer::paintMenu(Painter& p) {
     }
   if(!fontOk)
     return;
+  // Fix 908 (ours): the option "Skala interfejsu" (uiK) enlarges the menus too: the items, the settings, the texts and
+  // the back button. The rows and letters grow as far as the page still fits the screen; a text wider than the banner
+  // shrinks to it. At 100 % everything is as before
+  const float uk = uiK();
+  float itemPx = H*0.062f;
   fontBig.setPixelSize(H*0.085f);
-  fontItem.setPixelSize(H*0.062f);
-  fontSmall.setPixelSize(H*0.034f);
+  fontItem.setPixelSize(itemPx);
+  fontSmall.setPixelSize(H*0.034f*uk);
 
   auto textW = [&](const Font& f, const std::string& s) {
     float x = 0;
@@ -11137,9 +11142,17 @@ void Viewer::paintMenu(Painter& p) {
   const Color gold(0.92f,0.80f,0.52f,1.f), light(0.95f,0.92f,0.85f,1.f), dim(0.6f,0.55f,0.5f,1.f);
   float rowH = H*0.07f;   // the height of an item (to be touched): smaller when a page of options is long
   auto item = [&](const std::string& s, float y, int action, bool enabled=true) {
-    const float tw = textW(fontItem,s), th = rowH;
+    float tw = textW(fontItem,s);
+    const float th = rowH;
     const bool  pressed = (menuPressed==action);
+    const bool  shrunk = uk>1.f && tw>bw*0.96f;
+    if(shrunk) {
+      fontItem.setPixelSize(itemPx*bw*0.96f/tw);
+      tw = textW(fontItem,s);
+      }
     centred(fontItem,s,y,enabled ? (pressed ? gold : light) : dim);
+    if(shrunk)
+      fontItem.setPixelSize(itemPx);
     if(enabled)
       menuItems.push_back({W*0.5f-std::max(tw,bw*0.6f)*0.5f, y-th*0.8f, std::max(tw,bw*0.6f), th, action});
     };
@@ -11150,6 +11163,14 @@ void Viewer::paintMenu(Painter& p) {
     }
   // with the game's picture the items stand on its banner, below the title
   float y = menuArt[0]!=nullptr ? H*0.55f : H*0.40f, dy = H*0.082f;
+  if(uk>1.f && (screen==Screen::Main || screen==Screen::Pause)) {
+    const int n = screen==Screen::Main ? (started ? 1 : 0)+5 : 6+(settings.test ? 1 : 0);
+    y  = std::max(H*0.30f,y-(uk-1.f)*H*0.12f);
+    dy = std::min(H*0.082f*uk,(H*0.96f-y)/float(n-1));
+    itemPx = std::min(H*0.062f*uk,dy*0.756f);
+    fontItem.setPixelSize(itemPx);
+    rowH = dy*0.85f;
+    }
   switch(screen) {
     case Screen::Main:
       if(started) { item("Kontynuuj",y,ActContinue); y += dy; }
@@ -11180,6 +11201,8 @@ void Viewer::paintMenu(Painter& p) {
       // the settings in groups: the list of the groups, a group, "Wróć" under each
       dy = H*0.07f;
       y  = menuArt[0]!=nullptr ? H*0.48f : H*0.35f;
+      if(uk>1.f)
+        y = std::max(H*0.28f,y-(uk-1.f)*H*0.12f);
       static const char* groups[] = {"Grafika","Dźwięk","Wydajność","Sterowanie","Inne"};
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
@@ -11187,9 +11210,10 @@ void Viewer::paintMenu(Painter& p) {
         static const int rows[] = {5,9,2,1,4,6};   // Inne: 6 with "Raport skryptów"
         const int   n     = rows[std::clamp(optionsPage,0,5)];
         const float avail = H*0.97f - y;
-        dy = std::min(H*0.07f, avail/(float(n)+1.3f));
+        dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
         rowH = dy;
-        fontItem.setPixelSize(std::min(H*0.062f, dy*0.88f));
+        itemPx = std::min(H*0.062f*uk, dy*0.88f);
+        fontItem.setPixelSize(itemPx);
       }
       if(optionsPage==0) {
         for(int g=0; g<5; ++g) { item(groups[g],y,ActOptGroup+g); y += dy; }
@@ -11286,7 +11310,7 @@ void Viewer::paintMenu(Painter& p) {
     }
   if(screen==Screen::Options || screen==Screen::About || screen==Screen::Save || screen==Screen::Load) {
     // a round "back" button in the lower right corner (as in OpenGothic's menu): the same as the back key / Wróć
-    const float r = H*0.075f, cx = W - r*1.35f, cy = H - r*1.35f;
+    const float r = H*0.075f*uk, cx = W - r*1.35f, cy = H - r*1.35f;
     const bool  pressed = (menuPressed==ActBack);
     p.setBrush(Brush(Color(0.06f,0.06f,0.07f,0.82f)));
     for(int k=0; k<24; ++k) {
