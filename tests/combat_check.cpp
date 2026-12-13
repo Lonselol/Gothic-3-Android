@@ -1338,6 +1338,24 @@ int main() {
     d.run(1.5f);
     expect(d.saw(Outcome::Hit),"blows land");
   }
+  {
+    Duel arena;
+    FighterData opponent;
+    opponent.name = "Orc";
+    opponent.kind = "orc";
+    opponent.species = 5;
+    opponent.team = 1;
+    opponent.strength = 60;
+    opponent.attitudeToHero = 4;
+    opponent.arenaOpponent = true;
+    arena.cs.setData(arena.orc,opponent);
+    arena.cs.setResources(arena.hero,5,200,100,100);
+    arena.cs.deadlyScript = [](const FighterData&, const WeaponData&, const FighterData&, bool, bool, const std::string&) { return 1; };
+    arena.cs.input(arena.orc,Action::Attack);
+    arena.run(1.5f);
+    expect(arena.cs.view(arena.hero).unconscious && arena.cs.view(arena.hero).hp>0.f,
+           "an arena opponent's melee victory knocks the hero out even if the script marks the hit deadly");
+  }
   std::printf("-- tokens: two of three attack, the third waits\n");
   {
     AttackTokens tokens;

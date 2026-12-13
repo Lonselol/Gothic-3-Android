@@ -52,6 +52,26 @@ int main() {
           "AddQuestLog mishandled a single, empty, or repeated separator");
     }
 
+  {
+    Dialogs menu;
+    g3::Info first;
+    first.name = "ask_1"; first.owner = "Guard"; first.type = 3; first.cond = 3;
+    first.lines = {{"Description","player","","","","ask_label_1"},{"SetGameEvent","npc","","asked","",""}};
+    auto duplicate = first;
+    duplicate.name = "ask_2"; duplicate.lines[0].text = "ask_label_2";
+    auto different = duplicate;
+    different.name = "ask_3"; different.lines[1].id1 = "different_event";
+    auto linked = duplicate;
+    linked.name = "ask_4";
+    auto child = first;
+    child.name = "later"; child.parent = linked.name;
+    menu.load({first,duplicate,different,linked,child});
+    auto localized = [](const std::string&) { return std::string("Chcę porozmawiać."); };
+    const auto choices = menu.choices("Guard",{}, {}, false,localized);
+    check(choices.size()==3 && choices[0]->name=="ask_1" && choices[1]->name=="ask_3" &&
+          choices[2]->name=="ask_4","identical translated choices were duplicated or a distinct branch was hidden");
+  }
+
   Dialogs dialogs;
   dialogs.loadQuest("[Quest]\nName=TestQuest\nType=2\nExperiencePoints=2000\n"
                     "DeliveryEntities=first;second\nDeliveryAmounts=1;1\n"

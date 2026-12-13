@@ -104,7 +104,7 @@ class Dialogs {
     const g3::Info*              important(const std::string& owner, const State& st, const ItemCount& items) const;
     // the choices of the player (type 3 and 4) in their order
     std::vector<const g3::Info*> choices(const std::string& owner, const State& st, const ItemCount& items,
-                                        bool testTrade = false) const;
+                                        bool testTrade = false, const std::function<std::string(const std::string&)>& localize = {}) const;
     // the choice that ends a talk (PC_Hero, "Koniec")
     const g3::Info*              endChoice() const { return end; }
     bool                         open(const g3::Info& in, const State& st, const ItemCount& items) const;

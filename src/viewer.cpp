@@ -7411,6 +7411,26 @@ void Viewer::scriptSelfTest() {
     const auto reason = attackReasons.find(n);
     return gateFightReinforcements.count(n) || (reason!=attackReasons.end() && reason->second==10);
     };
+  world->onDefeat = [this](int a, int v) {
+    if(v<0) gateFightReinforcements.clear();
+    else    gateFightReinforcements.erase(size_t(v));
+    // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
+    if(v>=0) {
+      if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {
+        if(world->onLog) world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " AttackReason " + std::to_string(it->second) + " -> 0");
+        it->second = 0;
+        }
+      }
+    if(v>=0 || a<0) return;
+    for(auto& f:arenas) {
+      if(f.phase!=2 || f.npc!=size_t(a)) continue;
+      if(talkState.status(f.quest)!=1) continue;
+      questStatus(f.quest,6,"the hero beaten by " + world->npcEntity(f.npc) + " in the arena (gCQuest_PS::OnNPCDefeated)");
+      f.endAt = Application::tickCount()+700;
+      f.phase = 4;
+      if(world->onLog) world->onLog("arena: " + world->npcEntity(f.npc) + " beat the hero: " + f.quest + " Lost (OnNPCDefeated 0x10159490), ZS_Attack_Arena_End");
+      }
+    };
   ScriptDll::Host host;
   host.log           = log;
   host.guardStatus   = [this](size_t n) { return guardStatusOf(n); };
@@ -8329,26 +8349,6 @@ void Viewer::scriptSelfTest() {
   // quest's fighters -> Lost; that fighter ZS_Attack_Arena_End (0x1001ae70: 700 ms, AttackReason 0, attacker None,
   // then ZS_Attack_End). A fighter beaten counts for the goal (the port's quest goals)
   world->onHeroDropHands = [this](const char* why) { dropHeroHandItems(why); };
-  world->onDefeat = [this](int a, int v) {
-    if(v<0) gateFightReinforcements.clear();
-    else    gateFightReinforcements.erase(size_t(v));
-    // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
-    if(v>=0) {
-      if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {
-        if(world->onLog) world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " AttackReason " + std::to_string(it->second) + " -> 0");
-        it->second = 0;
-        }
-      }
-    if(v>=0 || a<0) return;
-    for(auto& f:arenas) {
-      if(f.phase!=2 || f.npc!=size_t(a)) continue;
-      if(talkState.status(f.quest)!=1) continue;
-      questStatus(f.quest,6,"the hero beaten by " + world->npcEntity(f.npc) + " in the arena (gCQuest_PS::OnNPCDefeated)");
-      f.endAt = Application::tickCount()+700;
-      f.phase = 4;
-      if(world->onLog) world->onLog("arena: " + world->npcEntity(f.npc) + " beat the hero: " + f.quest + " Lost (OnNPCDefeated 0x10159490), ZS_Attack_Arena_End");
-      }
-    };
   // Fix 882: the people fighting the hero when he goes down (see World::wouldFinishHero)
   world->wouldFinishHero = [this](size_t n) {
     int kill = 0;
@@ -10554,7 +10554,9 @@ void Viewer::talkChoices() {
     return;
     }
   const bool testTrade = talk.npc!=SIZE_MAX && settings.test && !world->tradeGoods(talk.npc).empty();
-  talk.choices = D.choices(talk.owner,talkState,items,testTrade);
+  talk.choices = D.choices(talk.owner,talkState,items,testTrade,[this](const std::string& key) {
+    return world->gameText(key);
+    });
   auto hasCond = [&](int c) {
     return std::any_of(talk.choices.begin(),talk.choices.end(),[c](const g3::Info* in){ return in!=nullptr && in->cond==c; });
     };
@@ -10736,6 +10738,8 @@ void Viewer::paintDialog(Painter& p) {
       s = "Pokaż mi swoje towary";
     if(in!=nullptr && in->cond==16 && !s.empty())
       s += teachPrice(*in);
+    if(s.empty() && in!=nullptr && in->cond!=51)
+      s = Dialogs::label(*in);
     if(s.empty())
       s = "Koniec";
     return s;
