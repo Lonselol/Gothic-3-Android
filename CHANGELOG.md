@@ -12,6 +12,16 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 906: Po powaleniu bohatera (`ZS_Unconscious`) wszyscy, którzy z nim walczyli, kończą walkę, także ci z powodem ataku
+  do zabicia (`HasAttackReasonToKill`). Gra posłałaby ich w `FinishingAttack`, którego port nie ma; zostawieni w
+  `ZS_Attack` rzucali się na bohatera od razu po wstaniu i przez `ReactToDamage` → `CallHelp` ściągali kolejnych
+  strażników. Dodatek portu `[nasze]`, do czasu `FinishingAttack`. Log głów NPC: linia `head part:` (raz na plik głowy,
+  wariant i materiał) podaje materiał, obraz, czy go znaleziono, tryb wycinania alfy (oczy, pasma, otwory oczu) i obecność
+  siatki oczu, żeby jeden test pokazał, skąd biorą się dziury i puste oczy w twarzach. Twarze: wariant skóry głowy
+  (`Head_Hero_xx_Sxx`) podmienia obraz twarzy tylko wtedy, gdy jego alfa jest taką samą maską otworów na oczy jak w
+  obrazie bazowym (udział przezroczystych tekseli różni się najwyżej o połowę udziału bazowego, nie mniej niż 2 punkty
+  procentowe). Inaczej głowa zostaje przy własnym obrazie, a log podaje oba udziały. Próg to nasze zgadywanie `[zgad]`;
+  nieznaleziony obraz oczu (biała tekstura) jest tylko wypisywany w `head part:`.
 - Fix 905: Naprawiono reakcje na kradzieże skrzyń i ponowny atak po ogłuszeniu. Otwieranie/łupienie skrzyni ma teraz
   fallback widocznego NPC w promieniu 10 m i 3 m wysokości, gdy `SendPerceptionUseInteractObject` niczego nie rozpozna.
   W walce dobytą broń bohatera nie włącza już wszystkich spokojnych NPC do systemu bojowego; reakcji należy

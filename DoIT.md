@@ -420,6 +420,12 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[częściowo]** Dobijanie leżących: port obsługuje `_AI_FinishingAttack` dla nieprzytomnego własnego celu NPC
   przy potwierdzonych powodach 12/13/19/20 (`HasAttackReasonToKill`, 0x100103b0) oraz akcję `FinishingAttack` (15).
   Powody 10/11 zależne od `GetZoneAttitudeToPlayer` pozostają **[dane]**.
+- **[nasze]** Fix 906: po powaleniu bohatera (`ZS_Unconscious`) walkę kończą też NPC z `HasAttackReasonToKill`. Gra
+  posłałaby ich w `FinishingAttack` na leżącym bohaterze; port go dla bohatera nie ma (`CanBeKilled` false), a zostawieni
+  w ataku rzucali się na niego po wstaniu i wołali `CallHelp`. Do usunięcia, gdy będzie dobijanie bohatera.
+- **[zgad]** Fix 906: wariant skóry twarzy NPC jest odrzucany, gdy jego alfa nie przypomina maski otworów na oczy
+  obrazu bazowego (próg: różnica udziału przezroczystych tekseli > max(2 pkt, ½ udziału bazowego)). Prawdziwa reguła
+  gry (jak wariant dostaje oczy i brodę) nieodczytana; sprawdzić w logu liniami `face variant` i `head part:`.
 - **[brak]** Pełne `Defeat` (0x10027510) po ogłuszeniu: zresetowanie celu, odzyskiwanie broni, okrzyk `BattleWon`.
 - **[brak]** `OnNPCKilled`, `DefeatedByPlayer`, korekta lidera drużyny, wyjątek Talchefa przy `Kill`.
 - **[zgad]** Arena (Fix 683): 20 s leżenia i +15 życia na sekundę według `AttackReason` 18 z `SendToArena` (gra patrzy

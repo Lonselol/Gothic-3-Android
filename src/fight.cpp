@@ -1419,15 +1419,19 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       }
     // Fix 809: ZS_Attack_End of the one who beat it (a person): StartSayAttackEnd (SendPerceptionDefeat: above)
     if(vi!=-2 && ai>=0 && w.attackEnd) w.attackEnd(ai,vi,false);
-    // Fix 882: the hero down (AIMode 8): ZS_Attack_Loop of everyone fighting him ends in ZS_Attack_End, unless its
-    // attack reason is one to kill (HasAttackReasonToKill: it would finish him - FinishingAttack, not in the port)
+    // Fix 882: the hero down (AIMode 8): ZS_Attack_Loop of everyone fighting him ends in ZS_Attack_End. One with an
+    // attack reason to kill (HasAttackReasonToKill) would finish him in the game (FinishingAttack, not in the port): Fix 906
     if(e.victim==hero) {
       for(auto& sl:slots) {
         if(cs->target(sl.id)!=hero) continue;
         auto& n = w.npcs[sl.npc];
         if(n.follow!=0) continue;
+        // Fix 906: the game would send one with HasAttackReasonToKill into FinishingAttack. The port has no
+        // FinishingAttack, and leaving such a person in ZS_Attack made it (and, through ReactToDamage -> CallHelp, the
+        // guards around) go for the hero again the moment he got up. Ours: it lets go like the others do
         const bool kill = w.wouldFinishHero && w.wouldFinishHero(sl.npc);
-        if(kill) { if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down, HasAttackReasonToKill - it would finish him (FinishingAttack, not in the port)"); continue; }
+        if(kill && w.onLog)
+          w.onLog("fight: " + n.e.name + ": the hero down, HasAttackReasonToKill - the game would finish him (FinishingAttack, not in the port): it lets go of the fight instead (Fix 906)");
         n.hostile = false; n.fight = 0;
         cs->setTarget(sl.id,combat::kNone);
         cs->clearInput(sl.id);

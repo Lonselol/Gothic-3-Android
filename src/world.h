@@ -1920,6 +1920,8 @@ class World {
     int                                   landLogged = 0;
     int                                   lostLogged = 0;
     std::set<std::string>                 faceMissLogged;
+    std::set<std::string>                 headPartsLogged;   // Fix 906: heads whose parts were listed in the log
+    std::map<std::string,bool>            faceVariantOk;     // Fix 906: base|variant face picture -> its alpha matches the base
     size_t                                problemLines = 0;    // lines of the log about what was not loaded
     void                                  loadProblem(const std::string& what);
     std::map<std::string,size_t>          cellClasses;         // classes (*_PS) in the cells loaded: in how many

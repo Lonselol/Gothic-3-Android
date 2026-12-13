@@ -5,6 +5,7 @@
 #include <Tempest/Pixmap>
 
 #include <algorithm>
+#include <cmath>
 #include <random>
 #include <chrono>
 #include <future>
@@ -160,6 +161,55 @@ float dxtLuma(const g3::Image& img, uint32_t x, uint32_t y) {
   if(c0>c1 || !dxt1)
     return code==2 ? (2*l0+l1)/3 : (l0+2*l1)/3;
   return code==2 ? (l0+l1)/2 : 0;
+  }
+
+// Fix 906: the alpha (0..1) of one texel of the top level of a DXT1/3/5 picture
+float dxtAlpha(const g3::Image& img, uint32_t x, uint32_t y) {
+  const std::string fc = img.fourcc;
+  const bool dxt1 = fc=="DXT1", dxt3 = fc=="DXT3", dxt5 = fc=="DXT5";
+  if(!dxt1 && !dxt3 && !dxt5)
+    return 1.f;
+  const size_t bsize = dxt1 ? 8 : 16;
+  const size_t bw    = std::max(1u,(img.width+3)/4);
+  const size_t off   = 128 + ((y/4)*bw + x/4)*bsize;
+  if(off+bsize>img.dds.size())
+    return 1.f;
+  const uint8_t* b = img.dds.data()+off;
+  const uint32_t t = (y%4)*4 + x%4;
+  if(dxt3) {
+    const uint8_t v = b[t/2];
+    return float((t&1) ? (v>>4) : (v&15))/15.f;
+    }
+  if(dxt5) {
+    uint64_t bits = 0;
+    for(int i=0; i<6; ++i) bits |= uint64_t(b[2+i]) << (8*i);
+    const int a0 = b[0], a1 = b[1], idx = int((bits >> (3*t)) & 7);
+    float a;
+    if(idx==0) a = float(a0);
+    else if(idx==1) a = float(a1);
+    else if(a0>a1) a = float((8-idx)*a0 + (idx-1)*a1)/7.f;
+    else if(idx<6) a = float((6-idx)*a0 + (idx-1)*a1)/5.f;
+    else a = idx==6 ? 0.f : 255.f;
+    return a/255.f;
+    }
+  // DXT1: 1-bit alpha, the colour code 3 of a block with c0 <= c1 is the transparent one
+  const uint16_t c0 = uint16_t(b[0] | (b[1]<<8)), c1 = uint16_t(b[2] | (b[3]<<8));
+  const uint32_t bits = uint32_t(b[4]) | (uint32_t(b[5])<<8) | (uint32_t(b[6])<<16) | (uint32_t(b[7])<<24);
+  return (c0<=c1 && ((bits >> (2*t)) & 3)==3) ? 0.f : 1.f;
+  }
+
+// Fix 906: the share of texels of a picture with an alpha under the threshold (sampled, at most ~65000 texels)
+float transparentShare(const g3::Image& img, float threshold) {
+  if(img.width==0 || img.height==0)
+    return 0;
+  const uint32_t step = std::max(1u,std::max(img.width,img.height)/256);
+  size_t n = 0, low = 0;
+  for(uint32_t y=0; y<img.height; y+=step)
+    for(uint32_t x=0; x<img.width; x+=step) {
+      ++n;
+      if(dxtAlpha(img,x,y)<threshold) ++low;
+      }
+  return n>0 ? float(low)/float(n) : 0.f;
   }
 
 // The centre of the iris in the picture of an eye: the dark texels inside the uv rectangle of the eye,
@@ -4394,11 +4444,46 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       if(head && !e.headVariant.empty() && !eyes && g3::lowerName(m.material).find("main")!=std::string::npos) {
         const std::string name = faceTextureVariant(m.texture,e.headVariant);
         auto* v = name.empty() ? &white : textureIfAny(name);
+        // Fix 906: the alpha of a face picture cuts out the eye openings (cutoff mode of mesh.frag). A skin variant
+        // whose alpha is not that mask (holes in the cheeks, the moustache, covered eye openings) is not used: the
+        // head keeps its own picture. The test, a share of transparent texels near the base picture's, is OURS (guess)
+        bool rejected = false;
+        if(v!=&white && part.cutoff>2.f) {
+          const std::string key = g3::lowerName(m.texture) + "|" + g3::lowerName(name);
+          auto it = faceVariantOk.find(key);
+          if(it==faceVariantOk.end()) {
+            bool ok = true;
+            g3::Image baseImg, altImg;
+            const auto bd = vfs.read(g3::lowerName(m.texture)+".ximg"), ad = vfs.read(g3::lowerName(name)+".ximg");
+            if(!bd.empty() && !ad.empty() && g3::loadImage(bd,baseImg) && g3::loadImage(ad,altImg)) {
+              const float th = std::max(0.05f,part.cutoff-2.f);
+              const float sb = transparentShare(baseImg,th), sa = transparentShare(altImg,th);
+              ok = std::fabs(sa-sb) <= std::max(0.02f,sb*0.5f);
+              if(onLog)
+                onLog("face variant " + name + " on " + m.texture + ": transparent texels base " + std::to_string(int(sb*1000)/10.f) +
+                      "%, variant " + std::to_string(int(sa*1000)/10.f) + "% (threshold " + std::to_string(th) + ") -> " +
+                      (ok ? "variant used" : "variant NOT used (its alpha is not the eye-opening mask), the head keeps its own") + " [guess, Fix 906]");
+              }
+            it = faceVariantOk.emplace(key,ok).first;
+            }
+          if(!it->second) { v = &white; rejected = true; }
+          }
         if(v!=&white) part.tex = v;
-        else if(onLog && faceMissLogged.insert(g3::lowerName(e.headVariant)).second && faceMissLogged.size()<=30)
+        else if(!rejected && onLog && faceMissLogged.insert(g3::lowerName(e.headVariant)).second && faceMissLogged.size()<=30)
           onLog("face variant " + e.headVariant + " from " + m.texture + ": no such picture, the head keeps its own");
         }
       part.normal = actorNormal(m);
+      // Fix 906: what the head is made of, once per head file and variant (the faces of the people came out with holes
+      // and blank eyes: which part has which picture, whether the picture was found, and how its alpha is cut)
+      if(head && onLog && headPartsLogged.size()<80 &&
+         headPartsLogged.insert(g3::lowerName(f) + "|" + g3::lowerName(e.headVariant) + "|" + g3::lowerName(m.material)).second) {
+        const char* mode = part.cutoff<0.f ? "eye (sharp mips)" : part.cutoff>2.f ? "eye openings by alpha" :
+                           part.cutoff>1.f ? "strands by alpha" : part.cutoff>0.f ? "cut-out" : "opaque";
+        onLog("head part: " + f + " variant " + (e.headVariant.empty() ? std::string("-") : e.headVariant) + ", material " + m.material +
+              ", texture " + m.texture + (part.tex==&white ? " NOT FOUND (white)" : "") + ", " + (eyes ? "eyes" : "face/other") +
+              ", " + mode + " (cutoff " + std::to_string(part.cutoff) + "), eye mesh in head " + (hasEyeMesh ? "yes" : "no") +
+              ", normal map " + (part.normal ? "yes" : "no"));
+        }
       parts.push_back(part);
       }
     }
