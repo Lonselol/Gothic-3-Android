@@ -1061,7 +1061,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // Crossing a forbidden gate makes the guard's final blow lethal even at low hero levels.
       // Normal damage, blocking and invulnerability still apply.
       if(lastLife && v.hero && !a.hero && a.npcIndex>=0 &&
-         this->w.npcAttackReason && this->w.npcAttackReason(size_t(a.npcIndex))==10)
+         this->w.gateFightLethal && this->w.gateFightLethal(size_t(a.npcIndex)))
         return 1;
       if(!this->w.deadlyScript || (!a.hero && a.npcIndex<0) || (!v.hero && v.npcIndex<0)) return -1;
       return this->w.deadlyScript(a.hero ? -1 : a.npcIndex,v.hero ? -1 : v.npcIndex,wp.damageType,wp.useType,wp.fist,lastLife,ours,why);

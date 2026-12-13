@@ -4113,6 +4113,7 @@ void Viewer::resetGame() {
   gold = 0;
   gameDay = 1;
   attr = Attributes{};
+  gateFightReinforcements.clear();
   talkState = Dialogs::State{};
   crimeSeen.clear();
   gathered = false;
@@ -4523,6 +4524,7 @@ bool Viewer::loadGame(int i) {
   if(!complete)
     return false;   // cut short: not used
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
+  gateFightReinforcements.clear();
   attr = at; talkState = std::move(ts);
   heroUse = HeroUse{};
   lootFry = false;
@@ -6896,6 +6898,15 @@ std::string Viewer::gateTown(size_t npc) {
   return world->townCentre(town,centre,&key) ? key : g3::lowerName(town);
   }
 
+std::string Viewer::gateFightTown(int npc) {
+  if(npc<0) return {};
+  const size_t n = size_t(npc);
+  const auto reason = attackReasons.find(n);
+  if(gateFightReinforcements.count(n) || (reason!=attackReasons.end() && reason->second==10))
+    return gateTown(n);
+  return {};
+  }
+
 bool Viewer::hasGateReputation(const std::string& town) const {
   const auto it = talkState.reput.find(town);
   return it!=talkState.reput.end() && g3::rules::canPassTownGate(it->second);
@@ -7392,6 +7403,10 @@ void Viewer::scriptSelfTest() {
   while(!dir.empty() && (dir.back()=='/' || dir.back()=='\\')) dir.pop_back();
   const std::string game = std::filesystem::path(dir).parent_path().string();
   world->npcAttackReason = [this](size_t n) { auto it = attackReasons.find(n); return it==attackReasons.end() ? 0 : it->second; };
+  world->gateFightLethal = [this](size_t n) {
+    const auto reason = attackReasons.find(n);
+    return gateFightReinforcements.count(n) || (reason!=attackReasons.end() && reason->second==10);
+    };
   ScriptDll::Host host;
   host.log           = log;
   host.guardStatus   = [this](size_t n) { return guardStatusOf(n); };
@@ -7902,6 +7917,10 @@ void Viewer::scriptSelfTest() {
         }
       }
     if(task=="ZS_Attack") {
+      const auto reason = attackReasons.find(n);
+      if(!gateFightPerceptionTown.empty() && reason!=attackReasons.end() && reason->second==8 &&
+         world->npcSpecies(n)==5 && gateTown(n)==gateFightPerceptionTown && gateFightReinforcements.insert(n).second)
+        log("guard: " + world->npcEntity(n) + " reinforces the gate fight in " + gateFightPerceptionTown);
       world->npcAttackHero(n);
       log("scriptdll: " + world->npcEntity(n) + " ZS_Attack: attacks the hero");
       if(std::find(attackSays.begin(),attackSays.end(),n)==attackSays.end()) attackSays.push_back(n);
@@ -8060,7 +8079,9 @@ void Viewer::scriptSelfTest() {
     int r = 0;
     scriptActs = true;
     scriptDll->attackers[hv] = who(a);
+    gateFightPerceptionTown = a==-1 ? gateFightTown(v) : v==-1 ? gateFightTown(a) : std::string();
     const bool ok = scriptDll->callFunction("SendPerceptionFightSound",hv,ScriptDll::kNone,action,r);
+    gateFightPerceptionTown.clear();
     scriptDll->attackers.erase(hv);
     scriptActs = false;
     perception("SendPerceptionFightSound (gEAction " + std::to_string(action) + ")",v,r,ok);
@@ -8073,7 +8094,9 @@ void Viewer::scriptSelfTest() {
     scriptActs = true;
     scriptDll->attackers[hv] = who(a);
     scriptDll->aiModeHint[hv] = 8;
+    gateFightPerceptionTown = a==-1 ? gateFightTown(v) : v==-1 ? gateFightTown(a) : std::string();
     const bool ok = scriptDll->callFunction("SendPerceptionDefeat",hv,ScriptDll::kNone,0,r);
+    gateFightPerceptionTown.clear();
     scriptDll->aiModeHint.erase(hv);
     scriptDll->attackers.erase(hv);
     scriptActs = false;
@@ -8293,6 +8316,8 @@ void Viewer::scriptSelfTest() {
   // then ZS_Attack_End). A fighter beaten counts for the goal (the port's quest goals)
   world->onHeroDropHands = [this](const char* why) { dropHeroHandItems(why); };
   world->onDefeat = [this](int a, int v) {
+    if(v<0) gateFightReinforcements.clear();
+    else    gateFightReinforcements.erase(size_t(v));
     // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
     if(v>=0) {
       if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {
@@ -8749,6 +8774,7 @@ void Viewer::guardsUpdate() {
   const uint64_t now = Application::tickCount();
   if(now<guardsAt) return;
   guardsAt = now+250;
+  std::erase_if(gateFightReinforcements,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
   for(size_t i=0; i<world->npcCount(); ++i) {
@@ -8815,13 +8841,19 @@ void Viewer::guardsUpdate() {
         talk = Talk{};
         talk.npc = i;
         talk.title = world->npcTitle(i);
-        talk.speaker = talk.title;
-        talk.text = g3::lowerName(world->gameLanguage())=="polish"
-                    ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
-                    : "Halt! We do not know if we can trust you. You may not enter.";
-        talk.focus = 1;
-        talk.dur = std::max(3.5f,playShout(world->npcVoice(i),"IDontTrustYou",np,long(i))+0.3f);
-        talk.speaking = talk.endNow = true;
+        // IS_Running_NoEnclaveReputation uses the original NoFriendOfEnclave line.
+        if(!talkSvm(false,"NoFriendOfEnclave",true))
+          talkSvm(false,"IDontTrustYou");
+        if(talk.text.empty()) {
+          talk.speaker = talk.title;
+          talk.text = g3::lowerName(world->gameLanguage())=="polish"
+                      ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
+                      : "Halt! We do not know if we can trust you. You may not enter.";
+          talk.focus = 1;
+          talk.dur = std::max(3.5f,talk.dur);
+          talk.speaking = true;
+          }
+        talk.endNow = true;
         talk.camA = std::atan2(heroPos.x-np.x,heroPos.z-np.z)+1.0f;
         heroSpeed = 0;
         sprintOn = false;
@@ -10005,7 +10037,7 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
 // One SVM line inside a talk (_AI_SaySVM of the _AI_ commands, Fix 843): SVM_<voice>_<key>[_NN]_<Language>.ogg of
 // the hero (Player) or of the person, its mouth from the .xlip beside it (playShout), the subtitle from the string
 // table (the name of the sample, else SVM_<voice>_<key>, SVM_<key>, the key); the talk waits for it
-bool Viewer::talkSvm(bool hero, const std::string& key) {
+bool Viewer::talkSvm(bool hero, const std::string& key, bool requireSample) {
   if(world==nullptr || key.empty()) return false;
   const bool person = !hero && talk.npc!=SIZE_MAX && talk.npc<world->npcCount();
   const std::string voice = hero ? std::string("Player") : person ? world->npcVoice(talk.npc) : std::string();
@@ -10021,9 +10053,9 @@ bool Viewer::talkSvm(bool hero, const std::string& key) {
   std::string txt;
   for(const std::string& k : {base,"svm_"+g3::lowerName(voice)+"_"+g3::lowerName(key),"svm_"+g3::lowerName(key),key})
     if(!k.empty() && !(txt = world->gameText(k)).empty()) break;
-  if(world->onLog) world->onLog("talk svm: " + (hero ? std::string("hero") : talk.owner) + " says " + key + ": " +
+  if(world->onLog) world->onLog("talk svm: " + (hero ? std::string("hero") : world->npcEntity(talk.npc)) + " says " + key + ": " +
                                 (file.empty() ? std::string("no sample") : file) + (txt.empty() ? ", no subtitle" : ""));
-  if(file.empty() && txt.empty()) return false;
+  if(file.empty() && (requireSample || txt.empty())) return false;
   talk.text    = txt;
   talk.speaker = hero ? std::string("Ja") : talk.title;
   talk.voice   = SoundEffect();          // (played by playFrom already)

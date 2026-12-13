@@ -259,7 +259,7 @@ class Viewer final : public Tempest::Window {
       // page of GUI2 is open any more); endAfterTrade: the trade info over, the talk ends when the window closes
       bool                   waitTrade = false, endAfterTrade = false;
       } talk;
-    bool                     talkSvm(bool hero, const std::string& key);   // one SVM line of the talk (false: none)
+    bool                     talkSvm(bool hero, const std::string& key, bool requireSample = false);   // one SVM line of the talk (false: none)
     void                     talkAiCommand(const g3::InfoLine& l);         // SayGuardNews, SayBossNews, Excuse, Bribe
     int                      guardNews[4] = {0,0,0,0};  // DAT_10118a70 / a74 / a78 / a7c of _AI_SayGuardNews
     int                      guardAttackReason() const;  // GetGuardAttackReason (0x1003d050) from them
@@ -338,6 +338,9 @@ class Viewer final : public Tempest::Window {
     void                     guardContext(size_t npc, const std::string& owner);
     bool                     pickPocket(size_t npc);   // the dialog command PickPocket (0x1003dd70); true: caught
     std::string              gateTown(size_t npc);
+    std::string              gateFightTown(int npc);
+    std::string              gateFightPerceptionTown;
+    std::unordered_set<size_t> gateFightReinforcements;
     bool                     hasGateReputation(const std::string& town) const;
     int                      guardStatusOf(size_t npc) const;
     void                     guardsUpdate();
