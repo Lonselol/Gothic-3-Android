@@ -14,8 +14,8 @@
 ## Historia
 - Fix 920: Z logu (Montera, Faring): po `WaitForFlee` i końcu ataku intruz (powód 11) dalej był wrogi, więc po 10 s port brał
   bohatera znów na cel („goes for hero at 103 cm”). Teraz kończy walkę jak `ContinueRoutine`: nie jest wrogi. Poza tym koniec
-  strefy miasta był sprawdzany dopiero po rozmowie strażnika (wcześniej `return` w pętli strażników, w Faring z 45 klatek
-  zwłoki - atak ruszył już po wyjściu bohatera), teraz `intruderUpdate` idzie przed pętlą strażników.
+  strefy miasta był sprawdzany dopiero po rozmowie strażnika (wcześniej `return` w pętli strażników; w Faring
+  atak ruszył jeszcze po wyjściu bohatera), teraz `intruderUpdate` idzie przed pętlą strażników.
 - Fix 919: Z logu z Montery: strefa miasta zadziałała (okrzyk, atak, po wyjściu przestają), ale atakujący po wyjściu bohatera wracali
   do pościgu co sekundę (`WaitForFlee` → `Loop` → `Goto`). Teraz napastnicy z powodem 11 poza strefą stoją w `WaitForFlee`,
   jak na PC (ok. 6 s na cykl, bez pościgu), i kończą atak dopiero, gdy bohater jest dalej niż 2000 cm. Próg strefy miasta obniżony
