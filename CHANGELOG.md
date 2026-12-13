@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 907: Opcja „Skala interfejsu” (100/115/130/150 %), do tej pory tylko dla okien rozmów, powiększa też ekran zapisu i
+  wczytania gry. Cała strona (obraz i lista zapisów) rośnie wokół środka listy, tak daleko, jak lista i przyciski
+  jeszcze mieszczą się na ekranie; przy szerokim ekranie telefonu ogranicza to wysokość, więc największy dostępny
+  zysk to ok. 15 % (obramowanie obrazu poza listą jest ucięte). Komunikat pod listą nie wypada poza ekran.
+  Dodatek portu `[nasze]`; oryginał nie ma tej opcji.
 - Fix 906: Po powaleniu bohatera (`ZS_Unconscious`) wszyscy, którzy z nim walczyli, kończą walkę, także ci z powodem ataku
   do zabicia (`HasAttackReasonToKill`). Gra posłałaby ich w `FinishingAttack`, którego port nie ma; zostawieni w
   `ZS_Attack` rzucali się na bohatera od razu po wstaniu i przez `ReactToDamage` → `CallHelp` ściągali kolejnych

@@ -2892,6 +2892,20 @@ Viewer::PageXf Viewer::page() const {
   t.s  = std::min(H/768.f,W/1024.f);
   t.ox = (W-1024.f*t.s)*0.5f;
   t.oy = (H-768.f*t.s)*0.5f;
+  // Fix 907 (ours): the option "Skala interfejsu" (uiK) also enlarges the files screen. The whole page (its picture and
+  // the list on it) grows around the middle of the list, as far as the list and the buttons (x 80..900, y 80..725 of the
+  // page) still fit the screen; the border of the picture beyond them is cut off. Past that the scale stays at the limit
+  if(screen==Screen::Save || screen==Screen::Load) {
+    const float x0 = 80.f, x1 = 900.f, y0 = 80.f, y1 = 725.f;
+    const float fit = std::min(H/(y1-y0),W/(x1-x0))/t.s;
+    const float z   = std::clamp(uiK(),1.f,std::max(1.f,fit));
+    if(z>1.f) {
+      const float s0 = t.s;
+      t.s  = s0*z;
+      t.ox = W*0.5f-(x0+x1)*0.5f*t.s;
+      t.oy = H*0.5f-(y0+y1)*0.5f*t.s;
+      }
+    }
   return t;
   }
 
@@ -10991,7 +11005,7 @@ void Viewer::paintFiles(Painter& p) {
   button(462,682,562,714,text("HUD_Menu_Back","Wróć"),ActBack,true,true);
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     fontItem.setPixelSize(17*S);
-    put(17,toast,W*0.5f-textW(fontItem,toast)*0.5f,Y(760),goldC);
+    put(17,toast,W*0.5f-textW(fontItem,toast)*0.5f,std::min(Y(760),H-S*12.f),goldC);
     }
   }
 
