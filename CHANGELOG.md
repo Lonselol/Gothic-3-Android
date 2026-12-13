@@ -12,6 +12,12 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 911: Poprawka do Fix 906. Gdy powalonego bohatera atakował ktoś z `HasAttackReasonToKill` (z `Script_Game.dll`, np.
+  strażnicy po złamaniu zakazu wejścia do miasta), port puszczał ich walkę. Na PC taka walka kończy się
+  `FinishingAttack` i bohater ginie (nagrania). Port nie ma `FinishingAttack` na bohaterze, więc daje jego skutek: bohater
+  ginie w następnej klatce (ekran śmierci i wczytanie jak przy każdej śmierci). Pozostali, bez powodu do zabicia, nadal
+  kończą walkę (Fix 882) i wracają do rutyny (Fix 909). Log: `... HasAttackReasonToKill - FinishingAttack on the one lying:
+  the hero is killed (Fix 911)`. Dodatek portu `[nasze]` do czasu pełnego `FinishingAttack`.
 - Fix 910: Powrót do rutyny (Fix 909) także po innych końcach walki: gdy przeciwnik NPC zostanie powalony, zabity lub
   zniknie (`ZS_Attack_End`, jego walka się kończy), oraz gdy bohater zginie (walki przeciw niemu się kończą). Nie dotyczy
   idących za bohaterem, sojuszników i milicji ani tych, którzy nadal są wobec niego wrodzy. Log: linia `routine: ... back to
