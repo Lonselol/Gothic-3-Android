@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 932: Log `near:` co sekundę dla każdej osoby w promieniu 2 m od bohatera: zadanie, AIMode, reakcja strefy, wrogość, AttackReason, wyrównanie
+  polityczne, enklawa, miasto, strefa NPC (`zone`) i odległość od miejsca z pliku. Po to, żeby porównać Marika (reaguje) z orkami przy Vareku
+  (nie reagują). Bez zmiany zachowania. Nie sprawdzone w grze.
 - Fix 931: Diagnostyka intruza: przy pierwszym ticku w mieście log pisze, kto w promieniu 30 m został pominięty i dlaczego (wrogi, inne miasto,
   odliczanie 10 s, nie strona strażników) wraz z wyrównaniem politycznym i miastem. Powód: w teście w Monterze reagowali tylko najemnicy, orkowie
   przy Vareku nie. Bez zmiany zachowania. Nie sprawdzone w grze.
