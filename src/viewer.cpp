@@ -2831,14 +2831,15 @@ void Viewer::takeFocused() {
 
 void Viewer::takeItem(const World::Focus& what) {
   g3::ItemTemplate it;
+  bool dropped = false;
   const Float3 at = what.pos;
-  if(world==nullptr || !world->takeItem(what,it))
+  if(world==nullptr || !world->takeItem(what,it,&dropped))
     return;
   // PS_Normal_Take (0x10082240): an item other than It_Bradley_SlaveList counts as a theft (FUN_10060930, amount 1:
   // in an AI zone with a SecurityLevel), then SendPerceptionTakeItem, then _AI_TakeItem
   if(g3::lowerName(it.name)!="it_bradley_slavelist")
     theftCount(1,"PS_Normal_Take " + it.name);
-  theftPerception(it,at);
+  theftPerception(it,at,dropped);
   const std::string title = world->itemTitle(it);
   const std::string ln = g3::lowerName(it.name);
   if(ln=="it_gold" || ln.starts_with("it_gold_stack")) {   // coins and stacks of coins: the purse
@@ -7056,7 +7057,7 @@ void Viewer::scriptTick() {
 // owner - gCAIZone_PS -, not arrows, bolts and a few items, the owner on its side ...). Then 0x10031470 with the
 // reason Theft: it keeps the crime (MemorizePlayerCrime: LastPlayerCrime 3; its town: MemorizeEnclaveCrime) and goes
 // for him (ZS_Attack) or flees (ZS_Flee). All of it runs in the interpreter; the port had no theft of its own
-void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at) {
+void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at, bool dropped) {
   auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
   const long zone = world->indoorOwnerZoneAt(heroPos);
   std::string room = "none";
@@ -7066,7 +7067,7 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at) {
     log("theft: " + it.name + " taken (room: " + room + "); Script_Game.dll not loaded: not judged");
     return;
     }
-  scriptDll->item = ScriptDll::ItemInfo{it.name,{at.x,at.y,at.z},std::max(it.useType,0),false};
+  scriptDll->item = ScriptDll::ItemInfo{it.name,{at.x,at.y,at.z},std::max(it.useType,0),dropped};
   scriptDll->heroTarget = ScriptDll::kItem;
   scriptActs = true;
   int r = 0;
@@ -7083,7 +7084,7 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at) {
       (d.empty() ? std::string("nobody minds") : "did:" + d) +
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
   // (Fix 836: the count of the theft is FUN_10060930 of PS_Normal_Take - theftCount - not the witnesses)
-  if(witnesses==0) {
+  if(witnesses==0 && !dropped) {
     // Some .lrentdat/cell AI zones are not present or not fully resolved. If a living, nearby person can actually
     // see the theft, give it the same crime reaction instead of silently doing nothing just because it is outdoors.
     int fallback = 0;
@@ -7101,13 +7102,13 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at) {
       if(len<1.f) continue;
       float hit=0;
       if(world->raycast(o,{dxv/len,dyv/len,dzv/len},len,hit)) continue;
-      talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(i))] = 3;
-      world->addCrime(i,3);
+      int& lastCrime = talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(i))];
+      lastCrime = std::max(lastCrime,3);
       world->npcAttackHero(i);
-      if(world->attackStarted) world->attackStarted(i,-1,3);
+      if(world->attackStarted) world->attackStarted(i,-1,4);
       ++fallback;
       log("theft fallback: " + world->npcEntity(i) + " saw " + it.name + " outdoors at " +
-          std::to_string(int(dist)) + " cm; reason Theft 3");
+          std::to_string(int(dist)) + " cm; reason Theft 4");
       }
     witnesses = fallback;
     }
@@ -7320,12 +7321,9 @@ bool Viewer::pickPocket(size_t npc) {
     got += " " + std::to_string(amount) + " " + s.first;
     }
   talkState.known.insert("G3A_PickedPocket_"+lo);
-  const bool master = settings.altBalance!=0 && itemCount("Perk_MasterThief")>0;
-  const std::string town = world->cityAt(world->npcPos(npc));
-  int count = -1;
-  if(!master && !town.empty()) count = ++talkState.nums["crime."+town+".3"];
+  theftCount(1,"pickpocket " + who,long(npc));
   log("pickpocket: " + who + " robbed: roll " + std::to_string(roll) + " <= " + std::to_string(chance) + ", got" +
-      (got.empty() ? std::string(" nothing") : got) + (count>=0 ? "; theft count of its town " + std::to_string(count) : std::string()));
+      (got.empty() ? std::string(" nothing") : got));
   return false;
   }
 

@@ -161,7 +161,7 @@ class World {
     bool  chestPose(const Focus& f, Float3& at, float& yaw, std::string& why) const;
     float                bodyReach(const std::string& kind) const;   // how far past its middle a body reaches (cm)
     // takes it out of the world; false when it is no more there
-    bool  takeItem(const Focus& f, g3::ItemTemplate& out);
+    bool  takeItem(const Focus& f, g3::ItemTemplate& out, bool* dropped = nullptr);
     // chests (Script_Game.dll 0x1006d000, the use of a gCLock_PS): open when it has no lock or is unlocked, or the
     // hero has its key (KeyAmount of it, at least 1); otherwise Difficulty above 3 cannot be picked, a lockpick
     // (It_Key_Lockpick) and the skill Perk_LockPick_1 are needed, for Difficulty 2 and 3 also Perk_LockPick_2 / _3.
@@ -1943,7 +1943,7 @@ class World {
       // the trees that count for the ambient sounds (eCSpeedTree_PS AmbientEnvironment): the centre of the tree
       struct AmbientTree { Float3 pos; int env; };
       std::vector<AmbientTree>         trees;
-      struct Item { size_t instance; const g3::ItemTemplate* tmpl; Float3 pos; uint64_t id; };
+      struct Item { size_t instance; const g3::ItemTemplate* tmpl; Float3 pos; uint64_t id; bool dropped = false; };
       std::vector<Item>                items;      // items lying there (their instances can be taken away)
       // loc: its object in locations; inst: its model in instances (none: SIZE_MAX)
       struct Chest { Float3 pos; uint64_t id; size_t loc; size_t inst = SIZE_MAX; };

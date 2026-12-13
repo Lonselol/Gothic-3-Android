@@ -524,8 +524,15 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[zgad]** `CombatState` = 1 dla walczących z bohaterem.
 - **[brak]** Pokój, którego właściciela (GUID) nie znaleźliśmy w plikach miasta, jest pomijany – tam nikt nie widzi
   kradzieży. Log `owned rooms of …` podaje, ilu właścicieli nazwano.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6557de35167cb518b587ee8b316376b304bc54129957758378ac303ee8cfe426 -->
+
 - **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
-  (`HasStatusEffects`), jakość przedmiotu (`GetQuality`), upuszczanie przedmiotów (`IsDropped` zawsze false).
+  (`HasStatusEffects`) i jakość przedmiotu (`GetQuality`). `IsDropped` rozpoznaje przedmioty upuszczone przez NPC,
+  także po wczytaniu zapisu; pozostałe źródła upuszczania nie są jeszcze obsługiwane.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - `AddEnclaveTheftCount` (0x10060930) liczy kradzież przy podniesieniu przedmiotu (`PS_Normal_Take`) i przy zamknięciu
   skrzyni (`PS_Interact_Chest_Loop`) według DLL, bez świadków (Fix 836). **[brak]** Wywołania z innych skryptów
   (interpreter DLL) są tylko w logu (`SetPoliticalPlayerCrime` działa od Fix 842).

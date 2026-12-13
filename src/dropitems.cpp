@@ -267,7 +267,7 @@ void World::placeLanded(Cell& c, const LandedItem& l) {
   const size_t before = c.instances.size();
   addObject(c,l.mesh,l.m.m);
   if(c.instances.size()>before)
-    c.items.push_back({before,&ti->second,Float3{l.m.m[12],l.m.m[13],l.m.m[14]},l.id});
+    c.items.push_back({before,&ti->second,Float3{l.m.m[12],l.m.m[13],l.m.m[14]},l.id,true});
   }
 
 std::vector<World::LandedSave> World::landedItems() const {
