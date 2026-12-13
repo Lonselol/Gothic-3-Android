@@ -7442,6 +7442,11 @@ std::vector<Float3> World::longPath(const Float3& from, const Float3& to) const 
 void World::loadRoads() {
   if(roads.loaded) return;
   roads.loaded = true;
+  // Fix 913: the time of each part goes to the log (the first frame of the game stood 17 s in it)
+  const auto tRoads0 = std::chrono::steady_clock::now();
+  auto msSince = [](std::chrono::steady_clock::time_point a) {
+    return std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-a).count());
+    };
   std::vector<std::vector<Float3>> zones;
   std::vector<std::string> zoneNames;
   std::map<std::string,std::array<int,4>> aiPerFile;   // zones, with gCAIZone_PS, of them SecurityLevel > 0, with an owner
@@ -7492,6 +7497,8 @@ void World::loadRoads() {
   // the zone, and the back road (the other end of its own path, walked along the path's points). Our nodes: the
   // points of the links, each joined to the nearest point of a path (within 10 m), the connections as edges of
   // the file's length.
+  const std::string tFiles = msSince(tRoads0);
+  const auto tGraph0 = std::chrono::steady_clock::now();
   const g3::NavigationMap* nav = navigationMap();
   if(nav!=nullptr && !nav->links.empty() && nav->waypoints.size()==nav->links.size()) {
     roads.fromXnav = true;
@@ -7560,6 +7567,8 @@ void World::loadRoads() {
       if(a[1]>0 || f.find("reddock")!=std::string::npos)
         onLog("navzones " + f + ": zones " + std::to_string(a[0]) + ", gCAIZone_PS " + std::to_string(a[1]) + " (SecurityLevel > 0: " +
               std::to_string(a[2]) + ", owner: " + std::to_string(a[3]) + ")");
+  const std::string tGraph = msSince(tGraph0);
+  const auto tZones0 = std::chrono::steady_clock::now();
   for(size_t zi=0; zi<zones.size(); ++zi) {
     auto& z = zones[zi];
     float minX = z[0].x, maxX = minX, minZ = z[0].z, maxZ = minZ, y = 0;
@@ -7585,7 +7594,8 @@ void World::loadRoads() {
     }
   if(onLog)
     onLog("roads: " + std::to_string(files) + " navigation files, " + std::to_string(paths) + " paths, " +
-          std::to_string(roads.pts.size()) + " points, " + std::to_string(zones.size()) + " zones, " + std::to_string(links) + " links");
+          std::to_string(roads.pts.size()) + " points, " + std::to_string(zones.size()) + " zones, " + std::to_string(links) + " links; took " +
+          msSince(tRoads0) + " ms (navigation files " + tFiles + ", the graph of NavigationMap.xnav " + tGraph + ", the zones " + msSince(tZones0) + ") (Fix 913)");
   }
 
 std::vector<Float3> World::roadRoute(const Float3& from, const Float3& to) {
@@ -8879,6 +8889,10 @@ size_t World::warmUp(const Float3& at) {
   const bool colNeeded = !col.valid || collisionDirty || std::fabs(dx)>kColHalf*0.5f || std::fabs(dz)>kColHalf*0.5f;
   const bool raid = raidGoesOn();
   size_t left = colNeeded ? 1 : 0;
+  // Fix 913: the roads (navigation files, the graph of NavigationMap.xnav) are read behind the loading screen, not in the
+  // first frame of the game (log: "slow frame: 17473 ms (game, 8 s)")
+  const bool roadsNeeded = !roads.loaded;
+  if(roadsNeeded) ++left;
   Npc* place = nullptr; Npc* build = nullptr;
   for(auto& n:npcs) {
     if(n.off) continue;
@@ -8898,6 +8912,8 @@ size_t World::warmUp(const Float3& at) {
     }
   else if(colNeeded)
     buildCollision(at);
+  else if(roadsNeeded)
+    loadRoads();
   else if(build!=nullptr) {
     build->ch = buildNpc(build->e);
     build->failed = !build->ch;

@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 913: Pierwsza klatka gry stała 17 s (log: `slow frame: 17473 ms (game, 8 s)`): wczytanie dróg (56 plików nawigacji,
+  graf `NavigationMap.xnav` z 481 tys. połączeń) działało leniwie dopiero przy pierwszej trasie NPC. Teraz jest jednym
+  z kawałków `World::warmUp` za ekranem wczytywania (jak miejsca miast i kolizje), więc gra zaczyna się płynnie, a
+  ekran wczytania pierwszego zapisu trwa dłużej. Log podaje czas części: `roads: ... took N ms (navigation files, the
+  graph of NavigationMap.xnav, the zones) (Fix 913)`, żeby przy następnym teście było widać, która z nich jest wolna.
 - Fix 912: Orkowie bez planu dnia (mniej niż dwa punkty: `OnProcessRoutine` ich nie obejmuje, zostają przy swoim zadaniu
   tam, gdzie postawił ich plik świata, np. Topork) wracają po walce do domu. Fix 909 ustawiał im tylko ponowne
   planowanie dnia, a `World::planDay` przerywał dla nich od razu, więc stali, gdzie skończyła się walka. Teraz po
