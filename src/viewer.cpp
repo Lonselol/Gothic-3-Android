@@ -1338,7 +1338,7 @@ void Viewer::render() {
         world->endHeroKneel(1);
       if(screen!=Screen::Dialog && screen!=Screen::Trade)
         world->endHeroKneel(3);     // the talk with the statue over: he gets up     // the window of a body gone some other way (a loaded game): he gets up
-      if(walk) storyUpdate();
+      if(walk) { const auto t0 = pclk::now(); storyUpdate(); const auto us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t0).count()); if(us>=40000 && world && world->onLog) world->onLog("profile: slow part storyUpdate took " + std::to_string(us/1000) + " ms (Fix 923)"); }
       world->heroSwimming = heroWater==2;
       world->heroSprinting = heroSprint && heroSpeed>1.f;
       world->heroStill = heroSpeed<=1.f;          // Entity::IsStanding of the hero (OnSleep's FUN_10009100)
@@ -1360,11 +1360,21 @@ void Viewer::render() {
           };
         }
       const auto tScr = pclk::now();
-      if(walk) { crimesUpdate(); guardsUpdate(); zonesUpdate(); arenaUpdate(); scriptSelfTest(); scriptTick(); }
+      // Fix 923: which part of the scripts and guards takes long (a frame of 25 s at the start of the game in the log): every part over 40 ms is written
+      auto timed = [this](const char* what, auto&& fn) {
+        const auto t0 = pclk::now();
+        fn();
+        const auto us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t0).count());
+        if(us>=40000 && world && world->onLog) world->onLog(std::string("profile: slow part ") + what + " took " + std::to_string(us/1000) + " ms (Fix 923)");
+        };
+      if(walk) {
+        timed("crimesUpdate",[&]{ crimesUpdate(); }); timed("guardsUpdate",[&]{ guardsUpdate(); }); timed("zonesUpdate",[&]{ zonesUpdate(); });
+        timed("arenaUpdate",[&]{ arenaUpdate(); }); timed("scriptSelfTest",[&]{ scriptSelfTest(); }); timed("scriptTick",[&]{ scriptTick(); });
+        }
       profSplit.scripts += usSince(tScr);
       if(world!=nullptr) for(auto& [v,k]:world->takeKilled()) if(world->onNpcKilled) world->onNpcKilled(v,k);
       if(!notifyQueue.empty()) { auto q = std::move(notifyQueue); notifyQueue.clear(); for(auto& x:q) notifyEnclave(x.self,x.other,x.reason,x.why); }
-      if(world!=nullptr) engineEventsTick();
+      if(world!=nullptr) { const auto t0 = pclk::now(); engineEventsTick(); const auto us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t0).count()); if(us>=40000 && world->onLog) world->onLog("profile: slow part engineEventsTick took " + std::to_string(us/1000) + " ms (Fix 923)"); }
       sleepUpdate();
       const bool worldRunning = started && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint);
       auto shouts = world->takeShouts();

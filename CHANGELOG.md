@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 923: Z logu: pierwsze okno gry miało `scripts_guards=47,5 ms` średnio i klatkę 25,7 s na starcie (`slow frame: 25684 ms (game, 4 s)`);
+  seria klatek 200–280 ms w Monterze zbiega się z `xnav: way ... kept out of 800+ cells of NegZones (goal not reached, planned again)`
+  (NPC szukają drogi do celów odległych o 9–15 km). Nowe linie `profile: slow part <nazwa> took N ms` wskażą, która część skryptów
+  i strażników (zbrodnie, strażnicy, strefy, arena, skrypty, historia, zdarzenia silnika) trwa ponad 40 ms.
 - Fix 922: Strefy przy rozmowie. Na początku każdej rozmowy z osobą log pisze `zone: talk with <osoba>: the hero in <strefa>; <osoba> in <strefa>;
   town zone of the hero: ...`: strefę bohatera i rozmówcy (typ, poziom, pole, właściciel) oraz czy bohater stoi w strefie
   miasta bez reputacji. Do rozmów z Urukiem i Urkrassem, żeby odróżnić strefę zastrzeżoną od wolnej.
