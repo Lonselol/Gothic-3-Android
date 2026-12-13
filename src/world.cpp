@@ -6614,7 +6614,7 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     }
   else n.walk = 2;
   // OnReactToZone: still in a room with an owner and a security level of 2 or more
-  const bool still = heroSecuredZone(2)>=0;
+  const bool still = heroSecuredZone(2)>=0 || heroTownIntruder;
   if(n.zonePos==0 && n.zoneTaskT>zoneTimes.task) {
     if(!still) return end("the hero left the room");
     if(!n.voice.empty()) shouts.push_back({n.voice,"isaidgetoutofhere",n.pos});

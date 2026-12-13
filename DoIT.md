@@ -924,4 +924,4 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[brak]** Fix 884: w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
   `Perk_ResistCold`) – port daje wtedy +10. Odnawianie życia (0x100b0360) i many (0x100b0790) z `OnTick` też jeszcze
   nie są przeniesione (mana w porcie: +0,5/s, nasze).
-- Fix 915 `[zgad]`: opóźnienie 3 s przed alarmem „intruz” to odczyt użytkownika z PC, nie wartość z DLL; wybór mieszkańców (ta sama strona co strażnicy bramy miasta) i promień miasta (60 m wokół środka) są nasze; zabicie bohatera przy powodzie 11 bez `FinishingAttack`, bez sprawdzania nastawienia strefy.
+- Fix 915 `[zgad]`: miasto uznajemy za strefę intruza dopiero po minięciu strażnika (Behind), promień miasta 60 m wokół środka i zasięg reakcji 30 m to nasze; na PC strefą jest miasto jako strefa `PSEnclave` (wejście bohatera, `AssessPlayerEnterZone`), jej wielokąta port nie czyta. Zabicie przy powodzie 11 bez ruchu `FinishingAttack` (animacji dobicia).

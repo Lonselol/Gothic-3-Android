@@ -319,6 +319,7 @@ class World {
     // (DAT_10107698)
     struct ZoneTimes { float task = 0, second = 0, far = 700.f, near = 500.f, threaten = 5.f, warn = 1000.f, weapon = 4.f; };
     ZoneTimes      zoneTimes;
+    bool           heroTownIntruder = false;  // Fix 915: the hero in a town past its guards without the reputation: ZS_ReactToZone goes on
     bool           heroSleeping = false;      // the hero in a bed (UseType 74 / 75): ZS_ObserveSuspect watches that
     // the owned room the hero stands in with an owner and a security level of at least min (-1: none)
     long           heroSecuredZone(int min) const;

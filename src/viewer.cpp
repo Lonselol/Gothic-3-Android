@@ -8835,7 +8835,6 @@ void Viewer::guardsUpdate() {
   if(now<guardsAt) return;
   guardsAt = now+250;
   std::erase_if(gateFightReinforcements,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
-  std::erase_if(intruderAlerted,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
   // The raid is stored with the enclave state, so defenders encountered after loading also join it.
   const std::string raidPrefix = "gateraid.";
   for(auto it = talkState.nums.lower_bound(raidPrefix); it!=talkState.nums.end() && it->first.starts_with(raidPrefix); ++it) {
@@ -8954,9 +8953,12 @@ void Viewer::guardsUpdate() {
   intruderUpdate();
   }
 
-// Fix 915: the hero in a town past its gate guards without the reputation (PC recordings of the user): the people the
-// guards protect wait ~3 s, then shout "Intruder" and attack him with AttackReason 11 and the order to kill. The 3 s
-// is the user's reading of the PC; the game's own timing (the state that gives it) is not read yet [zgad].
+// Fix 915: the hero in a town past its gate guards without the reputation. On the PC (g3dll-log of the user) the people
+// of the town's side run ZS_ReactToZone (GetLost, then ISaidGetOutOfHere, then the attack with AttackReason 11 Intruder
+// and FinishingAttack on the hero down) - the chain the port already has for rooms (World::npcZoneReact kind 2); here the
+// hero's "zone" is the town (World::heroTownIntruder keeps the chain going). The town is flagged when the hero slips past a
+// gate guard (Behind), cleared when he is 60 m from its centre, admitted, or the guards' raid starts (they knock him down
+// first, reason 10). Who reacts (the guards' side within 30 m) is our reading of SendPerceptionEnterZone [zgad].
 void Viewer::intruderUpdate() {
   const uint64_t now = Application::tickCount();
   for(auto it = intruderTowns.begin(); it!=intruderTowns.end();) {
@@ -8972,34 +8974,29 @@ void Viewer::intruderUpdate() {
       it = intruderTowns.erase(it);
       continue;
       }
-    uint64_t& since = intruderSince[town];
-    if(since==0) {
-      since = now;
-      if(world->onLog) world->onLog("intruder: " + town + ": the hero is in the town past the gate guards without the reputation - 3 s to the alarm (Fix 915)");
+    if(intruderSince[town]==0) {
+      intruderSince[town] = now;
+      if(world->onLog) world->onLog("intruder: " + town + ": the hero is in the town past the gate guards without the reputation - the people react (ZS_ReactToZone, Fix 915)");
       }
-    if(now-since>=3000) {
-      size_t joined = 0;
-      for(size_t n=0; n<world->npcCount(); ++n) {
-        if(intruderAlerted.count(n) || !world->npcAlive(n) || world->npcDefeated(n) || !world->npcPerson(n) || world->npcPartyMember(n) ||
-           world->npcHostile(n) || gateTown(n)!=town) continue;
-        // the people the guards protect: those of the guards' side (orcs in an orc town), the rest keeps its routine
-        bool guardSide = false;
-        for(size_t g=0; g<world->npcCount() && !guardSide; ++g)
-          if(world->npcHasGuardPoint(g) && gateTown(g)==town && world->npcAlignment(g)==world->npcAlignment(n)) guardSide = true;
-        if(!guardSide) continue;
-        intruderAlerted.insert(n);
-        attackReasons[n] = 11;
-        world->npcPursueGateIntruder(n);
-        if(world->attackStarted) world->attackStarted(n,-1,11);
-        ++joined;
-        }
-      if(world->onLog) world->onLog("intruder: " + town + ": " + std::to_string(joined) + " people shout the alarm and attack the hero (AttackReason 11 Intruder, HasAttackReasonToKill) (Fix 915)");
-      intruderSince.erase(town);
-      it = intruderTowns.erase(it);
-      continue;
+    size_t reacted = 0;
+    for(size_t n=0; n<world->npcCount(); ++n) {
+      if(!world->npcAlive(n) || world->npcDefeated(n) || !world->npcPerson(n) || world->npcPartyMember(n) || world->npcHostile(n) || gateTown(n)!=town) continue;
+      const Float3 np = world->npcPos(n);
+      const float ex = np.x-heroPos.x, ez = np.z-heroPos.z;
+      if(ex*ex+ez*ez>3000.f*3000.f) continue;
+      if(const auto at = intruderReactAt.find(n); at!=intruderReactAt.end() && now-at->second<10000) continue;
+      bool guardSide = false;
+      for(size_t g=0; g<world->npcCount() && !guardSide; ++g)
+        if(world->npcHasGuardPoint(g) && gateTown(g)==town && world->npcAlignment(g)==world->npcAlignment(n)) guardSide = true;
+      if(!guardSide) continue;
+      intruderReactAt[n] = now;
+      world->npcZoneReact(n,2);
+      ++reacted;
       }
+    if(reacted>0 && world->onLog) world->onLog("intruder: " + town + ": " + std::to_string(reacted) + " people start ZS_ReactToZone (Fix 915)");
     ++it;
     }
+  world->heroTownIntruder = !intruderTowns.empty();
   }
 
 // The fight (src/combat through World::fightUpdate): the hero's values in, his life and stamina back, the sounds of

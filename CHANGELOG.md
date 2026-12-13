@@ -12,11 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
-- Fix 915: Intruz w mieście. Na PC (nagrania użytkownika) są dwa różne zachowania: zlekceważenie zakazu przy strażniku
-  (powód ataku 10 GateGuard) kończy się powaleniem i powrotem do rutyny, a wejście do miasta mimo zakazu z ominięciem
-  straży powoduje, że chronieni przez straż mieszkańcy po ok. 3 s krzyczą „mamy intruza” i atakują z powodem 11
-  Intruder oraz rozkazem zabicia. Obrońcy bramy z nalotu mają teraz powód 10 (wcześniej 12 Enemy, który zabijał);
-  bohater ginie tylko z rąk atakujących z powodem 11. Log: `intruder: <miasto>: ...`.
+- Fix 915: Intruz w mieście, według logu loggera z PC (`g3dll-log.txt`). Na PC strażnik bramy atakuje z powodem 10
+  (GateGuard) i powala bohatera (ZS_Stumble, ZS_LieKnockDown, wstaje po ok. 10–20 s). Gdy bohater jest w mieście bez
+  reputacji, ludzie strony strażników przechodzą w `ZS_ReactToZone`: `GetLost`, po ok. 5 s `ISaidGetOutOfHere`, po
+  kolejnych ok. 4 s okrzyk `Intruder` i atak z powodem 11, a po powaleniu `ZS_Attack_FinishingAttack` i `ZS_Dead`
+  bohatera. W porcie ten łańcuch już istniał dla pokoi (`npcZoneReact` rodzaj 2); teraz miasto (po minięciu strażnika:
+  status Behind) uruchamia go przez `World::heroTownIntruder`. Obrońcy nalotu atakują z powodem 10 (nie 12, który
+  zabijał); bohater ginie tylko od atakujących z powodem 11. Log: `intruder: <miasto>: ...`, `zone: ...`.
 - Fix 914: Cofnięcie Fix 911. Na PC (nagrania: złamanie zakazu wejścia do miasta, strażnik, trzecie ostrzeżenie)
   bohater zostaje powalony i wszyscy wracają do swoich rutyn, nikt go nie dobija. Port znów nie zabija bohatera, nawet gdy
   `HasAttackReasonToKill` mówi tak (jego odczyt nastawienia stref może się różnić od gry); wszyscy kończą walkę (Fix 882,
