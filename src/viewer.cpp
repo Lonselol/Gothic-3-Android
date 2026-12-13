@@ -9001,7 +9001,7 @@ void Viewer::intruderUpdate() {
     // Fix 928: or in the lane between the zone's owner and the gate guards (30 cm * 100 [zgad]: the user's idea, 30 m)
     std::string what;
     inTown = world->heroTownLane(3000.f,&what);
-    if(!inTown.empty() && !intruderTowns.count(inTown) && world->onLog) world->onLog("intruder: " + inTown + ": the hero is in the lane " + what + " (Fix 928)");
+    if(!inTown.empty() && !intruderTowns.count(inTown) && world->onLog) world->onLog("intruder: " + inTown + ": the hero is in the " + what + " (Fix 930)");
     }
   if(!inTown.empty() && !intruderTowns.count(inTown) && !hasGateReputation(inTown) && !world->heroKnockedOut()) {
     const auto es = talkState.nums.find("enclavestatus."+inTown);

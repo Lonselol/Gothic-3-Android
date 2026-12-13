@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 930: Pas (Fix 928/929) nie zadziałał w teście, więc zastąpiony kołem wg pomiaru użytkownika z PC: środek 16409 8225 20192, promień
+  1850 cm ("jakieś 18,5 m", do miejsca, gdzie stoją strażnicy; faktycznie od środka do pozycji strażników jest ok. 19,5 m). Bohater w kole bez
+  reputacji jest intruzem jak w wielokącie (łańcuch `ZS_ReactToZone`). Tylko Montera, `[nasze]`, nie z DLL. Nie sprawdzone w grze.
 - Fix 929: Pas z Fix 928 miał zaokrąglone końce, więc sięgał 30 m za punkt strażników, poza miasto: w logu pierwsze wyzwolenie było
   na x 12874, przed bramą (wielokąt Montery zaczyna się od x 14040), i troje ludzi zaatakowało bohatera na zewnątrz. Teraz pas to prostokąt
   tylko między właścicielem strefy a punktem strażników (bez końców) i tylko w obrębie prostokąta strefy miasta. Nie sprawdzone w grze.

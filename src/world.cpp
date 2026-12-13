@@ -11446,30 +11446,18 @@ std::string World::heroTownZone() const {
   return best<0 ? std::string() : ownerZones[size_t(best)].city;
   }
 
-// Fix 928: the user's idea for the town's zone (not read from the DLL, which uses the polygon): a lane from the owner of the town's zone
-// (Varek in Montera) to the gate guards' points, `radius` cm either side of its axis. The city whose lane the hero is in ("" none);
-// `what` tells which owner and guard
+// Fix 930 (replaces the lane of Fix 928/929, which did not work in the user's test): a circle around a point the user measured on the PC
+// (not from the DLL, which uses the zone polygon) - [nasze]. Montera: centre 16409 8225 20192, radius 1850 cm (the user: "about 18.5 m",
+// out to where the guards stand). The city whose circle the hero is in ("" none); `what` describes it
 std::string World::heroTownLane(float radius, std::string* what) const {
-  for(const auto& r:ownerZones) {
-    if(r.type!=0 || r.security<2 || r.area<2.0e6f || r.owner.empty()) continue;
-    const int oi = npcByEntity(r.owner);
-    if(oi<0) continue;
-    if(heroAt.x<r.minX || heroAt.x>r.maxX || heroAt.z<r.minZ || heroAt.z>r.maxZ) continue;   // Fix 929: never outside the zone's box
-    const Float3 o = npcs[size_t(oi)].pos;
-    for(size_t g=0; g<npcs.size(); ++g) {
-      if(!npcs[g].hasGuardPt) continue;
-      const Float3 q = npcs[g].guardPos;
-      if(q.x<r.minX-3000.f || q.x>r.maxX+3000.f || q.z<r.minZ-3000.f || q.z>r.maxZ+3000.f) continue;
-      const float ax = q.x-o.x, az = q.z-o.z, len2 = ax*ax+az*az;
-      // Fix 929: a strip between the two points only (t in 0..1), no rounded ends: with the ends the lane reached 30 m past the guard
-      // point, outside the town (the user's test: the first trigger was at x 12874, before the gate)
-      const float t = len2>1.f ? ((heroAt.x-o.x)*ax+(heroAt.z-o.z)*az)/len2 : 0.f;
-      if(t<0.f || t>1.f) continue;
-      const float px = o.x+ax*t-heroAt.x, pz = o.z+az*t-heroAt.z, d = std::sqrt(px*px+pz*pz);
-      if(d<=radius && std::fabs(heroAt.y-o.y)<=1500.f) {
-        if(what) *what = r.owner + " -> " + npcs[g].e.name + ", " + std::to_string(int(d)) + " cm from the axis";
-        return r.city;
-        }
+  (void)radius;
+  struct Circle { const char* city; float x, y, z, r; };
+  static const Circle circles[] = { {"montera", 16409.f, 8225.f, 20192.f, 1850.f} };
+  for(const auto& c:circles) {
+    const float dx = heroAt.x-c.x, dz = heroAt.z-c.z, d = std::sqrt(dx*dx+dz*dz);
+    if(d<=c.r && std::fabs(heroAt.y-c.y)<=1500.f) {
+      if(what) *what = std::string("circle of ") + c.city + " (" + std::to_string(int(d)) + " cm from its centre, radius " + std::to_string(int(c.r)) + ")";
+      return c.city;
       }
     }
   return {};
