@@ -343,6 +343,7 @@ class Viewer final : public Tempest::Window {
     std::unordered_set<size_t> gateFightReinforcements;
     bool                     hasGateReputation(const std::string& town) const;
     int                      guardStatusOf(size_t npc) const;
+    void                     rallyGateRaid(const std::string& town, int side);
     void                     guardsUpdate();
     // Fix 611: the hero in an owned room: the decision of AssessActivePerception (Script_Game.dll 0x1002fca0) for the
     // people near him, ZS_ObserveSuspect / ZS_ReactToZone carried out by the world

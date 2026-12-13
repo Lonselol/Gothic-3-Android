@@ -4558,8 +4558,12 @@ bool Viewer::loadGame(int i) {
   // taken out of the world by the scripts of the towns (Entity::Decay, Fix 700)
   for(auto& [k,v]:talkState.nums)
     if(k.rfind("gone.",0)==0 && v) world->npcDecay(size_t(std::atol(k.c_str()+5)));
-  for(auto& [town,st]:battlesSaved)
-    world->setBattleState(town,st);
+  for(auto& [town,st]:battlesSaved) {
+    if(st==1 && talkState.nums.count("gateraid."+town))
+      world->enclaveStatusChanged(town,st);
+    else
+      world->setBattleState(town,st);
+    }
   for(auto i:looted)
     world->setNpcLooted(i);
   for(auto& b:bodies)
@@ -7447,7 +7451,13 @@ void Viewer::scriptSelfTest() {
     auto it = talkState.nums.find("enclavestatus." + g3::lowerName(e));
     if(it!=talkState.nums.end()) return it->second;
     Float3 f; std::string key;
-    if(world->townCentre(e,f,&key) && talkState.known.count("G3A_Freed_"+key)) return 2;
+    if(world->townCentre(e,f,&key)) {
+      if(talkState.known.count("G3A_Freed_"+key)) return 2;
+      if(auto raid = talkState.nums.find("gateraid."+key); raid!=talkState.nums.end()) {
+        auto status = talkState.nums.find("enclavestatus."+key);
+        if(status!=talkState.nums.end()) return status->second;
+        }
+      }
     // as the world files have the town (gCEnclave_PS Status; two of them begin in 1)
     const auto* d = world->enclaveData(e);
     return d ? d->status : 0;
@@ -8190,6 +8200,10 @@ void Viewer::scriptSelfTest() {
     const int was = statusOf ? statusOf(e) : 0;
     talkState.nums["enclavestatus." + g3::lowerName(e)] = v;
     const std::string key = townKey(e);
+    if(v!=1 && talkState.nums.erase("gateraid."+key)!=0) {
+      talkState.nums["enclavestatus."+key] = v;
+      std::erase_if(gateFightReinforcements,[&](size_t n) { return gateTown(n)==key; });
+      }
     if(v==2) {
       talkState.known.insert("G3A_Freed_" + key);
       if(key=="ardea") talkState.known.insert("G3A_ArdeaFreed");
@@ -8768,6 +8782,19 @@ void Viewer::callHelp(size_t victim) {
   sayAttackReasons();
   }
 
+void Viewer::rallyGateRaid(const std::string& town, int side) {
+  size_t joined = 0;
+  for(size_t n=0; n<world->npcCount(); ++n) {
+    if(gateFightReinforcements.count(n) || !world->npcAlive(n) || world->npcDefeated(n) ||
+       !world->npcPerson(n) || world->npcPartyMember(n) || world->npcAlignment(n)!=side || gateTown(n)!=town) continue;
+    gateFightReinforcements.insert(n);
+    world->npcPursueGateIntruder(n);
+    ++joined;
+    }
+  if(joined>0 && world->onLog)
+    world->onLog("guard raid: " + town + " pursues the hero with " + std::to_string(joined) + " new defenders");
+  }
+
 void Viewer::guardsUpdate() {
   if(world==nullptr || screen!=Screen::Game)
     return;
@@ -8775,6 +8802,14 @@ void Viewer::guardsUpdate() {
   if(now<guardsAt) return;
   guardsAt = now+250;
   std::erase_if(gateFightReinforcements,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
+  // The raid is stored with the enclave state, so defenders encountered after loading also join it.
+  const std::string raidPrefix = "gateraid.";
+  for(auto it = talkState.nums.lower_bound(raidPrefix); it!=talkState.nums.end() && it->first.starts_with(raidPrefix); ++it) {
+    const std::string town = it->first.substr(raidPrefix.size());
+    const auto state = talkState.nums.find("enclavestatus."+town);
+    if(state!=talkState.nums.end() && state->second==1)
+      rallyGateRaid(town,it->second);
+    }
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
   for(size_t i=0; i<world->npcCount(); ++i) {
@@ -8810,18 +8845,13 @@ void Viewer::guardsUpdate() {
       if(gl!=talkState.nums.end() && dGP<float(gl->second)-80.f) {
         attackReasons[i] = 10;   // record the breach even without a loaded script or when a shout is on cooldown
         world->npcAttackHero(i);
-        // Enlist the town's defenders as a local raid, without changing quest or revolution state.
-        size_t defenders = 0;
+        // Use the enclave's Attack state without NotifyEnclave(1), which records a known murder.
         const int side = world->npcAlignment(i);
-        if(!town.empty() && side>0) {
-          for(size_t n=0; n<world->npcCount(); ++n) {
-            if(n==i || !world->npcAlive(n) || !world->npcPerson(n) || world->npcPartyMember(n) ||
-               world->npcAlignment(n)!=side || gateTown(n)!=town) continue;
-            gateFightReinforcements.insert(n);
-            world->npcAttackHero(n);
-            ++defenders;
-            }
-          if(world->onLog) world->onLog("guard raid: " + town + " pursues the hero with " + std::to_string(defenders) + " defenders");
+        if(!town.empty() && side>0 && !talkState.known.count("G3A_Freed_"+town)) {
+          talkState.nums["enclavestatus."+town] = 1;
+          talkState.nums["gateraid."+town] = side;
+          world->enclaveStatusChanged(town,1);
+          rallyGateRaid(town,side);
           }
         if(world->attackStarted) world->attackStarted(i,-1,10);
         if(world->onLog) world->onLog("guard " + who + ": attacks (past the second warning, " + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
@@ -9987,7 +10017,10 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     // (Status 1) its people forget the hero (LastPlayerAR, AttackReason, LastPlayerCrime, LastFightAgainstPlayer, the
     // target, CombatState; AIMode 1 and ContinueRoutine). (SayGuardNews / SayBossNews: Viewer::talkAiCommand, Fix 843)
     const std::string who  = l.entity1.empty() || lowerEq(l.entity1,"npc") ? talk.owner : l.entity1;
-    const std::string town = !l.id1.empty() ? g3::lowerName(l.id1) : world->cityAt(talkPos());
+    std::string town = !l.id1.empty() ? g3::lowerName(l.id1) : world->cityAt(talkPos());
+    Float3 centre;
+    std::string key;
+    if(world->townCentre(town,centre,&key) && talkState.nums.count("gateraid."+key)) town = key;
     for(int t=3; t<=4 && !town.empty(); ++t) {
       const std::string k = "." + town + "." + std::to_string(t);
       talkState.nums.erase("crime"+k); talkState.nums.erase("comment"+k);
@@ -9997,9 +10030,20 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     auto st = talkState.nums.find("enclavestatus."+town);
     const bool attacking = st!=talkState.nums.end() && st->second==1;
     if(st!=talkState.nums.end() && st->second!=2) talkState.nums.erase(st);
+    const bool gateRaid = talkState.nums.erase("gateraid."+town)!=0;
+    if(gateRaid) world->enclaveStatusChanged(town,0);
     if(attacking)
       for(size_t i=0; i<world->npcCount(); ++i)
-        if(g3::lowerName(world->npcTown(i))==town && world->npcHostile(i)) world->npcCalm(i);
+        if((gateRaid ? gateTown(i)==town : g3::lowerName(world->npcTown(i))==town) && world->npcHostile(i)) {
+          world->npcCalm(i);
+          gateFightReinforcements.erase(i);
+          if(gateRaid) {
+            attackReasons.erase(i);
+            const std::string name = g3::lowerName(world->npcEntity(i));
+            if(guardStatusOf(i)!=3) talkState.nums.erase("guard."+name);
+            talkState.nums.erase("guardlast."+name);
+            }
+          }
     if(world->onLog) world->onLog("crime: " + l.command + " by " + who + " in " + (town.empty() ? std::string("no town") : town));
     }
   else if(c=="modreputenc" || c=="modreput" || c=="modreputpol") {

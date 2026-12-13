@@ -498,6 +498,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     bool     parades = true;
     bool     active = false;     // it has a foe and fights
     bool     extended = false, heroParty = false;
+    bool     gatePursuit = false;
     bool     canFinishDownedTarget = false; // HasAttackReasonToKill; zone-dependent reasons stay unconfirmed
     std::string selfName;
     std::function<void(const std::string&)> log;
@@ -861,7 +862,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         case AM::Goto: case AM::Sprint: {
           // OnAttack_Goto (0x100158c0)
           if(atGoal) { atGoal = false; go(AM::Loop,"it is where Goto leads"); break; }
-          if(attackReason!=11 && taskT>chaseLimit) {
+          if(attackReason!=11 && !gatePursuit && taskT>chaseLimit) {
             // TaskTime over FUN_10010240 (5 s; a wolf 20 s): ZS_Attack_WaitForFlee (0x1001a230): it says StandStill (a person)
             fleeLast = 0;
             if(species==0 || species==5) shout = "standstill";     // FUN_10010f20: a person (human or orc); the reason 11 never gets here
@@ -1535,6 +1536,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.unconsciousTime = companion(n) ? 5.f : arena ? 20.f : 30.f;
     d.unconsciousHpBonus = arena && !companion(n) ? 5.f : 0.f;
     d.radius = w.personRadius(n);
+    if(n.hostile && w.gateFightLethal && w.gateFightLethal(i))
+      d.tokenApproachRange = n.rangedKind>0 || n.npcClass==1 ? 2000.f :
+                             float(g3::rules::combatBodyRange(n.e.kind,!n.weapon))+d.radius+40.f;
     d.height = n.e.kind.empty() ? 180.f : 160.f*n.scale;
     d.team = n.ally || n.militia || companion(n) ? 0 : n.hostile ? 1 : combat::kBystanders;
     d.nonlethal = n.nonlethal ||
@@ -2405,6 +2409,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       b.ac = attackConst;
       const int ar = npcAttackReason ? npcAttackReason(s.npc) : 0;
       b.attackReason = ar>0 ? ar : 12;
+      b.gatePursuit = n.hostile && gateFightLethal && gateFightLethal(s.npc);
       b.canFinishDownedTarget = g3::rules::confirmedFinishingAttackReason(b.attackReason);
       b.chaseLimit = g3::rules::chaseGiveUp(std::max(0,n.species),heroSprinting && cs.target(s.id)==F.hero,aiModeCP);
       b.foeSwimming = heroSwimming && cs.target(s.id)==F.hero;

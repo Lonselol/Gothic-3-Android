@@ -789,6 +789,8 @@ void CombatSystem::assignTokens() {
     r.attacker = f.id; r.target = f.target;
     r.distance = length(flat(t->body->position()-f.body->position()));
     r.busy = f.state==State::Windup || f.state==State::Strike || f.state==State::Recover;
+    if(t->id==player_ && !r.busy && f.data.tokenApproachRange>0.f &&
+       r.distance>f.data.tokenApproachRange+t->data.radius) continue;
     req.push_back(r);
     }
   tokens_.assign(req,std::max(1,tuning_.attackTokens));

@@ -53,6 +53,7 @@ struct FighterData {
   bool  hero       = false;
   bool  diseased   = false;    // PSNpc status 8, read when a combat move starts
   bool  hardArena  = false;    // AttackReason Arena on Hard
+  float tokenApproachRange = 0.f; // gate pursuit: reserve a turn only near the target
   bool  targetable = true;     // excluded from the hero's automatic focus, e.g. a companion
   bool  partyMember = false;       // a companion of the hero: its kills give the hero experience
   bool  protectedFromPlayer = false;
