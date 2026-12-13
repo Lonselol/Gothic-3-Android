@@ -338,6 +338,9 @@ class Viewer final : public Tempest::Window {
     void                     guardContext(size_t npc, const std::string& owner);
     bool                     pickPocket(size_t npc);   // the dialog command PickPocket (0x1003dd70); true: caught
     std::string              gateTown(size_t npc);
+    std::string              gateFightTown(int npc);
+    std::string              gateFightPerceptionTown;
+    std::unordered_set<size_t> gateFightReinforcements;
     bool                     hasGateReputation(const std::string& town) const;
     int                      guardStatusOf(size_t npc) const;
     void                     guardsUpdate();

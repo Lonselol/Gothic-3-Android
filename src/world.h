@@ -327,6 +327,7 @@ class World {
     // Set by the viewer (the scripts run there); false: not said (no scripts), the port's own shout then
     std::function<bool(size_t, int, int)> attackStarted;
     // the gEAttackReason a person has (the viewer keeps them; 18 Arena from SendToArena) - Fix 683
+    std::function<bool(size_t)> gateFightLethal;
     std::function<int(size_t)> npcAttackReason;
     void           heroMagicLeave(const char* why, bool holster = false);   // holster: play HoldRight_End, the rune goes after it
     bool           heroMagicActive() const { return heroMagic; }

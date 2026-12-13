@@ -1061,7 +1061,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       // Crossing a forbidden gate makes the guard's final blow lethal even at low hero levels.
       // Normal damage, blocking and invulnerability still apply.
       if(lastLife && v.hero && !a.hero && a.npcIndex>=0 &&
-         this->w.npcAttackReason && this->w.npcAttackReason(size_t(a.npcIndex))==10)
+         this->w.gateFightLethal && this->w.gateFightLethal(size_t(a.npcIndex)))
         return 1;
       if(!this->w.deadlyScript || (!a.hero && a.npcIndex<0) || (!v.hero && v.npcIndex<0)) return -1;
       return this->w.deadlyScript(a.hero ? -1 : a.npcIndex,v.hero ? -1 : v.npcIndex,wp.damageType,wp.useType,wp.fist,lastLife,ours,why);
@@ -2261,7 +2261,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       for(size_t i:raiders)
         if(nearHero(npcs[i].start)) { F.ardeaBattleAtHero = true; break; }
     }
-  auto inRaid = [&](const Npc& n) { return raid && (n.raider || n.militia || (n.ally && n.follow!=0) || F.companion(n)); };
+  auto inRaid = [&](size_t i) {
+    const auto& n = npcs[i];
+    return (raid && (n.raider || n.militia || (n.ally && n.follow!=0) || F.companion(n))) ||
+           (n.hostile && gateFightLethal && gateFightLethal(i));
+    };
   // the companions near: the orcs are their enemies (Fix 406), so the orcs near take part too
   bool companionNear = false;
   for(auto& n:npcs)
@@ -2310,7 +2314,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     auto& n = npcs[i];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z, d2 = dx*dx+dz*dz;
     const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n));
-    const float range = inRaid(n) ? 9000.f : 2500.f;
+    const float range = inRaid(i) ? 9000.f : 2500.f;
     // Drawing a weapon is a perception reaction (ZS_ReactToWeapon), not a reason to enlist every nearby peaceful
     // NPC into the combat simulation. Otherwise a person who was only defending against an earlier theft wakes,
     // sees the hero's sword and is silently re-added to the fight (and chased as hostile).
@@ -2321,7 +2325,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   for(size_t k=F.slots.size(); k-->0;) {
     auto& n = npcs[F.slots[k].npc];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
-    const float range = inRaid(n) ? 9500.f : 3000.f;
+    const float range = inRaid(F.slots[k].npc) ? 9500.f : 3000.f;
     n.shotKeep = std::max(0.f,n.shotKeep-dt);
     const bool keep = !n.off && n.ch && !n.down() && (!n.knocked || n.knockedInCombat) &&
                       (dx*dx+dz*dz<range*range || n.knockedInCombat || (n.shotKeep>0.f && dx*dx+dz*dz<9500.f*9500.f)) &&
@@ -2579,7 +2583,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(dd<r && score<bestScore) { bestScore = score; bestD = dd; best = id; }
       };
     // (in the raid on Ardea the two sides find each other over the village: 30 m)
-    const float seek = inRaid(n) ? 3000.f : 1500.f;
+    const float seek = inRaid(s.npc) ? 3000.f : 1500.f;
     const bool moving = storyMoving(s.npc);
     if(guardNext!=combat::kNone) {
       best = guardNext;
