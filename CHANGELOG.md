@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 922: Strefy przy rozmowie. Na początku każdej rozmowy z osobą log pisze `zone: talk with <osoba>: the hero in <strefa>; <osoba> in <strefa>;
+  town zone of the hero: ...`: strefę bohatera i rozmówcy (typ, poziom, pole, właściciel) oraz czy bohater stoi w strefie
+  miasta bez reputacji. Do rozmów z Urukiem i Urkrassem, żeby odróżnić strefę zastrzeżoną od wolnej.
 - Fix 921: Podział czasu „logic” w logu (`profile: logic_split_ms npcs=… scripts_guards=… fight=…`): z logu Montery i Faring
   wynika, że spadki do 13–28 fps to nie zasięg rysowania (rysowanych jest 7–24 obiektów, cienie wyłączone), tylko CPU:
   `logic` 10–52 ms przy 530–890 tys. trójkątów kolizji i walkach w mieście. Nowa linia pokaże, które z NPC, skryptów

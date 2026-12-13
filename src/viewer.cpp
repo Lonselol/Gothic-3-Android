@@ -9491,6 +9491,14 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
   talk.title = title;
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
+  // Fix 922: the zones at the start of a talk, to tell the restricted zone from the free one (the user's test with Uruk and Urkrass):
+  // the hero's, the person's, and whether the hero stands in a town's own zone (the intruder rule)
+  if(world->onLog && npc!=SIZE_MAX) {
+    const std::string town = world->heroTownZone();
+    world->onLog("zone: talk with " + world->npcEntity(npc) + ": the hero in " + world->heroZoneText() + "; " + world->npcEntity(npc) + " in " +
+                 world->zoneTextAt(world->npcPos(npc)) + "; town zone of the hero: " + (town.empty() ? std::string("none") : town) +
+                 (town.empty() ? std::string() : std::string(hasGateReputation(town) ? " (reputation enough)" : " (reputation below 75: an intruder)")) + " (Fix 922)");
+    }
   talkState.place = world->cityAt(talkPos());
   // the teacher of this talk: what it teaches (its TeachAttribs / TeachSkills) and whether from the start
   talkState.teachOwner = talk.owner;
