@@ -377,6 +377,9 @@ class World {
     // a frame of PS_Ranged: the states, the pick point of the cross-hair, the projectiles in flight; the hero turns
     // with the camera while he aims
     void rangedUpdate(float dt, const RangedTick& in, float& heroYaw);
+    void toggleRangedTarget(const Float3& camPos, const Float3& camDir);
+    bool rangedTargetLocked() const;
+    bool rangedLockedPoint(Float3& point) const;
     bool rangedCrosshair(float& size) const;  // the cross-hair is shown (GUI2::ShowCrossHair) and its size (OnGetAimAngle)
     bool heroRangedBusy() const;              // aiming, shooting, reloading: no blow, no parade
     void rangedReset();                       // a game loaded: no projectile, nothing aimed
@@ -1467,6 +1470,7 @@ class World {
       float    pitch = 0;           // the aim angle: dot(up, direction) (OnGetAimAngle)
       float    crossSize = 0;
       bool     cross = false;
+      int      lock = -1;           // selected ranged target, retained until released or obstructed
       Float3   pick;                // ScreenCenterPickPoint
       float    pickDist = 0;
       std::vector<uint32_t> raiseFx;   // eff_ani_fight_bow_raise_01, stopped by Shoot
@@ -1478,6 +1482,10 @@ class World {
       std::string    name;
       Float3         pos, vel, dir;
       float          life = 0;      // flying: its time in the air; stuck: the time left
+      struct TrailPoint { Float3 pos; float time = 0; };
+      std::array<TrailPoint,12> trail = {};
+      uint8_t        trailNext = 0, trailCount = 0;
+      uint32_t       trailEmitter = 0;
       bool           stuck = false;
       int            npc = -1;      // stuck in a person: its index, the place in its space
       int            shooter = -1;  // the person who shot it (ZS_Attack_Shoot, _AI_Shoot); -1: the hero
@@ -1794,8 +1802,11 @@ class World {
     void                      rangedEnter(RPhase ph, const char* why);
     void                      rangedClip(int fwd, int up, int down, float rate, bool loop);
     bool                      rangedClipDone() const;
+    bool                      rangedTargetPoint(size_t i, Float3& point) const;
     void                      rangedShoot(const RangedTick& in);
     void                      rangedProjectiles(float dt);
+    void                      appendProjectileTrails(const Float3& camPos);
+    static constexpr size_t   kTrailQuads = 512;
     bool                      rayPerson(const Float3& o, const Float3& d, float maxT, float& t, int& who, bool& head, int skip = -1) const;
     bool                      rayHero(const Float3& o, const Float3& d, float maxT, float& t, bool& head) const;   // fight.cpp: the hero's body for a projectile of a person
     bool                      missileStrikeHero(const Projectile& p, const Float3& at, bool head);                 // fight.cpp
@@ -1863,6 +1874,8 @@ class World {
     std::vector<fx::Particles::Batch> partBatches;
     std::array<Tempest::VertexBuffer<g3::Vertex>,2> partVbo;   // per frame in flight
     fx::Precipitation                 precip;             // rain and snow (eCPrecipitation_PS)
+    Tempest::Texture2d                 trailRibbon, trailDot;
+    int                               trailRibbonSlot = -1, trailDotSlot = -1;
     int                               precipTex = -1;     // its texture slot (-1: not set up yet)
     float                             precipAlpha = 1.f;
     uint32_t                          partSeed = 1;

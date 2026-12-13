@@ -63,8 +63,22 @@ uint32_t Particles::start(const g3::ParticleTemplate& t, int texture, const V3& 
   return list.back().id;
   }
 
-void Particles::moveTo(uint32_t id, const V3& p) {
-  for(auto& e:list) if(e.id==id) { e.pos = p; return; }
+void Particles::moveTo(uint32_t id, const V3& p, bool continuous) {
+  for(auto& e:list) if(e.id==id) {
+    if(!e.smoothMove) e.from = e.pos;
+    e.pos = p;
+    e.smoothMove = continuous;
+    return;
+    }
+  }
+
+void Particles::finish(uint32_t id) {
+  for(auto& e:list) if(e.id==id) {
+    e.persistent = false;
+    e.emitted = e.t->maxParticles;
+    e.delay = 0;
+    return;
+    }
   }
 
 void Particles::stop(uint32_t id) {
@@ -212,13 +226,17 @@ void Particles::update(float dt, const Ground& ground) {
         }
       if(!e.persistent) n = std::min(n,t.maxParticles-e.emitted);
       n = std::max(0,n);
+      const V3 endpoint = e.pos;
       for(int i=0; i<n; ++i) {
+        if(e.smoothMove) e.pos = e.from+(endpoint-e.from)*(float(i+1)/float(n));
         e.slots.emplace_back();
         spawn(e,e.slots.back());
         step(t,e.slots.back(),0.f,nullptr);     // its curves and colour at its start
         }
+      e.pos = endpoint;
       if(!t.automaticSpawning) e.acc -= float(n);
       }
+    e.smoothMove = false;
     const int alive = e.alive();
     if(alive==0 && !e.slots.empty() && t.autoKill)
       e.ended = true;

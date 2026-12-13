@@ -1154,6 +1154,11 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
       deadly = r==1;
       }
     }
+  if(!missile_ && ((vic.id==player_ && att.data.arenaOpponent) ||
+                   (att.id==player_ && vic.data.arenaOpponent))) {
+    deadly = false;
+    deadlyWhy = "arena melee bout";
+    }
   bool unconsciousHit = false;
   auto takeDamage = [&](float amount) {
     if(vic.data.invulnerable) amount = 0.f;

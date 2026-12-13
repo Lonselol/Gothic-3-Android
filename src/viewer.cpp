@@ -1547,6 +1547,7 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnWeapon: return { W-r*7.1f, H-r*1.7f, r };   // draw / put away the weapon, left of the action
     case BtnAttack: return { W-r*7.1f, H-r*4.4f, r*1.1f };   // a blow (again: the next of the combo)
     case BtnParry:  return { W-r*9.8f, H-r*1.7f, r };        // the parade while held
+    case BtnTarget: return { W-r*9.8f, H-r*4.4f, r };        // lock a target while using a ranged weapon
     case BtnFinish: return { W-r*4.4f, H-r*4.4f, r*1.1f };   // finish the focused unconscious NPC
     }
   return {};
@@ -1580,6 +1581,10 @@ bool Viewer::buttonShown(int b) const {
   if(b==BtnJump || b==BtnAction || b==BtnSprint || b==BtnBag || b==BtnRun)
     return walk || editLayout;
   // the blow and the parade: with the weapon drawn (the fight of src/combat)
+  if(b==BtnTarget)
+    return (walk && world!=nullptr && world->heroRangedDrawn()) || editLayout;
+  if(b==BtnParry && world!=nullptr && world->heroRangedDrawn())
+    return editLayout;
   if(b==BtnAttack || b==BtnParry)
     return (walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) || editLayout;
   if(b==BtnFinish)
@@ -1654,7 +1659,8 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
       pressed |= (t.active && t.button==b);
     const bool on = pressed || (b==BtnRun && (runToggle || sneakOn)) || (b==BtnMode && !walk) || (b==BtnAction && (focus.valid || heroUse.type!=0)) ||
                     (b==BtnSprint && sprintOn) || (b==BtnTime && fastTime) || (editLayout && b==editSel) ||
-                    (b==BtnWeapon && world!=nullptr && world->heroArmed());
+                    (b==BtnWeapon && world!=nullptr && world->heroArmed()) ||
+                    (b==BtnTarget && world!=nullptr && world->rangedTargetLocked());
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
     const int kind = b==BtnMode ? 4 : 8;
     item(p.x,p.y,p.z,kind,on,b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f);
@@ -1834,6 +1840,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         heroYaw = yaw;
         world->heroFightInput(combat::Action::BlockPress);     // held while the finger stays on it
         }
+      } else if(t.button==BtnTarget) {
+      if(walk && world!=nullptr) world->toggleRangedTarget(camPos,forward());
       } else if(t.button==BtnFinish) {
       // The skull button is a held action; Viewer::tick sends FinishingAttack after one second.
       } else if(t.button==BtnRun) {
@@ -5553,7 +5561,21 @@ void Viewer::paintHud(Painter& p) {
   // resource sizes it between are not read: half to the whole size of the picture (at 768 lines) - GUESSED
   if(walk && world!=nullptr) {
     float chs = 0;
-    if(world->rangedCrosshair(chs)) {
+    Float3 lockedPoint;
+    if(world->rangedLockedPoint(lockedPoint)) {
+      const float* m = lastVp.m;
+      const float cx = lockedPoint.x*m[0]+lockedPoint.y*m[4]+lockedPoint.z*m[8]+m[12];
+      const float cy = lockedPoint.x*m[1]+lockedPoint.y*m[5]+lockedPoint.z*m[9]+m[13];
+      const float cw = lockedPoint.x*m[3]+lockedPoint.y*m[7]+lockedPoint.z*m[11]+m[15];
+      if(cw>1.f && std::abs(cx)<cw && std::abs(cy)<cw)
+        if(const auto* tex = icon("target_lock")) {
+          const float size = H*0.05f;
+          p.setBrush(Brush(*tex,Color(1,1,1,0.85f),PaintDevice::Alpha,ClampMode::ClampToEdge));
+          p.drawRect((cx/cw*0.5f+0.5f)*W-size*0.5f,(cy/cw*0.5f+0.5f)*H-size*0.5f,
+                     size,size,0.f,0.f,float(tex->w()),float(tex->h()));
+          }
+      }
+    else if(world->rangedCrosshair(chs)) {
       const Texture2d* t = world->uiTexture("g3_hud_crossshair");
       static bool logged = false;
       if(!logged && world->onLog) {
@@ -5654,10 +5676,12 @@ void Viewer::paintHud(Painter& p) {
   // the pictures of the buttons over their rings (drawControls), the gold under the bag
   for(int b=0; b<BtnCount; ++b) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
-                                          "settings","weapon","attack","block","finish"};
+                                          "settings","weapon","attack","block","finish","target"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
+    if(b==BtnAttack && world!=nullptr && world->heroRangedDrawn()) n = "shoot";
+    if(b==BtnTarget && world!=nullptr && world->rangedTargetLocked()) n = "target_lock";
     if(auto* tex = icon(n)) {
       const Float3 bp = buttonPos(b);
       const float  s  = bp.z*1.05f;
@@ -5756,6 +5780,17 @@ void Viewer::paintHud(Painter& p) {
     for(size_t i=0; i<lines.size(); ++i)
       p.drawText(int((W-textW(fontSmall,lines[i]))*0.5f),int(top+lineH*float(i)),lines[i]);
     }
+  // Treat the stray load label as a HUD artifact during an active arena quest.
+  const bool arenaRunning = std::any_of(arenas.begin(),arenas.end(),[this](const ArenaFight& a) {
+    return a.phase<3 && talkState.status(a.quest)==1;
+    });
+  auto strayArenaPrompt = [arenaRunning](const std::string& message) {
+    return arenaRunning && Dialogs::isStrayArenaLoadPrompt(message);
+    };
+  if(!toast.empty() && strayArenaPrompt(toast)) {
+    if(world && world->onLog) world->onLog("arena: suppressed stray HUD toast: " + toast);
+    toast.clear();
+    }
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     const float left = float(toastUntil-Application::tickCount())/1000.f;
     const float a = std::clamp(left/0.6f,0.f,1.f);
@@ -5772,7 +5807,12 @@ void Viewer::paintHud(Painter& p) {
   if(walk && !gameMessages.empty()) {
     const uint64_t now = Application::tickCount();
     gameMessages.erase(std::remove_if(gameMessages.begin(),gameMessages.end(),
-                       [now](const GameMessage& m) { return now>=m.at+3000; }),gameMessages.end());
+                       [&](const GameMessage& m) {
+                         if(now>=m.at+3000) return true;
+                         if(!strayArenaPrompt(m.text)) return false;
+                         if(world && world->onLog) world->onLog("arena: suppressed stray HUD message: " + m.text);
+                         return true;
+                       }),gameMessages.end());
     p.setFont(fontSmall);
     const float k = H/768.f, lineH = 20.f*k;
     const int shown = int(std::min<size_t>(gameMessages.size(),10));
@@ -7411,6 +7451,26 @@ void Viewer::scriptSelfTest() {
     const auto reason = attackReasons.find(n);
     return gateFightReinforcements.count(n) || (reason!=attackReasons.end() && reason->second==10);
     };
+  world->onDefeat = [this](int a, int v) {
+    if(v<0) gateFightReinforcements.clear();
+    else    gateFightReinforcements.erase(size_t(v));
+    // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
+    if(v>=0) {
+      if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {
+        if(world->onLog) world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " AttackReason " + std::to_string(it->second) + " -> 0");
+        it->second = 0;
+        }
+      }
+    if(v>=0 || a<0) return;
+    for(auto& f:arenas) {
+      if(f.phase!=2 || f.npc!=size_t(a)) continue;
+      if(talkState.status(f.quest)!=1) continue;
+      questStatus(f.quest,6,"the hero beaten by " + world->npcEntity(f.npc) + " in the arena (gCQuest_PS::OnNPCDefeated)");
+      f.endAt = Application::tickCount()+700;
+      f.phase = 4;
+      if(world->onLog) world->onLog("arena: " + world->npcEntity(f.npc) + " beat the hero: " + f.quest + " Lost (OnNPCDefeated 0x10159490), ZS_Attack_Arena_End");
+      }
+    };
   ScriptDll::Host host;
   host.log           = log;
   host.guardStatus   = [this](size_t n) { return guardStatusOf(n); };
@@ -8329,26 +8389,6 @@ void Viewer::scriptSelfTest() {
   // quest's fighters -> Lost; that fighter ZS_Attack_Arena_End (0x1001ae70: 700 ms, AttackReason 0, attacker None,
   // then ZS_Attack_End). A fighter beaten counts for the goal (the port's quest goals)
   world->onHeroDropHands = [this](const char* why) { dropHeroHandItems(why); };
-  world->onDefeat = [this](int a, int v) {
-    if(v<0) gateFightReinforcements.clear();
-    else    gateFightReinforcements.erase(size_t(v));
-    // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
-    if(v>=0) {
-      if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {
-        if(world->onLog) world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " AttackReason " + std::to_string(it->second) + " -> 0");
-        it->second = 0;
-        }
-      }
-    if(v>=0 || a<0) return;
-    for(auto& f:arenas) {
-      if(f.phase!=2 || f.npc!=size_t(a)) continue;
-      if(talkState.status(f.quest)!=1) continue;
-      questStatus(f.quest,6,"the hero beaten by " + world->npcEntity(f.npc) + " in the arena (gCQuest_PS::OnNPCDefeated)");
-      f.endAt = Application::tickCount()+700;
-      f.phase = 4;
-      if(world->onLog) world->onLog("arena: " + world->npcEntity(f.npc) + " beat the hero: " + f.quest + " Lost (OnNPCDefeated 0x10159490), ZS_Attack_Arena_End");
-      }
-    };
   // Fix 882: the people fighting the hero when he goes down (see World::wouldFinishHero)
   world->wouldFinishHero = [this](size_t n) {
     int kill = 0;
@@ -10554,7 +10594,9 @@ void Viewer::talkChoices() {
     return;
     }
   const bool testTrade = talk.npc!=SIZE_MAX && settings.test && !world->tradeGoods(talk.npc).empty();
-  talk.choices = D.choices(talk.owner,talkState,items,testTrade);
+  talk.choices = D.choices(talk.owner,talkState,items,testTrade,[this](const std::string& key) {
+    return world->gameText(key);
+    });
   auto hasCond = [&](int c) {
     return std::any_of(talk.choices.begin(),talk.choices.end(),[c](const g3::Info* in){ return in!=nullptr && in->cond==c; });
     };
@@ -10736,6 +10778,8 @@ void Viewer::paintDialog(Painter& p) {
       s = "Pokaż mi swoje towary";
     if(in!=nullptr && in->cond==16 && !s.empty())
       s += teachPrice(*in);
+    if(s.empty() && in!=nullptr && in->cond!=51)
+      s = Dialogs::label(*in);
     if(s.empty())
       s = "Koniec";
     return s;

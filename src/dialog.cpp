@@ -72,6 +72,14 @@ bool Dialogs::allSingleDeliveries(const QuestDef& q, const std::function<bool(co
   return true;
   }
 
+bool Dialogs::isStrayArenaLoadPrompt(const std::string& text) {
+  const auto first = text.find_first_not_of(" \t\r\n");
+  if(first==std::string::npos) return false;
+  const auto last = text.find_last_not_of(" \t\r\n");
+  const auto label = lower(text.substr(first,last-first+1));
+  return label=="wczytaj grę [3]" || label=="wczytaj grĘ [3]";
+  }
+
 std::vector<std::string> Dialogs::questLogTextParts(const std::string& text) {
   std::vector<std::string> parts;
   size_t begin = 0;
@@ -408,7 +416,7 @@ const g3::Info* Dialogs::important(const std::string& owner, const State& st, co
   }
 
 std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const State& st, const ItemCount& items,
-                                              bool testTrade) const {
+                                              bool testTrade, const std::function<std::string(const std::string&)>& localize) const {
   std::vector<const g3::Info*> out;
   auto it = byOwner.find(lower(owner));
   if(it!=byOwner.end()) {
@@ -481,7 +489,40 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
   const bool other = std::any_of(out.begin(),out.end(),[](const g3::Info* in){ return in->cond!=50 && in->cond!=51; });
   if(other)
     out.erase(std::remove_if(out.begin(),out.end(),[](const g3::Info* in){ return in->cond==50; }),out.end());
-  return out;
+  // Keep one copy of the same visible choice, but don't merge different quests,
+  // prices or effects, or aliases whose names are used by other infos.
+  auto resolved = [&](const std::string& key) {
+    const auto text = localize ? localize(key) : std::string();
+    return text.empty() ? lower(key) : text;
+    };
+  auto referenced = [&](const std::string& name) {
+    return std::any_of(infos.begin(),infos.end(),[&](const g3::Info& in) {
+      return in.parent==name || std::find(in.knows.begin(),in.knows.end(),name)!=in.knows.end() ||
+             std::find(in.knowsNot.begin(),in.knowsNot.end(),name)!=in.knowsNot.end();
+      });
+    };
+  auto equivalent = [&](const g3::Info& a, const g3::Info& b) {
+    if(a.cond!=b.cond || a.type!=b.type || lower(a.owner)!=lower(b.owner) || a.parent!=b.parent ||
+       a.quest!=b.quest || a.gold!=b.gold || a.permanent!=b.permanent || a.clearChildren!=b.clearChildren ||
+       a.suppressLog!=b.suppressLog || a.teachSkill!=b.teachSkill || a.teachAttrib!=b.teachAttrib ||
+       a.teachAttribValue!=b.teachAttribValue || a.lines.size()!=b.lines.size())
+      return false;
+    for(size_t i=0; i<a.lines.size(); ++i) {
+      const auto& x=a.lines[i]; const auto& y=b.lines[i];
+      if(x.command!=y.command || x.entity1!=y.entity1 || x.entity2!=y.entity2 ||
+         x.id1!=y.id1 || x.id2!=y.id2) return false;
+      if(x.text!=y.text && ((x.command!="Say" && x.command!="Description") || resolved(x.text)!=resolved(y.text)))
+        return false;
+      }
+    return a.name==b.name || (!referenced(a.name) && !referenced(b.name));
+    };
+  std::vector<const g3::Info*> unique;
+  for(const auto* in:out)
+    if(std::none_of(unique.begin(),unique.end(),[&](const g3::Info* shown) {
+      return resolved(label(*shown))==resolved(label(*in)) && equivalent(*shown,*in);
+      }))
+      unique.push_back(in);
+  return unique;
   }
 
 int Dialogs::told(const g3::Info& in, State& st) {

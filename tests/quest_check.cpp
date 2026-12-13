@@ -11,6 +11,30 @@ int main() {
     if(!ok) { std::fprintf(stderr,"%s\n",message); ++errors; }
     };
 
+  check(Dialogs::isStrayArenaLoadPrompt("Wczytaj grę [3]") &&
+        Dialogs::isStrayArenaLoadPrompt("  WCZYTAJ GRĘ [3] \n"),"the reported arena HUD label was not recognized");
+  check(!Dialogs::isStrayArenaLoadPrompt("Wczytaj grę") &&
+        !Dialogs::isStrayArenaLoadPrompt("Wczytano grę (3)") &&
+        !Dialogs::isStrayArenaLoadPrompt("Opuściłeś arenę!"),"an unrelated game message was suppressed");
+
+  using namespace g3::rules;
+  check(rangedLockScore(1.f,3500.f)>rangedLockScore(0.95f,100.f),
+        "ranged lock did not prefer a target closer to the reticle");
+  check(rangedLockScore(0.8f,100.f)<0 && rangedLockScore(1.f,4001.f)<0,
+        "ranged lock admitted a target outside its cone or range");
+
+  check(ammoTrail("it_ammo_arrow",0)==AmmoTrail::Ribbon &&
+        ammoTrail("it_ammo_firearrow",0)==AmmoTrail::Fire &&
+        ammoTrail("it_ammo_magicbolt",0)==AmmoTrail::Magic &&
+        ammoTrail("it_ammo_poisonarrow",0)==AmmoTrail::Poison &&
+        ammoTrail("it_ammo_holybolt",0)==AmmoTrail::Holy &&
+        ammoTrail("it_ammo_explosivearrow",8)==AmmoTrail::Blast &&
+        ammoTrail("it_ammo_piercing",0)==AmmoTrail::Steel &&
+        ammoTrail("it_ammo_sharp",0)==AmmoTrail::Edge &&
+        ammoTrail("it_ammo_crushingbolt",0)==AmmoTrail::Dust &&
+        ammoTrail("it_ammo_arrow",4)==AmmoTrail::Poison,
+        "an ammo variant selected the wrong flight trail");
+
   check(!g3::rules::canPassTownGate(74),"gate admitted the hero below 75 reputation");
   check(g3::rules::canPassTownGate(75),"gate refused the hero at 75 reputation");
   check(g3::rules::canPassTownGate(100),"gate refused the hero at full reputation");
@@ -51,6 +75,26 @@ int main() {
           Dialogs::questLogTextParts("").empty(),
           "AddQuestLog mishandled a single, empty, or repeated separator");
     }
+
+  {
+    Dialogs menu;
+    g3::Info first;
+    first.name = "ask_1"; first.owner = "Guard"; first.type = 3; first.cond = 3;
+    first.lines = {{"Description","player","","","","ask_label_1"},{"SetGameEvent","npc","","asked","",""}};
+    auto duplicate = first;
+    duplicate.name = "ask_2"; duplicate.lines[0].text = "ask_label_2";
+    auto different = duplicate;
+    different.name = "ask_3"; different.lines[1].id1 = "different_event";
+    auto linked = duplicate;
+    linked.name = "ask_4";
+    auto child = first;
+    child.name = "later"; child.parent = linked.name;
+    menu.load({first,duplicate,different,linked,child});
+    auto localized = [](const std::string&) { return std::string("Chcę porozmawiać."); };
+    const auto choices = menu.choices("Guard",{}, {}, false,localized);
+    check(choices.size()==3 && choices[0]->name=="ask_1" && choices[1]->name=="ask_3" &&
+          choices[2]->name=="ask_4","identical translated choices were duplicated or a distinct branch was hidden");
+  }
 
   Dialogs dialogs;
   dialogs.loadQuest("[Quest]\nName=TestQuest\nType=2\nExperiencePoints=2000\n"

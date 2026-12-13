@@ -52,6 +52,7 @@ struct FighterData {
   int   species    = 0;          // gESpecies: 0 Human, 5 Orc (reelOf: only these sit down / quick-stumble)
   bool  hero       = false;
   bool  diseased   = false;    // PSNpc status 8, read when a combat move starts
+  bool  arenaOpponent = false; // regular melee between the hero and this fighter ends in defeat
   bool  hardArena  = false;    // AttackReason Arena on Hard
   float tokenApproachRange = 0.f; // gate pursuit: reserve a turn only near the target
   bool  targetable = true;     // excluded from the hero's automatic focus, e.g. a companion

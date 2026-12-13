@@ -2,6 +2,7 @@
 #include <functional>
 #include <vector>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <algorithm>
@@ -14,6 +15,31 @@
 namespace g3::rules {
 
 inline constexpr bool canPassTownGate(int reputation) { return reputation>=75; }
+
+// Prefer subjects near the reticle; distance breaks ties and limits the lock to practical range.
+inline constexpr float kRangedLockRange = 4000.f;
+inline constexpr float rangedLockScore(float facingCos, float distance) {
+  if(facingCos<0.90f || distance<=0.f || distance>kRangedLockRange) return -1.f;
+  return facingCos-distance*(0.025f/kRangedLockRange);
+  }
+
+// New Balance flight effects, matched against a normalized effect or ammo template name.
+enum class AmmoTrail { Ribbon, Fire, Magic, Poison, Holy, Blast, Steel, Edge, Dust };
+inline constexpr AmmoTrail ammoTrail(std::string_view name, uint32_t quality) {
+  const auto has = [name](std::string_view id) { return name.find(id)!=std::string_view::npos; };
+  if(has("firearrow")) return AmmoTrail::Fire;
+  if(has("magicarrow") || has("magicbolt")) return AmmoTrail::Magic;
+  if(has("poisonarrow")) return AmmoTrail::Poison;
+  if(has("holyarrow") || has("holybolt")) return AmmoTrail::Holy;
+  if(has("explosive")) return AmmoTrail::Blast;
+  if(has("piercing")) return AmmoTrail::Steel;
+  if(has("sharp")) return AmmoTrail::Edge;
+  if(has("crushing")) return AmmoTrail::Dust;
+  if(quality&0x8) return AmmoTrail::Fire;
+  if(quality&0x10) return AmmoTrail::Magic;
+  if(quality&0x4) return AmmoTrail::Poison;
+  return AmmoTrail::Ribbon;
+  }
 
 enum DamageType { Blade = 0, Impact = 1, Missile = 2 };
 

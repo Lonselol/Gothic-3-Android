@@ -1532,6 +1532,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // (ZS_Unconscious_Loop), everyone else 30 s. The port: the AttackReason 18 SendToArena / ZS_Arena gave it (Fix 683)
     const bool arena = w.npcAttackReason && w.npcAttackReason(i)==18;
     d.diseased = n.diseasedStatus;
+    d.arenaOpponent = arena && n.hostile;
     d.hardArena = arena && w.difficulty==2;
     d.unconsciousTime = companion(n) ? 5.f : arena ? 20.f : 30.f;
     d.unconsciousHpBonus = arena && !companion(n) ? 5.f : 0.f;
