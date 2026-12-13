@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 915: Intruz w mieście. Na PC (nagrania użytkownika) są dwa różne zachowania: zlekceważenie zakazu przy strażniku
+  (powód ataku 10 GateGuard) kończy się powaleniem i powrotem do rutyny, a wejście do miasta mimo zakazu z ominięciem
+  straży powoduje, że chronieni przez straż mieszkańcy po ok. 3 s krzyczą „mamy intruza” i atakują z powodem 11
+  Intruder oraz rozkazem zabicia. Obrońcy bramy z nalotu mają teraz powód 10 (wcześniej 12 Enemy, który zabijał);
+  bohater ginie tylko z rąk atakujących z powodem 11. Log: `intruder: <miasto>: ...`.
 - Fix 914: Cofnięcie Fix 911. Na PC (nagrania: złamanie zakazu wejścia do miasta, strażnik, trzecie ostrzeżenie)
   bohater zostaje powalony i wszyscy wracają do swoich rutyn, nikt go nie dobija. Port znów nie zabija bohatera, nawet gdy
   `HasAttackReasonToKill` mówi tak (jego odczyt nastawienia stref może się różnić od gry); wszyscy kończą walkę (Fix 882,

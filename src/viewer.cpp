@@ -8188,7 +8188,7 @@ void Viewer::scriptSelfTest() {
     // Keep GateGuard (10), Attack Duel (17) and SendToArena (18) while the NPC fights the hero. The
     // port's own guess (9 struck, 12 Enemy) does not take its place (Fix 831: the duel with Topork, watched by the
     // other orcs - HasAttackReasonToWatch 0x10010550 - instead of being joined)
-    if(auto k = attackReasons.find(n); k!=attackReasons.end() && (k->second==10 || k->second==17 || k->second==18) && target<0 && (reason==9 || reason==12))
+    if(auto k = attackReasons.find(n); k!=attackReasons.end() && (k->second==10 || k->second==11 || k->second==17 || k->second==18) && target<0 && (reason==9 || reason==12))
       reason = k->second;
     attackReasons[n] = reason;
     attackSays.push_back(n);
@@ -8380,7 +8380,9 @@ void Viewer::scriptSelfTest() {
   // then ZS_Attack_End). A fighter beaten counts for the goal (the port's quest goals)
   world->onHeroDropHands = [this](const char* why) { dropHeroHandItems(why); };
   // Fix 882: the people fighting the hero when he goes down (see World::wouldFinishHero)
+  // Fix 915: on the PC only the intruders (AttackReason 11) finish the hero; the gate guards (10) knock him down and go home
   world->wouldFinishHero = [this](size_t n) {
+    if(const auto r = attackReasons.find(n); r==attackReasons.end() || r->second!=11) return false;
     int kill = 0;
     if(!scriptDll || !scriptDll->callFunction("HasAttackReasonToKill",ScriptDll::npcHandle(n),ScriptDll::kHero,0,kill)) return false;
     return kill!=0;
@@ -8818,6 +8820,7 @@ void Viewer::rallyGateRaid(const std::string& town, int side) {
     if(gateFightReinforcements.count(n) || !world->npcAlive(n) || world->npcDefeated(n) ||
        !world->npcPerson(n) || world->npcPartyMember(n) || world->npcAlignment(n)!=side || gateTown(n)!=town) continue;
     gateFightReinforcements.insert(n);
+    attackReasons[n] = 10;   // Fix 915: the defenders of a breached gate fight with GateGuard (they knock the hero down)
     world->npcPursueGateIntruder(n);
     ++joined;
     }
@@ -8832,6 +8835,7 @@ void Viewer::guardsUpdate() {
   if(now<guardsAt) return;
   guardsAt = now+250;
   std::erase_if(gateFightReinforcements,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
+  std::erase_if(intruderAlerted,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
   // The raid is stored with the enclave state, so defenders encountered after loading also join it.
   const std::string raidPrefix = "gateraid.";
   for(auto it = talkState.nums.lower_bound(raidPrefix); it!=talkState.nums.end() && it->first.starts_with(raidPrefix); ++it) {
@@ -8869,6 +8873,11 @@ void Viewer::guardsUpdate() {
     if(admitted && st!=0) {
       talkState.nums["guard."+lo] = st = 0;
       talkState.nums.erase("guardlast."+lo);
+      }
+    // Fix 915: the hero slipped past the guard (nearer its guard point than the guard, within 5 m) without the reputation
+    if(!admitted && !town.empty() && st!=3 && dist(np,heroPos)<500.f && dist(np,gp)>dGP) {
+      const auto es = talkState.nums.find("enclavestatus."+town);
+      if(es==talkState.nums.end() || es->second!=1) intruderTowns.insert(town);
       }
     if(!admitted && st==2) {
       auto gl = talkState.nums.find("guardlast."+lo);
@@ -8941,6 +8950,55 @@ void Viewer::guardsUpdate() {
       talkState.nums["guard."+lo] = 0;
       if(world->onLog) world->onLog("guard " + who + ": the hero went away, Active again");
       }
+    }
+  intruderUpdate();
+  }
+
+// Fix 915: the hero in a town past its gate guards without the reputation (PC recordings of the user): the people the
+// guards protect wait ~3 s, then shout "Intruder" and attack him with AttackReason 11 and the order to kill. The 3 s
+// is the user's reading of the PC; the game's own timing (the state that gives it) is not read yet [zgad].
+void Viewer::intruderUpdate() {
+  const uint64_t now = Application::tickCount();
+  for(auto it = intruderTowns.begin(); it!=intruderTowns.end();) {
+    const std::string town = *it;
+    Float3 centre;
+    const auto es = talkState.nums.find("enclavestatus."+town);
+    const bool known = world->townCentre(town,centre,nullptr);
+    const float dx = heroPos.x-centre.x, dz = heroPos.z-centre.z;
+    const bool left = !known || std::sqrt(dx*dx+dz*dz)>6000.f;   // as World::cityAt: 60 m around the town centre
+    if(left || hasGateReputation(town) || (es!=talkState.nums.end() && es->second==1) || world->heroKnockedOut()) {
+      if(world->onLog) world->onLog("intruder: " + town + ": " + (left ? "the hero left the town" : "no longer an intruder (reputation, raid or the hero down)") + " (Fix 915)");
+      intruderSince.erase(town);
+      it = intruderTowns.erase(it);
+      continue;
+      }
+    uint64_t& since = intruderSince[town];
+    if(since==0) {
+      since = now;
+      if(world->onLog) world->onLog("intruder: " + town + ": the hero is in the town past the gate guards without the reputation - 3 s to the alarm (Fix 915)");
+      }
+    if(now-since>=3000) {
+      size_t joined = 0;
+      for(size_t n=0; n<world->npcCount(); ++n) {
+        if(intruderAlerted.count(n) || !world->npcAlive(n) || world->npcDefeated(n) || !world->npcPerson(n) || world->npcPartyMember(n) ||
+           world->npcHostile(n) || gateTown(n)!=town) continue;
+        // the people the guards protect: those of the guards' side (orcs in an orc town), the rest keeps its routine
+        bool guardSide = false;
+        for(size_t g=0; g<world->npcCount() && !guardSide; ++g)
+          if(world->npcHasGuardPoint(g) && gateTown(g)==town && world->npcAlignment(g)==world->npcAlignment(n)) guardSide = true;
+        if(!guardSide) continue;
+        intruderAlerted.insert(n);
+        attackReasons[n] = 11;
+        world->npcPursueGateIntruder(n);
+        if(world->attackStarted) world->attackStarted(n,-1,11);
+        ++joined;
+        }
+      if(world->onLog) world->onLog("intruder: " + town + ": " + std::to_string(joined) + " people shout the alarm and attack the hero (AttackReason 11 Intruder, HasAttackReasonToKill) (Fix 915)");
+      intruderSince.erase(town);
+      it = intruderTowns.erase(it);
+      continue;
+      }
+    ++it;
     }
   }
 

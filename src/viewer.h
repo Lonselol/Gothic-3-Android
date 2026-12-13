@@ -340,7 +340,10 @@ class Viewer final : public Tempest::Window {
     std::string              gateTown(size_t npc);
     std::string              gateFightTown(int npc);
     std::string              gateFightPerceptionTown;
-    std::unordered_set<size_t> gateFightReinforcements;
+    std::unordered_set<size_t> gateFightReinforcements, intruderAlerted;
+    std::set<std::string>    intruderTowns;              // Fix 915
+    std::map<std::string,uint64_t> intruderSince;
+    void                     intruderUpdate();
     bool                     hasGateReputation(const std::string& town) const;
     int                      guardStatusOf(size_t npc) const;
     void                     rallyGateRaid(const std::string& town, int side);

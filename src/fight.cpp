@@ -1426,13 +1426,14 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         if(cs->target(sl.id)!=hero) continue;
         auto& n = w.npcs[sl.npc];
         if(n.follow!=0) continue;
-        // Fix 914 (undoes Fix 911): on the PC a breach of a town gate (and the other fights against the hero) ends with the hero
-        // knocked down and the people back at their routines, not killed - the recordings of the user. So the port
-        // does not kill him even where HasAttackReasonToKill says so (its reading of the zone attitudes may differ from
-        // the game's); it only writes it down, and everyone lets go of the fight (Fix 882, 906)
+        // Fix 914/915: on the PC the gate guards (AttackReason 10) knock the hero down and go back to their routines; only
+        // the intruders (AttackReason 11, the people of a town the hero entered past its guards) finish him
+        // (HasAttackReasonToKill, FinishingAttack - the port just kills him). Everyone lets go of the fight (Fix 882, 906)
         const bool kill = w.wouldFinishHero && w.wouldFinishHero(sl.npc);
-        if(kill && w.onLog)
-          w.onLog("fight: " + n.e.name + ": the hero down, HasAttackReasonToKill says yes (FinishingAttack, not in the port; on the PC he stays knocked down): it lets go of the fight (Fix 914)");
+        if(kill) {
+          if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down, AttackReason 11 Intruder + HasAttackReasonToKill: the hero is killed (Fix 915)");
+          w.heroKillPending = true;
+          }
         n.hostile = false; n.fight = 0;
         cs->setTarget(sl.id,combat::kNone);
         cs->clearInput(sl.id);
