@@ -345,6 +345,7 @@ class Viewer final : public Tempest::Window {
     std::set<std::string>    intruderTowns;              // Fix 915
     std::map<std::string,uint64_t> intruderSince;
     void                     intruderUpdate();
+    std::string              heroZoneLogged;
     bool                     hasGateReputation(const std::string& town) const;
     int                      guardStatusOf(size_t npc) const;
     void                     rallyGateRaid(const std::string& town, int side);

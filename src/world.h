@@ -323,6 +323,7 @@ class World {
     bool           heroSleeping = false;      // the hero in a bed (UseType 74 / 75): ZS_ObserveSuspect watches that
     // the owned room the hero stands in with an owner and a security level of at least min (-1: none)
     long           heroSecuredZone(int min) const;
+    std::string    heroZoneText() const;      // Fix 916: for the log
     // the fight of the port turns a person against a target (-1 the hero, else a person) with a gEAttackReason
     // (9 ReactToDamage: struck by it, 12 Enemy): ZS_Attack says StartSayAttackReason (0x100512d0) as it starts.
     // Set by the viewer (the scripts run there); false: not said (no scripts), the port's own shout then

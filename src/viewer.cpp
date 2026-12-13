@@ -8898,7 +8898,8 @@ void Viewer::guardsUpdate() {
         }
       }
     if(dist(np,heroPos)<500.f) {
-      if(town.empty() && st==0 && dist(np,gp)>dGP) {
+      // Fix 916: Behind also at a town gate (PC: leaving through the gate, the guard no longer speaks - only in front of it)
+      if(st==0 && dist(np,gp)>dGP) {
         st = talkState.nums["guard."+lo] = 4;
         if(world->onLog) world->onLog("guard " + who + ": the hero is past it (Behind)");
         }
@@ -8951,6 +8952,10 @@ void Viewer::guardsUpdate() {
       }
     }
   intruderUpdate();
+  {
+    const std::string zt = world->heroZoneText();
+    if(zt!=heroZoneLogged) { heroZoneLogged = zt; if(world->onLog) world->onLog("zone: the hero is in " + zt + " (Fix 916)"); }
+  }
   }
 
 // Fix 915: the hero in a town past its gate guards without the reputation. On the PC (g3dll-log of the user) the people

@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 916: Dwie rzeczy z testu w Monterze na PC. (1) Status Behind strażnika ustawia się też przy bramie miasta (wcześniej
+  tylko bez miasta): po minięciu strażnika (bohater bliżej punktu straży niż on) strażnik nie zagaduje, a zagaduje tylko
+  przed bramą, jak na PC. (2) Ślad w logu do odczytania prawdziwej strefy miasta: linie `zone: <miasto> outdoor zone ...`
+  (strefy typu 0 z właścicielem: nazwa, właściciel, poziom, pole, pudełko) i `zone: the hero is in ...` przy każdej
+  zmianie strefy bohatera.
 - Fix 915: Intruz w mieście, według logu loggera z PC (`g3dll-log.txt`). Na PC strażnik bramy atakuje z powodem 10
   (GateGuard) i powala bohatera (ZS_Stumble, ZS_LieKnockDown, wstaje po ok. 10–20 s). Gdy bohater jest w mieście bez
   reputacji, ludzie strony strażników przechodzą w `ZS_ReactToZone`: `GetLost`, po ok. 5 s `ISaidGetOutOfHere`, po

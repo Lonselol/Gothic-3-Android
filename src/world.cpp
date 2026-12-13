@@ -4874,6 +4874,14 @@ void World::resolvePlaces(const std::string& city) {
       if(it!=names.end()) { ownerZones[i].owner = it->second; ++named; if(npcByEntity(it->second)>=0) ++people; }
       ++bySecurity[ownerZones[i].security];
       ++byType[ownerZones[i].type];
+      // Fix 916: the outdoor zones (Type 0) are the candidates for the town's zone of ZS_ReactToZone (the PC chain runs
+      // in the town, not in a room): name, owner, security, area, box - to read the real zone from one log
+      if(ownerZones[i].type==0 && onLog) {
+        const auto& z = ownerZones[i];
+        onLog("zone: " + city + " outdoor zone " + z.name + " (owner " + (z.owner.empty() ? z.ownerGuid.substr(0,8) : z.owner) + ", security " + std::to_string(z.security) +
+              ", " + std::to_string(int(z.area/10000.f)) + " m2, x " + std::to_string(int(z.minX)) + ".." + std::to_string(int(z.maxX)) + ", z " +
+              std::to_string(int(z.minZ)) + ".." + std::to_string(int(z.maxZ)) + ", " + std::to_string(z.poly.size()) + " points) (Fix 916)");
+        }
       }
     if(onLog && ownerZones.size()>z0) {
       std::string sec;
@@ -11401,4 +11409,13 @@ void World::cellOwnerZones(const std::vector<uint8_t>& data, int64_t key) {
   if(onLog)
     onLog("cell " + std::to_string(key) + ": AI zones (gCAIZone_PS) in the cell's own file: " + std::to_string(ai) + ", owned kept " +
           std::to_string(kept) + " (Fix 883):" + ex);
+  }
+
+// Fix 916: the owned zone the hero stands in (any Type), for the log of his entering and leaving it
+std::string World::heroZoneText() const {
+  const long z = ownerZoneAt(heroAt);
+  if(z<0 || size_t(z)>=ownerZones.size()) return "none";
+  const auto& o = ownerZones[size_t(z)];
+  return o.city + "/" + o.name + " (Type " + std::to_string(o.type) + ", security " + std::to_string(o.security) + ", owner " +
+         (o.owner.empty() ? o.ownerGuid.substr(0,8) : o.owner) + ")";
   }
