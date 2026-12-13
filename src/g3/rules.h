@@ -13,6 +13,8 @@
 // alt: the "alternative balancing" of the game's options.
 namespace g3::rules {
 
+inline constexpr bool canPassTownGate(int reputation) { return reputation>=75; }
+
 enum DamageType { Blade = 0, Impact = 1, Missile = 2 };
 
 // The protection of the hero against a kind of damage, in percent (Script_Game.dll GetProtection 0x1002de50 and

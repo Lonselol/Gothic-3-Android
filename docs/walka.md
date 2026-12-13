@@ -1122,8 +1122,16 @@ Port:
 - Cancelled i Lost: zadanie zakończone bez powodzenia;
 - Won: powodzenie;
 - Join i Dismiss: według tego, czy postać idzie z bohaterem;
-- EnclaveFriend i PoliticalFriend: reputacja odpowiednio miasta i stronnictwa musi osiągnąć 75. Nie oznacza to
-  automatycznego otwarcia bramy ani przejścia przez strażnika;
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:50997c889ab635f00a96eb935f68bc0a23c7fb7c48786b836d044bb9bb4d9d71 -->
+
+- EnclaveFriend i PoliticalFriend wymagają 75 punktów reputacji odpowiednio w mieście i stronnictwie.
+  Aktywny strażnik bramy pomija ostrzeżenia przy reputacji miasta od 75. Poniżej progu stosuje dialogi ostrzegawcze
+  albo, gdy ich brak, odmawia wejścia i ostrzega bohatera ponownie, jeśli ten podejdzie bliżej.
+  Rozmowy o przestępstwach pozostają dostępne niezależnie od reputacji.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Back: otwarte, gdy pod tą samą rozmową nadrzędną jest jeszcze inna otwarta;
 - zadania Arena i Sparring: cel jak przy Defeat, czyli przeciwnik pokonany. To zgadywane, walki areny nie odczytano.
 

@@ -11,6 +11,10 @@ int main() {
     if(!ok) { std::fprintf(stderr,"%s\n",message); ++errors; }
     };
 
+  check(!g3::rules::canPassTownGate(74),"gate admitted the hero below 75 reputation");
+  check(g3::rules::canPassTownGate(75),"gate refused the hero at 75 reputation");
+  check(g3::rules::canPassTownGate(100),"gate refused the hero at full reputation");
+
   check(g3::rules::theftWitnessRange(999.f,299.f,0.f),"theft witness accepted inside 10 m");
   check(!g3::rules::theftWitnessRange(1001.f,0.f,0.f),"theft witness not rejected beyond 10 m");
   check(!g3::rules::theftWitnessRange(0.f,301.f,0.f),"theft witness not rejected beyond the height window");

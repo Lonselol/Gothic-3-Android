@@ -266,7 +266,8 @@ class Viewer final : public Tempest::Window {
     void                     talkAssessTarget(size_t npc, int reason, bool notify, const std::string& why);
     void                     dialogCamera(float dt);
     void                     talkBegin(size_t npc, const std::string& title);
-    void                     talkBegin(size_t npc, const std::string& title, const std::string& objOwner, const Float3& objPos);
+    void                     talkBegin(size_t npc, const std::string& title, const std::string& objOwner, const Float3& objPos,
+                                      const g3::Info* guardWarning = nullptr);
     void                     talkBeginObject(const std::string& owner, const std::string& title, const Float3& pos);
     Float3                   talkPos() const;   // where the one talked to stands (a person or an object)
     void                     talkStart(const g3::Info* in);
@@ -336,6 +337,8 @@ class Viewer final : public Tempest::Window {
     // asked about, the gate guards (AssessActivePerception), the crimes seen in a town, its level (0..3)
     void                     guardContext(size_t npc, const std::string& owner);
     bool                     pickPocket(size_t npc);   // the dialog command PickPocket (0x1003dd70); true: caught
+    std::string              gateTown(size_t npc);
+    bool                     hasGateReputation(const std::string& town) const;
     int                      guardStatusOf(size_t npc) const;
     void                     guardsUpdate();
     // Fix 611: the hero in an owned room: the decision of AssessActivePerception (Script_Game.dll 0x1002fca0) for the

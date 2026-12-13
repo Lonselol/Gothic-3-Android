@@ -1058,6 +1058,11 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     cs = std::make_unique<combat::CombatSystem>(*this,*this);
     cs->deadlyScript = [this](const combat::FighterData& a, const combat::WeaponData& wp, const combat::FighterData& v,
                               bool lastLife, bool ours, const std::string& why) {
+      // Combat after crossing a forbidden gate is lethal to the hero when CanBeKilled permits it.
+      // Keep the normal damage and parry rules; only change how the final blow is resolved.
+      if(lastLife && v.hero && v.canBeKilled && !a.hero && a.npcIndex>=0 &&
+         this->w.npcAttackReason && this->w.npcAttackReason(size_t(a.npcIndex))==10)
+        return 1;
       if(!this->w.deadlyScript || (!a.hero && a.npcIndex<0) || (!v.hero && v.npcIndex<0)) return -1;
       return this->w.deadlyScript(a.hero ? -1 : a.npcIndex,v.hero ? -1 : v.npcIndex,wp.damageType,wp.useType,wp.fist,lastLife,ours,why);
       };
