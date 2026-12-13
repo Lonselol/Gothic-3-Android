@@ -2846,7 +2846,7 @@ void Viewer::takeItem(const World::Focus& what) {
   // PS_Normal_Take (0x10082240): an item other than It_Bradley_SlaveList counts as a theft (FUN_10060930, amount 1:
   // in an AI zone with a SecurityLevel), then SendPerceptionTakeItem, then _AI_TakeItem
   if(g3::lowerName(it.name)!="it_bradley_slavelist")
-    theftCount(1,"PS_Normal_Take " + it.name);
+    theftCount(1,"PS_Normal_Take " + it.name,-1,true);
   theftPerception(it,at,dropped);
   const std::string title = world->itemTitle(it);
   const std::string ln = g3::lowerName(it.name);
@@ -4513,7 +4513,7 @@ bool Viewer::loadGame(int i) {
       if(sp==std::string::npos) continue;
       const int n = std::atoi(v.c_str());
       const std::string name = v.substr(sp+1);
-      if(auto* t = world->itemByName(name))
+      if(auto* t = world->findItemTemplate(name))
         inv.push_back({*t,world->itemTitle(*t),std::max(1,n)});
       else if(world->onLog)
         world->onLog("load: unknown item " + name);
@@ -4725,9 +4725,12 @@ void Viewer::equipWeapon(const std::string& name) {
       if(!ammoSlot.empty())
         for(auto& e:inventory)
           if(e.tmpl.name==ammoSlot && e.count>0 && e.tmpl.useType==fits) return take(e);
-      for(auto& want:g3::rules::ammoOrder(crossbow))
-        for(auto& e:inventory)
-          if(e.count>0 && g3::lowerName(e.tmpl.name)==g3::lowerName(want)) return take(e);
+      for(const auto& want:g3::rules::ammoOrder(crossbow))
+        for(const auto& e:inventory)
+          if(e.count>0 && e.tmpl.useType==fits && g3::lowerName(e.tmpl.name)==g3::lowerName(want)) return take(e);
+      // Modded or previously saved names still work if the actual UseType matches the weapon.
+      for(const auto& e:inventory)
+        if(e.count>0 && e.tmpl.useType==fits) return take(e);
       return false;
       };
     world->spendAmmo = [this](const std::string& n) {
@@ -6397,7 +6400,7 @@ std::vector<std::pair<std::string,int>> Viewer::fryList() const {
   return out;
   }
 
-void Viewer::theftCount(int amount, const std::string& what, long npc) {
+void Viewer::theftCount(int amount, const std::string& what, long npc, bool looseItem) {
   // FUN_10060930 (Script_Game.dll; self the player): the engine setup flag 0x1ea (the alternative balancing) with
   // Perk_MasterThief - no crime; the other a person: its enclave; else the AI zone at the hero (FUN_1000af20) with a
   // SecurityLevel: the enclave of its owner (GetAIZoneOwner; here the town of the zone); CrimeCount(Theft 3) +=
@@ -6422,9 +6425,8 @@ void Viewer::theftCount(int amount, const std::string& what, long npc) {
       town  = zz->city.empty() ? world->cityAt(heroPos) : zz->city;
       where = "zone " + zz->name + " of " + (zz->owner.empty() ? "?" : zz->owner) + ", SecurityLevel " + std::to_string(zz->security);
       }
-    else {
-      // Outside a house or a town guard zone the script may have no owned AI zone. Still keep the crime in the
-      // nearest enclave represented by a nearby living person; otherwise open-country theft has no enclave to notify.
+    else if(!looseItem) {
+      // Keep the existing chest fallback where the port has no owned AI zone.
       std::string nearbyTown;
       float best = 1000.f*1000.f;
       for(size_t i=0; i<world->npcCount(); ++i) {
@@ -7153,34 +7155,8 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at, bool 
       (d.empty() ? std::string("nobody minds") : "did:" + d) +
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
   // (Fix 836: the count of the theft is FUN_10060930 of PS_Normal_Take - theftCount - not the witnesses)
-  if(witnesses==0 && !dropped) {
-    // Some .lrentdat/cell AI zones are not present or not fully resolved. If a living, nearby person can actually
-    // see the theft, give it the same crime reaction instead of silently doing nothing just because it is outdoors.
-    int fallback = 0;
-    for(size_t i=0; i<world->npcCount(); ++i) {
-      if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcPartyMember(i) ||
-         world->npcHostile(i) || world->npcFleeing(i)) continue;
-      const Float3 p = world->npcPos(i);
-      const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
-      const float dist = std::sqrt(dx*dx+dz*dz);
-      if(!g3::rules::theftWitnessRange(dx,p.y-heroPos.y,dz)) continue;
-      const Float3 o{p.x,p.y+135.f,p.z};
-      const Float3 q{heroPos.x,heroPos.y+135.f,heroPos.z};
-      const float dxv=q.x-o.x, dyv=q.y-o.y, dzv=q.z-o.z;
-      const float len=std::sqrt(dxv*dxv+dyv*dyv+dzv*dzv);
-      if(len<1.f) continue;
-      float hit=0;
-      if(world->raycast(o,{dxv/len,dyv/len,dzv/len},len,hit)) continue;
-      int& lastCrime = talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(i))];
-      lastCrime = std::max(lastCrime,3);
-      world->npcAttackHero(i);
-      if(world->attackStarted) world->attackStarted(i,-1,4);
-      ++fallback;
-      log("theft fallback: " + world->npcEntity(i) + " saw " + it.name + " outdoors at " +
-          std::to_string(int(dist)) + " cm; reason Theft 4");
-      }
-    witnesses = fallback;
-    }
+  // A completed perception can deliberately ignore the item (e.g. a teleport stone or an outdoor pickup).
+  // Do not manufacture a crime from nearby witnesses when the original script found none.
   if(witnesses>0) log("theft: " + it.name + " seen by " + std::to_string(witnesses));
   sayAttackReasons();
   }

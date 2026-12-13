@@ -1,5 +1,7 @@
 #include "g3/assets.h"
 #include "g3/animation.h"
+#include "g3/items.h"
+#include "grounding.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -203,6 +205,27 @@ std::vector<uint8_t> anchoredEntity() {
   return data;
   }
 
+std::vector<uint8_t> ammoTemplate(uint32_t use) {
+  const std::vector<std::string> strings = {
+    "UseType","gEUseType","ResourceFileName","bCString","ammunition.xcmsh","GoldValue","long"
+    };
+  std::vector<uint8_t> data(14);
+  std::memcpy(data.data(),"GENOMFLE",8);
+  append(data,uint16_t(0x1e)); append(data,uint32_t(3));
+  std::vector<uint8_t> useType, mesh, value;
+  append(useType,uint16_t(1)); append(useType,use);
+  append(mesh,uint16_t(4)); append(value,uint32_t(1));
+  property(data,0,1,useType); property(data,2,3,mesh); property(data,5,6,value);
+  const uint32_t offset = uint32_t(data.size());
+  std::memcpy(data.data()+10,&offset,sizeof(offset));
+  append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(strings.size()));
+  for(const auto& str:strings) {
+    append(data,uint16_t(str.size()));
+    data.insert(data.end(),str.begin(),str.end());
+    }
+  return data;
+  }
+
 std::vector<uint8_t> hero() {
   const std::vector<std::string> strings = {"", "", "", "PC_Hero", "Amount", "long"};
   std::vector<uint8_t> data(14);
@@ -228,6 +251,23 @@ std::vector<uint8_t> hero() {
 }
 
 int main() {
+  g3::ItemTemplate arrow, bolt;
+  if(!g3::isAmmoTemplatePath("_weapons_bows_world_arrow.tple") ||
+     !g3::isAmmoTemplatePath("_weapons_crossbows_world_bolt_sharp.tple") ||
+     !g3::loadItemTemplate(ammoTemplate(4),"_Weapons_Bows_World_Arrow.tple",arrow) ||
+     !g3::loadItemTemplate(ammoTemplate(7),"_Weapons_Crossbows_World_Bolt_Sharp.tple",bolt) ||
+     arrow.name!="Arrow" || arrow.useType!=4 || arrow.mesh!="ammunition.xcmsh" ||
+     bolt.name!="Bolt_Sharp" || bolt.useType!=7 ||
+     g3::itemTemplateName("_Weapons_Bows_World_It_Bow_Hunting.tple",5)!="It_Bow_Hunting") {
+    std::fprintf(stderr,"the ammo templates were not recognized with their script item names\n");
+    return 1;
+    }
+  if(!movement::routineSpotOverlaps(15,0,12,76) || movement::routineSpotOverlaps(15,300,12,76) ||
+     movement::routineSpotOverlaps(120,0,0,76)) {
+    std::fprintf(stderr,"a shared routine destination must account for the floor and body clearance\n");
+    return 1;
+    }
+
   static_assert(g3::Influence::kMax>=17, "actor skinning must keep all 17 bone influences");
   g3::Influence influence;
   for(int k=0;k<g3::Influence::kMax;++k) {

@@ -2153,11 +2153,12 @@ void World::loadItems() {
   std::unordered_set<std::string> recipeNames, weaponNames;
   std::vector<std::string> weaponLines;
   for(auto& f:vfs.find(".tple")) {
-    if(f.find("_it_")==std::string::npos)
+    const bool namedItem = f.find("_it_")!=std::string::npos;
+    if(!namedItem && !g3::isAmmoTemplatePath(f))
       continue;
     auto data = vfs.read(f);
     g3::ItemTemplate t;
-    if(!g3::loadItemTemplate(data,f,t))
+    if(!g3::loadItemTemplate(data,f,t) || (!namedItem && t.useType!=4 && t.useType!=7))
       continue;
     if(g3::lowerName(f).find("recipe")!=std::string::npos) {
       g3::RecipeTemplate recipe;
@@ -3501,6 +3502,18 @@ std::vector<std::pair<std::string,int>>& World::tradeGoods(size_t i) {
         if(!have) n.goods.emplace_back(it->second.name,std::max(1,amount));
         }
       break;
+      }
+    }
+  // A general merchant (e.g. Hamlar) always has basic ammo even if the random selection omitted it.
+  const bool general = std::any_of(n.treasure.begin(),n.treasure.end(),[](const std::string& ts) {
+    const auto tag = g3::lowerName(ts);
+    return tag.starts_with("ts_trader") && tag.ends_with("_general");
+    });
+  if(general) {
+    for(const auto& [name,amount]: {std::pair{"Arrow",50},std::pair{"Bolt",30}}) {
+      const auto* t = findItemTemplate(name);
+      if(t!=nullptr && std::none_of(n.goods.begin(),n.goods.end(),[&](const auto& entry) { return entry.first==t->name; }))
+        n.goods.emplace_back(t->name,amount);
       }
     }
   if(onLog) {
@@ -5259,6 +5272,18 @@ void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
     }
   }
 
+bool World::routineSpotOccupied(const Npc& n, const Float3& at) const {
+  for(const auto& other:npcs) {
+    if(&other==&n || other.off || other.down() || other.puppet || other.town!=n.town) continue;
+    const float clearance = (personRadius(n)+personRadius(other))*0.9f;
+    const auto overlaps = [&](const Float3& pos) {
+      return movement::routineSpotOverlaps(at.x-pos.x,at.y-pos.y,at.z-pos.z,clearance);
+      };
+    if(overlaps(other.pos) || (other.walk==1 && other.phase>=0 && overlaps(other.target))) return true;
+    }
+  return false;
+  }
+
 // The plan of the day as the scripts of the game (docs/walka.md, "Rutyna dnia"): 0-6 sleep, 6-20 work, 20-24 rest,
 // each at its place (else the working point, else home); only people with two of the three points walk.
 // Near: it walks there and then sits, sleeps or stands; far: it is there at once.
@@ -5332,6 +5357,15 @@ void World::planDay(Npc& n, float dt, bool near) {
       onLog("task: " + n.e.name + " " + n.task + (n.taskSub.empty() ? "" : " (" + n.taskSub + ")") +
             (p ? " at its " + std::string(ph==0 ? "working" : ph==1 ? "relaxing" : "sleeping") + " point, use " + std::to_string(p->use) : " (world file)") +
             ", motion " + std::to_string(n.action) + " (from routine)");
+    n.path.clear(); n.pathT = n.detourT = n.dayStuck = 0;
+    n.dayStuckN = 0;
+    if(p && routineSpotOccupied(n,n.target)) {
+      // Shared world points aren't standing slots. Wait at the current position; the normal routine
+      // can still choose a free seat or workplace in the same area.
+      n.target = n.pos; n.walk = 2; n.action = 0; n.arrivedHour = h;
+      if(near && onLog) onLog("day: " + n.e.name + " keeps its position; " + p->name + " is occupied");
+      return;
+      }
     const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
     if(!near || dx*dx+dz*dz<60.f*60.f) {
       n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.walk = 2; n.turning = false;
@@ -5349,12 +5383,22 @@ void World::planDay(Npc& n, float dt, bool near) {
     const Float3 goal = last ? n.target : n.route[n.routeAt];
     const float dx = goal.x-n.pos.x, dz = goal.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
     if(!near || (last && d<25.f)) {
+      if(routineSpotOccupied(n,n.target)) {
+        n.target = n.pos; n.walk = 2; n.action = 0; n.arrivedHour = h;
+        if(n.rtnStage==1) routineReset(n,true);
+        return;
+        }
       n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.walk = 2; n.turning = false; n.dayStuckN = 0;
       n.arrivedHour = h;
       placeNpc(n);
       return;
       }
-    if(!last && d<35.f) { ++n.routeAt; return; }
+    if(!last && d<35.f) {
+      ++n.routeAt;
+      n.path.clear(); n.pathT = n.detourT = n.dayStuck = 0;
+      n.dayStuckN = 0;
+      return;
+      }
     const float step = std::min(150.f*dt,d);
     // round what is in the way (crates, sacks, the corner of a wall): the way of findPath, not a straight step
     moveTo(n,goal,step);
@@ -5377,7 +5421,13 @@ void World::planDay(Npc& n, float dt, bool near) {
         placeNpc(n);
         return;
         }
-      startDetour(n,goal);
+      if(!last && n.dayStuckN==2) {
+        // Several NPCs can be routed through the same unusable door. Retry with the local
+        // collision-aware planner aimed at the final destination instead of that doorway.
+        n.route.clear(); n.routeAt = 0;
+        n.path.clear(); n.pathT = n.detourT = 0;
+        }
+      else startDetour(n,goal);
       ++n.dayStuckN;
       if(onLog) onLog("day: " + n.e.name + " stuck at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +
                       ", " + std::to_string(int(td)) + " cm from its place, goes round (" + std::to_string(n.dayStuckN) + ")");
@@ -5809,7 +5859,10 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
   n.follow = 0; n.partyWaiting = false; n.stayed = false; n.chatWith = -1;
   n.task.clear(); n.taskSub.clear(); n.action = 0;
   n.phase = -1; n.walk = 0;
-  if(now) { n.pos = n.home; n.yaw = n.yawTarget = n.homeYaw; n.fileYSet = false; placeNpc(n); }   // (a loaded game)
+  // A loaded game restores the routine. Leave the NPC in place if its home point is already shared.
+  if(now && !routineSpotOccupied(n,n.home)) {
+    n.pos = n.home; n.yaw = n.yawTarget = n.homeYaw; n.fileYSet = false; placeNpc(n);
+    }
   int want = 0;
   for(int k=0; k<3; ++k) if(size_t(idx)<n.e.points[k].size()) ++want;     // (its places of work, rest, sleep)
   why = "routine " + n.e.routines[size_t(idx)] + " (" + std::to_string(idx) + "): " + std::to_string(got) + " of " +
@@ -7081,6 +7134,7 @@ std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int
   height[key(sx,sz)] = from.y;
   cost[key(sx,sz)] = 0;
   open.push({h(sx,sz),key(sx,sz)});
+  const int retryBudget = budget;
   int found = -1, best = key(sx,sz);
   float bestH = h(sx,sz);
   while(!open.empty() && budget-->0) {
@@ -7121,7 +7175,7 @@ std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int
   // the zones shut the goal off (Ardea at the start: 431 cells kept out, the way ended short): planned again
   // without them, so the person still gets there (ours: how the game's own planner treats this is not read)
   if(found<0 && navAvoided>0)
-    return findPath(from,toFar,budget,false);
+    return findPath(from,toFar,retryBudget,false);
   if(found<0)
     found = best;                 // not reached: as near as it gets
   if(found==key(sx,sz))
