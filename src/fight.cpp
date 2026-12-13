@@ -1461,6 +1461,16 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     if(victim==hero) {
       heroDead = true;
       if(w.onLog) w.onLog("fight: the hero is killed by " + nameOf(killer));
+      // Fix 909: the hero dead (AIMode 9): the fights against him end in ZS_Attack_End, ContinueRoutine - they go back to their places
+      for(auto& sl:slots) {
+        if(cs->target(sl.id)!=hero) continue;
+        auto& n = w.npcs[sl.npc];
+        if(n.follow!=0) continue;
+        n.hostile = false; n.fight = 0;
+        cs->setTarget(sl.id,combat::kNone);
+        cs->clearInput(sl.id);
+        w.routineAfterFight(sl.npc,"ZS_Attack_End (the hero dead)");
+        }
       return;
       }
     if(auto* s = slotOf(victim)) {
@@ -2678,7 +2688,12 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const auto sv = cs.view(s.id);
     s.brain->active = best!=combat::kNone;
     if(best!=combat::kNone) n.fight = 1;
-    else if(n.fight==1 && sv.state==combat::State::Idle) { n.fight = 0; n.fClip = -1; if(n.ch) { n.ch->cur = 0; n.ch->t = 0; } }
+    else if(n.fight==1 && sv.state==combat::State::Idle) {
+      n.fight = 0; n.fClip = -1; if(n.ch) { n.ch->cur = 0; n.ch->t = 0; }
+      // Fix 909: its foe is down, dead or gone: ZS_Attack_End, ContinueRoutine (back to its place; not the ones that
+      // follow the hero or fight in his battle, and not one that is still hostile to him)
+      if(!n.hostile && !n.ally && !n.militia) routineAfterFight(s.npc,"ZS_Attack_End (its foe is down, dead or gone)");
+      }
 
     // to the foe: running while far, then turned to it (only free: not in a blow, a parade or reeling)
     const float rA = d.radius;

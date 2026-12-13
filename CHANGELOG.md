@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 910: Powrót do rutyny (Fix 909) także po innych końcach walki: gdy przeciwnik NPC zostanie powalony, zabity lub
+  zniknie (`ZS_Attack_End`, jego walka się kończy), oraz gdy bohater zginie (walki przeciw niemu się kończą). Nie dotyczy
+  idących za bohaterem, sojuszników i milicji ani tych, którzy nadal są wobec niego wrodzy. Log: linia `routine: ... back to
+  its place (Fix 909)` z powodem w nawiasie.
 - Fix 909: Po `ZS_Attack_End` (bohater powalony, rezygnacja z pościgu) NPC wraca na swoje miejsce. Port zostawiał stan
   rutyny tam, gdzie walka go zostawiła (etap „na swoim punkcie”), więc pociągnięci do walki siadali i kontynuowali dzień
   w miejscu, w którym stali (log: `ZS_HangAround_SitGround` zaraz po walce, bez żadnego `routine: ... to ...`). Teraz
