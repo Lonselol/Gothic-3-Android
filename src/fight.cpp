@@ -2449,6 +2449,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         cs.setTarget(s.id,combat::kNone);
         cs.clearInput(s.id);
         b.active = false; b.mv = g3::rules::AttackMove::Loop;
+        // Fix 920: an intruder (reason 11) that ends the attack is out of the fight (ContinueRoutine): not hostile any more, else the port
+        // took the hero up again after the 10 s (the log of Montera: "goes for hero at 103 cm" after the end)
+        if(b.attackReason==11 && foeId==F.hero) { n.hostile = false; n.fight = 0; }
         if(foeId==F.hero) setNpcLastFight(s.npc,3);
         routineAfterFight(s.npc,"ZS_Attack_End (gave up the chase)");   // Fix 909
         if(onLog) onLog("fight: " + n.e.name + " ZS_Attack_End after giving up the chase of " + F.nameOf(foeId) + " (FUN_1001a4d0: AIMode 1, ContinueRoutine); it does not take it up again for 10 s (ours)");

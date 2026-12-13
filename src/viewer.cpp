@@ -8843,6 +8843,7 @@ void Viewer::guardsUpdate() {
     if(state!=talkState.nums.end() && state->second==1)
       rallyGateRaid(town,it->second);
     }
+  intruderUpdate();   // Fix 920: first, a guard's talk below returns early (the zone's end came seconds late)
   auto items = [this](const std::string& n) { return itemCount(n); };
   const auto& D = world->dialogs();
   for(size_t i=0; i<world->npcCount(); ++i) {
@@ -8946,7 +8947,6 @@ void Viewer::guardsUpdate() {
       if(world->onLog) world->onLog("guard " + who + ": the hero went away, Active again");
       }
     }
-  intruderUpdate();
   {
     const std::string zt = world->heroZoneText();
     if(zt!=heroZoneLogged) { heroZoneLogged = zt; if(world->onLog) world->onLog("zone: the hero is in " + zt + " (Fix 916)"); }
