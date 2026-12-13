@@ -8810,6 +8810,19 @@ void Viewer::guardsUpdate() {
       if(gl!=talkState.nums.end() && dGP<float(gl->second)-80.f) {
         attackReasons[i] = 10;   // record the breach even without a loaded script or when a shout is on cooldown
         world->npcAttackHero(i);
+        // Enlist the town's defenders as a local raid, without changing quest or revolution state.
+        size_t defenders = 0;
+        const int side = world->npcAlignment(i);
+        if(!town.empty() && side>0) {
+          for(size_t n=0; n<world->npcCount(); ++n) {
+            if(n==i || !world->npcAlive(n) || !world->npcPerson(n) || world->npcPartyMember(n) ||
+               world->npcAlignment(n)!=side || gateTown(n)!=town) continue;
+            gateFightReinforcements.insert(n);
+            world->npcAttackHero(n);
+            ++defenders;
+            }
+          if(world->onLog) world->onLog("guard raid: " + town + " pursues the hero with " + std::to_string(defenders) + " defenders");
+          }
         if(world->attackStarted) world->attackStarted(i,-1,10);
         if(world->onLog) world->onLog("guard " + who + ": attacks (past the second warning, " + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
                                       std::to_string(gl->second) + ")");
@@ -8842,9 +8855,9 @@ void Viewer::guardsUpdate() {
         talk.npc = i;
         talk.title = world->npcTitle(i);
         // IS_Running_NoEnclaveReputation uses the original NoFriendOfEnclave line.
-        if(!talkSvm(false,"NoFriendOfEnclave",true))
-          talkSvm(false,"IDontTrustYou");
-        if(talk.text.empty()) {
+        // Only show the original subtitle for an original recording. When the line
+        // is absent, refuse in text without an unrelated voice clip.
+        if(!talkSvm(false,"NoFriendOfEnclave")) {
           talk.speaker = talk.title;
           talk.text = g3::lowerName(world->gameLanguage())=="polish"
                       ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
@@ -10037,7 +10050,7 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
 // One SVM line inside a talk (_AI_SaySVM of the _AI_ commands, Fix 843): SVM_<voice>_<key>[_NN]_<Language>.ogg of
 // the hero (Player) or of the person, its mouth from the .xlip beside it (playShout), the subtitle from the string
 // table (the name of the sample, else SVM_<voice>_<key>, SVM_<key>, the key); the talk waits for it
-bool Viewer::talkSvm(bool hero, const std::string& key, bool requireSample) {
+bool Viewer::talkSvm(bool hero, const std::string& key) {
   if(world==nullptr || key.empty()) return false;
   const bool person = !hero && talk.npc!=SIZE_MAX && talk.npc<world->npcCount();
   const std::string voice = hero ? std::string("Player") : person ? world->npcVoice(talk.npc) : std::string();
@@ -10055,7 +10068,7 @@ bool Viewer::talkSvm(bool hero, const std::string& key, bool requireSample) {
     if(!k.empty() && !(txt = world->gameText(k)).empty()) break;
   if(world->onLog) world->onLog("talk svm: " + (hero ? std::string("hero") : world->npcEntity(talk.npc)) + " says " + key + ": " +
                                 (file.empty() ? std::string("no sample") : file) + (txt.empty() ? ", no subtitle" : ""));
-  if(file.empty() && (requireSample || txt.empty())) return false;
+  if(file.empty() && txt.empty()) return false;
   talk.text    = txt;
   talk.speaker = hero ? std::string("Ja") : talk.title;
   talk.voice   = SoundEffect();          // (played by playFrom already)
