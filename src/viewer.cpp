@@ -5756,6 +5756,17 @@ void Viewer::paintHud(Painter& p) {
     for(size_t i=0; i<lines.size(); ++i)
       p.drawText(int((W-textW(fontSmall,lines[i]))*0.5f),int(top+lineH*float(i)),lines[i]);
     }
+  // Treat the stray load label as a HUD artifact during an active arena quest.
+  const bool arenaRunning = std::any_of(arenas.begin(),arenas.end(),[this](const ArenaFight& a) {
+    return a.phase<3 && talkState.status(a.quest)==1;
+    });
+  auto strayArenaPrompt = [arenaRunning](const std::string& message) {
+    return arenaRunning && Dialogs::isStrayArenaLoadPrompt(message);
+    };
+  if(!toast.empty() && strayArenaPrompt(toast)) {
+    if(world && world->onLog) world->onLog("arena: suppressed stray HUD toast: " + toast);
+    toast.clear();
+    }
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     const float left = float(toastUntil-Application::tickCount())/1000.f;
     const float a = std::clamp(left/0.6f,0.f,1.f);
@@ -5772,7 +5783,12 @@ void Viewer::paintHud(Painter& p) {
   if(walk && !gameMessages.empty()) {
     const uint64_t now = Application::tickCount();
     gameMessages.erase(std::remove_if(gameMessages.begin(),gameMessages.end(),
-                       [now](const GameMessage& m) { return now>=m.at+3000; }),gameMessages.end());
+                       [&](const GameMessage& m) {
+                         if(now>=m.at+3000) return true;
+                         if(!strayArenaPrompt(m.text)) return false;
+                         if(world && world->onLog) world->onLog("arena: suppressed stray HUD message: " + m.text);
+                         return true;
+                       }),gameMessages.end());
     p.setFont(fontSmall);
     const float k = H/768.f, lineH = 20.f*k;
     const int shown = int(std::min<size_t>(gameMessages.size(),10));

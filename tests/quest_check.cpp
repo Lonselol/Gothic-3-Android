@@ -11,6 +11,12 @@ int main() {
     if(!ok) { std::fprintf(stderr,"%s\n",message); ++errors; }
     };
 
+  check(Dialogs::isStrayArenaLoadPrompt("Wczytaj grę [3]") &&
+        Dialogs::isStrayArenaLoadPrompt("  WCZYTAJ GRĘ [3] \n"),"the reported arena HUD label was not recognized");
+  check(!Dialogs::isStrayArenaLoadPrompt("Wczytaj grę") &&
+        !Dialogs::isStrayArenaLoadPrompt("Wczytano grę (3)") &&
+        !Dialogs::isStrayArenaLoadPrompt("Opuściłeś arenę!"),"an unrelated game message was suppressed");
+
   check(!g3::rules::canPassTownGate(74),"gate admitted the hero below 75 reputation");
   check(g3::rules::canPassTownGate(75),"gate refused the hero at 75 reputation");
   check(g3::rules::canPassTownGate(100),"gate refused the hero at full reputation");

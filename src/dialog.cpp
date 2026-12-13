@@ -72,6 +72,14 @@ bool Dialogs::allSingleDeliveries(const QuestDef& q, const std::function<bool(co
   return true;
   }
 
+bool Dialogs::isStrayArenaLoadPrompt(const std::string& text) {
+  const auto first = text.find_first_not_of(" \t\r\n");
+  if(first==std::string::npos) return false;
+  const auto last = text.find_last_not_of(" \t\r\n");
+  const auto label = lower(text.substr(first,last-first+1));
+  return label=="wczytaj grę [3]" || label=="wczytaj grĘ [3]";
+  }
+
 std::vector<std::string> Dialogs::questLogTextParts(const std::string& text) {
   std::vector<std::string> parts;
   size_t begin = 0;
