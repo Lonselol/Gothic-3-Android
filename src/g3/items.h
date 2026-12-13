@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -91,6 +92,9 @@ std::vector<std::pair<std::string,std::string>> templateStrings(const std::vecto
 float templateFloatOr(const std::vector<uint8_t>& data, const char* name, float def);
 
 // false when the template is not an item
+// Projectile templates also use names such as _Weapons_Bows_World_Arrow.tple, without an It_ prefix.
+bool isAmmoTemplatePath(std::string_view lowerPath);
+std::string itemTemplateName(std::string_view file, int useType);
 bool loadItemTemplate(const std::vector<uint8_t>& data, const std::string& fileName, ItemTemplate& out);
 
 // The texts of the game (Strings.pak, stringtable.ini: UTF-16, KEY=English;;Italian;;...;;Polish;;...)

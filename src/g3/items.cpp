@@ -6,6 +6,33 @@
 #include "genome.h"
 #include "weather.h"
 
+bool g3::isAmmoTemplatePath(std::string_view lowerPath) {
+  return lowerPath.find("weapons_bows_")!=std::string_view::npos ||
+         lowerPath.find("weapons_crossbows_")!=std::string_view::npos;
+  }
+
+std::string g3::itemTemplateName(std::string_view file, int useType) {
+  if(const auto slash = file.find_last_of("/\\"); slash!=std::string_view::npos) file.remove_prefix(slash+1);
+  std::string lower(file);
+  std::transform(lower.begin(),lower.end(),lower.begin(),[](unsigned char c) { return char(std::tolower(c)); });
+  if(lower.ends_with(".tple")) { lower.resize(lower.size()-5); file.remove_suffix(5); }
+  // Ordinary templates have a prefix before It_. Keep the original name for those.
+  if(const auto it = lower.find("_it_"); it!=std::string::npos)
+    return std::string(file.substr(it+1));
+  if((useType==4 || useType==7) && isAmmoTemplatePath(lower)) {
+    constexpr std::string_view groups[] = {"weapons_bows_","weapons_crossbows_"};
+    for(const auto group:groups) {
+      const auto at = lower.find(group);
+      if(at==std::string::npos) continue;
+      size_t start = at+group.size();
+      const auto suffix = std::string_view(lower).substr(start);
+      if(suffix.starts_with("world_") || suffix.starts_with("story_")) start += 6;
+      return std::string(file.substr(start));
+      }
+    }
+  return std::string(file);
+  }
+
 bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& fileName, ItemTemplate& out) {
   std::vector<std::string> S;
   size_t end = 0;
@@ -149,16 +176,7 @@ bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& file
     out.body.clear();       // a body without protection: a person's body part, not an armour
   if(!item || (out.mesh.empty() && out.body.empty()))
     return false;
-  // the name of the template: the file is <group>_<subgroup>_It_Name.tple
-  std::string f = fileName;
-  if(auto s = f.find_last_of("/\\"); s!=std::string::npos)
-    f = f.substr(s+1);
-  if(f.size()>5 && f.ends_with(".tple"))
-    f.resize(f.size()-5);
-  auto lower = f;
-  std::transform(lower.begin(),lower.end(),lower.begin(),[](unsigned char c){ return char(std::tolower(c)); });
-  auto p = lower.find("_it_");
-  out.name = p!=std::string::npos ? f.substr(p+1) : f;
+  out.name = itemTemplateName(fileName,out.useType);
   if(out.amount<=0)
     out.amount = 1;
   return true;

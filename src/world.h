@@ -2049,6 +2049,7 @@ class World {
     void                              smalltalkPair(Npc& n, bool near);
     void                              leaveSeat(Npc& n);
     void                              resolvePlaces(const std::string& city);
+    bool                              routineSpotOccupied(const Npc& n, const Float3& at) const;
     void                              planDay(Npc& n, float dt, bool near);
     // the navigation of the cities: rooms (zones: the inside of a house, a floor) and the paths between them
     // (doors, stairs); outside the rooms everything is walked straight

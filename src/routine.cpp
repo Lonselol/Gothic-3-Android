@@ -273,6 +273,12 @@ void World::routineReset(Npc& n, bool keepDest) {
 // _AI_Goto_Ext to a point (OnGoto): it is its user from now on
 void World::routineGoto(Npc& n, int point, bool near) {
   const long self = long(&n-npcs.data());
+  if(ipoints[size_t(point)].user>=0 && ipoints[size_t(point)].user!=self) {
+    routineReset(n,true);
+    n.target = n.pos; n.action = 0; n.walk = 2;
+    routineStart(n,"ZS_Idiot",-1,near);
+    return;
+    }
   if(n.rtnPoint>=0 && n.rtnPoint!=point && size_t(n.rtnPoint)<ipoints.size() && ipoints[size_t(n.rtnPoint)].user==self)
     ipoints[size_t(n.rtnPoint)].user = -1;
   n.rtnPoint = point;
@@ -294,6 +300,14 @@ void World::routineGoto(Npc& n, int point, bool near) {
                std::to_string(int(n.target.z)) + ", yaw " + std::to_string(int(yaw*57.2958f)) + " deg (" + why + ")"
              : "its own place (" + why + ")"));
   }
+  if(routineSpotOccupied(n,n.target)) {
+    routineReset(n,true);
+    n.target = n.pos; n.action = 0; n.walk = 2;
+    routineStart(n,"ZS_Idiot",-1,near);
+    return;
+    }
+  n.path.clear(); n.pathT = n.detourT = n.dayStuck = 0;
+  n.dayStuckN = 0;
   n.action = 0;
   const float dx = n.target.x-n.pos.x, dz = n.target.z-n.pos.z;
   if(!near || dx*dx+dz*dz<40.f*40.f) {
