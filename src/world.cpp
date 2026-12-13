@@ -11454,13 +11454,17 @@ std::string World::heroTownLane(float radius, std::string* what) const {
     if(r.type!=0 || r.security<2 || r.area<2.0e6f || r.owner.empty()) continue;
     const int oi = npcByEntity(r.owner);
     if(oi<0) continue;
+    if(heroAt.x<r.minX || heroAt.x>r.maxX || heroAt.z<r.minZ || heroAt.z>r.maxZ) continue;   // Fix 929: never outside the zone's box
     const Float3 o = npcs[size_t(oi)].pos;
     for(size_t g=0; g<npcs.size(); ++g) {
       if(!npcs[g].hasGuardPt) continue;
       const Float3 q = npcs[g].guardPos;
       if(q.x<r.minX-3000.f || q.x>r.maxX+3000.f || q.z<r.minZ-3000.f || q.z>r.maxZ+3000.f) continue;
       const float ax = q.x-o.x, az = q.z-o.z, len2 = ax*ax+az*az;
-      const float t = len2>1.f ? std::clamp(((heroAt.x-o.x)*ax+(heroAt.z-o.z)*az)/len2,0.f,1.f) : 0.f;
+      // Fix 929: a strip between the two points only (t in 0..1), no rounded ends: with the ends the lane reached 30 m past the guard
+      // point, outside the town (the user's test: the first trigger was at x 12874, before the gate)
+      const float t = len2>1.f ? ((heroAt.x-o.x)*ax+(heroAt.z-o.z)*az)/len2 : 0.f;
+      if(t<0.f || t>1.f) continue;
       const float px = o.x+ax*t-heroAt.x, pz = o.z+az*t-heroAt.z, d = std::sqrt(px*px+pz*pz);
       if(d<=radius && std::fabs(heroAt.y-o.y)<=1500.f) {
         if(what) *what = r.owner + " -> " + npcs[g].e.name + ", " + std::to_string(int(d)) + " cm from the axis";

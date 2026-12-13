@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 929: Pas z Fix 928 miał zaokrąglone końce, więc sięgał 30 m za punkt strażników, poza miasto: w logu pierwsze wyzwolenie było
+  na x 12874, przed bramą (wielokąt Montery zaczyna się od x 14040), i troje ludzi zaatakowało bohatera na zewnątrz. Teraz pas to prostokąt
+  tylko między właścicielem strefy a punktem strażników (bez końców) i tylko w obrębie prostokąta strefy miasta. Nie sprawdzone w grze.
 - Fix 928: Pas strefy wg pomysłu użytkownika, obok wielokąta (Fix 918): pas 30 m po obu stronach osi od właściciela strefy miasta (Varek)
   do punktów straży bramy. Bohater w pasie bez reputacji jest intruzem jak w wielokącie (łańcuch `ZS_ReactToZone`). DLL liczy strefę
   z wielokąta; pas to nasz dodatek `[zgad]`, bo na PC bohater wskoczył w okolicę Vareka, a wielokąt miasta jej nie obejmuje. Log:
