@@ -1177,6 +1177,7 @@ void Viewer::render() {
         world->onLog("profile: split_ms gpu_wait=" + ms(profSplit.wait) + " logic=" + ms(profSplit.logic) +
                      " draw=" + ms(profSplit.draw) + " present=" + ms(profSplit.present) + " limit_sleep=" + ms(profSplit.pace) +
                      " collision_tris=" + std::to_string(world->collisionTriangles()));
+        world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) + " (Fix 921)");
         world->onLog("profile: saving shadow_maps drawn=" + std::to_string(shadowDrawn) + " kept=" + std::to_string(shadowKept) +
                      " people_posed=" + std::to_string(world->animPosed) + " passed_over=" + std::to_string(world->animSkipped));
         shadowDrawn = shadowKept = 0;
@@ -1322,7 +1323,9 @@ void Viewer::render() {
       world->heroLevel  = attr.level;
       world->altBalance = settings.altBalance!=0;
       world->difficulty = settings.difficulty;
+      const auto tNpc = pclk::now();
       world->updateNpcs(walk ? heroPos : camPos,(screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,frame);
+      profSplit.npcs += usSince(tNpc);
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
       world->updateChest(dt,frame,(screen==Screen::Loot && lootChest && heroUse.type==0) || chestPending!=0);
       world->updateDoors(dt,frame);
@@ -1356,7 +1359,9 @@ void Viewer::render() {
           return ok;
           };
         }
+      const auto tScr = pclk::now();
       if(walk) { crimesUpdate(); guardsUpdate(); zonesUpdate(); arenaUpdate(); scriptSelfTest(); scriptTick(); }
+      profSplit.scripts += usSince(tScr);
       if(world!=nullptr) for(auto& [v,k]:world->takeKilled()) if(world->onNpcKilled) world->onNpcKilled(v,k);
       if(!notifyQueue.empty()) { auto q = std::move(notifyQueue); notifyQueue.clear(); for(auto& x:q) notifyEnclave(x.self,x.other,x.reason,x.why); }
       if(world!=nullptr) engineEventsTick();
@@ -1378,7 +1383,7 @@ void Viewer::render() {
         }
       else if(!shouts.empty() && world->onLog)
         world->onLog("shouts: discarded " + std::to_string(shouts.size()) + " while the world is paused");
-      if(walk && worldRunning) fightTick(dt);
+      if(walk && worldRunning) { const auto tF = pclk::now(); fightTick(dt); profSplit.fight += usSince(tF); }
       // the sounds of effects started outside the walk (a level reached in a talk): played at once
       else if(world!=nullptr)
         for(auto& fs:world->takeFightSounds()) {

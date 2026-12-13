@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 921: Podział czasu „logic” w logu (`profile: logic_split_ms npcs=… scripts_guards=… fight=…`): z logu Montery i Faring
+  wynika, że spadki do 13–28 fps to nie zasięg rysowania (rysowanych jest 7–24 obiektów, cienie wyłączone), tylko CPU:
+  `logic` 10–52 ms przy 530–890 tys. trójkątów kolizji i walkach w mieście. Nowa linia pokaże, które z NPC, skryptów
+  strażników albo walki zjada ten czas.
 - Fix 920: Z logu (Montera, Faring): po `WaitForFlee` i końcu ataku intruz (powód 11) dalej był wrogi, więc po 10 s port brał
   bohatera znów na cel („goes for hero at 103 cm”). Teraz kończy walkę jak `ContinueRoutine`: nie jest wrogi. Poza tym koniec
   strefy miasta był sprawdzany dopiero po rozmowie strażnika (wcześniej `return` w pętli strażników; w Faring

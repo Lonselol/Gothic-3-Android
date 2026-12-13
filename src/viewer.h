@@ -95,7 +95,7 @@ class Viewer final : public Tempest::Window {
     // the profile log: where the time of a frame goes (sums over the window of profileFrames, microseconds): the wait
     // for the GPU (fence: the GPU is behind), the people and the game (updateNpcs, fight...), the recording of the
     // draws, the submit and present (vsync waits there), the sleep of the frame limit
-    struct { uint64_t wait = 0, logic = 0, draw = 0, present = 0, pace = 0, n = 0; } profSplit;
+    struct { uint64_t wait = 0, logic = 0, draw = 0, present = 0, pace = 0, n = 0, npcs = 0, scripts = 0, fight = 0; } profSplit;
     std::unordered_set<int>  gateLogged;   // IsGateGuard of the DLL: the people and results already in the log
     std::chrono::steady_clock::time_point frameDeadline{};  // the frame limit: when the next frame may be shown
     float                    fps = 0, fpsTime = 0;
