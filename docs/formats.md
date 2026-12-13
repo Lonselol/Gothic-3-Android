@@ -706,6 +706,9 @@ Czytnik: `src/g3/effects.h/.cpp`.
     `gCMusicSequencer::Trigger`.
   - `gCEffectCommandSpawnEntity`: TemplateEntity (`eCTemplateEntityProxy`: `u16` 1, `u8` 1, 16 bajtów GUID
     szablonu, 4 bajty zera), BoneName, CoordinateSystem, AutoKill, Offset (`bCRange3`) i TimeOffset; dane `01 00`.
+    Port odczytuje i loguje te pola oraz testuje parser. Położenie i śledzenie emitera po BoneName nie są wykonywane,
+    dopóki enum `gEEffectLink` i transform z `Engine.dll` nie zostaną potwierdzone; nie wymyśla się tu układu ani
+    trajektorii.
     Emitery są uruchamiane po ich przesunięciu czasu.
   Pozostałe polecenia, m.in. CreateDecal, Earthquake, KillEntity, ModifyEntity i TriggerEntity, nie są odtwarzane.
 - `gCEffectCommandSequence::Read` (Game.dll 0x10051a80) sortuje polecenia po `TimeOffset`; port odkłada dźwięk,

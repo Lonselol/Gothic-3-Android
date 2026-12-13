@@ -2091,7 +2091,12 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
     const uint32_t id = particles.start(*t,tex,p,partSeed,sp.timeOffset,persistent!=nullptr);
     if(id==0) { what += " spawn " + t->name + " (no texture: not drawn)"; continue; }
     if(persistent) persistent->push_back(id);
-    what += " spawn " + t->name + " (" + std::to_string(t->maxParticles) + " max, " +
+    what += " spawn " + t->name + " bone " + (sp.boneName.empty() ? std::string("-") : sp.boneName) +
+            " coordinate " + std::to_string(sp.coordinateSystem) +
+            " offset [" + std::to_string(int(sp.offset[0])) + "," + std::to_string(int(sp.offset[1])) + "," +
+            std::to_string(int(sp.offset[2])) + "]-[" + std::to_string(int(sp.offset[3])) + "," +
+            std::to_string(int(sp.offset[4])) + "," + std::to_string(int(sp.offset[5])) + "] (" +
+            std::to_string(t->maxParticles) + " max, " +
             std::to_string(int(t->particlesPerSecond)) + "/s)";
     }
   if(onLog && logIt)

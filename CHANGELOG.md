@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 903: Audyt 08_dźwięk_pogoda_efekty potwierdził, że działające dźwięki, kroki, strefy wody, `PlayVoice`,
+  `MusicTrigger`, opady i mapa efektów nie są uruchamiane ponownie. `gCEffectCommandSpawnEntity` ma teraz test
+  parsera dla `TemplateEntity`, `BoneName`, `CoordinateSystem`, `AutoKill`, `Offset` i `TimeOffset`; log startu
+  efektu podaje te pola. Śledzenie emitera po kości pozostaje wpisem `[dane]`, bez zgadywania enumu
+  `gEEffectLink`, transformu i czasu.
 - Fix 902: Audyt efektów czarów na podstawie przesłanych `Script_Game.dll.c` i `Script.dll.c`: potwierdzone zostały
   skryptowe wywołania efektów ognia i lodu oraz dostęp do właściwości `PSParticle::CoordinateSystem`. Uściślono
   dokumentację, że te dekompilacje nie dowodzą wiązania `SpawnEntity` z kością. Wpis `[dane]` wskazuje polecenia

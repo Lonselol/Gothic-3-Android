@@ -48,11 +48,14 @@ bool near(float a, float b) { return std::fabs(a-b)<0.001f; }
 int main() {
   const std::vector<std::string> strings = {
     "", "test", "gCEffectCommandPlaySound", "gCEffectCommandPlayVoice", "gCEffectCommandMusicTrigger",
+    "gCEffectCommandSpawnEntity",
     "TimeOffset", "float", "Volume", "MinDistance", "MaxDistance", "Sample", "bCString",
     "Location", "Situation", "DayTime", "Variation", "Transition", "TransitionMode", "gEMusicTransition",
     "Exit", "gEMusicTriggerTime", "Entrance", "gEMusicFragmentPosition", "ConnectIn", "int", "ConnectOut",
     "IsStopTrigger", "bool", "WaitForBegin", "test_sound.wav", "harbor", "explore", "Day", "night",
-    "MatchingConnector", "NextExit", "RandomEntrance", "crossfade"
+    "MatchingConnector", "NextExit", "RandomEntrance", "crossfade",
+    "TemplateEntity", "bCEntityTemplateProxy", "BoneName", "CoordinateSystem", "gEEffectLink",
+    "AutoKill", "Offset", "bCRange3", "Bip01 L Hand"
     };
   auto sid = [&](const char* name) {
     for(size_t i=0; i<strings.size(); ++i)
@@ -93,15 +96,33 @@ int main() {
   std::memcpy(musicProps.data()+2,&musicPropCount,4);
   property(musicProps,sid("TimeOffset"),sid("float"),timedMusic);
 
+  std::vector<uint8_t> spawnProps;
+  append(spawnProps,uint16_t(0x1e)); append(spawnProps,uint32_t(5));
+  std::vector<uint8_t> proxy;
+  append(proxy,uint8_t(1)); append(proxy,uint16_t(1));
+  for(uint8_t i=0; i<16; ++i) append(proxy,i);
+  property(spawnProps,sid("TemplateEntity"),sid("bCEntityTemplateProxy"),proxy);
+  std::vector<uint8_t> bone;
+  append(bone,sid("Bip01 L Hand"));
+  property(spawnProps,sid("BoneName"),sid("bCString"),bone);
+  property(spawnProps,sid("CoordinateSystem"),sid("gEEffectLink"),enumValue(3));
+  std::vector<uint8_t> autoKill;
+  append(autoKill,uint8_t(1));
+  property(spawnProps,sid("AutoKill"),sid("bool"),autoKill);
+  std::vector<uint8_t> offset;
+  for(float v: {1.f,-2.f,3.f,4.f,-5.f,6.f}) append(offset,v);
+  property(spawnProps,sid("Offset"),sid("bCRange3"),offset);
+
   std::vector<uint8_t> data(14);
   std::memcpy(data.data(),"GENOMFLE",8);
   const uint16_t version = 1;
   std::memcpy(data.data()+8,&version,2);
   append(data,uint16_t(1)); append(data,uint32_t(1));
-  append(data,sid("test")); append(data,uint16_t(1)); append(data,uint32_t(3));
+  append(data,sid("test")); append(data,uint16_t(1)); append(data,uint32_t(4));
   command(data,sid("gCEffectCommandPlaySound"),soundProps);
   command(data,sid("gCEffectCommandPlayVoice"),voiceProps);
   command(data,sid("gCEffectCommandMusicTrigger"),musicProps);
+  command(data,sid("gCEffectCommandSpawnEntity"),spawnProps);
   const uint32_t tableOffset = uint32_t(data.size());
   std::memcpy(data.data()+10,&tableOffset,4);
   append(data,uint32_t(0xdeadbeef)); append(data,uint8_t(1)); append(data,uint32_t(strings.size()));
@@ -119,8 +140,11 @@ int main() {
       near(it->second.voices[0].timeOffset,0.5f) && it->second.musicTriggers[0].location=="harbor" &&
       it->second.musicTriggers[0].situation=="explore" && it->second.musicTriggers[0].transition=="crossfade" &&
       it->second.musicTriggers[0].mode==2 && it->second.musicTriggers[0].time==3 &&
-      it->second.musicTriggers[0].position==2 && near(it->second.musicTriggers[0].timeOffset,2.f);
-  std::printf("%s effect sound, voice, music trigger and TimeOffset properties\n",ok ? "[ok]  " : "[FAIL]");
+      it->second.musicTriggers[0].position==2 && near(it->second.musicTriggers[0].timeOffset,2.f) &&
+      it->second.spawns.size()==1 && it->second.spawns[0].boneName=="Bip01 L Hand" &&
+      it->second.spawns[0].coordinateSystem==3 && it->second.spawns[0].autoKill &&
+      near(it->second.spawns[0].offset[0],1.f) && near(it->second.spawns[0].offset[5],6.f);
+  std::printf("%s effect sound, voice, music trigger, SpawnEntity and TimeOffset properties\n",ok ? "[ok]  " : "[FAIL]");
   if(!ok) std::printf("parser: %s\n",log.c_str());
   return ok ? 0 : 1;
   }

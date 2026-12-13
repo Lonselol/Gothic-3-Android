@@ -330,6 +330,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[zgad]** Spadek światła punktowego z odległością (`(1 − d/Range)²`) i migotanie pochodni – nasze; `Effect`
   (`eEDynamicLightEffect`), `EffectPhase/Period`, `SpecularColor`, `CastShadows` świateł nieczytane. Statyczne
   światła (`eCStaticPointLight_PS`) gra wypala w oświetlenie modeli – port liczy je jak dynamiczne.
+- **[dane]** Właściwości szablonów świateł i efektów dynamicznych pozostają niepotwierdzone bez dostępu do DLL i danych
+  `.pak`. Nie wpisano sztucznie `EffectPhase`, `Period`, `SpecularColor`, `CastShadows` ani kolorów i zasięgów
+  pochodni: potrzebne są logi szablonów i porównanie z PC.
 - **[dane]** Jasność Reddock (jaskinia): po strefach pogody (Fix 546) porównać z PC; potem skala 0,4.
 
 - **[zgad]** Strefy pogody (Fix 546): kolejność według objętości z promienia / rozmiaru (gra: pudełko encji), stan
@@ -627,6 +630,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   Oczekiwane logi portu: `fx: effect …` z nazwą
   efektu oraz `fx: template …: particles …`; dla kości potrzebny jest dodatkowy jednorazowy log nazwy kości,
   CoordinateSystem i transformu w chwili uruchomienia. Bez DLL / szablonów nie ustalać czasu, offsetu ani trajektorii.
+  Fix 903 dodał test parsera `gCEffectCommandSpawnEntity` i log efektu z nazwą kości, `CoordinateSystem`, zakresem
+  `Offset` oraz GUID szablonu. Sama implementacja śledzenia kości nadal czeka na potwierdzony enum `gEEffectLink`
+  i transform w `Engine.dll`.
 - **[zgad]** Zamrożenie trzyma bieżącą pozę zachwiania (port zaczyna reakcję na cios przed `AssessHit`), gra zamiast
   zachwiania od razu `ZS_Freeze`. Po rozmrożeniu NPC wraca do walki (gra: `ZS_Smalltalk_Partner_Loop`).
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –
