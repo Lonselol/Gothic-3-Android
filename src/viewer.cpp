@@ -8996,7 +8996,13 @@ void Viewer::guardsUpdate() {
 void Viewer::intruderUpdate() {
   const uint64_t now = Application::tickCount();
   // Fix 917: the hero in the town's own zone (the polygon of the town's outdoor zone) without the reputation and without a raid
-  const std::string inTown = world->heroTownZone();
+  std::string inTown = world->heroTownZone();
+  if(inTown.empty()) {
+    // Fix 928: or in the lane between the zone's owner and the gate guards (30 cm * 100 [zgad]: the user's idea, 30 m)
+    std::string what;
+    inTown = world->heroTownLane(3000.f,&what);
+    if(!inTown.empty() && !intruderTowns.count(inTown) && world->onLog) world->onLog("intruder: " + inTown + ": the hero is in the lane " + what + " (Fix 928)");
+    }
   if(!inTown.empty() && !intruderTowns.count(inTown) && !hasGateReputation(inTown) && !world->heroKnockedOut()) {
     const auto es = talkState.nums.find("enclavestatus."+inTown);
     if(es==talkState.nums.end() || es->second!=1) intruderTowns.insert(inTown);

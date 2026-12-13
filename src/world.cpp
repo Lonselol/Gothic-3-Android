@@ -11445,3 +11445,28 @@ std::string World::heroTownZone() const {
     }
   return best<0 ? std::string() : ownerZones[size_t(best)].city;
   }
+
+// Fix 928: the user's idea for the town's zone (not read from the DLL, which uses the polygon): a lane from the owner of the town's zone
+// (Varek in Montera) to the gate guards' points, `radius` cm either side of its axis. The city whose lane the hero is in ("" none);
+// `what` tells which owner and guard
+std::string World::heroTownLane(float radius, std::string* what) const {
+  for(const auto& r:ownerZones) {
+    if(r.type!=0 || r.security<2 || r.area<2.0e6f || r.owner.empty()) continue;
+    const int oi = npcByEntity(r.owner);
+    if(oi<0) continue;
+    const Float3 o = npcs[size_t(oi)].pos;
+    for(size_t g=0; g<npcs.size(); ++g) {
+      if(!npcs[g].hasGuardPt) continue;
+      const Float3 q = npcs[g].guardPos;
+      if(q.x<r.minX-3000.f || q.x>r.maxX+3000.f || q.z<r.minZ-3000.f || q.z>r.maxZ+3000.f) continue;
+      const float ax = q.x-o.x, az = q.z-o.z, len2 = ax*ax+az*az;
+      const float t = len2>1.f ? std::clamp(((heroAt.x-o.x)*ax+(heroAt.z-o.z)*az)/len2,0.f,1.f) : 0.f;
+      const float px = o.x+ax*t-heroAt.x, pz = o.z+az*t-heroAt.z, d = std::sqrt(px*px+pz*pz);
+      if(d<=radius && std::fabs(heroAt.y-o.y)<=1500.f) {
+        if(what) *what = r.owner + " -> " + npcs[g].e.name + ", " + std::to_string(int(d)) + " cm from the axis";
+        return r.city;
+        }
+      }
+    }
+  return {};
+  }

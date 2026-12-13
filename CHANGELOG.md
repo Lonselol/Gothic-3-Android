@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 928: Pas strefy wg pomysłu użytkownika, obok wielokąta (Fix 918): pas 30 m po obu stronach osi od właściciela strefy miasta (Varek)
+  do punktów straży bramy. Bohater w pasie bez reputacji jest intruzem jak w wielokącie (łańcuch `ZS_ReactToZone`). DLL liczy strefę
+  z wielokąta; pas to nasz dodatek `[zgad]`, bo na PC bohater wskoczył w okolicę Vareka, a wielokąt miasta jej nie obejmuje. Log:
+  `intruder: <miasto>: the hero is in the lane <właściciel> -> <strażnik>, N cm from the axis`.
 - Fix 927: Zawieszenie 17–25 s na starcie gry znalezione: `profile: guardsUpdate 16959 ms: IsGateGuard calls 0 took 0 ms, gateTown 16959 ms` -
   pierwsze `npcEnclave` czytało GUID-y enklaw ze wszystkich plików encji (`readEnclaveGuids`) w pierwszej klatce gry. Teraz robi to
   `World::warmUp` za ekranem wczytywania (kawałek jak drogi z Fix 913).

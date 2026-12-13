@@ -323,6 +323,7 @@ class World {
     bool           heroSleeping = false;      // the hero in a bed (UseType 74 / 75): ZS_ObserveSuspect watches that
     // the owned room the hero stands in with an owner and a security level of at least min (-1: none)
     long           heroSecuredZone(int min) const;
+    std::string    heroTownLane(float radius, std::string* what = nullptr) const;   // Fix 928
     std::string    heroTownZone() const;     // Fix 917: the city whose own (outdoor) zone the hero stands in
     std::string    zoneTextAt(const Float3& p) const;   // Fix 922: the owned zone at a point, for the log
     std::string    heroZoneText() const;      // Fix 916: for the log
