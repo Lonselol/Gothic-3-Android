@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 918: Strefa miasta z wielokąta. Log ze stref Montery: miasto to największa zewnętrzna strefa z właścicielem (`NavZone 1 Edge`,
+  typ 0, poziom 2, 1299 m2, 43 punkty). Intruz jest teraz bohaterem w tej strefie bez reputacji (bez nalotu), a nie po minięciu
+  strażnika w promieniu 60 m od środka; wyjście ze strefy kończy reakcję i pościg (Fix 917). Wysokość strefy nie ogranicza
+  (tolerancja 1500 cm zamiast 250 cm: miasto na zboczu; wcześniej bohater wchodzący w miasto murkiem był „w żadnej strefie”).
 - Fix 917: Intruzi tracą bohatera poza strefą. Log z PC: po wyjściu bohatera z miasta po okrzyku `Intruder` wszyscy atakujący
   z powodem 11 przechodzą w `ZS_Attack_WaitForFlee` (stoją, bez pościgu), a gdy bohater jest dalej niż 2000 cm, kończą atak i
   wracają do rutyny (wcześniej port nie porzucał pościgu z powodem 11 nigdy). Warunek DLL nie jest odczytany, port używa

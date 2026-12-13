@@ -8873,11 +8873,6 @@ void Viewer::guardsUpdate() {
       talkState.nums["guard."+lo] = st = 0;
       talkState.nums.erase("guardlast."+lo);
       }
-    // Fix 915: the hero slipped past the guard (nearer its guard point than the guard, within 5 m) without the reputation
-    if(!admitted && !town.empty() && st!=3 && dist(np,heroPos)<500.f && dist(np,gp)>dGP) {
-      const auto es = talkState.nums.find("enclavestatus."+town);
-      if(es==talkState.nums.end() || es->second!=1) intruderTowns.insert(town);
-      }
     if(!admitted && st==2) {
       auto gl = talkState.nums.find("guardlast."+lo);
       if(gl!=talkState.nums.end() && dGP<float(gl->second)-80.f) {
@@ -8966,15 +8961,18 @@ void Viewer::guardsUpdate() {
 // first, reason 10). Who reacts (the guards' side within 30 m) is our reading of SendPerceptionEnterZone [zgad].
 void Viewer::intruderUpdate() {
   const uint64_t now = Application::tickCount();
+  // Fix 917: the hero in the town's own zone (the polygon of the town's outdoor zone) without the reputation and without a raid
+  const std::string inTown = world->heroTownZone();
+  if(!inTown.empty() && !intruderTowns.count(inTown) && !hasGateReputation(inTown) && !world->heroKnockedOut()) {
+    const auto es = talkState.nums.find("enclavestatus."+inTown);
+    if(es==talkState.nums.end() || es->second!=1) intruderTowns.insert(inTown);
+    }
   for(auto it = intruderTowns.begin(); it!=intruderTowns.end();) {
     const std::string town = *it;
-    Float3 centre;
     const auto es = talkState.nums.find("enclavestatus."+town);
-    const bool known = world->townCentre(town,centre,nullptr);
-    const float dx = heroPos.x-centre.x, dz = heroPos.z-centre.z;
-    const bool left = !known || std::sqrt(dx*dx+dz*dz)>6000.f;   // as World::cityAt: 60 m around the town centre
+    const bool left = inTown!=town;
     if(left || hasGateReputation(town) || (es!=talkState.nums.end() && es->second==1) || world->heroKnockedOut()) {
-      if(world->onLog) world->onLog("intruder: " + town + ": " + (left ? "the hero left the town" : "no longer an intruder (reputation, raid or the hero down)") + " (Fix 915)");
+      if(world->onLog) world->onLog("intruder: " + town + ": " + (left ? "the hero left the town's zone" : "no longer an intruder (reputation, raid or the hero down)") + " (Fix 915)");
       intruderSince.erase(town);
       it = intruderTowns.erase(it);
       continue;
