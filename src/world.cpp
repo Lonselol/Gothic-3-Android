@@ -1934,7 +1934,9 @@ void World::updatePrecipitation(float dt, const Float3& cam) {
 void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&pso)[2][2],
                           const Mat4& viewProj, const Float3& camPos, uint8_t frame) {
   const bool rain = precipTex>=0 && precip.alive()>0;
-  if(particles.size()==0 && !rain)
+  const bool ribbons = trailRibbonSlot>=0 && std::any_of(projectiles.begin(),projectiles.end(),
+                                                         [](const Projectile& p) { return p.trailCount>0 && !p.stuck; });
+  if(particles.size()==0 && !rain && !ribbons)
     return;
   particles.build({camPos.x,camPos.y,camPos.z},partVerts,partBatches);
   if(rain) {
@@ -1945,11 +1947,12 @@ void World::drawParticles(Encoder<CommandBuffer>& enc, const RenderPipeline (&ps
     b.count = partVerts.size()-b.first;
     if(b.count>0) partBatches.push_back(b);
     }
+  if(ribbons) appendProjectileTrails(camPos);
   if(partVerts.empty())
     return;
   auto& buf = partVbo[frame%partVbo.size()];
-  // one buffer per frame in flight, as large as the most there can be (made once): the effects and the rain
-  const size_t most = (fx::Particles::kMax+size_t(std::max(0,precip.setupOf().maxParticles)))*6;
+  // One buffer per frame in flight, sized for the effects, rain and projectile ribbons.
+  const size_t most = (fx::Particles::kMax+kTrailQuads+size_t(std::max(0,precip.setupOf().maxParticles)))*6;
   if(buf.size()<most)
     buf = device.vbo(Tempest::BufferHeap::Upload,std::vector<g3::Vertex>(most));
   const size_t n = std::min(partVerts.size(),buf.size());

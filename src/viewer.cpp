@@ -1547,6 +1547,7 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnWeapon: return { W-r*7.1f, H-r*1.7f, r };   // draw / put away the weapon, left of the action
     case BtnAttack: return { W-r*7.1f, H-r*4.4f, r*1.1f };   // a blow (again: the next of the combo)
     case BtnParry:  return { W-r*9.8f, H-r*1.7f, r };        // the parade while held
+    case BtnTarget: return { W-r*9.8f, H-r*4.4f, r };        // lock a target while using a ranged weapon
     case BtnFinish: return { W-r*4.4f, H-r*4.4f, r*1.1f };   // finish the focused unconscious NPC
     }
   return {};
@@ -1580,6 +1581,10 @@ bool Viewer::buttonShown(int b) const {
   if(b==BtnJump || b==BtnAction || b==BtnSprint || b==BtnBag || b==BtnRun)
     return walk || editLayout;
   // the blow and the parade: with the weapon drawn (the fight of src/combat)
+  if(b==BtnTarget)
+    return (walk && world!=nullptr && world->heroRangedDrawn()) || editLayout;
+  if(b==BtnParry && world!=nullptr && world->heroRangedDrawn())
+    return editLayout;
   if(b==BtnAttack || b==BtnParry)
     return (walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) || editLayout;
   if(b==BtnFinish)
@@ -1654,7 +1659,8 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
       pressed |= (t.active && t.button==b);
     const bool on = pressed || (b==BtnRun && (runToggle || sneakOn)) || (b==BtnMode && !walk) || (b==BtnAction && (focus.valid || heroUse.type!=0)) ||
                     (b==BtnSprint && sprintOn) || (b==BtnTime && fastTime) || (editLayout && b==editSel) ||
-                    (b==BtnWeapon && world!=nullptr && world->heroArmed());
+                    (b==BtnWeapon && world!=nullptr && world->heroArmed()) ||
+                    (b==BtnTarget && world!=nullptr && world->rangedTargetLocked());
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
     const int kind = b==BtnMode ? 4 : 8;
     item(p.x,p.y,p.z,kind,on,b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f);
@@ -1834,6 +1840,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         heroYaw = yaw;
         world->heroFightInput(combat::Action::BlockPress);     // held while the finger stays on it
         }
+      } else if(t.button==BtnTarget) {
+      if(walk && world!=nullptr) world->toggleRangedTarget(camPos,forward());
       } else if(t.button==BtnFinish) {
       // The skull button is a held action; Viewer::tick sends FinishingAttack after one second.
       } else if(t.button==BtnRun) {
@@ -5553,7 +5561,21 @@ void Viewer::paintHud(Painter& p) {
   // resource sizes it between are not read: half to the whole size of the picture (at 768 lines) - GUESSED
   if(walk && world!=nullptr) {
     float chs = 0;
-    if(world->rangedCrosshair(chs)) {
+    Float3 lockedPoint;
+    if(world->rangedLockedPoint(lockedPoint)) {
+      const float* m = lastVp.m;
+      const float cx = lockedPoint.x*m[0]+lockedPoint.y*m[4]+lockedPoint.z*m[8]+m[12];
+      const float cy = lockedPoint.x*m[1]+lockedPoint.y*m[5]+lockedPoint.z*m[9]+m[13];
+      const float cw = lockedPoint.x*m[3]+lockedPoint.y*m[7]+lockedPoint.z*m[11]+m[15];
+      if(cw>1.f && std::abs(cx)<cw && std::abs(cy)<cw)
+        if(const auto* tex = icon("target_lock")) {
+          const float size = H*0.05f;
+          p.setBrush(Brush(*tex,Color(1,1,1,0.85f),PaintDevice::Alpha,ClampMode::ClampToEdge));
+          p.drawRect((cx/cw*0.5f+0.5f)*W-size*0.5f,(cy/cw*0.5f+0.5f)*H-size*0.5f,
+                     size,size,0.f,0.f,float(tex->w()),float(tex->h()));
+          }
+      }
+    else if(world->rangedCrosshair(chs)) {
       const Texture2d* t = world->uiTexture("g3_hud_crossshair");
       static bool logged = false;
       if(!logged && world->onLog) {
@@ -5654,10 +5676,12 @@ void Viewer::paintHud(Painter& p) {
   // the pictures of the buttons over their rings (drawControls), the gold under the bag
   for(int b=0; b<BtnCount; ++b) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
-                                          "settings","weapon","attack","block","finish"};
+                                          "settings","weapon","attack","block","finish","target"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
+    if(b==BtnAttack && world!=nullptr && world->heroRangedDrawn()) n = "shoot";
+    if(b==BtnTarget && world!=nullptr && world->rangedTargetLocked()) n = "target_lock";
     if(auto* tex = icon(n)) {
       const Float3 bp = buttonPos(b);
       const float  s  = bp.z*1.05f;

@@ -120,6 +120,22 @@ int main() {
     expect(ps.start(haze,0,{0,0,0},1)==0,"no texture (heat haze): not started");
   }
   {
+    Particles ps;
+    auto trail = sparks();
+    trail.particlesPerSecond = 40.f;
+    const uint32_t id = ps.start(trail,0,{0,0,0},1,0.f,true);
+    ps.moveTo(id,{300,0,0},true);
+    ps.update(0.1f,nullptr);
+    const auto& points = ps.emitters()[0].slots;
+    expect(points.size()==4 && points.front().pos.x>0 && points.front().pos.x<points.back().pos.x &&
+           points.back().pos.x==300,"a fast emitter leaves particles along its path");
+    ps.finish(id);
+    ps.update(0.1f,nullptr);
+    expect(ps.size()==4,"the trail stops emitting on impact and lets earlier particles fade");
+    ps.update(0.5f,nullptr);
+    expect(ps.size()==0 && ps.emitterCount()==0,"the completed trail cleans up after fading");
+  }
+  {
     g3::ParticleCurve c;
     c.dims = 1; c.keys = {0,1, 0.5f,1, 1,0};
     expect(c.at(0.25f,0)>0.99f && std::fabs(c.at(0.75f,0)-0.5f)<1e-3f,"curve linear between keys");

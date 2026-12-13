@@ -17,11 +17,79 @@
 
 #include "world.h"
 
+#include <Tempest/Pixmap>
+
 #include <algorithm>
 #include <cmath>
 
 namespace {
 constexpr float kPi = 3.14159265f;
+constexpr float kRibbonLife = 0.30f;
+constexpr float kRibbonStep = 1.f/30.f;
+
+// Profiles adapted from touch-ui's NbTrail::ammo. Speeds use cm/s and lifetime is in seconds.
+const g3::ParticleTemplate& ammoTrailTemplate(g3::rules::AmmoTrail style) {
+  struct Profile {
+    float rate, life, speed, size, endSize, alpha, gravity;
+    uint32_t color, endColor;
+    bool additive;
+    };
+  static constexpr Profile profiles[] = {
+    { 90,.42f,22,13,.25f,.55f, 30,0xff6e1e,0x781400,true },
+    { 70,.80f,45, 6,.50f,.60f,-20,0xd2ebff,0x6ea0ff,true },
+    { 40,1.0f,18, 9,3.2f,.60f, 20,0x6ed23c,0x28641e,false },
+    { 70,.70f,35, 6,.50f,.60f, 10,0xffd76e,0xc88c28,true },
+    {110,.50f,90, 5,.30f,.60f,-60,0xffaa32,0x962800,true },
+    { 80,.35f, 7, 5,.40f,.55f,  0,0xc8e1ff,0x788cb4,true },
+    { 70,.38f,22, 5,.40f,.55f,  0,0xff5046,0x781414,true },
+    { 35,.80f,14, 8,2.6f,.50f,-10,0x968773,0x5a5046,false },
+    };
+  static const auto templates = [] {
+    std::array<g3::ParticleTemplate,std::size(profiles)> result;
+    for(size_t i=0;i<result.size();++i) {
+      const auto& d = profiles[i];
+      auto& t = result[i];
+      t.texture = "ammo_trail_dot";
+      t.particlesPerSecond = d.rate;
+      t.maxParticles = int(std::ceil(d.rate*d.life*1.3f))+1;
+      t.respawnDead = true;
+      t.lifetime[0] = d.life*0.7f; t.lifetime[1] = d.life*1.3f;
+      t.startLocationShape = 1;
+      t.startSphere[1] = 3.f;
+      t.acceleration[1] = d.gravity;
+      for(int j=0;j<3;++j) {
+        t.startVelocity[j] = -d.speed; t.startVelocity[j+3] = d.speed;
+        t.startSize[j] = t.startSize[j+3] = d.size*0.5f;
+        }
+      t.drawStyle = d.additive ? 6 : 1;
+      t.useSizeScale = t.useColorScale = true;
+      t.sizeScale = {1,{0,1,1,d.endSize}};
+      const auto rgb = [](uint32_t c, int shift) { return float((c>>shift)&255)/255.f; };
+      t.colorScale = {4,{0,rgb(d.color,16),rgb(d.color,8),rgb(d.color,0),d.alpha,
+                         1,rgb(d.endColor,16),rgb(d.endColor,8),rgb(d.endColor,0),0}};
+      }
+    return result;
+    }();
+  return templates[size_t(style)-1];
+  }
+
+Tempest::Texture2d trailMask(Tempest::Device& device, bool dot) {
+  constexpr int side = 32;
+  const int h = dot ? side : 4;
+  Tempest::Pixmap pix(side,h,Tempest::TextureFormat::RGBA8);
+  auto* data = reinterpret_cast<uint8_t*>(pix.data());
+  for(int y=0;y<h;++y)
+    for(int x=0;x<side;++x) {
+      const float u = (float(x)+0.5f)/side, v = (float(y)+0.5f)/h;
+      const float d = std::max(0.f,1.f-std::hypot(2*u-1,2*v-1));
+      const float wave = std::sin(u*kPi);
+      auto* px = data+(y*side+x)*4;
+      px[0] = px[1] = px[2] = 255;
+      px[3] = uint8_t((dot ? d*d*(3.f-2.f*d) : wave*wave)*255.f);
+      }
+  return device.texture(pix,false);
+  }
+
 const char* phaseName(int p) {
   static const char* n[8] = {"Off","PS_Ranged_Walk","PS_Ranged_Aim","PS_Ranged_PowerAim","PS_Ranged_Aim_Loop","PS_Ranged_Shoot",
                              "PS_Ranged_Aim_Reload","PS_Ranged_Reload"};
@@ -118,6 +186,47 @@ bool World::rangedCrosshair(float& size) const {
   return ranged.cross && heroRangedDrawn();
   }
 
+bool World::rangedTargetPoint(size_t i, Float3& point) const {
+  if(!npcAlive(i) || !npcs[i].ch || npcs[i].knocked || npcCompanion(i)) return false;
+  const auto& n = npcs[i];
+  const float height = n.e.kind.empty() ? 180.f : 160.f*n.scale;
+  const Float3 target = n.pos + Float3{0,height*0.60f,0};
+  const Float3 origin = translationOf(heroModel)+Float3{0,140.f,0};
+  const Float3 delta = target-origin;
+  const float distance = delta.length();
+  if(distance<=1.f || distance>g3::rules::kRangedLockRange) return false;
+  float hit = 0.f;
+  if(raycast(origin,delta*(1.f/distance),distance,hit)) return false;
+  point = target;
+  return true;
+  }
+
+bool World::rangedTargetLocked() const {
+  return heroRangedDrawn() && ranged.lock>=0;
+  }
+
+bool World::rangedLockedPoint(Float3& point) const {
+  return rangedTargetLocked() && rangedTargetPoint(size_t(ranged.lock),point);
+  }
+
+void World::toggleRangedTarget(const Float3& camPos, const Float3& camDir) {
+  if(ranged.lock>=0 || !heroRangedDrawn()) { ranged.lock = -1; return; }
+  const Float3 dir = normalize(camDir);
+  const Float3 origin = translationOf(heroModel);
+  float best = 0.f;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const Float3 offset = npcs[i].pos + Float3{0,110.f,0} - camPos;
+    const float distance = offset.length();
+    if(distance<=1.f) continue;
+    const float score = g3::rules::rangedLockScore(dot(dir,offset)*(1.f/distance),(npcs[i].pos-origin).length());
+    Float3 point;
+    if(score<=best || !rangedTargetPoint(i,point)) continue;
+    best = score;
+    ranged.lock = int(i);
+    }
+  if(onLog && ranged.lock>=0) onLog("ranged: locked on " + npcEntity(size_t(ranged.lock)));
+  }
+
 void World::heroRangedAttack(bool held) {
   // PS_Ranged_CrossBowSneak_Loop (0x10086320) takes no input (gEAction 0x28 / 0x29 are not asked): no aiming and no shot
   // with a crossbow while sneaking
@@ -150,6 +259,7 @@ void World::heroRangedReload() {
 void World::rangedReset() {
   for(uint32_t id:ranged.raiseFx) particles.stop(id);
   ranged = RangedState();
+  for(const auto& p:projectiles) if(p.trailEmitter!=0) particles.stop(p.trailEmitter);
   projectiles.clear();
   heroAmmoMesh = nullptr;
   }
@@ -274,7 +384,13 @@ void World::rangedShoot(const RangedTick& in) {
   // the start: the pose of the item less its Z axis x 100 (0x100fcf04) - taken as the hand holding the ammunition
   // moved 100 cm on along the aim (the item's axes in our skeleton are not those of the game's pose: ours)
   const Float3 hand = translationOf(heroAnim->ammoLocal*heroModel);
-  Float3 dir = normalize(ranged.pick-hand);
+  Float3 aim = ranged.pick;
+  if(rangedLockedPoint(aim)) {
+    const float distance = std::hypot(aim.x-hand.x,aim.z-hand.z);
+    const float flight = std::max(0.f,distance-c.muzzle)/std::max(1.f,ranged.mult*c.shootVelocity*100.f);
+    aim.y += 0.5f*981.f*flight*flight;
+    }
+  Float3 dir = normalize(aim-hand);
   if(dir.length()<0.5f) dir = Float3{std::sin(0.f),0,1};
   const Float3 start = hand + dir*c.muzzle;
   Projectile p;
@@ -334,8 +450,37 @@ void World::rangedProjectiles(float dt) {
       ++k;
       continue;
       }
+    const auto sampleTrail = [&](float time) {
+      p.trail[p.trailNext] = {p.pos,time};
+      p.trailNext = uint8_t((p.trailNext+1)%p.trail.size());
+      p.trailCount = uint8_t(std::min(size_t(p.trailCount)+1,p.trail.size()));
+      };
+    if(p.life==0.f) {
+      const auto style = g3::rules::ammoTrail(g3::lowerName(p.name),p.quality);
+      if(style==g3::rules::AmmoTrail::Ribbon) {
+        if(trailRibbonSlot<0) {
+          trailRibbon = trailMask(device,false);
+          trailRibbonSlot = int(partTextures.size());
+          partTextures.push_back(&trailRibbon);
+          }
+        sampleTrail(0.f);
+        }
+      else {
+        if(trailDotSlot<0) {
+          trailDot = trailMask(device,true);
+          trailDotSlot = int(partTextures.size());
+          partTextures.push_back(&trailDot);
+          }
+        p.trailEmitter = particles.start(ammoTrailTemplate(style),trailDotSlot,{p.pos.x,p.pos.y,p.pos.z},partSeed++,0.f,true);
+        }
+      }
+    const float startTime = p.life;
     p.life += dt;
-    if(p.life>10.f) { projectiles.erase(projectiles.begin()+std::ptrdiff_t(k)); continue; }
+    if(p.life>10.f) {
+      if(p.trailEmitter!=0) particles.finish(p.trailEmitter);
+      projectiles.erase(projectiles.begin()+std::ptrdiff_t(k));
+      continue;
+      }
     // in steps of at most 50 cm: the world (its collision) and the bodies of the people
     const float speed = p.vel.length();
     const int n = std::clamp(int(speed*dt/50.f)+1,1,64);
@@ -415,16 +560,60 @@ void World::rangedProjectiles(float dt) {
         }
       p.pos = p.pos+step;
       p.dir = d;
+      if(p.trailCount>0) {
+        const auto& last = p.trail[(p.trailNext+p.trail.size()-1)%p.trail.size()];
+        const float t = startTime+h*float(s+1);
+        if(t-last.time>=kRibbonStep) sampleTrail(t);
+        }
+      }
+    if(p.trailEmitter!=0) {
+      if(done) {
+        particles.finish(p.trailEmitter);
+        p.trailEmitter = 0;
+        }
+      else particles.moveTo(p.trailEmitter,{p.pos.x,p.pos.y,p.pos.z},true);
       }
     if(!p.stuck && p.life>=99.f) { projectiles.erase(projectiles.begin()+std::ptrdiff_t(k)); continue; }
     ++k;
     }
   }
 
+void World::appendProjectileTrails(const Float3& camPos) {
+  const size_t first = partVerts.size();
+  const auto vertex = [](const Float3& pos, float u, float alpha) -> g3::Vertex {
+    return {{pos.x,pos.y,pos.z},{1,1,1},{u,0.5f},alpha,0};
+    };
+  for(const auto& p:projectiles) {
+    if(p.spell || p.stuck || p.trailCount==0) continue;
+    const size_t size = p.trail.size(), oldest = (p.trailNext+size-p.trailCount)%size;
+    for(size_t i=0;i<p.trailCount;++i) {
+      if(partVerts.size()-first==kTrailQuads*6) break;
+      auto a = p.trail[(oldest+i)%size];
+      const auto b = i+1<p.trailCount ? p.trail[(oldest+i+1)%size] : Projectile::TrailPoint{p.pos,p.life};
+      const float cutoff = p.life-kRibbonLife;
+      if(b.time<=cutoff || b.time<=a.time) continue;
+      if(a.time<cutoff) {
+        a.pos = a.pos+(b.pos-a.pos)*((cutoff-a.time)/(b.time-a.time));
+        a.time = cutoff;
+        }
+      const Float3 side = normalize(cross(b.pos-a.pos,camPos-(a.pos+b.pos)*0.5f))*2.f;
+      if(side.length()<1.f) continue;
+      const float aa = 0.55f*std::clamp((a.time-cutoff)/kRibbonLife,0.f,1.f);
+      const float ab = 0.55f*std::clamp((b.time-cutoff)/kRibbonLife,0.f,1.f);
+      const auto al = vertex(a.pos-side,0,aa), ar = vertex(a.pos+side,1,aa);
+      const auto bl = vertex(b.pos-side,0,ab), br = vertex(b.pos+side,1,ab);
+      partVerts.insert(partVerts.end(),{al,ar,br,al,br,bl});
+      }
+    }
+  if(partVerts.size()==first) return;
+  partBatches.push_back({trailRibbonSlot,true,true,first,partVerts.size()-first});
+  }
+
 void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
   rangedProjectiles(dt);
   if(rangedWeapon.kind==2 && heroSneaking) { ranged.shootQueued = ranged.reloadQueued = false; ranged.held = false; }
   if(!heroRangedDrawn()) {
+    ranged.lock = -1;
     if(ranged.phase!=RPhase::Off) {
       for(uint32_t id:ranged.raiseFx) particles.stop(id);
       ranged.raiseFx.clear();
@@ -464,6 +653,11 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
     float tp = 0; int who = -1; bool head = false;
     if(rayPerson(o,d,t,tp,who,head)) t = tp;
     ranged.pick = o+d*t;
+    if(ranged.lock>=0) {
+      Float3 point;
+      if(rangedLockedPoint(point)) ranged.pick = point;
+      else ranged.lock = -1;
+      }
     const Float3 hand = translationOf(A.ammoLocal*heroModel);
     const Float3 to = ranged.pick-hand;
     ranged.pickDist = to.length();
@@ -663,9 +857,11 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
       break;
       }
     }
-  // aiming: he looks where the camera looks (turned as when walking, 10 rad/s)
+  // Aim towards the lock or camera at the same turn rate as when walking (10 rad/s).
   if(ranged.cross) {
-    float d = in.camYaw-heroYaw;
+    const Float3 target = ranged.pick-heroAt;
+    const float aimYaw = ranged.lock>=0 ? std::atan2(target.x,target.z) : in.camYaw;
+    float d = aimYaw-heroYaw;
     while(d>kPi) d -= 2.f*kPi;
     while(d<-kPi) d += 2.f*kPi;
     heroYaw += std::clamp(d,-10.f*dt,10.f*dt);

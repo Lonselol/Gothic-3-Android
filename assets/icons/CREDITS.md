@@ -5,7 +5,14 @@
   (`android/assets/touch-icons`), autor: borsuczyna. Repozytorium jest na licencji MIT.
 - `sprint`: z forka [matixds99/OpenGothic-Android](https://github.com/matixds99/OpenGothic-Android),
   gałąź `touch-ui` (dodana tam).
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:92f7b2ff450ddf86cf38655dc41cb2a7726127bbbaf0991c887f4fda3c12f987 -->
+
+- `shoot`, `target`, `target_lock`: z [OpenGothic-Android](https://github.com/borsuczyna/OpenGothic-Android), identyczne z plikami z [gałęzi `touch-ui`](https://github.com/matixds99/OpenGothic-Android/tree/c394c6c986ca9ebef2fce8338e75c028e6323b59/android/assets/touch-icons) (MIT).
 - `finish`: nowa ikona czaszki wykonana dla portu (CC0).
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Kształty części ikon przypominają ikony Font Awesome Free; jeśli nimi są, obowiązuje też licencja CC BY 4.0
 (https://fontawesome.com/license/free).

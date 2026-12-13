@@ -17,6 +17,24 @@ int main() {
         !Dialogs::isStrayArenaLoadPrompt("Wczytano grę (3)") &&
         !Dialogs::isStrayArenaLoadPrompt("Opuściłeś arenę!"),"an unrelated game message was suppressed");
 
+  using namespace g3::rules;
+  check(rangedLockScore(1.f,3500.f)>rangedLockScore(0.95f,100.f),
+        "ranged lock did not prefer a target closer to the reticle");
+  check(rangedLockScore(0.8f,100.f)<0 && rangedLockScore(1.f,4001.f)<0,
+        "ranged lock admitted a target outside its cone or range");
+
+  check(ammoTrail("it_ammo_arrow",0)==AmmoTrail::Ribbon &&
+        ammoTrail("it_ammo_firearrow",0)==AmmoTrail::Fire &&
+        ammoTrail("it_ammo_magicbolt",0)==AmmoTrail::Magic &&
+        ammoTrail("it_ammo_poisonarrow",0)==AmmoTrail::Poison &&
+        ammoTrail("it_ammo_holybolt",0)==AmmoTrail::Holy &&
+        ammoTrail("it_ammo_explosivearrow",8)==AmmoTrail::Blast &&
+        ammoTrail("it_ammo_piercing",0)==AmmoTrail::Steel &&
+        ammoTrail("it_ammo_sharp",0)==AmmoTrail::Edge &&
+        ammoTrail("it_ammo_crushingbolt",0)==AmmoTrail::Dust &&
+        ammoTrail("it_ammo_arrow",4)==AmmoTrail::Poison,
+        "an ammo variant selected the wrong flight trail");
+
   check(!g3::rules::canPassTownGate(74),"gate admitted the hero below 75 reputation");
   check(g3::rules::canPassTownGate(75),"gate refused the hero at 75 reputation");
   check(g3::rules::canPassTownGate(100),"gate refused the hero at full reputation");
