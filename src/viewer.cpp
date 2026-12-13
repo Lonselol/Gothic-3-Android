@@ -6887,6 +6887,20 @@ int Viewer::crimeLevel(const std::string& town, int type) const {
   return 0;
   }
 
+std::string Viewer::gateTown(size_t npc) {
+  std::string town = world->npcEnclave(npc);
+  if(town.empty()) town = world->npcTown(npc);
+  if(town.empty()) return world->cityAt(world->npcPos(npc));
+  Float3 centre;
+  std::string key;
+  return world->townCentre(town,centre,&key) ? key : g3::lowerName(town);
+  }
+
+bool Viewer::hasGateReputation(const std::string& town) const {
+  const auto it = talkState.reput.find(town);
+  return it!=talkState.reput.end() && g3::rules::canPassTownGate(it->second);
+  }
+
 int Viewer::guardStatusOf(size_t npc) const {
   if(world==nullptr) return 3;
   auto it = talkState.nums.find("guard." + g3::lowerName(world->npcEntity(npc)));
@@ -6923,7 +6937,7 @@ void Viewer::guardContext(size_t npc, const std::string& owner) {
   Float3 gp;
   if(world->npcGuardPoint(npc,gp)) {
     st.guardStatus = guardStatusOf(npc);
-    st.guardPost   = st.guardStatus!=3;
+    st.guardPost   = st.guardStatus!=3 && !hasGateReputation(gateTown(npc));
     const float dx = heroPos.x-gp.x, dy = heroPos.y-gp.y, dz = heroPos.z-gp.z;
     st.guardHere = std::sqrt(dx*dx+dy*dy+dz*dz);
     auto gl = st.nums.find("guardlast."+lo);
@@ -7252,14 +7266,33 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
 void Viewer::sayAttackReasons(uint32_t target) {
   auto todo = std::move(attackSays);
   attackSays.clear();
-  if(!scriptDll) return;
   for(size_t n:todo) {
     if(n>=world->npcCount()) continue;
-    attackSaidAt[n] = Application::tickCount();
+    const auto reason = attackReasons.find(n);
+    const int attackReason = reason==attackReasons.end() ? 0 : reason->second;
+    const char* theftShout = attackReason==4 ? "DirtyThief" : attackReason==5 ? "HandsOff" : nullptr;
+    const uint64_t now = Application::tickCount();
+    if(theftShout) {
+      const auto last = attackSaidAt.find(n);
+      if(last!=attackSaidAt.end() && now-last->second<3000) continue;
+      }
+    if(!scriptDll) {
+      if(theftShout) {
+        attackSaidAt[n] = now;
+        playShout(world->npcVoice(n),theftShout,world->npcPos(n),long(n));
+        }
+      continue;
+      }
+    attackSaidAt[n] = now;
     scriptActs = true;
     int r = 0;
     const bool ok = scriptDll->callFunction("StartSayAttackReason",ScriptDll::npcHandle(n),target,0,r);
     scriptActs = false;
+    const bool spoke = std::any_of(scriptDll->did.begin(),scriptDll->did.end(),[](const std::string& action) {
+      return action.starts_with("StartSaySVM ") || action.starts_with("StartSay ");
+      });
+    if(theftShout && !spoke)
+      playShout(world->npcVoice(n),theftShout,world->npcPos(n),long(n));
     std::string d;
     for(auto& x:scriptDll->did) d += " [" + x + "]";
     if(world->onLog)
@@ -7309,7 +7342,12 @@ bool Viewer::pickPocket(size_t npc) {
           (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
       sayAttackReasons();
       }
-    else world->npcAttackHero(npc);
+    else {
+      world->npcAttackHero(npc);
+      attackReasons[npc] = 4;
+      attackSays.push_back(npc);
+      sayAttackReasons();
+      }
     return true;
     }
   std::string got;
@@ -7353,6 +7391,7 @@ void Viewer::scriptSelfTest() {
   std::string dir = dataDir;
   while(!dir.empty() && (dir.back()=='/' || dir.back()=='\\')) dir.pop_back();
   const std::string game = std::filesystem::path(dir).parent_path().string();
+  world->npcAttackReason = [this](size_t n) { auto it = attackReasons.find(n); return it==attackReasons.end() ? 0 : it->second; };
   ScriptDll::Host host;
   host.log           = log;
   host.guardStatus   = [this](size_t n) { return guardStatusOf(n); };
@@ -8058,16 +8097,15 @@ void Viewer::scriptSelfTest() {
     };
   // the fight of the port turns a person against someone: ZS_Attack's StartSayAttackReason with the reason the
   // scripts would have set (once per start: a crime judged just before said it already)
-  world->npcAttackReason = [this](size_t n) { auto it = attackReasons.find(n); return it==attackReasons.end() ? 0 : it->second; };
   world->attackStarted = [this](size_t n, int target, int reason) {
     if(!scriptDll || n>=world->npcCount()) return false;
     const uint64_t now = Application::tickCount();
     auto it = attackSaidAt.find(n);
     if(it!=attackSaidAt.end() && now-it->second<3000) return true;
-    // a reason the scripts gave (the talks' Attack Duel: 17, SendToArena: 18) stays while it fights the hero - the
+    // Keep GateGuard (10), Attack Duel (17) and SendToArena (18) while the NPC fights the hero. The
     // port's own guess (9 struck, 12 Enemy) does not take its place (Fix 831: the duel with Topork, watched by the
     // other orcs - HasAttackReasonToWatch 0x10010550 - instead of being joined)
-    if(auto k = attackReasons.find(n); k!=attackReasons.end() && (k->second==17 || k->second==18) && target<0 && (reason==9 || reason==12))
+    if(auto k = attackReasons.find(n); k!=attackReasons.end() && (k->second==10 || k->second==17 || k->second==18) && target<0 && (reason==9 || reason==12))
       reason = k->second;
     attackReasons[n] = reason;
     attackSays.push_back(n);
@@ -8735,31 +8773,47 @@ void Viewer::guardsUpdate() {
     const Float3 np = world->npcPos(i);
     auto dist = [](const Float3& a, const Float3& b) { const float x = a.x-b.x, y = a.y-b.y, z = a.z-b.z; return std::sqrt(x*x+y*y+z*z); };
     const float dGP = dist(heroPos,gp);
-    if(st==2) {
+    const std::string town = gateTown(i);
+    const bool admitted = hasGateReputation(town);
+    if(admitted && st!=0) {
+      talkState.nums["guard."+lo] = st = 0;
+      talkState.nums.erase("guardlast."+lo);
+      }
+    if(!admitted && st==2) {
       auto gl = talkState.nums.find("guardlast."+lo);
       if(gl!=talkState.nums.end() && dGP<float(gl->second)-80.f) {
+        attackReasons[i] = 10;   // record the breach even without a loaded script or when a shout is on cooldown
         world->npcAttackHero(i);
+        if(world->attackStarted) world->attackStarted(i,-1,10);
         if(world->onLog) world->onLog("guard " + who + ": attacks (past the second warning, " + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
                                       std::to_string(gl->second) + ")");
         continue;
         }
       }
     if(dist(np,heroPos)<500.f) {
-      if(st==0 && dist(np,gp)>dGP) {
+      if(town.empty() && st==0 && dist(np,gp)>dGP) {
         st = talkState.nums["guard."+lo] = 4;
         if(world->onLog) world->onLog("guard " + who + ": the hero is past it (Behind)");
         }
       talkState.place = world->cityAt(np);
       guardContext(i,who);
-      if(const g3::Info* in = D.important(who,talkState,items)) {
-        // (the same info not again within 20 s: an important info that stays open would begin the talk again and
-        // again the moment the last one ended)
+      if(const g3::Info* in = D.important(who,talkState,items); in!=nullptr && in->cond!=50 && in->cond!=51) {
         uint64_t& at = guardTalkAt[lo+"/"+in->name];
-        if(at!=0 && now-at<20000) continue;
-        at = now;
-        if(world->onLog) world->onLog("guard " + who + ": speaks to the hero (" + in->name + ", c" + std::to_string(in->cond) + ", status " + std::to_string(st) + ")");
-        talkBegin(i,world->npcTitle(i));
-        return;
+        if(at==0 || now-at>=20000) {
+          at = now;
+          if(world->onLog) world->onLog("guard " + who + ": speaks to the hero (" + in->name + ", c" + std::to_string(in->cond) + ", status " + std::to_string(st) + ")");
+          const bool warning = in->cond==26 || in->cond==27;
+          talkBegin(i,world->npcTitle(i),std::string(),Float3{},warning ? in : nullptr);
+          return;
+          }
+        }
+      if(!town.empty() && !admitted &&
+         (st==0 || (st==1 && talkState.guardHere<talkState.guardLast-80.f))) {
+        // Some gate guards have no warning dialogue in the installed data.
+        talkState.nums["guard."+lo] = st==0 ? 1 : 2;
+        talkState.nums["guardlast."+lo] = int(dGP);
+        printGameMessage(text("SVM_IDontTrustYou","Nie wiem, czy mogę ci ufać. Nie wejdziesz."),2);
+        playShout(world->npcVoice(i),"IDontTrustYou",np,long(i));
         }
       }
     else if(st!=0) {
@@ -9241,7 +9295,8 @@ void Viewer::talkBegin(size_t npc, const std::string& title) {
   talkBegin(npc,title,std::string(),Float3{});
   }
 
-void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& objOwner, const Float3& objPos) {
+void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& objOwner, const Float3& objPos,
+                       const g3::Info* guardWarning) {
   if(world==nullptr)
     return;
   if((npc!=SIZE_MAX || objOwner!=sleepBedOwner) && sleepStep==0) sleepBedOn = false;   // another talk: not in the bed
@@ -9297,7 +9352,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
   // theft, else LeaveMeAlone / AngryRefuse / GetLost); the zone of its working point political (GetZoneAttitudeToPlayer
   // 3) and owned by its side -> StartSayZoneRefuse (NoFriendOf<side> / NoFriendOfEnclave / DontDisturbMe / GetLost);
   // no infos -> StartSayRefuseTalk. A line said: no talk
-  if(npc!=SIZE_MAX && scriptDll) {
+  if(npc!=SIZE_MAX && scriptDll && guardWarning==nullptr) {
     int r = 0;
     scriptSaid.clear();
     scriptActs = true;
@@ -9313,7 +9368,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
       return;
       }
     }
-  const g3::Info* first = D.important(talk.owner,talkState,items);
+  const g3::Info* first = guardWarning!=nullptr ? guardWarning : D.important(talk.owner,talkState,items);
   const bool testTrade = npc!=SIZE_MAX && settings.test && !world->tradeGoods(npc).empty();
   if(first==nullptr && D.choices(talk.owner,talkState,items,testTrade).empty()) {
     if(world->onLog && D.has(talk.owner) && (!pester.count(npc) || Application::tickCount()-pester[npc].first>60000)) {
