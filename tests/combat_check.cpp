@@ -1375,6 +1375,13 @@ int main() {
     int with = 0; for(auto id:o) if(cs.view(id).token) ++with;
     expect(with==2,"two tokens");
     expect(cs.view(o[0]).token && !cs.view(o[2]).token,"the nearest have them");
+    FighterData pursuer; pursuer.name = "Orc0"; pursuer.team = 1; pursuer.hpMax = 200;
+    pursuer.tokenApproachRange = 240.f;
+    cs.setData(o[0],pursuer);
+    ob[0].p.z = 700.f;
+    cs.update(1.f/60.f);
+    expect(!cs.view(o[0]).token && cs.view(o[1]).token && cs.view(o[2]).token,
+           "a distant gate pursuer releases its attack turn to fighters near the hero");
   }
 
   std::printf("-- the push of a blow\n");

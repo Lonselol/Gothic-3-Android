@@ -342,6 +342,13 @@ class World {
         n.hostile = true; n.flee = 0; n.ally = false; n.militia = false; n.follow = 0; n.partyWaiting = false;
         }
       }
+    void           npcPursueGateIntruder(size_t i) {
+      npcAttackHero(i);
+      auto& n = npcs[i]; // caller has checked that this defender is alive and on its feet
+      leaveSeat(n);
+      n.zone = 0; n.chatWith = -1; n.action = 0; n.path.clear();
+      n.giveUpT = 0.f; n.giveUpFoe = combat::kNone;
+      }
     // The fight (src/combat, Fix 403): what the viewer gives of the hero each frame and gets back (hp, stamina)
     bool heroWeaponPoisoned = false;   // from HeroFight: the blows of the hero poison (AssessHit -> CanBePoisoned)
     int  heroHandDamageType = 2, heroHandUseType = 0;     // of the weapon in his hand (CanBePoisoned 0x1002d180)
