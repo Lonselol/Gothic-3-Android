@@ -11421,3 +11421,22 @@ std::string World::zoneTextAt(const Float3& p) const {
   }
 
 std::string World::heroZoneText() const { return zoneTextAt(heroAt); }
+
+// Fix 918: the town's own zone - the largest outdoor owned zone (Type 0, security 2+) the hero stands in (the Montera log: "NavZone 1
+// Edge", 43 points, 1299 m2 around the whole town). Its mean height is no limit (a town on a slope; only 1500 cm). Returns its city
+// ("" none)
+std::string World::heroTownZone() const {
+  long best = -1;
+  for(size_t i=0; i<ownerZones.size(); ++i) {
+    const auto& r = ownerZones[i];
+    if(r.type!=0 || r.security<2 || r.area<2.0e6f) continue;     // area in cm2: under 200 m2 is a yard, not the town or a district (Montera 1299, Geldern 481, Faring 240..956 m2; the yards 9..119)
+    if(heroAt.x<r.minX || heroAt.x>r.maxX || heroAt.z<r.minZ || heroAt.z>r.maxZ || std::fabs(heroAt.y-r.y)>1500.f) continue;
+    bool in = false;
+    for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {
+      const auto& A = r.poly[a]; const auto& B = r.poly[b];
+      if((A.z>heroAt.z)!=(B.z>heroAt.z) && heroAt.x<(B.x-A.x)*(heroAt.z-A.z)/(B.z-A.z)+A.x) in = !in;
+      }
+    if(in && (best<0 || r.area>ownerZones[size_t(best)].area)) best = long(i);
+    }
+  return best<0 ? std::string() : ownerZones[size_t(best)].city;
+  }
