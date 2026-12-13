@@ -8849,6 +8849,18 @@ void Viewer::guardsUpdate() {
   const uint64_t now = Application::tickCount();
   if(now<guardsAt) return;
   guardsAt = now+250;
+  // Fix 925: where a slow call of the guards goes (the first call took 24.7 s in the log): the sums of the parts, written at the end when the call took over 200 ms
+  struct GuardProf {
+    Viewer* v; std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+    uint64_t gate = 0, town = 0, other = 0; size_t guards = 0, calls = 0;
+    ~GuardProf() {
+      const uint64_t all = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count());
+      if(all>=200000 && v->world && v->world->onLog)
+        v->world->onLog("profile: guardsUpdate " + std::to_string(all/1000) + " ms: IsGateGuard calls " + std::to_string(calls) + " took " + std::to_string(gate/1000) +
+                        " ms, gateTown " + std::to_string(town/1000) + " ms, NPC with a guard point " + std::to_string(guards) + " (Fix 925)");
+      }
+    } prof{this};
+  auto usNow = []() { return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); };
   std::erase_if(gateFightReinforcements,[this](size_t n) { return !world->npcAlive(n) || !world->npcHostile(n); });
   // The raid is stored with the enclave state, so defenders encountered after loading also join it.
   const std::string raidPrefix = "gateraid.";
@@ -8863,6 +8875,7 @@ void Viewer::guardsUpdate() {
   const auto& D = world->dialogs();
   for(size_t i=0; i<world->npcCount(); ++i) {
     if(!world->npcHasGuardPoint(i)) continue;
+    ++prof.guards;
     Float3 gp;
     if(!world->npcGuardPoint(i,gp) || !world->npcAlive(i) || world->npcHostile(i)) continue;
     int st = guardStatusOf(i);
@@ -8872,7 +8885,9 @@ void Viewer::guardsUpdate() {
     bool gate = oursGate;
     if(scriptDll) {
       int r = 0;
+      const uint64_t g0 = usNow();
       if(scriptDll->callFunction("IsGateGuard",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r)) gate = r!=0;
+      prof.gate += usNow()-g0; ++prof.calls;
       const int key = int(i)*4 + (gate ? 2 : 0) + (oursGate ? 1 : 0);
       if(gateLogged.insert(key).second && world->onLog)
         world->onLog("scriptdll: IsGateGuard " + world->npcEntity(i) + " = " + std::to_string(gate ? 1 : 0) + " (Script_Game.dll, used; ours " +
@@ -8883,7 +8898,9 @@ void Viewer::guardsUpdate() {
     const Float3 np = world->npcPos(i);
     auto dist = [](const Float3& a, const Float3& b) { const float x = a.x-b.x, y = a.y-b.y, z = a.z-b.z; return std::sqrt(x*x+y*y+z*z); };
     const float dGP = dist(heroPos,gp);
+    const uint64_t g1 = usNow();
     const std::string town = gateTown(i);
+    prof.town += usNow()-g1;
     const bool admitted = hasGateReputation(town);
     if(admitted && st!=0) {
       talkState.nums["guard."+lo] = st = 0;
@@ -9494,6 +9511,8 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
   if(world==nullptr)
     return;
   if((npc!=SIZE_MAX || objOwner!=sleepBedOwner) && sleepStep==0) sleepBedOn = false;   // another talk: not in the bed
+  // Fix 925: no HUD notice over a dialogue ("Wczytano grę (4)" stayed on the screen of a talk after a load)
+  toast.clear(); toastUntil = 0;
   talk       = Talk{};
   talk.npc   = npc;
   talk.owner = npc==SIZE_MAX ? objOwner : world->npcEntity(npc);

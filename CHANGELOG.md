@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 925: (1) Napis „Wczytano grę (4)” zostawał na ekranie rozmowy (komunikat HUD rysowany nad dialogiem); początek rozmowy
+  czyści komunikat. (2) Z logu: pierwsze `guardsUpdate` po starcie trwało 24,7 s (`profile: slow part guardsUpdate took 24709 ms`),
+  to ta klatka-zawieszenie 17–25 s na początku gry; nowa linia `profile: guardsUpdate N ms: IsGateGuard calls .. took .. ms, gateTown ..`
+  rozbije czas na wywołania skryptu strażnika i obliczenie miasta. Strefy rozmów: `zone: talk with ...` w logu (Tangach, Uruk, Bufford)
+  wszędzie „none” - patrz odpowiedź.
 - Fix 923: Z logu: pierwsze okno gry miało `scripts_guards=47,5 ms` średnio i klatkę 25,7 s na starcie (`slow frame: 25684 ms (game, 4 s)`);
   seria klatek 200–280 ms w Monterze zbiega się z `xnav: way ... kept out of 800+ cells of NegZones (goal not reached, planned again)`
   (NPC szukają drogi do celów odległych o 9–15 km). Nowe linie `profile: slow part <nazwa> took N ms` wskażą, która część skryptów
