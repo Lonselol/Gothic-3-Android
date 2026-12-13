@@ -855,6 +855,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           if(mvT<=ac.fleeCheck) return Action::None;
           if(dist<=ac.fleeRange) {
             if(fleeLast<dist) { fleeLast = dist; mvT = 0; return Action::None; }
+            // Fix 919: the intruder out of the town's zone: the PC log shows them standing in WaitForFlee for ~6 s at a time with the hero
+            // in range and not moving (the Loop only for an instant, then WaitForFlee again), not chasing him - so it stays here
+            if(attackReason==11 && intruderGone) { fleeLast = dist; mvT = 0; return Action::None; }
             go(AM::Loop,"the foe does not run on");
             break;
             }

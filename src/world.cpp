@@ -11427,7 +11427,7 @@ std::string World::heroTownZone() const {
   long best = -1;
   for(size_t i=0; i<ownerZones.size(); ++i) {
     const auto& r = ownerZones[i];
-    if(r.type!=0 || r.security<2 || r.area<5.0e6f) continue;     // area in cm2: under 500 m2 is a yard, not the town (Montera: 1299 m2)
+    if(r.type!=0 || r.security<2 || r.area<2.0e6f) continue;     // area in cm2: under 200 m2 is a yard, not the town or a district (Montera 1299, Geldern 481, Faring 240..956 m2; the yards 9..119)
     if(heroAt.x<r.minX || heroAt.x>r.maxX || heroAt.z<r.minZ || heroAt.z>r.maxZ || std::fabs(heroAt.y-r.y)>1500.f) continue;
     bool in = false;
     for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {

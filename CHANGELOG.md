@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 919: Z logu z Montery: strefa miasta zadziałała (okrzyk, atak, po wyjściu przestają), ale atakujący po wyjściu bohatera wracali
+  do pościgu co sekundę (`WaitForFlee` → `Loop` → `Goto`). Teraz napastnicy z powodem 11 poza strefą stoją w `WaitForFlee`,
+  jak na PC (ok. 6 s na cykl, bez pościgu), i kończą atak dopiero, gdy bohater jest dalej niż 2000 cm. Próg strefy miasta obniżony
+  z 500 do 200 m2: Geldern ma strefę 481 m2, Faring 240–956 m2 (dzielnice), podwórka 9–119 m2.
 - Fix 918: Strefa miasta z wielokąta. Log ze stref Montery: miasto to największa zewnętrzna strefa z właścicielem (`NavZone 1 Edge`,
   typ 0, poziom 2, 1299 m2, 43 punkty). Intruz jest teraz bohaterem w tej strefie bez reputacji (bez nalotu), a nie po minięciu
   strażnika w promieniu 60 m od środka; wyjście ze strefy kończy reakcję i pościg (Fix 917). Wysokość strefy nie ogranicza
