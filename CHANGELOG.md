@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 912: Orkowie bez planu dnia (mniej niż dwa punkty: `OnProcessRoutine` ich nie obejmuje, zostają przy swoim zadaniu
+  tam, gdzie postawił ich plik świata, np. Topork) wracają po walce do domu. Fix 909 ustawiał im tylko ponowne
+  planowanie dnia, a `World::planDay` przerywał dla nich od razu, więc stali, gdzie skończyła się walka. Teraz po
+  `ZS_Attack_End` idą do `home` (z jego kierunkiem) zwykłym krokiem; log: `... no plan of the day: walks home; Fix 912`.
 - Fix 911: Poprawka do Fix 906. Gdy powalonego bohatera atakował ktoś z `HasAttackReasonToKill` (z `Script_Game.dll`, np.
   strażnicy po złamaniu zakazu wejścia do miasta), port puszczał ich walkę. Na PC taka walka kończy się
   `FinishingAttack` i bohater ginie (nagrania). Port nie ma `FinishingAttack` na bohaterze, więc daje jego skutek: bohater

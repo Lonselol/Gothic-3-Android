@@ -416,8 +416,25 @@ void World::routineAfterFight(size_t i, const char* why) {
   n.chatWith = -1; n.action = 0; n.walk = 2;
   n.task = n.rtnMain.empty() ? n.task : n.rtnMain;
   n.phase = -1;
+  // Fix 912: a person without a plan of the day (an orc with fewer than two points: OnProcessRoutine does not run for it,
+  // it stays at its task where the world file put it) goes back to that place: its home, with its yaw
+  const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+  const bool noPlan = n.e.kind=="orc" && points<2;
+  if(noPlan) {
+    n.target = n.home; n.targetYaw = n.homeYaw;
+    n.path.clear(); n.pathT = n.detourT = n.dayStuck = 0; n.dayStuckN = 0;
+    if(dx*dx+dz*dz<60.f*60.f) {
+      n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.turning = false;
+      placeNpc(n);
+      }
+    else {
+      n.walk = 1;
+      n.route = navRoute(n.pos,n.target);
+      n.routeAt = 0;
+      }
+    }
   if(onLog) onLog("routine: " + n.e.name + " " + why + ": ContinueRoutine, back to its place (" + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
-                  " cm from its home; Fix 909)");
+                  " cm from its home; " + (noPlan ? "no plan of the day: walks home; Fix 912)" : "Fix 909)"));
   }
 
 // The main states: which part, at which point

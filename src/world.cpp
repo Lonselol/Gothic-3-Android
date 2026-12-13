@@ -5392,13 +5392,16 @@ void World::planDay(Npc& n, float dt, bool near) {
   // at least two of the three points (or roaming/patrol points): the others stay where the world file put them,
   // at their task (ZS_Guard, ZS_Smith ...)
   const int points = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
-  if(n.e.kind=="orc" && points<2)
+  // Fix 912: such an orc has no plan of the day, but it still walks when something sent it somewhere (walk 1: back
+  // to its home after a fight, World::routineAfterFight)
+  const bool noPlan = n.e.kind=="orc" && points<2;
+  if(noPlan && n.walk!=1)
     return;
   // OnProcessRoutine (0x100afa70) picks a new destination only after the person has been on its destination
   // 2160 s (120 s in the test mode of the scripts) - read as seconds of the game: 36 minutes of the day (a guess
   // of the unit: Entity::GetTimeStampInSeconds)
   const bool settled = n.walk!=2 || n.arrivedHour<0.f || std::fmod(h-n.arrivedHour+48.f,24.f)>=0.6f;
-  if(ph!=n.phase && (n.phase<0 || settled)) {
+  if(!noPlan && ph!=n.phase && (n.phase<0 || settled)) {
     n.phase = ph;
     leaveSeat(n);
     routineReset(n,false);
