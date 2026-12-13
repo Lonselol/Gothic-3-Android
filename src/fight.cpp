@@ -1422,21 +1422,17 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // Fix 882: the hero down (AIMode 8): ZS_Attack_Loop of everyone fighting him ends in ZS_Attack_End. One with an
     // attack reason to kill (HasAttackReasonToKill) would finish him in the game (FinishingAttack, not in the port): Fix 906
     if(e.victim==hero) {
-      bool finishHero = false;
       for(auto& sl:slots) {
         if(cs->target(sl.id)!=hero) continue;
         auto& n = w.npcs[sl.npc];
         if(n.follow!=0) continue;
-        // Fix 911: one with HasAttackReasonToKill (Script_Game.dll) finishes him in the game: ZS_Attack_Loop -> FinishingAttack
-        // on the one lying (the PC recordings: a breach of a town gate ends with the hero dead). The port has no
-        // FinishingAttack on the hero, so the end is the same as its result: the hero is killed (heroKillPending: the
-        // next frame, not inside this callback). The others let go of the fight (Fix 882)
+        // Fix 914 (undoes Fix 911): on the PC a breach of a town gate (and the other fights against the hero) ends with the hero
+        // knocked down and the people back at their routines, not killed - the recordings of the user. So the port
+        // does not kill him even where HasAttackReasonToKill says so (its reading of the zone attitudes may differ from
+        // the game's); it only writes it down, and everyone lets go of the fight (Fix 882, 906)
         const bool kill = w.wouldFinishHero && w.wouldFinishHero(sl.npc);
-        if(kill && !finishHero) {
-          finishHero = true;
-          if(w.onLog)
-            w.onLog("fight: " + n.e.name + ": the hero down, HasAttackReasonToKill - FinishingAttack on the one lying: the hero is killed (Fix 911)");
-          }
+        if(kill && w.onLog)
+          w.onLog("fight: " + n.e.name + ": the hero down, HasAttackReasonToKill says yes (FinishingAttack, not in the port; on the PC he stays knocked down): it lets go of the fight (Fix 914)");
         n.hostile = false; n.fight = 0;
         cs->setTarget(sl.id,combat::kNone);
         cs->clearInput(sl.id);
@@ -1444,7 +1440,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         w.routineAfterFight(sl.npc,"ZS_Attack_End (the hero down)");   // Fix 909
         if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End, its fight is over (Fix 882)");
         }
-      if(finishHero) w.heroKillPending = true;
       }
     }
   void onKill(const combat::HitEvent& e) override {

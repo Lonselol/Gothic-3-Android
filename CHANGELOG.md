@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 914: Cofnięcie Fix 911. Na PC (nagrania: złamanie zakazu wejścia do miasta, strażnik, trzecie ostrzeżenie)
+  bohater zostaje powalony i wszyscy wracają do swoich rutyn, nikt go nie dobija. Port znów nie zabija bohatera, nawet gdy
+  `HasAttackReasonToKill` mówi tak (jego odczyt nastawienia stref może się różnić od gry); wszyscy kończą walkę (Fix 882,
+  906) i wracają do rutyny (Fix 909, 912). Log: `... HasAttackReasonToKill says yes ... it lets go of the fight (Fix 914)`.
 - Fix 913: Pierwsza klatka gry stała 17 s (log: `slow frame: 17473 ms (game, 8 s)`): wczytanie dróg (56 plików nawigacji,
   graf `NavigationMap.xnav` z 481 tys. połączeń) działało leniwie dopiero przy pierwszej trasie NPC. Teraz jest jednym
   z kawałków `World::warmUp` za ekranem wczytywania (jak miejsca miast i kolizje), więc gra zaczyna się płynnie, a

@@ -420,9 +420,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[częściowo]** Dobijanie leżących: port obsługuje `_AI_FinishingAttack` dla nieprzytomnego własnego celu NPC
   przy potwierdzonych powodach 12/13/19/20 (`HasAttackReasonToKill`, 0x100103b0) oraz akcję `FinishingAttack` (15).
   Powody 10/11 zależne od `GetZoneAttitudeToPlayer` pozostają **[dane]**.
-- **[nasze]** Fix 911: po powaleniu bohatera (`ZS_Unconscious`) ktoś z `HasAttackReasonToKill` zabija go w następnej klatce
-  (skutek `FinishingAttack` na PC); port nie ma samego `FinishingAttack` na bohaterze (`CanBeKilled` false), ani jego
-  animacji. Do usunięcia, gdy będzie prawdziwe dobijanie. Pozostali kończą walkę (Fix 882).
+- **[nasze]** Fix 914: po powaleniu bohatera (`ZS_Unconscious`) wszyscy, także z `HasAttackReasonToKill`, kończą walkę i wracają
+  do rutyny (na PC nikt go nie dobija, nagrania użytkownika). Port nie ma `FinishingAttack` na bohaterze; powód, dla którego
+  `HasAttackReasonToKill` wychodzi tu na tak (nastawienie stref?), nieustalony.
 - **[zgad]** Fix 906: wariant skóry twarzy NPC jest odrzucany, gdy jego alfa nie przypomina maski otworów na oczy
   obrazu bazowego (próg: różnica udziału przezroczystych tekseli > max(2 pkt, ½ udziału bazowego)). Prawdziwa reguła
   gry (jak wariant dostaje oczy i brodę) nieodczytana; sprawdzić w logu liniami `face variant` i `head part:`.
