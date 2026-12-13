@@ -5823,6 +5823,7 @@ void Viewer::paintHud(Painter& p) {
     if(world && world->onLog) world->onLog("arena: suppressed stray HUD toast: " + toast);
     toast.clear();
     }
+  if(!toast.empty() && Application::tickCount()>=toastUntil) toast.clear();   // Fix 926: an expired text must not come back when some code extends the time
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     const float left = float(toastUntil-Application::tickCount())/1000.f;
     const float a = std::clamp(left/0.6f,0.f,1.f);
@@ -6928,7 +6929,8 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
       for(auto& e:d->delivery)
         if(int i = world->npcByEntity(e); i>=0 && world->followMode(size_t(i))==3) world->setFollow(size_t(i),0);
     }
-  toastUntil = Application::tickCount()+3500;
+  // Fix 926: not a toast of its own - this line only extended the time of whatever text was left in `toast` ("Wczytano grę (4)"
+  // came back over every dialogue that changed a quest); the quest notice itself goes through printGameMessage above
   if(world->onLog) {
     world->onLog("quest " + quest + ": " + std::to_string(state));
     auto items = [this](const std::string& n) { return itemCount(n); };

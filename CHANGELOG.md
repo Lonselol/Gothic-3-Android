@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 926: Prawdziwa przyczyna napisu „Wczytano grę (4)” w rozmowach i na arenie: zmiana stanu zadania (`questSetStatus`) przedłużała czas
+  komunikatu (`toastUntil`), nie ustawiając jego tekstu, więc wracał ostatni tekst, który został w `toast` (po wczytaniu gry). Ta linia
+  usunięta, a wygasły tekst komunikatu jest czyszczony przy rysowaniu HUD (Fix 925 czyści go dodatkowo na początku rozmowy).
 - Fix 925: (1) Napis „Wczytano grę (4)” zostawał na ekranie rozmowy (komunikat HUD rysowany nad dialogiem); początek rozmowy
   czyści komunikat. (2) Z logu: pierwsze `guardsUpdate` po starcie trwało 24,7 s (`profile: slow part guardsUpdate took 24709 ms`),
   to ta klatka-zawieszenie 17–25 s na początku gry; nowa linia `profile: guardsUpdate N ms: IsGateGuard calls .. took .. ms, gateTown ..`
