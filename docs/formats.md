@@ -710,6 +710,10 @@ Czytnik: `src/g3/effects.h/.cpp`.
   Pozostałe polecenia, m.in. CreateDecal, Earthquake, KillEntity, ModifyEntity i TriggerEntity, nie są odtwarzane.
 - `gCEffectCommandSequence::Read` (Game.dll 0x10051a80) sortuje polecenia po `TimeOffset`; port odkłada dźwięk,
   głos i wyzwalacz muzyki do wskazanego czasu, a cząsteczki obsługują to samo przesunięcie.
+- `Script_Game.dll.c` potwierdza wywołania nazw efektów przez skrypty, m.in. `eff_magic_firespell_target_01`,
+  `eff_magic_icespell_target_01..03` i `eff_magic_icespell_burst_01..03`. Nie określa to działania poleceń
+  `SpawnEntity`; przesłany `Script.dll.c` potwierdza jedynie dostęp do `PSParticle::CoordinateSystem`. Do potwierdzenia
+  BoneName, CoordinateSystem i śledzenia emitera potrzebny jest kod `Engine.dll` oraz odpowiadające szablony VFX.
 
 **eCParticle_PS** (w `.tple` szablonu VFX): blok właściwości z nazwami jak w emiterach Unreal Engine (MaxNumParticles,
 ParticlesPerSecond, AutomaticSpawning, LifetimeRange, StartLocationShape, StartBoxLocation, StartSphereRadius,

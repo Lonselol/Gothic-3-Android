@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 902: Audyt efektów czarów na podstawie przesłanych `Script_Game.dll.c` i `Script.dll.c`: potwierdzone zostały
+  skryptowe wywołania efektów ognia i lodu oraz dostęp do właściwości `PSParticle::CoordinateSystem`. Uściślono
+  dokumentację, że te dekompilacje nie dowodzą wiązania `SpawnEntity` z kością. Wpis `[dane]` wskazuje polecenia
+  do odczytu `g3.efm` i szablonów VFX oraz wymagane logi; implementacja kości czeka na `Engine.dll` i dane `.pak`.
 - Fix 901: otwarcie skrzyni w wykrytej strefie właściciela ma awaryjną reakcję, gdy `Script_Game.dll` nie zgłosi
   świadka: właściciel w promieniu 10 m dostaje powód `UseInteractObject` i atakuje bohatera oraz wywołuje okrzyk.
 - Fix 900: dodano osobny przycisk z czaszką do dobijania. Pojawia się tylko przy aktywnym focusie na leżącym,

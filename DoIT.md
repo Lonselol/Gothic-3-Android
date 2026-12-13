@@ -615,8 +615,18 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   (`Perk_ResistHeat`/`ResistCold`). Ogień ze strzał bohatera jest od Fix 660, z broni wręcz od Fix 656.
 - **[brak]** Choroba (status 8): żadna broń nie ma jakości 0x2; drugi warunek `CanBeDiseased` (pole Entity +0x94
   zadającego) nieodczytany; skutki (regeneracja 1 zamiast 10, prędkość × `DAT_101075e0`) nie zrobione.
-- **[zgad]** Płonięcie: −5 życia co sekundę jak trucizna (tempo procesu 0x100b0360 nieodczytane), nigdy poniżej 1;
-  efekty ognia i lodu stoją w miejscu stóp postaci (kości efektu nie śledzone), bez dźwięku efektu.
+- **[częściowo]** `Script_Game.dll.c` potwierdza, że `FUN_1002d530` uruchamia `eff_magic_firespell_target_01`
+  dla trafionego celu, a `FUN_10058fd0` wybiera `eff_magic_icespell_target_01..03`; `FUN_10059160` zatrzymuje
+  efekt lodu i uruchamia odpowiadający mu `eff_magic_icespell_burst_01..03`. Nie potwierdza to jednak obsługi
+  tych efektów przez port ani ich parametrów z szablonów VFX.
+- **[dane]** Efekty statusowe nadal nie mają potwierdzonych czasów procesu (`−5 życia co sekundę` pozostaje
+  zgadywaniem). Po udostępnieniu `Engine.dll` sprawdzić proces/status i wiązanie `gCEffectCommandSpawnEntity`
+  (BoneName, CoordinateSystem, AutoKill, Offset); z danymi gry uruchomić
+  `python tools/probki.py efekty "Library/g3.efm" "Templates/VFX/.*" --data <katalog-Data>` (albo z `--list`,
+  by uzyskać nazwy) i `python tools/skan.py --data <katalog-Data> --only "(Library/g3.efm|Templates/VFX/)"`.
+  Oczekiwane logi portu: `fx: effect …` z nazwą
+  efektu oraz `fx: template …: particles …`; dla kości potrzebny jest dodatkowy jednorazowy log nazwy kości,
+  CoordinateSystem i transformu w chwili uruchomienia. Bez DLL / szablonów nie ustalać czasu, offsetu ani trajektorii.
 - **[zgad]** Zamrożenie trzyma bieżącą pozę zachwiania (port zaczyna reakcję na cios przed `AssessHit`), gra zamiast
   zachwiania od razu `ZS_Freeze`. Po rozmrożeniu NPC wraca do walki (gra: `ZS_Smalltalk_Partner_Loop`).
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –

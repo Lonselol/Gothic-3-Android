@@ -1760,6 +1760,10 @@ uruchamiają skrypty, odczytano z `Script_Game.dll`:
 
 - efekt startuje w punkcie kontaktu ostrza, a nie na encji broni (kość i `CoordinateSystem` polecenia
   `SpawnEntity` nie są stosowane, `Offset` tak);
+- `Script_Game.dll.c` potwierdza nazwy i wywołania efektów trafienia, ale nie implementację `SpawnEntity` w silniku.
+  Przesłany `Script.dll.c` udostępnia właściwość `PSParticle::CoordinateSystem`, nie kod wiązania efektu z kością;
+  odtworzenie pozycji i śledzenia wymaga `Engine.dll` oraz szablonów z `Templates/VFX`. Nie wyprowadzamy z tych
+  dwóch DLL semantyki układów ani transformu kości.
 - materiały broni nie są czytane: zakładamy metal, więc `metal_wood` nie występuje;
 - znaczenie właściwości `eCParticle_PS` jak w emiterach cząsteczek Unreal Engine, który ta klasa kopiuje nazwa w
   nazwę (DrawStyle 1 = mieszanie z alfą, 6 = dodawanie; FacingDirection 1 = góra wzdłuż lotu, 4 = normalna rzutowania,
