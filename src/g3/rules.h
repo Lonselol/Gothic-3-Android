@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <limits>
 
 // Rules of the game as its scripts compute them (Script_Game.dll, read with tools/dis.py; docs/formats.md).
@@ -113,6 +114,13 @@ inline constexpr float kClockFactorGuess = kClockFactor;   // (the name of Fix 6
 inline float gameSecondsToReal(float gameSeconds) { return gameSeconds/kClockFactor; }
 inline int   freezeGameSeconds(int blow) { return std::max(5,blow/20)*12; }
 inline constexpr int kBurnGameSeconds = 0x79;
+
+// The fallback theft witness is used when an owned AI zone was not read. The original theft perception uses
+// 10 m horizontally and a 3 m height window (DAT_10107588 / 300 cm in the port). The line of sight is checked
+// separately with World::raycast.
+inline bool theftWitnessRange(float dx, float dy, float dz) {
+  return dx*dx+dz*dz<=1000.f*1000.f && std::fabs(dy)<=300.f;
+  }
 
 // A blow of the hero (AssessHit, the hero hitting): the damage of the weapon x its hit multiplier (doubled at the
 // head), plus the bonus of the quality and of his skills, plus half his strength (half his dexterity with a bow).

@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 904: Naprawiono kradzież na otwartym terenie i w nocy: gdy brak rozpoznanej strefy AI, licznik przestępstwa
+  trafia do enklawy najbliższej żywej osoby lub miasta, a widoczny NPC w promieniu 10 m i 3 m wysokości
+  uruchamia reakcję Kradzież 3 jako fallback, nawet jeśli mapa stref komórki nie dała `IsBotheredByPlayerTheftOf`.
+  Dodano test zakresu świadka.
 - Fix 903: Audyt 08_dźwięk_pogoda_efekty potwierdził, że działające dźwięki, kroki, strefy wody, `PlayVoice`,
   `MusicTrigger`, opady i mapa efektów nie są uruchamiane ponownie. `gCEffectCommandSpawnEntity` ma teraz test
   parsera dla `TemplateEntity`, `BoneName`, `CoordinateSystem`, `AutoKill`, `Offset` i `TimeOffset`; log startu

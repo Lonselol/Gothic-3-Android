@@ -11,6 +11,10 @@ int main() {
     if(!ok) { std::fprintf(stderr,"%s\n",message); ++errors; }
     };
 
+  check(g3::rules::theftWitnessRange(999.f,299.f,0.f),"theft witness accepted inside 10 m");
+  check(!g3::rules::theftWitnessRange(1001.f,0.f,0.f),"theft witness not rejected beyond 10 m");
+  check(!g3::rules::theftWitnessRange(0.f,301.f,0.f),"theft witness not rejected beyond the height window");
+
   {
     auto b = g3::bookReading("bs_ancientwisdom",{0,0,0});
     check(b.series==0 && b.firstLine==0 && !b.exhausted,"ancient wisdom did not start with the Flood");

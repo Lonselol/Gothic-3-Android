@@ -6371,12 +6371,30 @@ void Viewer::theftCount(int amount, const std::string& what, long npc) {
   else {
     const long z = world->ownerZoneAt(heroPos);
     const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-    if(zz==nullptr || zz->security==0) {
-      log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + ": no AI zone with a SecurityLevel here, no crime");
-      return;
+    if(zz!=nullptr && zz->security>0) {
+      town  = zz->city.empty() ? world->cityAt(heroPos) : zz->city;
+      where = "zone " + zz->name + " of " + (zz->owner.empty() ? "?" : zz->owner) + ", SecurityLevel " + std::to_string(zz->security);
       }
-    town  = zz->city.empty() ? world->cityAt(heroPos) : zz->city;
-    where = "zone " + zz->name + " of " + (zz->owner.empty() ? "?" : zz->owner) + ", SecurityLevel " + std::to_string(zz->security);
+    else {
+      // Outside a house or a town guard zone the script may have no owned AI zone. Still keep the crime in the
+      // nearest enclave represented by a nearby living person; otherwise open-country theft has no enclave to notify.
+      std::string nearbyTown;
+      float best = 1000.f*1000.f;
+      for(size_t i=0; i<world->npcCount(); ++i) {
+        if(!world->npcAlive(i) || !world->npcPerson(i)) continue;
+        const Float3 p = world->npcPos(i);
+        const float dx = p.x-heroPos.x, dz = p.z-heroPos.z, d = dx*dx+dz*dz;
+        if(d>best) continue;
+        const std::string e = world->npcEnclave(i);
+        if(e.empty()) continue;
+        best = d;
+        Float3 c; std::string key;
+        nearbyTown = world->townCentre(e,c,&key) ? key : g3::lowerName(e);
+        }
+      town = nearbyTown;
+      if(town.empty()) town = world->cityAt(heroPos);
+      where = town.empty() ? std::string("open terrain, no AI zone") : std::string("nearby/open-terrain enclave ") + town;
+      }
     }
   if(town.empty()) {
     log("theft count (FUN_10060930): " + what + " x" + std::to_string(amount) + " (" + where + "): no enclave, no crime");
@@ -7065,6 +7083,34 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at) {
       (d.empty() ? std::string("nobody minds") : "did:" + d) +
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
   // (Fix 836: the count of the theft is FUN_10060930 of PS_Normal_Take - theftCount - not the witnesses)
+  if(witnesses==0) {
+    // Some .lrentdat/cell AI zones are not present or not fully resolved. If a living, nearby person can actually
+    // see the theft, give it the same crime reaction instead of silently doing nothing just because it is outdoors.
+    int fallback = 0;
+    for(size_t i=0; i<world->npcCount(); ++i) {
+      if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcPartyMember(i) ||
+         world->npcHostile(i) || world->npcFleeing(i)) continue;
+      const Float3 p = world->npcPos(i);
+      const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
+      const float dist = std::sqrt(dx*dx+dz*dz);
+      if(!g3::rules::theftWitnessRange(dx,p.y-heroPos.y,dz)) continue;
+      const Float3 o{p.x,p.y+135.f,p.z};
+      const Float3 q{heroPos.x,heroPos.y+135.f,heroPos.z};
+      const float dxv=q.x-o.x, dyv=q.y-o.y, dzv=q.z-o.z;
+      const float len=std::sqrt(dxv*dxv+dyv*dyv+dzv*dzv);
+      if(len<1.f) continue;
+      float hit=0;
+      if(world->raycast(o,{dxv/len,dyv/len,dzv/len},len,hit)) continue;
+      talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(i))] = 3;
+      world->addCrime(i,3);
+      world->npcAttackHero(i);
+      if(world->attackStarted) world->attackStarted(i,-1,3);
+      ++fallback;
+      log("theft fallback: " + world->npcEntity(i) + " saw " + it.name + " outdoors at " +
+          std::to_string(int(dist)) + " cm; reason Theft 3");
+      }
+    witnesses = fallback;
+    }
   if(witnesses>0) log("theft: " + it.name + " seen by " + std::to_string(witnesses));
   sayAttackReasons();
   }

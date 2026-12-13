@@ -871,6 +871,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[brak]** Rzemiosło: ruchy przy stanowiskach grają tylko bez broni w ręku (kolejny ruch przy zamknięciu okna: brak `End`), brak dźwięku stołu alchemicznego (kocioł: `sfx_ani_couldron_stir_*`, kamień: `sfx_inv_sharpen_*` – wybór wariantu zgadywany). Jakość: zrobione tylko ostrzenie (kamień); trucizna: zgadywane tempo −5 życia/s (od Fix 654 warunki `CanBePoisoned` jak w grze); okno wyboru broni zastąpione bronią w ręku lub najsilniejszą z plecaka, jakość per wpis a nie per sztuka (rozdzielenie stosów wymaga zmian w kilkunastu miejscach liczących przedmioty po nazwie: handel, wyposażenie, pasek; log `quality: … is a stack of N` ostrzega), receptury z jakością ≠ 0 blokowane.
 - **[nasz dodatek]** Fix 671: obserwowanie i wyrzucanie z domu tylko w prywatnych domach (wybór użytkownika). Reakcja
   na broń od Fix 875 działa wszędzie do 700 cm, jak w `Script_Game.dll` (0x1002f780).
+  Fix 904 dodaje fallback kradzieży na otwartym terenie: brak strefy AI nie usuwa przestępstwa, jeśli można
+  przypisać enklawę najbliższej osoby; widoczny żywy NPC w promieniu 10 m i 3 m wysokości uruchamia reakcję
+  Kradzież 3.
 
 ## Handel i używanie przedmiotów (Fix 674–677)
 
