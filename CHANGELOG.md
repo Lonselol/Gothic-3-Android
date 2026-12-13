@@ -12,6 +12,12 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 909: Po `ZS_Attack_End` (bohater powalony, rezygnacja z pościgu) NPC wraca na swoje miejsce. Port zostawiał stan
+  rutyny tam, gdzie walka go zostawiła (etap „na swoim punkcie”), więc pociągnięci do walki siadali i kontynuowali dzień
+  w miejscu, w którym stali (log: `ZS_HangAround_SitGround` zaraz po walce, bez żadnego `routine: ... to ...`). Teraz
+  rutyna jest opuszczana (punkt zwolniony, miejsce siedzące zwolnione) i plan dnia podejmowany od nowa
+  (`ContinueRoutine`, jak po rabowaniu ciała): idzie do swojego punktu albo do domu, gdy go nie ma. Log:
+  `routine: <NPC> ZS_Attack_End (...): ContinueRoutine, back to its place (N cm from its home; Fix 909)`.
 - Fix 908: Opcja „Skala interfejsu” obejmuje teraz także menu główne, menu pauzy, opcje (grupy i ustawienia), ekran
   „O projekcie” i okrągły przycisk powrotu. Litery i wiersze rosną o wybrany procent tak daleko, jak strona mieści się
   na ekranie (przy większej skali lista zaczyna się nieco wyżej); za szeroki napis zmniejsza się do szerokości

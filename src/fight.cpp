@@ -1436,6 +1436,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         cs->setTarget(sl.id,combat::kNone);
         cs->clearInput(sl.id);
         if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(sl.npc);
+        w.routineAfterFight(sl.npc,"ZS_Attack_End (the hero down)");   // Fix 909
         if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End, its fight is over (Fix 882)");
         }
       }
@@ -2430,6 +2431,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         cs.clearInput(s.id);
         b.active = false; b.mv = g3::rules::AttackMove::Loop;
         if(foeId==F.hero) setNpcLastFight(s.npc,3);
+        routineAfterFight(s.npc,"ZS_Attack_End (gave up the chase)");   // Fix 909
         if(onLog) onLog("fight: " + n.e.name + " ZS_Attack_End after giving up the chase of " + F.nameOf(foeId) + " (FUN_1001a4d0: AIMode 1, ContinueRoutine); it does not take it up again for 10 s (ours)");
         }
       if(!b.shout.empty()) { F.shout(s.id,b.shout); b.shout.clear(); }

@@ -2032,6 +2032,7 @@ class World {
     void                              routineDispatch(Npc& n, bool near);
     void                              routineStart(Npc& n, const char* sub, int point, bool near);
     void                              routineContinue(Npc& n, bool near, const char* why);
+    void                              routineAfterFight(size_t i, const char* why);   // Fix 909: ContinueRoutine after ZS_Attack_End: back to its place
     void                              routineGoto(Npc& n, int point, bool near);
     void                              routineHold(Npc& n, const char* left, const char* right);
     int                               routineNear(const Npc& n, int use) const;

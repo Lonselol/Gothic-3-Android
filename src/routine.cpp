@@ -401,6 +401,25 @@ void World::routineContinue(Npc& n, bool near, const char* why) {
   n.rtnStep = n.task=="ZS_Smith" && n.rtnStep>=5 ? 0 : n.rtnStep;
   }
 
+// Fix 909: ZS_Attack_End ends in ContinueRoutine (AIContinueRoutine, Game.dll 0x10164400): the person goes to the place of
+// its routine again. The port kept its routine state where the fight had left it (stage 2: "at its point"), so people
+// pulled away by a fight sat down and went on with their day on the spot where they stood. Now the routine is left
+// (the point freed, the seat left) and the plan of the day is taken up again (phase -1: SelectRoutineDestination - its
+// point, or its home when it has none), as ContinueRoutine does in the other places of the port (ransacking)
+void World::routineAfterFight(size_t i, const char* why) {
+  if(i>=npcs.size()) return;
+  Npc& n = npcs[i];
+  if(n.follow!=0 || n.down() || n.puppet || (!n.e.kind.empty() && n.e.kind!="orc")) return;
+  const float dx = n.home.x-n.pos.x, dz = n.home.z-n.pos.z;
+  leaveSeat(n);
+  routineReset(n,true);
+  n.chatWith = -1; n.action = 0; n.walk = 2;
+  n.task = n.rtnMain.empty() ? n.task : n.rtnMain;
+  n.phase = -1;
+  if(onLog) onLog("routine: " + n.e.name + " " + why + ": ContinueRoutine, back to its place (" + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
+                  " cm from its home; Fix 909)");
+  }
+
 // The main states: which part, at which point
 void World::routineDispatch(Npc& n, bool near) {
   const bool human = n.species==0 || (n.species<0 && n.e.kind.empty());
