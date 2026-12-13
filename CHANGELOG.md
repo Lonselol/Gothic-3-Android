@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 917: Intruzi tracą bohatera poza strefą. Log z PC: po wyjściu bohatera z miasta po okrzyku `Intruder` wszyscy atakujący
+  z powodem 11 przechodzą w `ZS_Attack_WaitForFlee` (stoją, bez pościgu), a gdy bohater jest dalej niż 2000 cm, kończą atak i
+  wracają do rutyny (wcześniej port nie porzucał pościgu z powodem 11 nigdy). Warunek DLL nie jest odczytany, port używa
+  `heroTownIntruder` (bohater poza strefą miasta) `[zgad]`.
 - Fix 916: Dwie rzeczy z testu w Monterze na PC. (1) Status Behind strażnika ustawia się też przy bramie miasta (wcześniej
   tylko bez miasta): po minięciu strażnika (bohater bliżej punktu straży niż on) strażnik nie zagaduje, a zagaduje tylko
   przed bramą, jak na PC. (2) Ślad w logu do odczytania prawdziwej strefy miasta: linie `zone: <miasto> outdoor zone ...`
