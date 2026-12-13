@@ -8812,8 +8812,24 @@ void Viewer::guardsUpdate() {
         // Some gate guards have no warning dialogue in the installed data.
         talkState.nums["guard."+lo] = st==0 ? 1 : 2;
         talkState.nums["guardlast."+lo] = int(dGP);
-        printGameMessage(text("SVM_IDontTrustYou","Nie wiem, czy mogę ci ufać. Nie wejdziesz."),2);
-        playShout(world->npcVoice(i),"IDontTrustYou",np,long(i));
+        talk = Talk{};
+        talk.npc = i;
+        talk.title = world->npcTitle(i);
+        talk.speaker = talk.title;
+        talk.text = g3::lowerName(world->gameLanguage())=="polish"
+                    ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
+                    : "Halt! We do not know if we can trust you. You may not enter.";
+        talk.focus = 1;
+        talk.dur = std::max(3.5f,playShout(world->npcVoice(i),"IDontTrustYou",np,long(i))+0.3f);
+        talk.speaking = talk.endNow = true;
+        talk.camA = std::atan2(heroPos.x-np.x,heroPos.z-np.z)+1.0f;
+        heroSpeed = 0;
+        sprintOn = false;
+        screen = Screen::Dialog;
+        world->npcFace(i,heroPos);
+        if(world->onLog) world->onLog("guard " + who + ": starts refusal dialogue for " + town +
+                                     " (reputation below 75, warning " + std::to_string(st==0 ? 1 : 2) + ")");
+        return;
         }
       }
     else if(st!=0) {
@@ -11693,20 +11709,37 @@ void Viewer::updateBookSpeech(float dt) {
 // talks), as StartSaySVM / _AI_SaySVM of the game play the facial animation of the sample (gCSVMManager::
 // FormatSampleName gives the name of the sample, the same for the sound and the lips)
 float Viewer::playShout(const std::string& voice, const std::string& keyIn, const Float3& at, long who, std::string* fileOut) {
-  if(world==nullptr || voice.empty())
+  if(world==nullptr)
     return 0.f;
   const std::string key = g3::lowerName(keyIn);    // the names of the files are matched in lower case
   const std::string pre = "svm_" + g3::lowerName(voice) + "_", tail = "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
   std::string file;
   // StartSayAargh names AARGH_00..02; a voice without those files says any of its AARGH ones (ours)
-  if(key.size()>3 && key[key.size()-3]=='_' && key[key.size()-2]=='0') {
+  if(!voice.empty() && key.size()>3 && key[key.size()-3]=='_' && key[key.size()-2]=='0') {
     file = playFrom(pre+key,tail,at,1.f,false,true);
     auto it = shoutFiles.find(pre+key);
     if(it!=shoutFiles.end() && it->second.size()==1 && it->second[0].empty())
       file = playFrom(pre+key.substr(0,key.size()-3),tail,at,1.f,false,true);
     }
-  else
+  else if(!voice.empty())
     file = playFrom(pre+key,tail,at,1.f,false,true);
+  if(file.empty() && sound && who>=0 && size_t(who)<world->npcCount() && (key=="dirtythief" || key=="handsoff")) {
+    // Some generic NPC templates have no Voice. Reuse the same line from a voice of their species and language.
+    const std::string prefix = world->npcSpecies(size_t(who))==5 ? "svm_orc_" : "svm_hum_";
+    const std::string marker = "_" + key;
+    for(const auto& sample:world->findFiles(marker)) {
+      if(!sample.starts_with(prefix) || !sample.ends_with(tail)) continue;
+      const auto atKey = sample.rfind(marker);
+      if(atKey<prefix.size()) continue;
+      const auto variant = sample.substr(atKey+marker.size(),sample.size()-tail.size()-atKey-marker.size());
+      if(!variant.empty() && (variant.size()<2 || variant.front()!='_' ||
+                             variant.find_first_not_of("0123456789",1)!=std::string::npos)) continue;
+      file = sample;
+      playFile(file,at,1.f,false);
+      if(world->onLog) world->onLog("theft voice fallback: " + world->npcEntity(size_t(who)) + " -> " + file);
+      break;
+      }
+    }
   if(fileOut!=nullptr) *fileOut = file;
   if(file.empty() || who==-2 || (who>=0 && size_t(who)>=world->npcCount()))
     return 0.f;
