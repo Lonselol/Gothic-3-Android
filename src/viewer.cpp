@@ -9022,21 +9022,34 @@ void Viewer::intruderUpdate() {
       if(world->onLog) world->onLog("intruder: " + town + ": the hero is in the town past the gate guards without the reputation - the people react (ZS_ReactToZone, Fix 915)");
       }
     size_t reacted = 0;
+    const bool firstTick = intruderSince[town]==now;   // Fix 931: on the first tick log who within 30 m was left out and why
+    std::string skipped;
+    auto skip = [&](size_t n, const char* why) {
+      if(!firstTick) return;
+      const Float3 np = world->npcPos(n);
+      const float ex = np.x-heroPos.x, ez = np.z-heroPos.z;
+      if(ex*ex+ez*ez>3000.f*3000.f || !world->npcPerson(n)) return;
+      skipped += " " + world->npcEntity(n) + "(" + why + ", align " + std::to_string(world->npcAlignment(n)) + ", town " + gateTown(n) + ")";
+      };
     for(size_t n=0; n<world->npcCount(); ++n) {
-      if(!world->npcAlive(n) || world->npcDefeated(n) || !world->npcPerson(n) || world->npcPartyMember(n) || world->npcHostile(n) || gateTown(n)!=town) continue;
+      if(!world->npcAlive(n) || world->npcDefeated(n)) continue;
+      if(!world->npcPerson(n) || world->npcPartyMember(n)) continue;
+      if(world->npcHostile(n)) { skip(n,"hostile"); continue; }
+      if(gateTown(n)!=town) { skip(n,"other town"); continue; }
       const Float3 np = world->npcPos(n);
       const float ex = np.x-heroPos.x, ez = np.z-heroPos.z;
       if(ex*ex+ez*ez>3000.f*3000.f) continue;
-      if(const auto at = intruderReactAt.find(n); at!=intruderReactAt.end() && now-at->second<10000) continue;
+      if(const auto at = intruderReactAt.find(n); at!=intruderReactAt.end() && now-at->second<10000) { skip(n,"cooldown"); continue; }
       bool guardSide = false;
       for(size_t g=0; g<world->npcCount() && !guardSide; ++g)
         if(world->npcHasGuardPoint(g) && gateTown(g)==town && world->npcAlignment(g)==world->npcAlignment(n)) guardSide = true;
-      if(!guardSide) continue;
+      if(!guardSide) { skip(n,"not the guards' side"); continue; }
       intruderReactAt[n] = now;
       world->npcZoneReact(n,2);
       ++reacted;
       }
     if(reacted>0 && world->onLog) world->onLog("intruder: " + town + ": " + std::to_string(reacted) + " people start ZS_ReactToZone (Fix 915)");
+    if(firstTick && !skipped.empty() && world->onLog) world->onLog("intruder: " + town + ": left out within 30 m:" + skipped + " (Fix 931)");
     ++it;
     }
   world->heroTownIntruder = !intruderTowns.empty();

@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 931: Diagnostyka intruza: przy pierwszym ticku w mieście log pisze, kto w promieniu 30 m został pominięty i dlaczego (wrogi, inne miasto,
+  odliczanie 10 s, nie strona strażników) wraz z wyrównaniem politycznym i miastem. Powód: w teście w Monterze reagowali tylko najemnicy, orkowie
+  przy Vareku nie. Bez zmiany zachowania. Nie sprawdzone w grze.
 - Fix 930: Pas (Fix 928/929) nie zadziałał w teście, więc zastąpiony kołem wg pomiaru użytkownika z PC: środek 16409 8225 20192, promień
   1850 cm ("jakieś 18,5 m", do miejsca, gdzie stoją strażnicy; faktycznie od środka do pozycji strażników jest ok. 19,5 m). Bohater w kole bez
   reputacji jest intruzem jak w wielokącie (łańcuch `ZS_ReactToZone`). Tylko Montera, `[nasze]`, nie z DLL. Nie sprawdzone w grze.
