@@ -3212,7 +3212,7 @@ void World::takeChestLoot(uint64_t id, std::vector<std::pair<std::string,int>> l
   chestLoot[id] = std::move(left);
   }
 
-bool World::takeItem(const Focus& f, g3::ItemTemplate& out) {
+bool World::takeItem(const Focus& f, g3::ItemTemplate& out, bool* dropped) {
   if(!f.valid || f.talk || f.corpse || f.chest || f.bookstand || f.anvil || f.shrine || f.boulder || f.use || f.bed)
     return false;
   auto ci = cells.find(f.cell);
@@ -3221,6 +3221,7 @@ bool World::takeItem(const Focus& f, g3::ItemTemplate& out) {
   auto& c  = ci->second;
   auto  it = c.items[f.item];
   out = *it.tmpl;
+  if(dropped) *dropped = it.dropped;
   taken.insert(it.id);
   landed.erase(std::remove_if(landed.begin(),landed.end(),[&](const LandedItem& l) { return l.id==it.id; }),landed.end());
   // the collision is built anew only when the item was part of it (solid, no fade distance): a whole rebuild of the
