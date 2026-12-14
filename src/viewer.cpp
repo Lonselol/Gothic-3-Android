@@ -1930,12 +1930,12 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     else if(up) {
       const int a = at(e.x,e.y);
       if(a>0 && a==menuPressed) {
-        if(screen==Screen::Trade && a>=5000 && a<5200 && world!=nullptr) {
+        if(screen==Screen::Trade && a>=kTradeTheirsAct && a<kTradeTheirsAct+100000 && world!=nullptr) {
           std::vector<std::string> list;
           for(auto& g:world->tradeGoods(tradeNpc))
             if(g3::lowerName(g.first)!="it_gold" && g.second>0)
               list.push_back(g.first);
-          const size_t k = size_t(a-5000);
+          const size_t k = size_t(a-kTradeTheirsAct);
           if(k<list.size()) {
             tradeSelected = list[k];
             tradeSelectedFromHero = false;
@@ -1944,11 +1944,11 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
             toastUntil = Application::tickCount()+1800;
             }
           }
-        else if(screen==Screen::Trade && a>=5200 && a<5300 && world!=nullptr) {
+        else if(screen==Screen::Trade && a>=kTradeMineAct && a<kTradeMineAct+100000 && world!=nullptr) {
           std::vector<std::string> list;
           for(auto& n:tradeSellable())
             if(itemCount(n)>0) list.push_back(n);
-          const size_t k = size_t(a-5200);
+          const size_t k = size_t(a-kTradeMineAct);
           if(k<list.size()) {
             tradeSelected = list[k];
             tradeSelectedFromHero = true;
@@ -2772,7 +2772,7 @@ void Viewer::menuAction(int a) {
     screen = Screen::Game;
     return;
     }
-  if(a>=5000 && a<5500 && screen==Screen::Trade && world!=nullptr) {
+  if(((a>=5000 && a<5500) || (a>=kTradeTheirsAct && a<kTradeMineAct+100000)) && screen==Screen::Trade && world!=nullptr) {
     tradeAction(a);
     return;
     }
@@ -2843,7 +2843,7 @@ void Viewer::menuAction(int a) {
     return;
     }
   if(a>=1000) {
-    // inventory: 1000 close, 1100+ tab, 1200+ entry, 1050/1051 scroll, 1400+ page of the side bar
+    // inventory: 1000 close, 1100+ tab, kInvEntryAct (100000)+ entry, 1050/1051 scroll, 1400+ page of the side bar
     if(a==1000)
       screen = Screen::Game;
     else if(a>=1100 && a<1200) { invTab = a-1100; invScroll = 0; invSel = -1; }
@@ -2952,8 +2952,8 @@ void Viewer::menuAction(int a) {
     else if(a>=1960 && a<1965) { docTab = a-1960; docSel = -1; docScroll = 0; }
     else if(a==1990) docScroll = std::max(0.f,docScroll-1.f);
     else if(a==1991) docScroll += 1.f;
-    else if(a>=1200 && a<1300)
-      invSel = a-1200;
+    else if(a>=kInvEntryAct && a<kInvEntryAct+100000)   // (Fix 1012) was 1200..1299: entries from the 101st on ran into
+      invSel = a-kInvEntryAct;                          // the buttons 1300+ (1316 "Do ręki"...) and could not be chosen
     else if(a==1050) invScroll = std::max(0.f,invScroll-1.f);
     else if(a==1051) invScroll += 1.f;
     return;
@@ -4210,7 +4210,7 @@ void Viewer::paintInventory(Painter& p) {
           right(fontSmall,14,std::to_string(e->count),X(x+cell-6),Y(y+cell-6),goldC);
         if(onBar>=0)
           put(fontSmall,13,std::to_string(onBar+1),X(x+5),Y(y+16),light);
-        menuItems.push_back({X(x),Y(y),cell*S,cell*S,1200+shown[size_t(k)]});
+        menuItems.push_back({X(x),Y(y),cell*S,cell*S,kInvEntryAct+shown[size_t(k)]});
         }
     // the scroll bar of the theme
     const float sx = vx+268, sw = 16;
@@ -13875,18 +13875,18 @@ void Viewer::tradeAction(int a) {
     toastUntil = Application::tickCount()+2500;
     return;
     }
-  // the cells: 5000+ the trader's things, 5200+ the hero's, 5300+ the trader's offer, 5350+ the hero's offer
-  if(a>=5000 && a<5200) {
+  // the cells (Fix 1012): kTradeTheirsAct+ the trader's things, kTradeMineAct+ the hero's (were 5000+/5200+, the hero's cut at 100), 5300+ the trader's offer, 5350+ the hero's offer
+  if(a>=kTradeTheirsAct && a<kTradeTheirsAct+100000) {
     std::vector<std::string> list;
     for(auto& g:goods) if(g3::lowerName(g.first)!="it_gold" && g.second-offered(0,g.first)>0) list.push_back(g.first);
-    const size_t k = size_t(a-5000);
+    const size_t k = size_t(a-kTradeTheirsAct);
     if(k<list.size()) addOffer(0,list[k],1);
     return;
     }
-  if(a>=5200 && a<5300) {
+  if(a>=kTradeMineAct && a<kTradeMineAct+100000) {
     std::vector<std::string> list;
     for(auto& n:tradeSellable()) if(itemCount(n)-offered(1,n)>0) list.push_back(n);
-    const size_t k = size_t(a-5200);
+    const size_t k = size_t(a-kTradeMineAct);
     if(k<list.size()) addOffer(1,list[k],1);
     return;
     }
@@ -14019,7 +14019,7 @@ void Viewer::paintTrade(Painter& p) {
                   int& scroll, int cellAct, int upAct, int side) {
     constexpr int cols = 5, rows = 5;
     const float cellW = (width-pad*0.20f)/float(cols), cellH = height/float(rows);
-    const size_t actionLimit = side==0 ? 200 : 100;
+    const size_t actionLimit = 100000;   // (Fix 1012: was 200 / 100 - the hero's things past the 100th were not shown)
     const int count = int(std::min(list.size(),actionLimit));
     const int maxScroll = std::max(0,(count+cols-1)/cols-rows);
     scroll = std::clamp(scroll,0,maxScroll);
@@ -14067,8 +14067,8 @@ void Viewer::paintTrade(Painter& p) {
     };
 
   const float gridY = panelY+panelH*0.235f, gridBottom = panelY+panelH*0.855f;
-  grid(traderX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,theirs,tradeScroll[0],5000,5401,0);
-  grid(heroX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,mine,tradeScroll[1],5200,5403,1);
+  grid(traderX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,theirs,tradeScroll[0],kTradeTheirsAct,5401,0);
+  grid(heroX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,mine,tradeScroll[1],kTradeMineAct,5403,1);
   const float goldY = panelY+panelH*0.90f;
   put(fontItem,18,"Złoto kupca",traderX+pad,goldY,head);
   centred(fontItem,18,traderGold>=0 ? thousands(traderGold) : "-",

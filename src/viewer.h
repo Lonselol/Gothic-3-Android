@@ -39,6 +39,10 @@
 // right half looks around. Desktop: the same with the mouse, plus W/A/S/D, Q/E and Shift.
 class Viewer final : public Tempest::Window {
   public:
+    static constexpr int kInvEntryAct = 100000;   // (Fix 1012) menu action of an inventory entry: + its index
+    static constexpr int kTradeTheirsAct = 200000, kTradeMineAct = 300000;   // (Fix 1012) trade cells: + index
+
+  public:
     Viewer(Tempest::Device& device, World* world, const Float3& start, float startYaw = 0);
     static constexpr int MaxFramesInFlight = 2;
     ~Viewer() override;
