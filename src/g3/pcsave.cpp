@@ -130,6 +130,15 @@ bool g3::readPcSave(const std::vector<uint8_t>& file, PcSave& out, std::string& 
       PcSave::Quest qu;
       qu.name   = str(n);
       qu.status = en(s);
+      // the activation time: long or float as written (its type in the table)
+      auto num = [&](const char* nm) -> float {
+        const Prop* pr = find(qb,nm);
+        if(pr==nullptr || pr->size!=4) return 0.f;
+        if(S[pr->type]=="float") { float f = 0; std::memcpy(&f,pr->data,4); return f; }
+        return float(i32(pr));
+        };
+      qu.day  = int(num("ActivationTime_Day"));
+      qu.hour = num("ActivationTime_Hour");
       if(!qu.name.empty()) out.quests.push_back(std::move(qu));
       }
     break;

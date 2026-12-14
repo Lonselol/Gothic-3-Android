@@ -212,7 +212,8 @@ class Viewer final : public Tempest::Window {
     // for the button, and the import (the hero made a port save saves/pc_import.sav, then loaded)
     std::string              pcSaveFile() const;
     bool                     importPcSave(std::string& why);
-    std::string              pcSaveSeen;          // pcSaveFile() when the files screen was last refreshed
+    std::string              pcSaveSeen;
+    Float3                   teleportTo;          // (Fix 989) where the last teleport put him          // pcSaveFile() when the files screen was last refreshed
     void                     resetGame();
     size_t                   loadTotal  = 0;
     float                    loadShown  = 0;           // progress drawn (follows the real one smoothly)

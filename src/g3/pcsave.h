@@ -15,7 +15,7 @@ namespace g3 {
 struct PcSave {
   struct Attrib { std::string tag; int value = 0; int max = -1; };             // gCAttribute / gCStat (max -1: none)
   struct Stack  { std::string guid; int amount = 1, quick = -1, slot = 0; bool learned = false; };  // gCInventoryStack
-  struct Quest  { std::string name; int status = 0; };                       // gCQuest_PS Name, gEQuestStatus
+  struct Quest  { std::string name; int status = 0; int day = 0; float hour = 0; };   // gCQuest_PS Name, gEQuestStatus, ActivationTime_Day/_Hour
   bool     heroFound = false;
   float    m[16] = {};                 // the hero's matrix (translation m[12..14])
   bool     placed = false;

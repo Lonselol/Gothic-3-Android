@@ -2291,6 +2291,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   heroHandDamageType = hf.damageType; heroHandUseType = hf.useType; heroHandQuality = hf.weaponQuality;
   F.heroBody.pos = heroPos;
   F.heroBody.ang = heroYaw;
+  const Float3 heroIn = heroPos;      // (Fix 989) a teleport during this update (a spell's script) is kept
 
   // the hero: his values (the viewer's stats, his weapon, his armour)
   combat::FighterData hd;
@@ -3087,8 +3088,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(heroFreezeLeft<=0.f || hv.state==combat::State::Dead) heroSetStatus("frozen",false,"its time is up (ZS_Freeze_Loop 0x10059160)");
       }
     }
-  heroPos = F.heroBody.pos;
-  heroYaw = F.heroBody.ang;
+  if(std::fabs(heroPos.x-heroIn.x)+std::fabs(heroPos.z-heroIn.z)<1.f) {
+    heroPos = F.heroBody.pos;
+    heroYaw = F.heroBody.ang;
+    }
+  else if(onLog) onLog("fight: the hero was put elsewhere during the update (a teleport): his fight body follows");
   if(const auto* r = cs.resources(F.hero)) { hf.hp = r->hp(); hf.sp = r->sp(); }
   if(F.puppet!=combat::kNone) {
     // the life of the form (StartTransform / EndTransform keep the proportion life / maximum): a change of D points

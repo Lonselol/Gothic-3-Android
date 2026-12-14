@@ -703,6 +703,14 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   if(world==nullptr)
     return;
   if(teleportArrive!=0) {
+    // (Fix 989) held at the place of the teleport while it loads: after a PC import the hero was found back at the
+    // place he cast from within 3 s (something of the frame wrote the old position back)
+    if(std::fabs(heroPos.x-teleportTo.x)+std::fabs(heroPos.z-teleportTo.z)>50.f) {
+      if(world->onLog) world->onLog("teleport: the hero was moved to " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.z)) +
+                                    " while the place loads - held at " + std::to_string(int(teleportTo.x)) + "," + std::to_string(int(teleportTo.z)));
+      heroPos = teleportTo;
+      placed  = false;
+      }
     // Fix 974: after a teleport the collision waits for the cells round the hero (each loaded cell near it made it be
     // built anew); at most 10 s
     const size_t left = world->pendingCellsNear(heroPos,3500.f);   // (the square of the collision: World::kColHalf)
@@ -4783,6 +4791,9 @@ bool Viewer::importPcSave(std::string& why) {
     const int v = q.status==1 ? 1 : (q.status==2 || q.status==7) ? 2 : q.status>=3 ? 3 : 0;
     if(v==0) continue;
     out << "quest=" << v << " " << q.name << "\n";
+    // the status of the game (gEQuestStatus) as SetStatus keeps it, and the time it began (the quest log lists by it)
+    out << "num=" << q.status << " qstatus." << g3::lowerName(q.name) << "\n";
+    out << "qbegan=" << std::max(1,q.day+1) << " " << q.hour << " " << q.name << "\n";
     ++quests;
     }
   out << "end=1\n";
@@ -5603,6 +5614,7 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   // was queued at the old place and fell silent with the hero gone
   world->shiftSoundsNear(heroPos,1500.f,Float3{p.x,p.y+100.f,p.z}-heroPos);
   heroPos   = Float3{p.x,p.y+100.f,p.z};
+  teleportTo = heroPos;
   placed    = false;
   fallSpeed = 0;
   teleportArrive = Application::tickCount();
@@ -11943,8 +11955,12 @@ void Viewer::paintFiles(Painter& p) {
   button(93,271,265,303,saving ? text("HUD_File_Save","Zapisz") : text("HUD_File_Load","Wczytaj"),2400,sel && (saving || used),false);
   button(93,319,265,351,text("HUD_File_Delete","Usuń"),2401,used,false);
   // (Fix 986, ours) the import of a PC savegame (saves/pc): only when loading
-  if(!saving)
+  if(!saving) {
+    // its own frame below the panel of the two (ours, in the look of the list's rows)
+    sprite(p,hud::stoneDark,X(85),Y(363),188*S,44*S,Color(0.20f,0.15f,0.11f,1.f));
+    sprite(p,hud::frameThin,X(85),Y(363),188*S,44*S,Color(0.85f,0.75f,0.58f,1.f));
     button(93,367,265,399,pcSaveSeen.empty() ? std::string("Import z PC (brak)") : "Import z PC",2402,!pcSaveSeen.empty(),false);
+    }
   button(462,682,562,714,text("HUD_Menu_Back","Wróć"),ActBack,true,true);
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     fontItem.setPixelSize(17*S);

@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 989: Teleport: bohater zostaje w miejscu teleportu, gdy świat się tam doczytuje – po imporcie zapisu z PC run
+  teleportu przenosiła do Silden, a po ok. 3 s bohater był z powrotem w Reddock (coś w tej samej klatce zapisywało
+  starą pozycję). Teraz port trzyma go w punkcie docelowym aż do wczytania (w logu `teleport: the hero was moved to …
+  - held at …`, gdy to wyłapie), a walka nie nadpisuje pozycji, którą zmienił teleport w trakcie jej kroku.
+- Fix 988: Import z PC: zadania – oprócz stanu także `qstatus` (jak `SetStatus`) i czas rozpoczęcia
+  (`ActivationTime_Day`/`_Hour`), z którego dziennik buduje listę; wcześniej zadania miały stan, ale nie było ich
+  w dzienniku. Przycisk „Import z PC” ma własną ramkę.
 - Fix 986: Import zapisu z PC, pierwszy etap [nasze]: w menu „Wczytaj grę” przycisk „Import z PC” bierze najnowszy
   zapis z `saves/pc` (`.g3savcpxdat` z Community Patcha albo `.g3savcpdat`), czyta z niego bohatera (`src/g3/pcsave.cpp`:
   rozpakowanie zlib, tablica napisów, bloki właściwości – postać z głosem `Player`) i robi z niego zapis portu
