@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 966: Dokumentacja: z raportu `skan.py` odczytano jedyną encję `gCMagicBarrier_PS` (Shape 0, Thickness 500, skrypty wejścia/wyjścia/dotyku) i zapisano w `DoIT.md`, czego jeszcze brakuje do jej wdrożenia. Bez zmian w kodzie.
 - Fix 965: Teleport: kamień, runa i zwój z czarem przenosiły w złe miejsce, bo szablon czaru po GUID był brany z pierwszego
   pliku, w którego nagłówku stał ten GUID (szablon pochodny ma w nagłówku też GUID bazowego). Teraz właściciel GUID-u to plik,
   w którym GUID stoi na miejscu własnego (to samo dla przedmiotów i startowego ekwipunku). Teleport idzie zwykłym rzucaniem

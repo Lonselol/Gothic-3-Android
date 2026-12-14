@@ -276,9 +276,12 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   na lądzie zwraca 0 (wartości chodu i biegu w `gECharMovementMode` nieodczytane), u ludzi zawsze 0.
 - **[zgad] Modyfikator atrybutów (Fix 865):** `GetModifier` atrybutu = suma ModAttrib noszonej biżuterii (port wlicza je
   do `attr.*`); modyfikatory z mikstur i perków port wlicza wprost do wartości bazowej.
-- **[dane] Bariera magiczna:** skrypty odczytane (Fix 847–855, `docs/walka.md`), ale port nie czyta encji
-  `gCMagicBarrier_PS` (`Shape`, `Thickness`, `OnEnterScript`, `OnLeaveScript`, `OnInScript`, `OnToucheBarrier`) ani granic
-  ich modeli. Potrzebne: w `skan.txt` (`python skan.py`) klasa `gCMagicBarrier_PS` – w jakich plikach i z jakimi wartościami.
+- **[dane] Bariera magiczna:** raport `skan.py` (Fix 966) pokazał **jedną** encję `gCMagicBarrier_PS` w całej grze: `Shape` 0
+  (`gEMagicBarrierShape`, jedyna wartość), `Thickness` 500, skrypty `OnEnterMagicBarrier` (0x1005ebb0: żywy, nie martwy – `eff_magic_barriere`),
+  `OnLeaveMagicBarrier` (0x1005ec90: `StopRuntimeEffect`), `OnInMagicBarrier` (0x10056a80, pusty) i `OnToucheBarrier` (0x1005ed60: żywy – `FullStop`,
+  `ZS_Stumble`, efekt `eff_touch_magic_barriere`). Leży przy Vangardzie (węzeł `g3_myrtana_city_vangard_magic_barrier_01_spg.node`). Port jej nie
+  czyta, bo brak jej pozycji i granic: potrzebna lista plików z tą encją (`python probki.py BARIERA "magic_barrier" --list`, wynik
+  `Download/lista_BARIERA.txt`) oraz jej pozycja i rozmiar modelu (pole `Shape` 0 – kształt, nie wymiary); do tego czasu bez implementacji.
 - **Zdarzenia silnika (Fix 847–855) – zostało:**
   - **[brak]** `OnResetPlayer` (zdarzenie `gCSession`, w porcie bez wyzwalacza), `OnCheatDefeat` (brak polecenia
     konsoli), `ZS_Land` (akcja 0x3c, `ZS_Talk` przy rozmowie), `IsFirstPersonCameraAllowed` (port bez kamery 1. osoby),
