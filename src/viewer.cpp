@@ -5228,7 +5228,10 @@ bool Viewer::magicTeleport(const g3::ItemTemplate& tmpl, const std::string& titl
 bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   if(world==nullptr || spell.size()<=4) return false;
   teleportAt = Application::tickCount();
-  const std::string place = spell.substr(4);
+  // bCString::Delete(0, 4) of the spell's entity name (Spl_Teleport_Ardea); the port's spell name may still carry the
+  // folder words of its file (magic_spells_teleport_spl_...): from "spl_" on, case ignored
+  const auto k = g3::lowerName(spell).find("spl_");
+  const std::string place = k!=std::string::npos ? spell.substr(k+4) : spell.substr(4);
   std::string key;
   if(auto u = place.find('_'); u!=std::string::npos) key = g3::lowerName(place.substr(u+1));
   Float3 p;

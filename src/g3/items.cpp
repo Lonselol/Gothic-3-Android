@@ -590,7 +590,11 @@ bool g3::loadSpellTemplate(const std::vector<uint8_t>& d, const std::string& fil
   if(auto sl = base.find_last_of("/\\"); sl!=std::string::npos) base = base.substr(sl+1);
   if(base.size()>5 && base.compare(base.size()-5,5,".tple")==0) base.resize(base.size()-5);
   // the name: the end of the file name after the folder words (Spells_Fire_Spl_Fireball -> Spl_Fireball)
-  const auto spl = base.find("Spl_");
+  // (case ignored: the names of the archives come in lower case - Fix 972, the teleport looked for
+  // "c_spells_teleport_spl_teleport_bensala")
+  std::string lb = base;
+  for(auto& ch:lb) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+  const auto spl = lb.find("spl_");
   out.name = spl!=std::string::npos ? base.substr(spl) : base;
   bool magic = false;
   static const char* hx = "0123456789abcdef";

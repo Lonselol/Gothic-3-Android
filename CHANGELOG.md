@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 972: Kamienie teleportu: przedmiot leżący w świecie dostaje szablon po nazwie swojej encji, a dopiero bez niej po modelu.
+  Wszystkie kamienie mają ten sam model, więc wcześniej każdy był `It_Teleport_AlShedim` i układały się w jeden stos (na PC
+  każdy osobno). Nazwa czaru do celu teleportu jest brana od `spl_` bez względu na wielkość liter: port szukał encji
+  `c_spells_teleport_spl_teleport_bensala` i bohater zostawał w miejscu.
 - Fix 971: Szablony po GUID: pliki szablonów usuniętych przez grę (`_deleted_` w nazwie) przegrywają z pozostałymi; miejsce
   własnego GUID-u w nagłówku nie decyduje, gdy dane go nie wyróżniają (w logu miejsca 1 i 2 po 6058). Wszystkie 80 wspólnych
   GUID-ów stało w plikach `_deleted_`, m.in. `_deleted_it_teleport_alshedim`.

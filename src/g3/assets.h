@@ -46,6 +46,7 @@ std::vector<std::string> loadLodList(const std::vector<uint8_t>& data);
 // (row-major, row vectors, translation in the last row - as stored by the game).
 struct PlacedObject {
   std::string mesh;
+  std::string name;                // Fix 972: the name of its entity (the u16 before its matrices; items: It_Teleport_BenSala)
   float       m[16];
   bool        vegetation = false;  // grass, herbs, small stones of eCVegetation_PS: drawn only nearby
   std::string effect;              // gCEffect_PS: the effect on it (eff_env_fire_campfire_02, eff_item_torch_01...)

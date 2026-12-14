@@ -627,6 +627,11 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
     while(xi<extras.size() && extras[xi].at<ents[i].first)
       ++xi;
     PlacedObject o;
+    {
+      uint16_t x = 0;
+      if(ents[i].first>=2) std::memcpy(&x,d.data()+ents[i].first-2,2);
+      if(x<S.size()) o.name = S[x];
+    }
     bool has = false;
     if(mi<meshes.size() && meshes[mi].first<next) {
       o.mesh = meshes[mi].second;

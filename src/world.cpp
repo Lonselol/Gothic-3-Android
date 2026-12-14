@@ -10939,6 +10939,19 @@ void World::loadCell(int64_t key, Cell& c) {
     if(!o.mesh.empty()) {
       auto it = itemsByMesh.find(g3::lowerName(o.mesh));
       if(it!=itemsByMesh.end()) {
+        // Fix 972: the template of its entity by its name (the teleport stones share one model: by the model all were
+        // the one template that model gave - It_Teleport_AlShedim, stacked as one); the model's when the name is none
+        if(itemsByNameIdx.empty())
+          for(auto* m:{&itemsByMesh,&itemsByGuid}) for(auto& [k,t]:*m) itemsByNameIdx.emplace(g3::lowerName(t.name),&t);
+        const g3::ItemTemplate* tmpl = &it->second;
+        if(!o.name.empty()) {
+          auto byName = itemsByNameIdx.find(g3::lowerName(o.name));
+          if(byName!=itemsByNameIdx.end() && byName->second!=tmpl) {
+            if(onLog && itemNameLogged.insert(g3::lowerName(o.name)).second)
+              onLog("item " + o.name + ": its own template (the model " + o.mesh + " gives " + it->second.name + ")");
+            tmpl = byName->second;
+            }
+          }
         // an item: not when it was taken; remember which instance it is
         // the same number in every build (saved games keep it): FNV-1a of the model, then the place
         uint64_t id = 1469598103934665603ull;
@@ -10951,7 +10964,7 @@ void World::loadCell(int64_t key, Cell& c) {
         const size_t before = c.instances.size();
         addObject(c,o.mesh,o.m);
         if(c.instances.size()>before)
-          c.items.push_back({before,&it->second,Float3{o.m[12],o.m[13],o.m[14]},id});
+          c.items.push_back({before,tmpl,Float3{o.m[12],o.m[13],o.m[14]},id});
         continue;
         }
       const size_t before = c.instances.size();

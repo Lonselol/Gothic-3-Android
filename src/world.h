@@ -2294,6 +2294,9 @@ class World {
     struct LocationSum { double x = 0, y = 0, z = 0; size_t n = 0; };
     std::unordered_map<std::string, LocationSum> locationSums;
     std::unordered_map<std::string, g3::ItemTemplate> itemsByMesh;   // lower case model name -> item
+    // Fix 972: lower case template name -> item (built after loadItems): a world item by the name of its entity
+    std::unordered_map<std::string, const g3::ItemTemplate*> itemsByNameIdx;
+    std::unordered_set<std::string> itemNameLogged;
     g3::StringTable                   strings;
     std::string                       language = "Polish";
     Dialogs                           talks;
