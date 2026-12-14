@@ -114,7 +114,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   - `ZS_Guard_Loop`: broń z szablonu `FUN_1000b120`, akcja 122;
   - percepcja wobec innych postaci (ofiara, wróg, ucieczka) poza czarami – walka portu wiąże wrogość z bohaterem
     (`docs/walka.md`, „Rutyny, drużyny NPC, komentarze”).
-- **[zgad] Fix 957–961:** tekst komentarza (`StartComment`) nie jest wyświetlany; lista informacji osoby bez informacji
+- **[zgad] Fix 957–961:** lista informacji osoby bez informacji
   PC_Hero; `ZS_Lee_Teleport` bez ruchu rzucania i przedmiotu w ręce (tylko teleport gracza); `ZS_FollowNPC` biegnie
   ponad 600 cm (argumenty `_AI_Goto_Ext` nieodczytane); `ZS_TravelToDestination` liczy cel jak rutyna dnia.
 - **[zgad] Rutyny dnia (Fix 820–827, `src/routine.cpp`):**

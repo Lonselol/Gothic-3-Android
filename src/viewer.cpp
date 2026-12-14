@@ -2381,6 +2381,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="videos")  settings.videos  = std::clamp(v,0,1);
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
+    if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
     if(k=="difficulty") settings.difficulty = std::clamp(v,0,2);
     if(k=="quality")  settings.quality  = std::clamp(v,-1,3);
     if(k=="bright")   settings.bright   = std::clamp(v,0,4);
@@ -2428,6 +2429,7 @@ void Viewer::saveSettings() const {
       << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
       << "altbalance=" << settings.altBalance << "\n"
+      << "partyteleport=" << settings.partyTeleport << "\n"
       << "difficulty=" << settings.difficulty << "\n"
       << "quality=" << settings.quality << "\n"
       << "bright="  << settings.bright  << "\n"
@@ -2519,7 +2521,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport,
+  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport,
   ActOptGroup = 100      // + the group (5 of them): before, the next action after it was taken for a group
   };
 }
@@ -2890,6 +2892,7 @@ void Viewer::menuAction(int a) {
       }
     case ActVideos:   settings.videos  = 1-settings.videos; saveSettings(); break;
     case ActAltBalance: settings.altBalance = 1-settings.altBalance; saveSettings(); break;
+    case ActPartyTeleport: settings.partyTeleport = 1-settings.partyTeleport; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
     case ActConsole:  openConsole(); conBack = Screen::Game; break;
     case ActHints:    settings.hints   = 1-settings.hints; saveSettings(); break;
@@ -5261,8 +5264,10 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   if(world->onLog) world->onLog(std::string("teleport (") + by + "): " + spell + " -> " + place + (ok ? " at " + std::to_string(int(p.x)) + "," +
                                 std::to_string(int(p.y)) + "," + std::to_string(int(p.z)) : std::string(": the place not found in the world files")));
   if(!ok) return false;
-  // MagicTeleport: the members of the party stay behind
-  for(size_t i=0; i<world->npcCount(); ++i) {
+  // MagicTeleport: the members of the party stay behind - unless the option says they go along (Fix 975, ours): then they
+  // stay in the party and the port puts them beside the hero once they are out of his sight (as any member left far)
+  if(settings.partyTeleport && world->onLog) world->onLog("teleport: the party goes along (option, Fix 975)");
+  for(size_t i=0; i<world->npcCount() && !settings.partyTeleport; ++i) {
     if(!world->npcPartyMember(i) || !world->npcAlive(i)) continue;
     const std::string lo = g3::lowerName(world->npcEntity(i));
     auto it = talkState.nums.find("partytype."+lo);
@@ -11876,6 +11881,7 @@ void Viewer::paintMenu(Painter& p) {
             item(std::string("Doba: ")+day[settings.day],y,ActDay); y += dy;
             item(std::string("Wskazówki: ")+(settings.hints ? "włączone" : "wyłączone"),y,ActHints); y += dy;
             item(std::string("Alternatywny balans: ")+(settings.altBalance ? "włączony" : "wyłączony"),y,ActAltBalance); y += dy;
+            item(std::string("Drużyna przy teleporcie: ")+(settings.partyTeleport ? "idzie z bohaterem" : "zostaje (jak w grze)"),y,ActPartyTeleport); y += dy;
             {
               // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
               static const char* diffKey[] = {"HUD_Difficulty_Easy","HUD_Difficulty_Medium","HUD_Difficulty_Hard"};

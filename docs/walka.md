@@ -4821,7 +4821,7 @@ Port:
   przywódcę w danych – pokaże log.
 - Fix 961 informacje: `Dialogs::hasImportantInfo` / `commentInfo`, wiązania interpretera, `ZS_Talk` z percepcji otwiera
   rozmowę (`talkBegin`), komentarz gra `Viewer::commentUpdate` (głos, usta, polecenia, na końcu powiedziana).
-  **[nasze]** tekstu komentarza nie wyświetlamy (gdzie gra go pisze – nieodczytane). **[zgad]** lista informacji osoby
+  Tekstu komentarza nie wyświetlamy – na PC też go nie ma (potwierdził użytkownik). **[zgad]** lista informacji osoby
   bez informacji PC_Hero (gra bierze ją z mapy według nazwy, `FUN_101d0e90` dwa razy).
 - **Nie przeniesione:** reakcje percepcji wobec innych postaci (atak na ofiarę, ucieczka od innego NPC) poza czarami.
   Walka portu wiąże wrogość z bohaterem (`Npc::hostile`); bez osobnego wroga-postaci łowca po polowaniu zaatakowałby

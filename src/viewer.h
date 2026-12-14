@@ -586,6 +586,8 @@ class Viewer final : public Tempest::Window {
       int effects  = 2;    // the game's slider Bloom: 0 off, 1 Bloom (IP_HDRI.fx PS_Bloom), 2 HDR (PS_HDRIBloom)
       // ours: the size of the windows of the game (the choices of a talk, its lines, the files screen) 100, 115, 130, 150 %
       int uiScale  = 0;
+      // Fix 975 (ours, as mods of the game do): 1 - the party goes along with a teleport (the game: they stay and wait)
+      int partyTeleport = 0;
       } settings;
     float uiK() const { static const float k[] = {1.f,1.15f,1.3f,1.5f}; return k[std::clamp(settings.uiScale,0,3)]; }
     float drawDistance() const { return settings.distance==0 ? 30000.f : settings.distance==1 ? 45000.f : 60000.f; }
