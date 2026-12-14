@@ -30,9 +30,8 @@ Sprawdzone w kodzie i changelogu poprawki względem starszych list:
 - ochrona bohatera przed ogniem, lodem i błyskawicami jest uwzględniana (Fix 894);
 - NPC używa mikstur leczenia podczas walki (Fix 887).
 
-Poniższe sekcje zachowują ustalenia historyczne i wymagają sprawdzenia przed użyciem. Nowe, ograniczone prompty
-znajdują się w `docs/prompty/aktualne/`; każdy każe najpierw porównać wskazany zakres z aktualnym kodem, `DoIT.md`
-i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest już zrobiona, ani zgadywać stałych.
+Poniższe sekcje zachowują ustalenia historyczne i wymagają sprawdzenia przed użyciem: przed poprawką porównać wpis z
+aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować pozycji, która jest już zrobiona, ani zgadywać stałych.
 
 - **[częściowo] Magia – dalsze części (Fix 691–699 dały rzucanie z paska, pociski, `MagicInstant`, przywołania i czary obszarowe;
   Fix 744–757 `CanCast` (z `Spl_AnimalForm` i `Spl_DuskToDawn`), PowerCast przez przytrzymanie, `PS_Magic_Reload`, `FlameSword`, mgłę, światło,
@@ -99,7 +98,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   NPC zrobione w Fix 954 (powód ataku `Enemy` zgadywany), nakładki animacji łuku NPC jako górna część ciała (grane jako cały ruch), strzała
   na cięciwie NPC, uniki celu przed strzałą, stan animacji 15 (`FAI_Active` 0x1004ee00), `ZS_Attack_Cast` czeka na zatrzymanie
   celu. **Zgadywane:** test `CanEvade` (promień 100 cm zamiast siatki nawigacji), tempo wywołań (0,1 s), prędkość kroków wstecz
-  i na boki bez ruchu w nazwie (150), HitMultiplier strzału NPC (1), lot strzały NPC (jak bohatera), mnożnik sprintu 1,4 gdy
+  i na boki bez ruchu w nazwie (150), lot strzały NPC (jak bohatera; HitMultiplier od Fix 964 z szablonu strzały, `_AI_Shoot` go nie ustawia, a bez wartości w szablonie 1 – zgadywane), mnożnik sprintu 1,4 gdy
   szablon nie podaje, początek zegara gry, 10 s przerwy po porzuceniu celu, cios wstawania (`getUpBlow`: zwykły `Attack`
   na początku drugiego ruchu wstawania, jeśli cel w zasięgu i łuku; test silnika `_AI_GetUpAttack` w `Game.dll` nieczytany),
   promień i czas mgły dla NPC (1000 cm, 20 s bez bonusu `FUN_100580c0`), cel czaru obszarowego NPC (pozycja celu), czy łuk
@@ -748,6 +747,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   ruchy gra `_AI_HoldInventoryItems`, nieodczytane. Łuk: `Reload_Begin` (bez strzały) + `Reload_End` (ze strzałą).
 - **[nasze]** Punkt celowania szukany od miejsca promienia kamery obok bohatera, najdalej 200 m; trafiony daleko NPC
   zostaje w walce 30 s do 95 m (walka portu bierze tylko bliskich).
+- **[dane]** Miasta i zdarzenia (prompt 07): `gCMagicBarrier_PS` (patrz wyżej, potrzebny raport `skan.py`), `OnResetPlayer`, `OnCheatDefeat`, `ZS_Land`, `OnExit_Gorn` – bez raportu i nowych ustaleń z DLL nic nie dodano (Fix 964).
 - **[brak]** Kamera celowania (tryb 2 w `PS_Ranged`), animacja cięciwy (`StartPlayAni` na przedmiocie łuku), dźwięki
   strzału poza efektem `eff_ani_fight_bow_shoot_01`, skradanie z łukiem/kuszą (`PS_Ranged_Sneak`,
   `PS_Ranged_CrossBowSneak_Loop`), skok z łukiem (`PS_Ranged_Jump`), klawisz przeładowania (0x27) na ekranie.

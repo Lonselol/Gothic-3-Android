@@ -1809,7 +1809,11 @@ void World::npcShoot(size_t i, const char* why) {
   const Float3 target = fv(F.cs->view(foe).pos)+Float3{0,110.f,0};
   const Float3 eye = n.pos+Float3{0,150.f,0};
   const auto& c = rangedConst;
-  const float speed = 1.f*c.shootVelocity*100.f;
+  // _AI_Shoot (0x1004a710) sets no HitMultiplier: the dropped arrow keeps the DamageHitMultiplier of its own template (1 when the template
+  // has none - GUESSED), Shoot gives ShootVelocity = HitMultiplier x constant; PathStyle 0 for a person (2 is the player's)
+  const float mult = ammo && ammo->hitMultiplier>0.f ? ammo->hitMultiplier : 1.f;
+  const bool multRead = ammo && ammo->hitMultiplier>0.f;
+  const float speed = mult*c.shootVelocity*100.f;
   Float3 flat{target.x-eye.x,0,target.z-eye.z};
   const float dist = flat.length();
   const float flight = dist/std::max(1.f,speed);
@@ -1822,7 +1826,7 @@ void World::npcShoot(size_t i, const char* why) {
   p.pos = eye+dir*60.f;
   p.dir = dir;
   p.vel = dir*speed;
-  p.mult = 1.f;
+  p.mult = mult;
   p.damage = (ammo ? ammo->damage : 0)+n.rangedDamage;
   p.damageType = ammo && ammo->damageType>0 ? ammo->damageType : 3;
   p.useType = ammo ? ammo->useType : 4;
@@ -1832,7 +1836,7 @@ void World::npcShoot(size_t i, const char* why) {
   if(onLog)
     onLog(std::string("fight: ") + n.e.name + " " + why + ": _AI_Shoot (0x1004a710) " + p.name + " from " + n.rangedName + " at " + F.nameOf(foe) + ", " +
           std::to_string(int(dist)) + " cm, DamageAmount " + std::to_string(ammo ? ammo->damage : 0) + " + " + std::to_string(n.rangedDamage) + " = " + std::to_string(p.damage) +
-          ", HitMultiplier 1 (GUESSED), ShootVelocity " + std::to_string(int(speed)) + " cm/s, " + std::to_string(n.ammo) + " left (_AI_Reload 0x1004a4f0 holds the next one)" + (p.mesh ? "" : ", model missing"));
+          ", HitMultiplier " + std::to_string(mult).substr(0,4) + (multRead ? " (template DamageHitMultiplier)" : " (template has none: 1, GUESSED)") + ", PathStyle 0, quality " + std::to_string(p.quality) + ", ShootVelocity " + std::to_string(int(speed)) + " cm/s, " + std::to_string(n.ammo) + " left (_AI_Reload 0x1004a4f0 holds the next one)" + (p.mesh ? "" : ", model missing"));
   }
 
 // _AI_Cast of ZS_Attack_Cast (0x10019990): a spell of a person goes at its foe. The mana of an NPC: GetMana (FUN_10035d40) gives a

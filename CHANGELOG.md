@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 964: Walka dystansowa NPC: `_AI_Shoot` (0x1004a710) nie ustawia `HitMultiplier` – strzała NPC bierze go z szablonu (prędkość = mnożnik × `ShootVelocity`), dotąd stałe 1; log podaje źródło wartości i `PathStyle 0`. Usunięto folder `docs/prompty` (zbędne prompty). Miasta/zdarzenia: bez zmian, braki oznaczone `[dane]` w `DoIT.md`. Kompiluje się, w grze nie sprawdzone.
 - Fix 963: Księga zaklęć i zdolności: najechanie wskaźnikiem na wpis pokazuje jego opis bez stuknięcia (`Viewer::skillHover`; stuknięcie nadal
   zaznacza, drugie stuknięcie rzuca); wyuczone zaklęcia kolorowe (czerwone tło), niewyuczone szare (Fix 962). Kompiluje się, w grze nie sprawdzone.
 - Fix 962: Księga zaklęć: zaklęcie niewyuczone ma szary obrazek (`<ikona>_grey` z g3.igl, jak przy zdolnościach), wyuczone kolorowy – na PC

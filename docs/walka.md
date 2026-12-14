@@ -4813,3 +4813,10 @@ Port:
 - **Nie przeniesione:** reakcje percepcji wobec innych postaci (atak na ofiarę, ucieczka od innego NPC) poza czarami.
   Walka portu wiąże wrogość z bohaterem (`Npc::hostile`); bez osobnego wroga-postaci łowca po polowaniu zaatakowałby
   gracza.
+
+## Strzał NPC – `_AI_Shoot` (Fix 964)
+
+`_AI_Shoot` (0x1004a710): `Action` 0, strzała wypada z gniazda (`DropItemFromSlot`), `SetOwner(strzelec)`, bez kolizji ze strzelcem i łukiem,
+`TargetDirection` z instrukcji celowania, `PathStyle` **0 dla osoby (2 dla gracza)**, `PSProjectile::Shoot`. Skrypt **nie ustawia** `HitMultiplier`:
+zostaje ten z szablonu strzały (`DamageHitMultiplier`), a prędkość to `HitMultiplier` × stała `ShootVelocity` (0x10107418). Port: szablon,
+a gdy go nie ma – 1 (zgadywane, log to mówi). Ruchy z pustą ręką po strzale (`_None_`) i `_AI_Reload` (= `_AI_HoldItems`): bez zmian.
