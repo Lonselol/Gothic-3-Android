@@ -5706,6 +5706,13 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   placed    = false;
   fallSpeed = 0;
   teleportArrive = Application::tickCount();
+  // (Fix 1007, ours) the rune of the teleport does not stay in the hand at the new place: the magic button is hidden and the rune
+  // gone from the hand at once (it would hang in his hand there; the PC game takes the runes from the quick slot only)
+  if(!magicSel.empty() || world->heroMagicActive()) {
+    if(world->onLog) world->onLog("teleport: the rune " + magicSel + " put away after the teleport (it stayed in the hand at the new place)");
+    magicSel.clear();
+    world->heroMagicLeave("teleported",false);
+    }
   return true;
   }
 

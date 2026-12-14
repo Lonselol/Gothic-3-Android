@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1007: Po udanej teleportacji (runa, zwój, kamień) runa znika z dłoni bohatera i przycisk magii się chowa (wcześniej runa została w ręce w nowym miejscu). Linia w logu `teleport: the rune … put away after the teleport`. [nasze]
 - Fix 1006: Skok bohatera wyżej o ok. 50 cm [nasze, wg gracza]: prędkość odbicia 776 cm/s zamiast 620 – przy grawitacji
   portu 2200 cm/s² szczyt skoku ok. 137 cm zamiast ok. 87 cm (wysokość = v²/2g). Wartości skoku i grawitacji gry
   (Engine.dll) nieodczytane.
