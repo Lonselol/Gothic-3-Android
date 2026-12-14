@@ -2400,19 +2400,32 @@ std::string World::templateNameByGuid(const std::string& guid, const std::string
 
 void World::registerWispItem() {
   if(itemByName("It_Wisp")!=nullptr) return;
+  // the picture of an amulet of the game (as the wisp amulet of New Balance, Saturas); a magic one before others,
+  // then by name (the same one every time). Without amulets the light rune or scroll as before
   const g3::ItemTemplate* base = nullptr;
   int best = -1;
+  std::string bestName;
   for(auto* m:{&itemsByGuid,&itemsByMesh})
     for(auto& [k,t]:*m) {
       const std::string l = g3::lowerName(t.name);
-      if(l.find("light")==std::string::npos || l.find("deleted")!=std::string::npos) continue;
-      const int r = l.find("rune")!=std::string::npos ? 2 : l.find("scroll")!=std::string::npos ? 1 : 0;
-      if(r>best) { best = r; base = &t; }
+      if(l.find("deleted")!=std::string::npos || t.icon.empty() || t.armor) continue;
+      int r = -1;
+      if(l.find("amulet")!=std::string::npos || l.find("_am_")!=std::string::npos)
+        r = 10 + ((l.find("mag")!=std::string::npos || l.find("mana")!=std::string::npos || l.find("int")!=std::string::npos) ? 1 : 0);
+      else if(l.find("light")!=std::string::npos)
+        r = l.find("rune")!=std::string::npos ? 2 : l.find("scroll")!=std::string::npos ? 1 : 0;
+      if(r<0) continue;
+      if(r>best || (r==best && t.name<bestName)) { best = r; base = &t; bestName = t.name; }
       }
-  if(base==nullptr) { if(onLog) onLog("wisp item: no light rune or scroll for its picture - It_Wisp not made"); return; }
+  if(base==nullptr) { if(onLog) onLog("wisp item: no amulet, light rune or scroll for its picture - It_Wisp not made"); return; }
   g3::ItemTemplate w = *base;
   w.name = "It_Wisp";
   w.spell.clear();
+  w.mods.clear();
+  w.reqAttribs.clear();
+  w.requiredSkills.clear();
+  w.useType = -1;
+  w.permanent = true;
   w.gold = 5000;
   w.amount = 1;
   w.guids.clear();

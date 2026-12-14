@@ -4150,7 +4150,9 @@ void Viewer::paintInventory(Painter& p) {
       menuItems.push_back({X(bx),Y(by),bw*S,34*S,action});
       };
     button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
-    if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
+    if(e.tmpl.name=="It_Wisp")          // (ours) the wisp: let out / called back
+      button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? "Schowaj" : "Wypuść",1313);
+    else if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
       button(vx+147,vy+358,140,weapon==e.tmpl.name ? "Zdejmij" : "Załóż",1311);
     else if(isShield(e.tmpl))
       button(vx+147,vy+358,140,shield==e.tmpl.name ? "Zdejmij" : "Załóż",1315);
