@@ -4774,6 +4774,21 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
           onLog("face variant " + e.headVariant + " from " + m.texture + ": no such picture, the head keeps its own");
         }
       part.normal = actorNormal(m);
+      // (Fix 1015) the normal map of a face goes with its picture: G3_Animation_Head_Main_01_Normal_S1 has the relief of
+      // the face of _S1; with the picture of another face (the variant _S18) its nose, brows and mouth were lit beside
+      // those of the picture - the doubled faces. The normal map of the same variant when there is one
+      if(head && !eyes && part.normal!=nullptr && !e.headVariant.empty() && part.tex!=&white) {
+        const auto md = vfs.read(g3::lowerName(m.material)+".xshmat");
+        const auto info = md.empty() ? g3::MaterialInfo{} : g3::loadMaterial(md);
+        const std::string nn = info.normal.empty() ? std::string() : faceTextureVariant(info.normal,e.headVariant);
+        if(!nn.empty() && g3::lowerName(nn)!=g3::lowerName(info.normal)) {
+          const auto* t = textureIfAny(nn);
+          if(t!=&white) part.normal = t;
+          if(onLog && headNormalLogged.insert(g3::lowerName(nn)).second && headNormalLogged.size()<=40)
+            onLog("head normal map " + nn + (t!=&white ? " used" : " NOT FOUND, " + info.normal + " kept") + " with the face variant " +
+                  e.headVariant + " (Fix 1015)");
+          }
+        }
       // Fix 906: what the head is made of, once per head file and variant (the faces of the people came out with holes
       // and blank eyes: which part has which picture, whether the picture was found, and how its alpha is cut)
       if(head && onLog && headPartsLogged.size()<80 &&

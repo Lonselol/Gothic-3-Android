@@ -1944,7 +1944,8 @@ class World {
     mutable std::vector<uint32_t> rayStamp;   // (Fix 1000) a triangle tested by the ray now
     mutable uint32_t          rayStampNow = 0;
     std::set<std::string>     headMaterialLogged;
-    std::set<std::string> headNumberLogged;   // (Fix 1014)   // (Fix 1001)
+    std::set<std::string> headNumberLogged;   // (Fix 1014)
+    std::set<std::string> headNormalLogged;   // (Fix 1015)   // (Fix 1001)
     bool                      waterSeen = true;   // (Fix 999) water among the drawn this frame (the viewer's water pass)
     uint32_t                  waterPassesLeftOut = 0;
     uint32_t                  lodSkipped = 0;     // (Fix 998) far people's updates put off (profile line)
