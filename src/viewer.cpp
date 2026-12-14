@@ -1366,8 +1366,10 @@ void Viewer::render() {
     else if(world!=nullptr) {
       const auto streamStart = std::chrono::steady_clock::now();
       bool loaded = world->update(camPos);   // streaming: at most one cell per frame
-      // Fix 974: just after a teleport, cells round the new place as many as fit in 30 ms
-      if(teleportArrive!=0 && loaded)
+      // Fix 974: just after a teleport, cells round the new place as many as fit in 30 ms (Fix 989: whether or not the
+      // camera's streaming had work - with nothing left round the camera the place never loaded and the hero waited
+      // the full 10 s, then stood on cells not there)
+      if(teleportArrive!=0)
         while(std::chrono::steady_clock::now()-streamStart<std::chrono::milliseconds(30) && world->update(heroPos)) {}
       if(screen==Screen::Game) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -5615,6 +5617,9 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   world->shiftSoundsNear(heroPos,1500.f,Float3{p.x,p.y+100.f,p.z}-heroPos);
   heroPos   = Float3{p.x,p.y+100.f,p.z};
   teleportTo = heroPos;
+  // (Fix 989) the camera goes along at once: the world streams round it, and a switch to the free camera and back
+  // (setWalk: the hero where the camera is) took him back to the old place
+  camPos    = heroPos + Float3{0,kEyeHeight,0} - forward()*kCamDistance;
   placed    = false;
   fallSpeed = 0;
   teleportArrive = Application::tickCount();

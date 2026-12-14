@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 989: Teleport bez czekania i w dobre miejsce: komórki wokół celu doczytywały się tylko wtedy, gdy wokół kamery
+  było coś do wczytania – inaczej bohater stał 10 s w miejscu, a potem lądował na niewczytanych komórkach (bez
+  ziemi, „dziwne miejsce”). Teraz cel wczytuje się od razu, a kamera przenosi się razem z bohaterem (przełączenie
+  na wolną kamerę i z powrotem cofało go na stare miejsce). Ognik mniejszy – kropka ok. 8 cm i smuga iskier 2–4 cm.
 - Fix 988: Teleport: bohater zostaje w miejscu teleportu, gdy świat się tam doczytuje – po imporcie zapisu z PC run
   teleportu przenosiła do Silden, a po ok. 3 s bohater był z powrotem w Reddock (coś w tej samej klatce zapisywało
   starą pozycję). Teraz port trzyma go w punkcie docelowym aż do wczytania (w logu `teleport: the hero was moved to …

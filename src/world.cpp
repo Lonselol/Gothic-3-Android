@@ -2688,21 +2688,21 @@ uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int 
       t.useColorScale = false; t.fadeIn = false;
       t.facing = 0; t.drawStyle = 6; t.autoKill = false; t.respawnDead = true;
       }
-    // the glow: a bright ball of about 30 cm, its three particles over each other (added: white)
+    // the glow: a bright dot of about 8 cm, its two particles over each other (added: white)
     auto& g = tinyLight[0];
-    g.maxParticles = 3; g.automaticSpawning = true; g.particlesPerSecond = 20.f;
+    g.maxParticles = 2; g.automaticSpawning = true; g.particlesPerSecond = 20.f;
     g.lifetime[0] = 0.12f; g.lifetime[1] = 0.2f;
-    g.startSize[0] = 26.f; g.startSize[1] = 36.f; for(int k=2; k<6; ++k) g.startSize[k] = g.startSize[k&1];
+    g.startSize[0] = 7.f; g.startSize[1] = 10.f;     // a dot (Fix 989; was 26..36) for(int k=2; k<6; ++k) g.startSize[k] = g.startSize[k&1];
     g.fadeOut = false;
     // the trail: small sparks left on the way, drifting a little, fading
     auto& r = tinyLight[1];
-    r.maxParticles = 18; r.automaticSpawning = false; r.particlesPerSecond = 45.f;
+    r.maxParticles = 12; r.automaticSpawning = false; r.particlesPerSecond = 30.f;
     r.lifetime[0] = 0.3f; r.lifetime[1] = 0.45f;
-    r.startSize[0] = 5.f; r.startSize[1] = 11.f; for(int k=2; k<6; ++k) r.startSize[k] = r.startSize[k&1];
+    r.startSize[0] = 2.f; r.startSize[1] = 4.f; for(int k=2; k<6; ++k) r.startSize[k] = r.startSize[k&1];
     for(int k=0; k<3; ++k) { r.startVelocity[k] = -15.f; r.startVelocity[k+3] = 15.f; }
     r.fadeOut = true; r.fadeOutStart = 0.05f;
     for(auto& v:r.faceOut) v = 0;
-    if(onLog) onLog("wisp: white glow and trail from " + base->name + " (texture " + base->texture + "), 3 + 18 particles");
+    if(onLog) onLog("wisp: white glow and trail from " + base->name + " (texture " + base->texture + "), 2 + 12 particles");
     }
   return particles.start(tinyLight[std::clamp(kind,0,1)],tinyLightTex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true);
   }
