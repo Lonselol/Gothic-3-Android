@@ -2113,7 +2113,7 @@ class World {
     std::unordered_map<std::string,const GpuMesh*> toolMeshes;
     int                               taskMotion(const Npc& n, const char* act) const;
     bool                              seatedMotion(int m) const;
-    bool                              seatedAction(const Npc& n) const;   // (Fix 1003) a person's or a kind's   // sitting, lying, kneeling (not a work at a point)
+    bool                              seatedAction(const Npc& n) const;   // (Fix 1004) a person's or a kind's   // sitting, lying, kneeling (not a work at a point)
     bool                              zoneStep(Npc& n, float dt, const Float3& hero, bool near);
     bool                              reactStep(Npc& n, float dt, const Float3& hero);   // Fix 808-811: zone 6..8
     void                              watchApplaud(Npc& n, long winner);

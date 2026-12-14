@@ -4490,7 +4490,7 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
       set.walk = role({pre+"move_walk_n_fwd_"});
       set.task["orcdance"] = role({pre+"orcdance_loop_n_fwd_"});
       set.task["orcdrum"] = role({k+"_stand_tool_tool_p0_orcdrum_loop_n_fwd_"});
-      // (Fix 1003) sitting (ZS_HangAround_Bench / _SitGround / ZS_Sit*, gEUseType 84..89): the motions of the orcs by
+      // (Fix 1004) sitting (ZS_HangAround_Bench / _SitGround / ZS_Sit*, gEUseType 84..89): the motions of the orcs by
       // the names of the human ones (hero_sitbench_none_none_p0_ambient_loop_...); before none was looked for - the orcs
       // stood at the benches and the fires of their camps (Orc_Warrior_02, Jarock in Reddock: "motion 0")
       std::string seats;
@@ -4499,7 +4499,7 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
         set.task[A] = role({k+"_"+A+"_none_none_p0_ambient_loop_",k+"_"+A+"_",pre+A+"_loop_",pre+A+"_"});
         seats += " " + A + " " + lastFound;
         }
-      if(onLog) onLog("seat motions of " + k + " (Fix 1003):" + seats);
+      if(onLog) onLog("seat motions of " + k + " (Fix 1004):" + seats);
       }
     else {
       // the creatures: walking (to their StartPosition, round it), and the motions of the gEActions of their states:
@@ -6243,7 +6243,7 @@ void World::idleLife(Npc& n, float dt, bool near) {
     }
   }
 
-// (Fix 1003) of a person or of an orc: the indices of the motions of a kind are of its own list
+// (Fix 1004) of a person or of an orc: the indices of the motions of a kind are of its own list
 bool World::seatedAction(const Npc& n) const {
   if(n.action<=0) return false;
   if(n.e.kind.empty()) return seatedMotion(n.action);

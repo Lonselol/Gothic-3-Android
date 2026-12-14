@@ -13,10 +13,10 @@
 
 ## Historia
 
-- Fix 1003: Orkowie siadają: dla orków nie były szukane ruchy siedzenia (ławka, ognisko, stołek, spanie na ziemi
+- Fix 1004: Orkowie siadają: dla orków nie były szukane ruchy siedzenia (ławka, ognisko, stołek, spanie na ziemi
   i w łóżku), więc w Reddock Orc_Warrior_02 i Jarock stali przy ławce i ognisku (log: `ZS_HangAround (Bench) …
   motion 0`). Teraz port szuka ich plików po nazwach jak u ludzi (`orc_sitbench_none_none_p0_ambient_loop_…` itd.),
-  a sprawdzanie „siedzi/leży” zna ruchy orków (ich własna lista). W logu `seat motions of orc (Fix 1003): …`.
+  a sprawdzanie „siedzi/leży” zna ruchy orków (ich własna lista). W logu `seat motions of orc (Fix 1004): …`.
 - Fix 1003: Pasek szybki można schować: opcja „Pasek szybki: widoczny/ukryty” w grupie Sterowanie (odpowiednik `GUI2::ToggleQuickSlots` z `OnToggleQuickSlots`, 0x1006ca70); ukryty pasek nie jest rysowany i nie reaguje na dotyk. Zapis w `settings.ini` (`quickbar=`), linia w logu przy zmianie.
 - Fix 1002: `ZS_ObserveSuspect` (0x1001e570): postać siedząca, leżąca albo klęcząca (AniState 6–9), która ma bohatera
   w polu widzenia, zostaje na miejscu (bez `_AI_StandUp`) i nie obraca ciała; po końcu obserwacji wraca do tego, co
