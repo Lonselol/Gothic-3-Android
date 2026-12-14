@@ -2664,7 +2664,7 @@ void World::npcFace(size_t i, const Float3& at) {
   if(i>=npcs.size())
     return;
   auto& n = npcs[i];
-  if(n.walk==2 && seatedMotion(n.action)) return;     // sitting or lying: it does not turn with the bench
+  if(n.walk==2 && seatedAction(n)) return;     // sitting or lying: it does not turn with the bench
   n.yawTarget = std::atan2(at.x-n.pos.x,at.z-n.pos.z);
   n.turning   = true;
   }
@@ -4490,6 +4490,16 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
       set.walk = role({pre+"move_walk_n_fwd_"});
       set.task["orcdance"] = role({pre+"orcdance_loop_n_fwd_"});
       set.task["orcdrum"] = role({k+"_stand_tool_tool_p0_orcdrum_loop_n_fwd_"});
+      // (Fix 1003) sitting (ZS_HangAround_Bench / _SitGround / ZS_Sit*, gEUseType 84..89): the motions of the orcs by
+      // the names of the human ones (hero_sitbench_none_none_p0_ambient_loop_...); before none was looked for - the orcs
+      // stood at the benches and the fires of their camps (Orc_Warrior_02, Jarock in Reddock: "motion 0")
+      std::string seats;
+      for(const char* a:{"sitbench","sitground","sitstool","sleepground","sleepbed"}) {
+        const std::string A = a;
+        set.task[A] = role({k+"_"+A+"_none_none_p0_ambient_loop_",k+"_"+A+"_",pre+A+"_loop_",pre+A+"_"});
+        seats += " " + A + " " + lastFound;
+        }
+      if(onLog) onLog("seat motions of " + k + " (Fix 1003):" + seats);
       }
     else {
       // the creatures: walking (to their StartPosition, round it), and the motions of the gEActions of their states:
@@ -6233,6 +6243,17 @@ void World::idleLife(Npc& n, float dt, bool near) {
     }
   }
 
+// (Fix 1003) of a person or of an orc: the indices of the motions of a kind are of its own list
+bool World::seatedAction(const Npc& n) const {
+  if(n.action<=0) return false;
+  if(n.e.kind.empty()) return seatedMotion(n.action);
+  auto kind = kindMotions.find(n.e.kind);
+  if(kind==kindMotions.end()) return false;
+  for(const char* a:{"sitbench","sitground","sitstool","sleepground","sleepbed"})
+    if(auto it = kind->second.task.find(a); it!=kind->second.task.end() && it->second>=0 && it->second==n.action) return true;
+  return false;
+  }
+
 bool World::seatedMotion(int m) const {
   if(m<=0) return false;
   if(m==npcSitBench || m==npcSitGround || m==npcSleepBed || m==npcSleepGround) return true;
@@ -6766,7 +6787,7 @@ void World::npcZoneReact(size_t i, int kind) {
   // hero in its field of view (Entity::IsInFOV) it stays where it is - no _AI_StandUp - and the loop only turns its
   // head to him (SetLookAtTarget). The port: it stays seated and watches; its head is not turned (the port has no
   // look-at for people). [zgad] the field of view of IsInFOV: the half in front of it (the angle is not read)
-  if(kind==1 && (n.seat>=0 || seatedMotion(n.action))) {
+  if(kind==1 && (n.seat>=0 || seatedAction(n))) {
     const float dx = heroAt.x-n.pos.x, dz = heroAt.z-n.pos.z;
     const bool inFov = std::sin(n.yaw)*dx+std::cos(n.yaw)*dz>0.f;
     if(inFov) {
@@ -9105,7 +9126,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     // the one the hero talks to looks at him the whole talk (its day turned it away again: the hero spoke to its back);
     // sitting or lying it stays as it is (at a work, the anvil, the field: it leaves the work and looks at him)
-    if(int(&n-npcs.data())==talkNpc && !n.down() && !n.knocked && !(n.walk==2 && seatedMotion(n.action))) {
+    if(int(&n-npcs.data())==talkNpc && !n.down() && !n.knocked && !(n.walk==2 && seatedAction(n))) {
       const float y = std::atan2(hero.x-n.pos.x,hero.z-n.pos.z);
       if(std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.05f) { n.yawTarget = y; n.turning = true; }
       }
@@ -9271,7 +9292,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     else if(c.person && (n.walk==1 || n.walk==3 ||
                          // (talking to the hero: the work at its point waits - standing with the gestures of talks;
                          // sitting and lying stay)
-                         (n.walk==2 && n.action>0 && (int(&n-npcs.data())!=talkNpc || seatedMotion(n.action))))) {
+                         (n.walk==2 && n.action>0 && (int(&n-npcs.data())!=talkNpc || seatedAction(n))))) {
       // walking to its place (running after the hero), or sitting or sleeping there: looped
       // running: unarmed when it is not fighting (a guide, a friend after the hero), with the weapon otherwise
       const int run = !n.hostile && npcRun>=0 ? npcRun : personFight.run;
