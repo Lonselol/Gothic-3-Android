@@ -8961,17 +8961,44 @@ void Viewer::guardsUpdate() {
         talk = Talk{};
         talk.npc = i;
         talk.title = world->npcTitle(i);
-        // IS_Running_NoEnclaveReputation uses the original NoFriendOfEnclave line.
-        // Only show the original subtitle for an original recording. When the line
-        // is absent, refuse in text without an unrelated voice clip.
-        if(!talkSvm(false,"NoFriendOfEnclave")) {
-          talk.speaker = talk.title;
-          talk.text = g3::lowerName(world->gameLanguage())=="polish"
-                      ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
-                      : "Halt! We do not know if we can trust you. You may not enter.";
-          talk.focus = 1;
-          talk.dur = std::max(3.5f,talk.dur);
-          talk.speaking = true;
+        // Fix 942: the PC gate guard's lines (the user's order): the first warning "Halt", "DontGoFurther", "NoFriendOfEnclave" (the
+        // refusal of IS_Running_NoEnclaveReputation), the second "ISaidDontGoFurther". The keys are the voice's own recordings
+        // (SVM_<voice>_<key>); the subtitles are the game's texts of those recordings. Said one after another (svmQueue), the
+        // dialogue shows all the subtitles at once
+        {
+          std::vector<std::string> keys;
+          if(st==0) keys = {"Halt","DontGoFurther","NoFriendOfEnclave"};
+          else      keys = {"ISaidDontGoFurther"};
+          const std::string voice = world->npcVoice(i);
+          std::string joined;
+          float dur = 0.f;
+          bool first = true, any = false;
+          for(const auto& k:keys) {
+            if(first) {
+              first = false;
+              if(talkSvm(false,k)) { any = true; joined = talk.text; dur = talk.dur; }
+              continue;
+              }
+            std::string txt;
+            for(const std::string& c : {"svm_"+g3::lowerName(voice)+"_"+g3::lowerName(k),"svm_"+g3::lowerName(k)})
+              if(!(txt = world->gameText(c)).empty()) break;
+            svmQueue.push_back({voice,k,long(i)});
+            if(!txt.empty()) joined += (joined.empty() ? "" : " ") + txt;
+            dur += 2.3f; any = true;
+            }
+          if(any) {
+            talk.text = joined; talk.dur = std::max(talk.dur,dur);
+            svmQueueAt = now + uint64_t(std::max(1.8f,talk.dur - dur + 2.0f)*1000.f);
+            }
+          else {
+            talk.speaker = talk.title;
+            talk.text = g3::lowerName(world->gameLanguage())=="polish"
+                        ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
+                        : "Halt! We do not know if we can trust you. You may not enter.";
+            talk.focus = 1;
+            talk.dur = std::max(3.5f,talk.dur);
+            talk.speaking = true;
+            }
           }
         // Fix 940: the PC shows the missing reputation with the guard's refusal (the lines GO_RequiredEnclaveReputation and HUD_MissingPoints
         // of IS_Running_NoEnclaveReputation, as the talk's refusal below): the town, 75, the points the hero lacks
