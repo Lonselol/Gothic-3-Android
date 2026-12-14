@@ -1214,6 +1214,7 @@ class World {
       float                                 spellLeft = 0;
       int                                   spellClip = -1;
       bool                                  misted = false, mistLogged = false;
+      int                                   mistFace = -2;    // ZS_Misted: whom it looks at (SetAlignmentTarget): -1 the hero, an index a person, -2 none
       float                                 timeScale = 1.f;
       bool                                  frozenStatus = false, diseasedStatus = false;   // PSNpc status effects set by scripts                   // eff_magic_icespell_*_0N of its size (ZS_Freeze)
       std::vector<uint32_t>                 burnFx, freezeFx;                 // emitters of its runtime effects (stopped at the end)
@@ -1618,6 +1619,12 @@ class World {
     std::function<void(const std::string&)>               spellItemUsedUp;
     std::function<bool(const std::string&)>               heroHasPerk;     // It_Perk_* / Perk_* learned
     std::function<int()>                                  heroIntelligence;   // INT (MagicSummonArmyOfDarkness)
+    // Fix 955: the hero's own burning / frozen status (CanBurn 0x1002d530, CanFreeze 0x1002d7b0 name the player:
+    // Perk_ResistHeat / Perk_ResistCold keep it off); set by a spell of a person or by MagicBurn / MagicFreeze on him
+    float                                                 heroBurnLeft = 0, heroBurnTick = 0, heroFreezeLeft = 0;
+    std::vector<uint32_t>                                 heroBurnFx, heroFreezeFx;
+    void heroSetStatus(const std::string& what, bool on, const std::string& why, int dmgForFreeze = 0);
+    bool heroHasStatus(const std::string& what) const { return what=="burning" ? heroBurnLeft>0.f : what=="frozen" && heroFreezeLeft>0.f; }
     // ---- hero forms (src/transform.cpp): MagicTransform / MagicAnimalForm / TransformBack, the soul travel
     // (MagicSoulTravel / ReturnToBody) and PS_DuskToDawn of Script_Game.dll; FindSpawnPose of Script.dll ----
     // the constants of the scripts read from the DLL by the viewer (a guess where the DLL gave nothing sensible: logged)

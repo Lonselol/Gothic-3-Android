@@ -237,7 +237,13 @@ inline int npcHitPointsMax(int levelMax) { return std::max(100,20*levelMax); }
 // the strength, which is also the damage of its blow (the weapon in its hand does not count)
 inline int npcStrength(int currentLevel)   { return 10 + int(1.5f*float(currentLevel)+0.5f); }
 // the protection of a character against every kind of blow, in percent
-inline int npcProtection(int levelMax)     { return std::min(80,int(1.5f*float(levelMax))); }
+// Fix 955: GetProtectionBlade/Impact/Missile/Fire/Ice/Lightning (0x10034560 ... 0x10034b60) of a person all take FUN_10036db0
+// (LevelMax, +10 on Hard, -10 on Easy, at least 1) x 1.5 (DAT_10107448), at most 0x50 - the same for all six kinds
+inline int npcProtection(int levelMax, int difficulty = 1) {
+  int l = levelMax + (difficulty==2 ? 10 : difficulty==0 ? -10 : 0);
+  if(l<1) l = 1;
+  return std::min(80,int(1.5*double(l)));
+  }
 
 // GiveXP: the experience for a kill - ten a level of the one killed (its template Level), at least 50 (a creature:
 // 25); scaled by the experience setting (here 100%) in steps of five. The second set: creatures 10, otherwise as above.

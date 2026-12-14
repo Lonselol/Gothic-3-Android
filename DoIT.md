@@ -38,13 +38,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   Fix 744–757 `CanCast` (z `Spl_AnimalForm` i `Spl_DuskToDawn`), PowerCast przez przytrzymanie, `PS_Magic_Reload`, `FlameSword`, mgłę, światło,
   bańkę czasu (także dla bohatera), sen i ogłuszenie z potknięciem, pogodę `Wth_Hailstorm`, stan `PS_Magic` / `_Jump` / `_Sneak`,
   `PS_Magic_Summon_Abort`, rzucanie z księgi zaklęć; Fix 892 dodał brakujące cele bohatera czarów obszarowych i warunek
-  parady kosturem NPC, a Fix 895 rozszerzył parę bohatera na `UseType` 0xc/0xf).** Brak: `ZS_Misted` wymaga
-  sprawdzenia zachowania przy wejściu/wyjściu ze stanu, w tym `_AI_StandUp` i obrotu ku rzucającemu; podstawowy wybór
-  Cast/Shoot przez `FAI_Misted` już istnieje. `ZS_FetchWeapon` po śnie jest tylko wpisem w logu; przywoływanie stworzeń
-  przez NPC (`MagicSummonDemon` …), oraz wybór przez NPC-czarodzieja celu-sojusznika dla `MagicHealOther` (obecna SI
-  wybiera cel walki; kryteria selekcji sojusznika nie są odczytane). Ochrona bohatera od ognia, lodu i błyskawic (Fix 894) jest
-  liczona z jego sześciu statystyk; ochrony żywiołowe NPC i stany podpalenia/zamrożenia bohatera po czarach NPC
-  pozostają niezaimplementowane. Przemiany i wędrówka duszy: Fix 724–743, czary NPC: Fix 776, 781.
+  parady kosturem NPC, a Fix 895 rozszerzył parę bohatera na `UseType` 0xc/0xf).** Zrobione w Fix 954–955: przywoływanie stworzeń przez NPC (powód ataku `Enemy` zgadywany), ochrony żywiołowe NPC (wszystkie sześć rodzajów, ±10 poziomu wg trudności), podpalenie/zamrożenie bohatera czarami NPC i `MagicBurn`/`MagicFreeze` (z `Perk_ResistHeat`/`Perk_ResistCold`), `ZS_Misted` (obrót ku rzucającemu). **Brak:** `_AI_StandUp` w `ZS_Misted` (port nie ma pozy siedzącej NPC tu), wybór sojusznika dla `MagicHealOther` przez NPC – **w DLL go nie ma** (jedyne użycie `Spl_HealOther` w SI to warunek celu bohatera 0x100aa4a0, reszta to zestawy debugowe); `ZS_Freeze` bohatera tylko wstrzymuje ruch i animację (zgadywane: efekt `eff_magic_icespell_target_01`, rozmrożenie bez efektu rozbicia); obrażenia palenia bohatera 5/s jak u NPC (zgadywane). Przemiany i wędrówka duszy: Fix 724–743, czary NPC: Fix 776, 781.
   **[zgad]**: `ShootVelocity` x100 cm/s (bez niej 2000); `FindSpawnPose` (miejsce przywołania: 2 m od bohatera, kilku w kole);
   stan `ZS_*` encji czaru szukany wśród napisów jej szablonu; ciało przywołańca z postaci świata o tej nazwie albo
   `G3_<Słowo>_Body_01`; promień mgły (1000 cm, gdy DLL nie podaje `DAT_10107680`); tor światła (50 cm, 220 cm nad bohaterem);
@@ -312,7 +306,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   port gra chód wyciągniętej broni z prędkością skradania. Tabela póz broni `DAT_10118ac0` jest wypełniana w czasie działania, w
   dekompilacji nie ma zapisu do niej (Fix 800: nieodtworzona; poza po `gEUseType` rozpoznaje port). Stała `_DAT_101074cc` tylko w logu.
 - **[częściowo]** Parada magii kosturem bohatera i maga NPC (`gEClass` 1) jest obsługiwana od Fix 892/895.
-  Opcja +0x1ea (przeliczenie kosztu przez `FUN_10033720`) nadal wymaga potwierdzenia w DLL i sprawdzenia w kodzie.
+  Opcja +0x1ea: sprawdzone (Fix 955) – `AssessHit` czyta ją tylko przy sile ciosu, ochronie jako liczbie, połowie obrażeń areny i regeneracji; parady magii (kostur) nie dotyczy. Dotyczy wyboru `Cast`/`PowerCast` gatunku 6 (`FUN_10052a10`, zrobione).
 - **[nasze/zgad] Ciosy specjalne `PS_Melee` (Fix 794-798):** silnik ma `PierceAttack`, `HackAttack`, `SimpleWhirl`, `WhirlAttack`,
   `FinishingAttack` (koszty, opóźnienia `OnAI_*`, parady). Dotyk: przycisk ataku przytrzymany z parowaniem (> 100 ms) to
   Pierce (1H) / Hack / Finishing, krótkie dotknięcie to zwykły cios; Hack puszczony w 0,2 s to Whirl - **mapowanie jest nasze**

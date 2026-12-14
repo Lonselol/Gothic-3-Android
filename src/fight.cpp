@@ -534,6 +534,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     bool     castNow = false, castPower = false;   // ZS_Attack_Cast: the spell goes now
     int      levelMax = 1, foeSpecies = 0;   // FUN_100071b0: GetLevelMax; the foe's gESpecies (FUN_1004e940)
     int      ammo = 0, assureAmmo = 0;     // the arrows / bolts it holds; AssureItems of ZS_Attack_Shoot asks for this many (the update gives them)
+    bool     altBalance = false;                    // eSSetupEngine byte 0x1ea (FUN_10052a10: species 6 never PowerCasts with it)
     int      spellCastType = 0, spellMaxMana = 0;   // gECastType / MaxManaCost of its spell (FUN_10052a10)
     int      rangedKind = 0;               // a bow (1) / a crossbow (2) in its hands: FAI_Ranged (0x10050370) instead of FAI_Active
     bool     losFree = true;               // Entity::IsFreeLOS to the foe
@@ -744,7 +745,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         case 0x29: assureAmmo = 10+int(rnd()*10.f); go(AM::Shoot,why); return Action::None;
         case 0x2c: // FUN_10052a10: a spell of CastType 1 with MaxManaCost <= its mana (1000: GetMana of a person) is the action 0x2d, and ZS_Attack_Cast
           // (0x10019990) plays the PowerCast for 20 % of them (the species 0x31 always), else the Cast; CastType 0 is 0x2f, 2 is 0x30
-          castPower = spellCastType==1 && spellMaxMana<=1000 && (species==0x31 || rnd()<0.2f);
+          castPower = spellCastType==1 && spellMaxMana<=1000 && !(species==6 && altBalance) && (species==0x31 || rnd()<0.2f);
           go(AM::Cast,why); return Action::None;
         case 50: go(AM::Wait,why); return Action::None;
         default: return Action::None;
@@ -1536,8 +1537,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.level = lv; d.levelMax = lvMax;
     d.fightLevel = g3::rules::fightLevelOfNpc(lv);
     d.strength = g3::rules::npcStrength(lv);
-    const int p = g3::rules::npcProtection(lvMax);
-    d.protection[0] = d.protection[1] = d.protection[2] = p;
+    const int p = g3::rules::npcProtection(lvMax,w.difficulty);
+    for(int k=0; k<6; ++k) d.protection[k] = p;       // Fix 955: fire, ice and lightning too (the same function in the DLL)
     d.hpMax = int(std::max(1.f,n.hpMax));
     d.spMax = 100;
     d.canParade = kindParades(n.e.kind);
@@ -1948,7 +1949,57 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   if(onLog)
     onLog("ranged: " + p.name + " of " + sh.e.name + " struck the hero" + (head ? " in the head" : "") + ": " + combat::outcomeName(o) + ", life " +
           std::to_string(int(hpBefore)) + " -> " + std::to_string(int(F.cs->view(F.hero).hp)) + " (AssessHit 0x1002b580, DamageAmount " + std::to_string(p.damage) + ")");
+  // CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) with the player as the victim: a Fire (4) / Ice (5) projectile of PathStyle 3
+  // (a PowerCast: homing) or an area spell's damage; the player with Perk_ResistHeat / Perk_ResistCold never. A frozen one:
+  // ZS_Freeze for max(5, blow/20) x 12 game seconds, only when he lives on (as AssessHit)
+  if(p.spell && (p.homing>=0 || p.area) && (o==combat::Outcome::Hit || o==combat::Outcome::Killed)) {
+    if(p.damageType==4) heroSetStatus("burning",true,p.name + " of " + sh.e.name + " (CanBurn)");
+    else if(p.damageType==5 && o==combat::Outcome::Hit && F.cs->view(F.hero).hp>0.f)
+      heroSetStatus("frozen",true,p.name + " of " + sh.e.name + " (CanFreeze)",int(std::max(0.f,hpBefore-F.cs->view(F.hero).hp)));
+    }
   return o==combat::Outcome::Hit || o==combat::Outcome::Killed;
+  }
+
+// The status of the hero (see World::heroBurnLeft): burning as setNpcStatus does for a person (121 game s, the effect,
+// life taken each second as in updateNpcs), frozen: the fight holds him still for the ZS_Freeze time
+void World::heroSetStatus(const std::string& what, bool on, const std::string& why, int dmgForFreeze) {
+  if(!fightImpl || fightImpl->hero==combat::kNone) return;
+  auto& F = *fightImpl;
+  const Float3 at = fv(F.cs->view(F.hero).pos);
+  if(what=="burning") {
+    if(on && heroHasPerk && heroHasPerk("Perk_ResistHeat")) {
+      if(onLog) onLog("magic: hero not set burning by " + why + ": Perk_ResistHeat (0x1002d530)");
+      return;
+      }
+    if(on) {
+      const bool fresh = heroBurnLeft<=0.f;
+      heroBurnLeft = g3::rules::gameSecondsToReal(float(g3::rules::kBurnGameSeconds));
+      if(fresh) { heroBurnTick = 0; startEffect("eff_magic_firespell_target_01",at,"burning hero",true,&heroBurnFx); }
+      if(onLog) onLog("magic: hero set burning by " + why + " for " + std::to_string(int(heroBurnLeft)) + " s (EnableStatusEffects 1)");
+      }
+    else { heroBurnLeft = 0; heroBurnTick = 0; for(uint32_t id:heroBurnFx) particles.stop(id); heroBurnFx.clear(); if(onLog) onLog("magic: hero no longer burning: " + why); }
+    }
+  else if(what=="frozen") {
+    if(on && heroHasPerk && heroHasPerk("Perk_ResistCold")) {
+      if(onLog) onLog("magic: hero not frozen by " + why + ": Perk_ResistCold (0x1002d7b0)");
+      return;
+      }
+    if(on) {
+      const int game = dmgForFreeze>0 ? g3::rules::freezeGameSeconds(dmgForFreeze) : g3::rules::freezeGameSeconds(0);
+      heroFreezeLeft = g3::rules::gameSecondsToReal(float(game));
+      F.cs->freezeFor(F.hero,heroFreezeLeft);
+      for(uint32_t id:heroFreezeFx) particles.stop(id);
+      heroFreezeFx.clear();
+      startEffect("eff_magic_icespell_target_01",at,"frozen hero",true,&heroFreezeFx);
+      if(onLog) onLog("magic: hero frozen by " + why + " for " + std::to_string(int(heroFreezeLeft)) + " s (ZS_Freeze " + std::to_string(game) + " game s; blow " + std::to_string(dmgForFreeze) + ")");
+      }
+    else {
+      heroFreezeLeft = 0; F.cs->freezeFor(F.hero,0.f);
+      for(uint32_t id:heroFreezeFx) particles.stop(id);
+      heroFreezeFx.clear();
+      if(onLog) onLog("magic: hero thawed: " + why);
+      }
+    }
   }
 
 // gCProjectile_PS OnTouch -> AssessHit (Script_Game.dll 0x1002b580) of an arrow or a bolt of the hero in a person:
@@ -2043,6 +2094,7 @@ bool World::areaHitHero(const AreaSpell& a, int dmg) {
 bool World::heroFightBusy() const {
   if(!fightImpl || fightImpl->hero==combat::kNone) return false;
   using combat::State;
+  if(heroFreezeLeft>0.f) return true;       // ZS_Freeze holds him still (Fix 955)
   const auto s = fightImpl->cs->view(fightImpl->control()).state;
   return s!=State::Idle && s!=State::Block;
   }
@@ -2491,6 +2543,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       b.ammo = n.ammo;
       b.magicKind = n.rangedKind==0 && !n.spellGuid.empty() && !n.weapon ? 1 : 0;
       if(b.magicKind>0) if(const auto* sp = spellInfo(n.spellGuid)) { b.spellCastType = sp->t.castType; b.spellMaxMana = sp->t.maxMana; }
+      b.altBalance = altBalance;
       if(b.magicKind>0 && b.active && cs.target(s.id)!=combat::kNone && dt>0.f) {
         // Entity::IsFreeLOSKneeHeight (FAI_Magic)
         const Float3 knee = n.pos+Float3{0,50.f,0};
@@ -2991,6 +3044,31 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         }
       }
     }
+  // the hero's own burning / frozen status (Fix 955): the burn takes life as that of a person does (updateNpcs), ends in water
+  // deeper than burnWaterDepth, when its time is up or he dies; the freeze ends with its time (the burst effect of the thaw)
+  if(F.hero!=combat::kNone && (heroBurnLeft>0.f || heroFreezeLeft>0.f)) {
+    const auto hv = cs.view(F.hero);
+    const fx::V3 at{hv.pos.x,hv.pos.y,hv.pos.z};
+    if(heroBurnLeft>0.f) {
+      for(uint32_t id:heroBurnFx) particles.moveTo(id,at);
+      heroBurnLeft -= dt; heroBurnTick += dt;
+      float wy = 0;
+      std::string end;
+      if(burnWaterDepth>0.f && waterHeight(hv.pos.x,hv.pos.z,hv.pos.y+1000.f,wy) && wy-hv.pos.y>burnWaterDepth) end = "in water " + std::to_string(int(wy-hv.pos.y)) + " cm deep";
+      else if(heroBurnLeft<=0.f) end = "its time is up (121 game s)";
+      else if(hv.state==combat::State::Dead) end = "dead";
+      if(!end.empty()) heroSetStatus("burning",false,end);
+      else if(heroBurnTick>=1.f) {
+        heroBurnTick -= 1.f;
+        if(const auto* r = cs.resources(F.hero); r && r->hp()>1.f) cs.setResources(F.hero,std::max(1.f,r->hp()-5.f),r->hpMax(),r->sp(),r->spMax());
+        }
+      }
+    if(heroFreezeLeft>0.f) {
+      for(uint32_t id:heroFreezeFx) particles.moveTo(id,at);
+      heroFreezeLeft -= dt;
+      if(heroFreezeLeft<=0.f || hv.state==combat::State::Dead) heroSetStatus("frozen",false,"its time is up (ZS_Freeze_Loop 0x10059160)");
+      }
+    }
   heroPos = F.heroBody.pos;
   heroYaw = F.heroBody.ang;
   if(const auto* r = cs.resources(F.hero)) { hf.hp = r->hp(); hf.sp = r->sp(); }
@@ -3191,7 +3269,7 @@ void World::setNpcStatus(size_t i, const std::string& what, bool on) {
     if(!on && fightImpl && n.fid!=combat::kNone) { fightImpl->cs->freezeFor(n.fid,0.f); n.freezeLeft = 0; }
     }
   else if(what=="diseased") n.diseasedStatus = on;
-  else if(what=="misted") { n.misted = on; if(!on) n.mistLogged = false; }   // 0x40 (ZS_Misted)
+  else if(what=="misted") { n.misted = on; if(!on) { n.mistLogged = false; n.mistFace = -2; } }   // 0x40 (ZS_Misted)
   if(onLog) onLog("magic: " + n.e.name + " " + what + (on ? " on" : " off") + " (PSNpc::Enable" + what + ")");
   }
 

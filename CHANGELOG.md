@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 955: Magia NPC – reszta: (1) ochrona NPC przed ogniem, lodem i błyskawicą (`GetProtectionFire/Ice/Lightning`, 0x100348c0 …):
+  wszystkie sześć rodzajów to `LevelMax` (+10 na trudnym, −10 na łatwym, min. 1) × 1,5, najwyżej 80 (wcześniej tylko trzy rodzaje
+  fizyczne i bez trudności); (2) bohater podpalany i zamrażany czarami osób (`CanBurn` 0x1002d530, `CanFreeze` 0x1002d7b0 z `Perk_ResistHeat`/
+  `Perk_ResistCold`) oraz przez `MagicBurn`/`MagicFreeze` i `PSNpc::EnableStatusEffects` na bohaterze (`World::heroSetStatus`; pali 5 życia na sekundę
+  jak u NPC, zamrożenie wstrzymuje ruch na czas `ZS_Freeze`); (3) `ZS_Misted` (0x1005d1e0): przyjazny NPC w mgle obraca się ku rzucającemu
+  (`SetAlignmentTarget`); (4) gatunek 6 przy alternatywnym balansie nie robi `PowerCast` (`FUN_10052a10`); sprawdzone, że +0x1ea nie dotyczy parady magii;
+  wyboru sojusznika dla `MagicHealOther` przez NPC w DLL nie ma. Test: `combat_check`. Kompiluje się, w grze nie sprawdzone.
 - Fix 954: Magia NPC: przywołanie stworzeń przez osobę (`MagicSummonDemon`, `Skeleton`, `Golem`, `Goblin`, army, companion – `FUN_10055210`
   dla rzucającego, który nie jest graczem): `World::magicSummonFunc` dostał rzucającego (`caster`). Przywołaniec staje w
   `FindSpawnPose` przy rzucającym, ma typ drużyny 5 i `summonOwner`; przejmuje stronę rzucającego; bohater w zasięgu 2000 cm

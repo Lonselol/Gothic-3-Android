@@ -8707,6 +8707,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       // ZS_Misted (0x1005d1e0): FullStop, it stands where it is while it is misted (ZS_Misted_Loop 0x1005d410: ContinueRoutine
       // when the status is gone); its walk is held
       n.path.clear();
+      if(n.mistFace!=-2) npcFace(size_t(&n-npcs.data()),n.mistFace>=0 && size_t(n.mistFace)<npcs.size() ? npcs[size_t(n.mistFace)].pos : heroAt);   // SetAlignmentTarget
       }
     else if(!n.knocked && n.e.kind.empty() && n.fight==0 && int(&n-npcs.data())!=talkNpc && dt>0) {
       if(ransackStep(n,dt,n.ch && d<=roi)) {}

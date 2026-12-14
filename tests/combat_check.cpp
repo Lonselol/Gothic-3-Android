@@ -1832,6 +1832,9 @@ int main() {
     tp.run(0.05f); tp.cs.setAttackHeld(tp.hero,false); tp.run(0.1f);
     expect(tp.cs.view(tp.hero).state==State::Windup || tp.cs.view(tp.hero).state==State::Strike,"a short tap with the parade is the plain Attack");
   }
+  // Fix 955: the protection of a person (GetProtectionFire etc. 0x100348c0): (LevelMax +10 Hard / -10 Easy, at least 1) x 1.5, at most 80
+  expect(g3::rules::npcProtection(10)==15 && g3::rules::npcProtection(10,2)==30 && g3::rules::npcProtection(10,0)==1 &&
+         g3::rules::npcProtection(5,0)==1 && g3::rules::npcProtection(100)==80,"NPC protection: level x 1.5, difficulty +-10, cap 80");
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }

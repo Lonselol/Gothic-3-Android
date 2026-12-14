@@ -4744,3 +4744,14 @@ poprzednich członków drużyny typu 5), potem `FUN_10055210(szablon, poza, bez 
 stworzony kopiuje `PoliticalAlignment` rzucającego, trafia do jego drużyny (typ 5, `Waiting` false); gracz w odległości
 ≤ 2000 cm (`DAT_10107480`, double) od niego → `AssessTarget(nowy, gracz, AttackReason rzucającego)`, inaczej `Entity::Kill`.
 Port: `World::magicSummonFunc(..., caster)`, wywoływane z `npcCast`. `AttackReason` rzucającego **[zgad]**: 12 (Enemy).
+
+## Magia NPC – ochrony, statusy bohatera, ZS_Misted (Fix 955)
+
+- `GetProtectionBlade/Impact/Missile/Fire/Ice/Lightning` (0x10034560, 0x10034690, 0x100347c0, 0x100348c0, 0x10034a10, 0x10034b60) dla osoby
+  innej niż gracz: `FUN_10036db0` = `LevelMax` (+10 przy trudności 2, −10 przy 0, min. 1) × 1,5 (double `DAT_10107448`), najwyżej 0x50;
+  gracz: ochrona pamięci gracza × 0,4 (`DAT_10107450`), +10 z `Perk_ResistHeat` (ogień) / `Perk_ResistCold` (lód).
+- `CanBurn` / `CanFreeze` czytają gracza wprost: `Perk_ResistHeat` / `Perk_ResistCold` wyłącza status. `MagicBurn` (0x10056e60) i `MagicFreeze`
+  (0x10056f30) to `PSNpc::EnableBurning/EnableFrozen(true)` na celu (drugiej encji), więc także na bohaterze.
+- `ZS_Misted` (0x1005d1e0): AIMode 1, `_AI_StandUp`, `SetAlignmentTarget(self, rzucający)`; `ZS_Misted_Loop` (0x1005d410) wraca do rutyny, gdy status 0x40 zniknie.
+- `FUN_10052a10`: gatunek 6 przy bajcie 0x1ea == 1 daje 0x2c (zwykły `Cast`), nigdy `PowerCast`. W `AssessHit` bajt 0x1ea nie dotyczy parady magii.
+- `MagicHealOther` (0x10056b20) leczy cel i zdejmuje statusy 1, 2, 4, 8; w skryptach SI nie ma wyboru sojusznika przez NPC.

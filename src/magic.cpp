@@ -1003,7 +1003,7 @@ void World::spellEntityStep(AreaSpell& a, float dt, const Float3& hero) {
     if(over) {
       // ZS_Mist_End (0x1005cf40): the status Misted off for every person, then ZS_Decay
       int n0 = 0;
-      for(auto& n:npcs) if(n.misted) { n.misted = false; n.mistLogged = false; ++n0; }
+      for(auto& n:npcs) if(n.misted) { n.misted = false; n.mistLogged = false; n.mistFace = -2; ++n0; }
       if(onLog) onLog("magic: " + a.name + " (" + a.state + ") over after " + std::to_string(int(a.t)) + " s: ZS_Mist_End 0x1005cf40 - " +
                       std::to_string(n0) + " people no longer misted (ZS_Decay)");
       a.t = -1.f;
@@ -1023,7 +1023,7 @@ void World::mistTick(AreaSpell& a) {
     const float d2 = d.x*d.x+d.y*d.y+d.z*d.z;
     if(d2>a.mistR2) {
       if(n.misted) {
-        n.misted = false; n.mistLogged = false;
+        n.misted = false; n.mistLogged = false; n.mistFace = -2;
         if(onLog) onLog("magic: MagicMistTick: " + n.e.name + " left the mist (status Misted off)");
         }
       continue;
@@ -1038,7 +1038,14 @@ void World::mistTick(AreaSpell& a) {
     else if(n.fight==1) how = "in a fight (AIMode 4): the fight goes on, only its approach is held";
     else {
       const int att = npcAttitudeToHero ? npcAttitudeToHero(i) : (n.ally ? 1 : 2);
-      if(att==1) how = "GetAttitude 1 Friendly: FullStop, ZS_Misted (stands where it is)";
+      if(att==1) {
+        // ZS_Misted (0x1005d1e0): AIMode 1, _AI_StandUp, IsOnDestination false, SetAlignmentTarget(self, the caster): it turns
+        // to the caster and keeps facing him (ZS_Misted_Loop 0x1005d410 only waits for the status 0x40 to go)
+        n.mistFace = a.owner>=0 && size_t(a.owner)<npcs.size() ? a.owner : -1;
+        n.path.clear();
+        how = "GetAttitude 1 Friendly: FullStop, ZS_Misted (_AI_StandUp, SetAlignmentTarget " +
+              (n.mistFace>=0 ? npcs[size_t(n.mistFace)].e.name : std::string("hero")) + ")";
+        }
       else if(!a.aggro) how = "GetAttitude " + std::to_string(att) + ": AssessMistNoAggro - nothing more";
       else {
         how = "GetAttitude " + std::to_string(att) + ": FullStop, AssessTarget reason 9 ReactToDamage (it goes for the caster)";

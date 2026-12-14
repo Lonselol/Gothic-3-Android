@@ -7781,8 +7781,11 @@ void Viewer::scriptSelfTest() {
   host.lastFight     = [this](size_t n) { return world->npcLastFight(n); };
   // PSPlayerMemory::GetPoliticalFame(gEPoliticalAlignment): the fame of the side the port keeps (1 Orc, 2 Nrd, 3 Reb,
   // 4 Mid, 5 Ass, 6 Nom); GetAttitudeToPlayer of a boss asks it (under 75 Neutral, else Friendly)
-  host.setStatus = [this](size_t n, const std::string& w, bool on) { world->setNpcStatus(n,w,on); };
-  host.hasStatus = [this](size_t n, const std::string& w) { return world->npcStatus(n,w); };
+  host.setStatus = [this](size_t n, const std::string& w, bool on) {
+    if(n==size_t(-1)) { if(scriptActs) world->heroSetStatus(w,on,"script (PSNpc::Enable)"); return; }   // the hero (Fix 955)
+    world->setNpcStatus(n,w,on);
+    };
+  host.hasStatus = [this](size_t n, const std::string& w) { return n==size_t(-1) ? world->heroHasStatus(w) : world->npcStatus(n,w); };
   host.politicalFame = [this](int a) {
     static const char* key[10] = {"","orc","nrd","reb","mid","ass","nom","","",""};
     if(a<1 || a>6) return 0L;

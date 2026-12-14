@@ -1434,12 +1434,18 @@ void ScriptDll::bindEngine() {
     M.bind("?Enable" + s + "@PSNpc@@QAEX_N@Z", [this,lw](Machine& c) {
       size_t n;
       const bool on = (c.arg(0)&0xff)!=0;
+      if(entityOf(c.self())==kHero) {       // MagicBurn / MagicFreeze on the hero as the target (Fix 955)
+        change(lw + (on ? " on " : " off ") + std::string("hero"));
+        if(!dry && host.setStatus) host.setStatus(size_t(-1),lw,on);
+        return;
+        }
       if(!isNpc(entityOf(c.self()),n)) return;
       change(lw + (on ? " on " : " off ") + (host.name ? host.name(n) : std::to_string(n)));
       if(!dry && host.setStatus) host.setStatus(n,lw,on);
       });
     M.bind("?Is" + s + "@PSNpc@@QBE_NXZ", [this,lw](Machine& c) {
       size_t n;
+      if(entityOf(c.self())==kHero) { c.ret(host.hasStatus && host.hasStatus(size_t(-1),lw)); return; }
       c.ret(isNpc(entityOf(c.self()),n) && host.hasStatus && host.hasStatus(n,lw));
       });
     }
@@ -1447,9 +1453,17 @@ void ScriptDll::bindEngine() {
   // AssessHit calls: 1 CanBurn, 4 poison)
   M.bind("?EnableStatusEffects@PSNpc@@QAEXH_N@Z", [this](Machine& c) {
     size_t n;
-    if(!isNpc(entityOf(c.self()),n)) return;
     const uint32_t bits = c.arg(0);
     const bool on = (c.arg(1)&0xff)!=0;
+    if(entityOf(c.self())==kHero) {        // the hero: burning (1) and frozen (2), the rest he has no state for (Fix 955)
+      for(int k=0; k<2; ++k)
+        if(bits&(1u<<k)) {
+          change(std::string(k ? "frozen" : "burning") + (on ? " on hero" : " off hero"));
+          if(!dry && host.setStatus) host.setStatus(size_t(-1),k ? "frozen" : "burning",on);
+          }
+      return;
+      }
+    if(!isNpc(entityOf(c.self()),n)) return;
     static const char* names[4] = {"burning","frozen","poisoned","diseased"};
     for(int k=0; k<4; ++k)
       if(bits&(1u<<k)) {
