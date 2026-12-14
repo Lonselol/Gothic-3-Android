@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 967: Dokumentacja: bariera magiczna – z listy plików i `Game.dll` (`gCMagicBarrier_PS::OnTouch` 0x100d3460) zapisano, gdzie leży i co jeszcze trzeba ustalić (użycie `Thickness`, zdarzenie zetknięcia). Bez zmian w kodzie.
 - Fix 966: Dokumentacja: z raportu `skan.py` odczytano jedyną encję `gCMagicBarrier_PS` (Shape 0, Thickness 500, skrypty wejścia/wyjścia/dotyku) i zapisano w `DoIT.md`, czego jeszcze brakuje do jej wdrożenia. Bez zmian w kodzie.
 - Fix 965: Teleport: kamień, runa i zwój z czarem przenosiły w złe miejsce, bo szablon czaru po GUID był brany z pierwszego
   pliku, w którego nagłówku stał ten GUID (szablon pochodny ma w nagłówku też GUID bazowego). Teraz właściciel GUID-u to plik,
