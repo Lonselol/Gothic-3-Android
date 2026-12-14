@@ -262,7 +262,9 @@ class World {
     bool           npcKnocked(size_t i) const { return i<npcs.size() && npcs[i].knocked; }
     bool           npcFleeing(size_t i) const { return i<npcs.size() && npcs[i].flee!=0; }
     // a creature at ZS_EatBody (its callback is OnEatBody_Perception, not AssessActivePerception)
-    bool           npcEating(size_t i) const { return i<npcs.size() && (npcs[i].life==5 || npcs[i].life==6); }
+    // a creature whose callback is not AssessActivePerception: eating a body (OnEatBody_Perception) or lying at its
+    // sleeping point (ZS_AnimalSleep: OnAnimalSleep, World::creatureStep)
+    bool           npcEating(size_t i) const { return i<npcs.size() && (npcs[i].life==5 || npcs[i].life==6 || npcs[i].life==8); }
     bool           npcCreature(size_t i) const { return i<npcs.size() && !npcs[i].e.kind.empty() && npcs[i].e.kind!="orc"; }
     // ZS_EatBody (set by AssessActivePerception's slot 9): the creature goes to the body and eats
     void           npcEatBody(size_t i, size_t body);
@@ -1374,7 +1376,11 @@ class World {
       // 2 an action of ZS_Ambient_Loop (0x10088c40, GetAmbientAction: 117 EatGround / 122 Ambient), 3 to a random
       // point round the start (only 33 pig, 34 cow), 4 sleeping (ZS_Ambient_Sleep 0x10089410 / _Loop 0x10089660),
       // 5 ZS_EatBody (0x1001d1f0) to the body eatBody, 6 eating it (ZS_EatBody_Loop 0x1001d850)
+      // 7 going to the point of its routine (ZS_AnimalSleep 0x100898c0 / ZS_Monster 0x100987c0), 8 lying there
+      // (ZS_AnimalSleep_SleepGround 0x1008a150, its callback OnAnimalSleep 0x10089f20), 9 ZS_Monster_Roam
+      // (0x10098ed0); lifeRt: the GetRoutineTime its destination was picked for, lifePlace the index of place[]
       int                                   life = 0, lifeAct = 0, eatBody = -1;
+      int                                   lifeRt = -1, lifePlace = -1;
       float                                 lifeT = 0, lifeDur = 0, lifePerceiveT = 0;
       Float3                                startPos, lifeGoal;
       bool                                  attitudeSet = false;   // its attitude to the hero set from its species
@@ -2015,6 +2021,13 @@ class World {
     void                              creatureAttitude(Npc& n, const char* when);
     void                              creatureStep(Npc& n, float dt, const Float3& hero, bool near);
     void                              creatureMove(Npc& n, const Float3& goal, float dt, bool run);
+    // a creature going to a point of its routine (sAIGotoInstr): 0 on the way, 1 there, -1 no way (stuck and gone
+    // round eight times - it walks round, never put there)
+    int                               creatureGoto(Npc& n, const Float3& goal, float dt, bool run);
+    // the points of the routines of the creatures (gCNavigation_PS of their world file), read once behind the
+    // loading screen (World::warmUp): the towns' resolvePlaces looked up only the people of the towns
+    void                              readCreaturePlaces();
+    bool                              creaturePlacesRead_ = false;
     int                               creatureMotion(const Npc& n, const char* act) const;
     static void                       workTools(const std::string& task, const std::string& sub, const char*& left, const char*& right);
     void                              npcTools(Npc& n);

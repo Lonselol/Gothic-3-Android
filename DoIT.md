@@ -123,14 +123,18 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   - Guide i `TravelToDestination_Loop`, `HandleControlledReturnHome`;
   - `CanThreaten` / `CanEatGround` w rutynach;
   - `ZS_CarryStones` (65/66);
-  - `GotoStatus` 15 → `ZS_Deadlock` (port wybiera inny punkt).
+  - percepcja między NPC, `HasImportantInfo` / `HasCommentInfo` / `StartComment`.
+
+  Fix 949–949 sprawdzone tylko z opisu w `docs/walka.md`: w tej sesji nie było DLL, więc stanów z listy wyżej (warunki,
+  stałe, kolejność wywołań) nie dało się potwierdzić. Do następnej paczki potrzebne `Script_Game.dll` i `Game.dll`.
 - **[zgad] Rutyny dnia (Fix 820–827, `src/routine.cpp`):**
   - punkty interakcji `gCInteraction_PS.AnchorPoint` są czytane i przy kotwicy wybierane z jej grupy;
     bez kotwicy nadal przybliżamy strefę promieniem 1000 cm; `HaveABreak` omija przerwę przy kotwicy;
   - gesty rozmowy to przybliżenie: zwykle `Say_Ambient`, czasem gest przypisany nazwie NPC; ruchu dla konkretnej
     kwestii nie da się ustalić z danych dostępnych w porcie, a gesty gniewu, smutku i błagania nie są dobierane;
   - punkty: pas wysokości ± 300 cm; „bohater na punkcie” = 60 cm;
-  - punkt nieosiągalny → wybór innego (zamiast `ZS_Deadlock`);
+  - Fix 950: punkt nieosiągnięty po obchodzeniu przeszkód = `GotoStatus` 15 → `ZS_Deadlock` (statusów `sAIGotoInstr`
+    nie odczytano);
   - `SendPerceptionPreach`: zasięg 2000 cm; strażnik bramy = NPC z punktem straży;
   - głaz orków: faza = długość ruchu albo 3 s;
   - `_AI_EnjoyItems`: bez ruchu używania (tylko przedmiot w ręce);
@@ -138,9 +142,15 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   - `OnSleep`: „strefa SI typu 1” = dom prywatny bohatera;
   - akcja 122 Ambient = stanie;
   - pliki ruchów według słowa akcji (pętla `hero_*`; u orków ruchy ich rodzaju, mogą brakować).
-- **[brak] Stworzenia – punkty:** `ZS_AnimalSleep` z `OnAnimalSleep`, `ZS_Monster`/`ZS_Monster_Roam`, `ZS_Herd`,
-  `ZS_Goblin_*` wymagają punktów nawigacji stworzeń (`UseType` 75, 89–91, 103, 104, 109), których port poza miastami
-  nie rozwiązuje – odczytane (`docs/walka.md`, „Stworzenia”), wszystkie stworzenia idą przez `ZS_Ambient`.
+- **[częściowo] Stworzenia – punkty (Fix 949):** punkty rutyn stworzeń są szukane raz za ekranem ładowania
+  (`readCreaturePlaces`); z co najmniej dwoma punktami działają `ZS_AnimalSleep` (+ `OnAnimalSleep`) i `ZS_Monster` /
+  `ZS_Monster_Roam`. Ile stworzeń ma punkty i jakich typów – nieznane, dopóki log nie pokaże linii `creature places: …`.
+  `ZS_Herd` i `ZS_Goblin_*` są w DLL, ale nic ich nie woła (gobliny idą gałęzią zwierząt `SelectRoutineTask`, punkty
+  89–91 dają `ZS_Ambient`) – port też ich nie woła.
+  - **[zgad]** `ZS_AnimalSleep` bez drogi do punktu → `ZS_Ambient` (jak `ZS_Monster`; koniec dojścia nieodczytany);
+  - **[zgad]** `OnAnimalSleep` sprawdzane co 0,5 s, pion ± 400 cm; po pobudce z postawą 6 (Panic) port zostawia ucieczkę
+    percepcji; reakcja silnika na `AssessTarget(7)` = atak portu;
+  - **[nasze]** nowy cel przy zmianie `GetRoutineTime` (jak `planDay` ludzi), nie po 2160 s.
 - **[zgad]** Stworzenia (Fix 700–703): `GetRandomNavigationPoint` – punkt losowy w kole na ziemi (nawigacji silnika
   nie czytamy); prędkość chodu 150 i biegu 450 cm/s (gra – ruch korzenia animacji); utknięcie 3 s kończy dojście;
   pliki ruchów EatGround/Warn/SleepGround szukane po nazwie akcji (pętla). Walka stworzenia o ciało z innym NPC

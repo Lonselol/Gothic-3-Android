@@ -686,14 +686,17 @@ bool World::routineStep(Npc& n, float dt, bool near) {
     const auto& p = ipoints[size_t(n.rtnPoint)];
     const float dx = p.pos.x-n.pos.x, dz = p.pos.z-n.pos.z;
     if(dx*dx+dz*dz>150.f*150.f) {
-      // [ours] not reached (the port's paths: the engine would say GotoStatus 15 -> ZS_Deadlock, its routine
-      // points set where it stands, a carrot in the hand): it picks again
+      // Fix 950: not reached after the walk (planDay went round what was in the way, then gave up): EndGoto (0x10042880)
+      // with GotoStatus 15 -> ZS_Deadlock (0x10096b10): _AI_Enjoy(It_Carrot) 10..20 s again and again, no
+      // ContinueRoutine - it stays where it stands until its next destination (OnProcessRoutine). [guess] that the
+      // port's "not reached" is the engine's status 15 (the statuses of sAIGotoInstr are unread). Before: [ours] it
+      // picked another point
       if(near && onLog) onLog("routine: " + n.e.name + " cannot reach " + p.name + " (" + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
-                              " cm), picks again (the engine: ZS_Deadlock)");
+                              " cm): EndGoto GotoStatus 15 - ZS_Deadlock until its next destination");
       ipoints[size_t(n.rtnPoint)].user = -1;
       n.rtnBad = n.rtnPoint;                      // not again until its next destination
       n.rtnPoint = -1;
-      routineContinue(n,false,nullptr);
+      routineStart(n,"ZS_Deadlock",-1,near);
       return true;
       }
     // GotoStatus 6: the hero on its point -> ZS_WaitForFreeDestination (0x10042ce0): every second, the hero

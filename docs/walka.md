@@ -3366,6 +3366,15 @@ Port (`World::creatureAttitude`, `World::creatureStep`, `g3::rules` – funkcje 
 - ruchy: chód wszystkich rodzajów i `<rodzaj>_stand_none_none_p0_{eatground,drinkwater,warn}_…`,
   `<rodzaj>_sleepground_…` (log `creature motions of …`);
 - trasy bohatera (`longPath`, `roadRoute`) omijają stworzenia o postawie 3 i 4 zamiast listy słów.
+- punkty rutyn (Fix 949, `World::readCreaturePlaces`, `creatureStep`): GUID-y `WorkingPoints` / `RelaxingPoints` /
+  `SleepingPoints` wszystkich stworzeń szukane raz w plikach świata (`_shyb.node`, `.lrentdat`) za ekranem ładowania.
+  Z co najmniej dwoma punktami: cel według `GetRoutineTime` (0 sen, 2 odpoczynek, inaczej praca), stan według
+  `UseType` celu – 75 `ZS_AnimalSleep` (dojście, 84 SleepGround, `OnAnimalSleep`: 1000 cm, skradanie 500 cm,
+  `Perk_Sneak_2` przy skradaniu albo łuku – nic, postawa ≠ 1, 2 → `AssessTarget` 7; po 60 s `ContinueRoutine` = leży
+  dalej), 103/109 `ZS_Monster` (dojście, `ZS_Monster_Roam`: `GetAmbientAction` przez 30 + `GetRandomNumber(31)` s, bez
+  drogi → `ZS_Ambient`), inne → `ZS_Ambient`. Dojście jak u ludzi (`findPath`, obchodzenie po 1,5 s utknięcia, po
+  ośmiu próbach brak drogi), bez teleportu. Log: `creature places: …`, `creature …: ZS_Monster (SelectRoutineTask …)`,
+  `… ZS_AnimalSleep_SleepGround …`, `… ZS_Monster_Roam …`, `… OnAnimalSleep …`, `… no way to …`.
 Log: `creature <rodzaj> (gESpecies N, …): GetSpeciesAttitude to the hero …`, `creature … ZS_Ambient …`,
 `… ZS_Ambient_Loop _AI_Action 117 EatGround for N s …`, `… ZS_Ambient_Sleep …`, `creature: … ZS_EatBody …`,
 `perception: <stworzenie> AssessActivePerception = … [ZS_Threaten …]`.
@@ -4344,7 +4353,8 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
   - `HaveABreak` zawsze daje przerwę.
 - Pas wysokości punktów ± 300 cm.
 - „Bohater na punkcie” = 60 cm.
-- Punkt nieosiągalny → wybór innego zamiast `ZS_Deadlock`.
+- Fix 950: punkt nieosiągnięty po obchodzeniu przeszkód (`planDay`) traktujemy jak `GotoStatus` 15 → `ZS_Deadlock`
+  (marchewka 10–20 s w kółko do następnego celu); znaczenia statusów `sAIGotoInstr` nie odczytano.
 - Zasięg `SendPerceptionPreach` 2000 cm; strażnik bramy = NPC z punktem straży.
 - Długość faz głazu orków = długość ruchu albo 3 s.
 - `_AI_EnjoyItems` bez ruchu używania (tylko przedmiot w ręce).

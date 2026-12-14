@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 950: Rutyny: postać, która po obchodzeniu przeszkód nie dojdzie do punktu rutyny, przechodzi w `ZS_Deadlock` (jak
+  `GotoStatus` 15 w `EndGoto`: marchewka 10–20 s w kółko, bez `ContinueRoutine`) i czeka na następny cel dnia. Wcześniej
+  port wybierał inny punkt, czego gra nie robi. Utożsamienie „nie doszedł” ze statusem 15 jest zgadywane.
+- Fix 949: Stworzenia: punkty rutyn stworzeń są szukane w plikach świata za ekranem ładowania (wcześniej tylko ludzi
+  w miastach, więc każde stworzenie szło przez `ZS_Ambient`). Stworzenie z co najmniej dwoma punktami dostaje cel według
+  `GetRoutineTime` i stan z `SelectRoutineTask`: `ZS_AnimalSleep` (punkt 75, sen z `OnAnimalSleep`) albo `ZS_Monster` /
+  `ZS_Monster_Roam` (103/109); idzie tam krokiem, obchodząc przeszkody. Linie logu pokazują stan, punkt, odległość i powód.
 - Fix 948: Interpreter: kolejne wiązania importów: `PSDamageReceiver` `HitPointsMax` (bohater i postacie), `StaminaPoints` / `StaminaPointsMax`
   (bohater; dla postaci odczyt liczy się jako brak funkcji silnika, bo port nie trzyma ich wytrzymałości), `PSPlayerMemory IsConsumingItem`
   (wartość zapisana przez skrypt, inaczej animacja jedzenia portu) i `GUI2::ShowCrossHair` (tylko zapis, celownik rysuje port).

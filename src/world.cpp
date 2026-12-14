@@ -5241,6 +5241,102 @@ void World::npcEatBody(size_t i, size_t body) {
                   std::to_string(int(std::hypot(npcs[body].pos.x-n.pos.x,npcs[body].pos.z-n.pos.z))) + " cm");
   }
 
+// Fix 949: the points of the routines of the creatures (gCNavigation_PS WorkingPoints / RelaxingPoints / SleepingPoints of
+// their world file, the routine of index World::Npc::routine): the GUIDs of all creatures are looked up once in the
+// static (_shyb.node) and dynamic (.lrentdat) world files; the points found go to place[] as the people's
+// (setRoutine). The towns' resolvePlaces looked up only the people of the towns, so every creature went through
+// ZS_Ambient (DoIT: "Stworzenia - punkty"). A creature whose points are in no file stays with ZS_Ambient (the log
+// says how many)
+void World::readCreaturePlaces() {
+  creaturePlacesRead_ = true;
+  const auto t0 = std::chrono::steady_clock::now();
+  std::vector<std::string> guids;
+  size_t with = 0, creatures = 0;
+  for(auto& n:npcs) {
+    if(n.e.kind.empty() || n.e.kind=="orc") continue;
+    ++creatures;
+    const size_t idx = size_t(std::max(n.routine,0));
+    bool any = false;
+    for(int k=0; k<3; ++k)
+      if(idx<n.e.points[k].size()) { guids.push_back(n.e.points[k][idx]); any = true; }
+    if(any) ++with;
+    }
+  std::sort(guids.begin(),guids.end());
+  guids.erase(std::unique(guids.begin(),guids.end()),guids.end());
+  std::unordered_map<std::string,g3::GuidEntity> found;
+  std::vector<std::string> rest;
+  for(auto& g:guids) {
+    auto k = pointsKnown.find(g);
+    if(k!=pointsKnown.end()) found.emplace(g,k->second); else if(!pointsNowhere.count(g)) rest.push_back(g);
+    }
+  size_t files = 0;
+  if(!rest.empty()) {
+    for(const char* ext:{"_shyb.node",".lrentdat"}) {
+      for(auto& f:vfs.find(ext)) {
+        if(found.size()>=guids.size()) break;
+        bool skip = f.find("navzone")!=std::string::npos || f.find("_nav")!=std::string::npos;
+        for(const char* w:{"_lights_","_vfx","levelmesh","_border_","_map","maps"}) if(f.find(w)!=std::string::npos) skip = true;
+        if(skip) continue;
+        ++files;
+        std::vector<std::string> left;
+        for(auto& g:rest) if(!found.count(g)) left.push_back(g);
+        if(left.empty()) break;
+        for(auto& [g,e]:g3::findEntities(vfs.read(f),left)) found.emplace(g,e);
+        }
+      }
+    for(auto& g:rest) if(!found.count(g)) pointsNowhere.insert(g);
+    }
+  for(auto& [g,e]:found) pointsKnown.emplace(g,e);
+  size_t two = 0;
+  std::map<int,int> uses;
+  for(auto& n:npcs) {
+    if(n.e.kind.empty() || n.e.kind=="orc") continue;
+    const size_t idx = size_t(std::max(n.routine,0));
+    int got = 0;
+    for(int k=0; k<3; ++k) {
+      auto& p = n.place[k];
+      p.ok = false;
+      if(idx>=n.e.points[k].size()) continue;
+      auto it = found.find(n.e.points[k][idx]);
+      if(it==found.end()) continue;
+      p.pos  = Float3{it->second.m[12],it->second.m[13],it->second.m[14]};
+      p.yaw  = std::atan2(it->second.m[8],it->second.m[10]);
+      p.use  = it->second.use;
+      p.name = it->second.name;
+      p.anchorPoint = it->second.anchorPoint;
+      p.ok   = true;
+      ++got; ++uses[p.use];
+      }
+    if(got>=2) ++two;
+    }
+  if(onLog) {
+    std::string u;
+    for(auto& [k,v]:uses) u += " " + std::to_string(k) + ":" + std::to_string(v);
+    const long ms = long(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count());
+    onLog("creature places: " + std::to_string(creatures) + " creatures, " + std::to_string(with) + " with points in the world file, " +
+          std::to_string(found.size()) + " of " + std::to_string(guids.size()) + " points found (" + std::to_string(files) + " files, " +
+          std::to_string(ms) + " ms), " + std::to_string(two) + " with two or more (OnProcessRoutine); UseType of the points:" +
+          (u.empty() ? std::string(" none") : u));
+    }
+  }
+
+// A creature going to a point of its routine: the way of the people (moveTo: findPath and a detour round what is
+// in the way), never put there. Stuck for 1.5 s: it goes round (startDetour); eight times: no way (-1)
+int World::creatureGoto(Npc& n, const Float3& goal, float dt, bool run) {
+  const float dx = goal.x-n.pos.x, dz = goal.z-n.pos.z;
+  if(dx*dx+dz*dz<60.f*60.f) { n.dayStuck = 0; n.dayStuckN = 0; return 1; }
+  creatureMove(n,goal,dt,run);
+  if(n.moveSpd<20.f && n.detourT<=0) n.dayStuck += dt; else n.dayStuck = 0;
+  if(n.dayStuck>1.5f) {
+    n.dayStuck = 0;
+    if(++n.dayStuckN>8) { n.dayStuckN = 0; return -1; }
+    startDetour(n,goal);
+    if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": stuck " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
+                    " cm from its point, goes round (" + std::to_string(n.dayStuckN) + ")");
+    }
+  return 0;
+  }
+
 // The day of a creature as its scripts (Rtn_Monster = ContinueRoutine 0x100a5ea0; SelectRoutineTask gives a creature
 // with no point of its own ZS_Ambient):
 //  ZS_Ambient (0x10088610): its StartPosition (PSNavigation; the first time where it stands), there by
@@ -5275,12 +5371,119 @@ void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
     logOnce(std::string("ZS_Ambient_Loop _AI_Action ") + std::to_string(n.lifeAct) + (n.lifeAct==117 ? " EatGround" : " Ambient") +
             " for " + std::to_string(int(n.lifeDur)) + " s (GetAmbientAction 0x100884c0), motion " + std::to_string(n.action));
     };
+  // Fix 949: its destination and its state. OnProcessRoutine runs only for one with at least two of the
+  // three points (gCNavigationAdmin::CallTheNextOnProcessRoutine, Game.dll 0x101205a0); SelectRoutineDestination's
+  // helper (0x10008600) takes by GetRoutineTime 0 the SleepingPoint, 2 the RelaxingPoint, else (or without that
+  // point) the WorkingPoint; SelectRoutineTask (0x100a9440) gives a creature by the UseType of that point 75 ->
+  // ZS_AnimalSleep, 103 / 109 -> ZS_Monster, any other -> ZS_Ambient. A new pick when GetRoutineTime changes (as
+  // World::planDay of the people) or after ContinueRoutine (lifeRt -1); not while it eats a body
+  {
+    const int rt = routineTime(sp,hourNow);
+    const int pts = int(n.place[0].ok)+int(n.place[1].ok)+int(n.place[2].ok);
+    if(pts>=2 && n.life!=5 && n.life!=6 && (n.life==0 || rt!=n.lifeRt)) {
+      n.lifeRt = rt;
+      int k = rt==0 ? 2 : (rt==2 ? 1 : 0);
+      if(!n.place[k].ok) k = 0;
+      if(n.place[k].ok) {
+        std::string sub; const char* act = nullptr;
+        const std::string st = routineTask(n.e.kind,n.place[k].use,sub,act);
+        const auto& pl = n.place[k];
+        const int dist = int(flat(n.pos,pl.pos));
+        if(st=="ZS_AnimalSleep" || st=="ZS_Monster") {
+          if(n.life==0) n.startPos = n.pos;
+          n.lifePlace = k; n.life = 7; n.lifeT = 0; n.action = 0; n.task = st; n.taskSub.clear();
+          n.dayStuck = 0; n.dayStuckN = 0; n.detourT = 0; n.path.clear(); n.pathT = 0;
+          if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": " + st + " (SelectRoutineTask: GetRoutineTime " + std::to_string(rt) +
+                          ", " + (k==2 ? "SleepingPoint" : k==1 ? "RelaxingPoint" : "WorkingPoint") + " " + pl.name + ", UseType " +
+                          std::to_string(pl.use) + "), " + std::to_string(dist) + " cm, goes there");
+          }
+        else if(n.life>=7) {
+          toAmbient();
+          if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": ZS_Ambient (SelectRoutineTask: point " + pl.name + ", UseType " +
+                          std::to_string(pl.use) + " is no 75 / 103 / 109)");
+          }
+        else logOnce("ZS_Ambient (SelectRoutineTask: its point " + pl.name + " has UseType " + std::to_string(pl.use) + ", not 75 / 103 / 109)");
+        }
+      }
+    else if(pts<2 && pts>0)
+      logOnce("ZS_Ambient (only " + std::to_string(pts) + " point of three: no OnProcessRoutine, Game.dll 0x101205a0)");
+  }
   if(n.life==0) {
     n.startPos = n.pos;
     toAmbient();
     logOnce("ZS_Ambient (Rtn_Monster = ContinueRoutine, no point: SelectRoutineTask), StartPosition where it stands");
     }
   switch(n.life) {
+    case 7: {                                              // ZS_AnimalSleep / ZS_Monster: to its point (sAIGotoInstr)
+      if(n.lifePlace<0 || n.lifePlace>2 || !n.place[n.lifePlace].ok) { toAmbient(); return; }
+      const auto& pl = n.place[n.lifePlace];
+      const int r = creatureGoto(n,pl.pos,dt,g3::rules::travellingWalkMode(sp)==2);
+      if(r==0) return;
+      if(r<0) {
+        // ZS_Monster: no way -> ZS_Ambient (0x100987c0); ZS_AnimalSleep [guess]: the same (its end of the goto unread)
+        if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": " + n.task + " no way to " + pl.name + " (" +
+                        std::to_string(int(flat(n.pos,pl.pos))) + " cm, gone round eight times) - ZS_Ambient" +
+                        (n.task=="ZS_AnimalSleep" ? " [guess]" : ""));
+        toAmbient();
+        return;
+        }
+      n.walk = 2; n.yawTarget = pl.yaw; n.turning = true; n.lifeT = 0;
+      if(n.task=="ZS_AnimalSleep") {
+        // _AI_AniStateAction 84 SleepGround, the callback OnAnimalSleep (0x10089f20)
+        n.life = 8; n.lifePerceiveT = 0;
+        n.action = creatureMotion(n,"sleepground");
+        n.taskSub = "SleepGround";
+        if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": ZS_AnimalSleep_SleepGround (0x1008a150) at " + pl.name +
+                        ", _AI_AniStateAction 84 SleepGround, motion " + std::to_string(n.action) + ", callback OnAnimalSleep");
+        return;
+        }
+      // ZS_Monster: OnWork, ZS_Monster_Roam (0x10098ed0): _AI_Action(GetAmbientAction, 30 + GetRandomNumber(31))
+      n.life = 9;
+      n.lifeAct = g3::rules::ambientAction(sp,random(100));
+      n.lifeDur = float(30+random(31));
+      n.action = n.lifeAct==117 ? creatureMotion(n,"eatground") : 0;
+      n.taskSub = "Roam";
+      if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": ZS_Monster_Roam (0x10098ed0) at " + pl.name + ", _AI_Action " +
+                      std::to_string(n.lifeAct) + (n.lifeAct==117 ? " EatGround" : " Ambient") + " for " + std::to_string(int(n.lifeDur)) +
+                      " s, motion " + std::to_string(n.action));
+      return;
+      }
+    case 8: {                                              // ZS_AnimalSleep_SleepGround, OnAnimalSleep
+      n.lifeT += dt;
+      n.lifePerceiveT -= dt;
+      if(n.lifePerceiveT<=0.f) {
+        n.lifePerceiveT = 0.5f;
+        // OnAnimalSleep (0x10089f20): the hero nearer than 1000 cm (0x10107588), sneaking (AniState 3/4) 500 cm
+        // (0x10107420); with Perk_Sneak_2 sneaking (or in PS_Ranged) wakes it not at all; GetAttitude != 1, 2 ->
+        // FullStop, AssessTarget(7)
+        const bool ranged = heroArmed() && (heroHandUseType==5 || heroHandUseType==6);
+        const bool perk = heroHasPerk && heroHasPerk("Perk_Sneak_2");
+        const float d = flat(n.pos,hero);
+        const float range = heroSneaking ? 500.f : 1000.f;
+        if(!(perk && (heroSneaking || ranged)) && d<range && std::fabs(hero.y-n.pos.y)<400.f) {
+          const int att = g3::rules::speciesAttitude(sp,std::max(n.alignment,0),0,true,"");
+          if(att!=1 && att!=2) {
+            if(onLog) onLog("creature " + n.e.kind + " " + n.e.name + ": OnAnimalSleep (0x10089f20): the hero at " + std::to_string(int(d)) +
+                            " cm (range " + std::to_string(int(range)) + (heroSneaking ? ", sneaking" : "") + "), GetAttitude " +
+                            std::to_string(att) + ": FullStop, AssessTarget 7");
+            n.action = 0; n.walk = 2; n.life = 1; n.lifeT = 0; n.lifeRt = -1; n.task = "ZS_Ambient"; n.taskSub.clear();
+            if(att==6) return;            // Panic: AssessTarget does not fight - the perception gives ZS_Flee
+            const size_t self = size_t(&n-npcs.data());
+            npcAttackHero(self);
+            if(attackStarted) attackStarted(self,-1,7);
+            return;
+            }
+          }
+        }
+      // after 60 s ContinueRoutine: SelectRoutineTask again - the same destination (a new one comes with a change of
+      // GetRoutineTime, above) gives ZS_AnimalSleep at the same point: it lies on
+      if(n.lifeT>60.f) n.lifeT = 0;
+      return;
+      }
+    case 9:                                                // ZS_Monster_Roam: its action, then ContinueRoutine
+      n.lifeT += dt;
+      if(n.lifeT>=n.lifeDur) n.lifeRt = -1;
+      return;
     case 1: {                                              // ZS_Ambient: to the StartPosition
       if(flat(n.pos,n.startPos)>60.f && n.lifeT<3.f) {
         creatureMove(n,n.startPos,dt,g3::rules::travellingWalkMode(sp)==2);
@@ -6511,7 +6714,7 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     n.task = "ZS_HangAround"; n.taskSub = "Stand";
     n.phase = -1;
     // a creature: ContinueRoutine = Rtn_Monster: ZS_Ambient again (back to its StartPosition)
-    if(!n.e.kind.empty() && n.e.kind!="orc") { n.task = "ZS_Ambient"; n.taskSub.clear(); if(n.life>0) n.life = 1; }
+    if(!n.e.kind.empty() && n.e.kind!="orc") { n.task = "ZS_Ambient"; n.taskSub.clear(); if(n.life>0) n.life = 1; n.lifeRt = -1; }
     return false;
     };
   if(n.hostile) { n.zone = 0; return false; }
@@ -8904,6 +9107,8 @@ size_t World::warmUp(const Float3& at) {
   // Fix 927: the enclave GUIDs (readEnclaveGuids, 17 s in the first call of the guards: "gateTown 16959 ms") are read here too
   const bool enclavesNeeded = !enclaveGuidsRead_;
   if(enclavesNeeded) ++left;
+  const bool creaturePlacesNeeded = !creaturePlacesRead_;
+  if(creaturePlacesNeeded) ++left;
   Npc* place = nullptr; Npc* build = nullptr;
   for(auto& n:npcs) {
     if(n.off) continue;
@@ -8927,6 +9132,8 @@ size_t World::warmUp(const Float3& at) {
     loadRoads();
   else if(enclavesNeeded)
     readEnclaveGuids();
+  else if(creaturePlacesNeeded)
+    readCreaturePlaces();
   else if(build!=nullptr) {
     build->ch = buildNpc(build->e);
     build->failed = !build->ch;
