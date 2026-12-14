@@ -3320,6 +3320,22 @@ const g3::ItemTemplate* Viewer::itemTemplateCached(const std::string& name) {
   return t;
   }
 
+// Fix 1008: a rune or scroll (gEUseType 15) is drawn with the picture its template names (Texture, e.g. IT_Teleport_King.tga) from
+// g3.igl, as the PC inventory does: the teleport stones share one model, so their rendered thumbnails were all alike (and not white)
+bool Viewer::itemPicture(const g3::ItemTemplate& t, HudSprite& out) {
+  if(t.useType!=15 || t.icon.empty()) return false;
+  std::string key = g3::lowerName(t.icon);
+  if(auto k = key.rfind('.'); k!=std::string::npos) key.resize(k);
+  const g3::UiImage* im = uiImage(key);
+  if(im==nullptr) {
+    static std::set<std::string> told;
+    if(world!=nullptr && world->onLog && told.insert(key).second) world->onLog("item picture " + key + " of " + t.name + " not in g3.igl: the model's thumbnail");
+    return false;
+    }
+  out = HudSprite{im->tex.c_str(),im->x,im->y,im->w,im->h};
+  return true;
+  }
+
 std::string Viewer::skillIconKey(const std::string& name) {
   // the picture of a perk / spell: the Texture of its item It_<name> (IT_Perk_1H_1.tga) when g3.igl has it, else
   // IT_<name> itself; why not, written to the log once for each
@@ -4188,7 +4204,8 @@ void Viewer::paintInventory(Painter& p) {
         tile(X(x+1),Y(y+1),(cell-2)*S,fill,0.8f);
         if(e==nullptr)
           continue;
-        thumb(e->tmpl.mesh,X(x+5),Y(y+5),(cell-10)*S);
+        if(HudSprite ip; itemPicture(e->tmpl,ip)) sprite(p,ip,X(x+5),Y(y+5),(cell-10)*S,(cell-10)*S);
+        else thumb(e->tmpl.mesh,X(x+5),Y(y+5),(cell-10)*S);
         if(e->count>1)
           right(fontSmall,14,std::to_string(e->count),X(x+cell-6),Y(y+cell-6),goldC);
         if(onBar>=0)
@@ -4218,7 +4235,8 @@ void Viewer::paintInventory(Painter& p) {
     const float vx = 336, vy = 16;
     sprite(p,hud::item,X(vx),Y(vy),287*S,350*S);
     centred(fontBig,19,e.title,X(vx+24),X(vx+260),Y(vy+28),head);
-    thumb(e.tmpl.mesh,X(vx+18),Y(vy+42),48*S);
+    if(HudSprite ip; itemPicture(e.tmpl,ip)) sprite(p,ip,X(vx+18),Y(vy+42),48*S,48*S);
+    else thumb(e.tmpl.mesh,X(vx+18),Y(vy+42),48*S);
     // the description in italics, wrapped to its place (90..264, 40..106)
     std::string desc = world!=nullptr ? world->itemDescription(e.tmpl) : std::string();
     fontTitle.setPixelSize(14*S);
@@ -4839,8 +4857,29 @@ bool Viewer::importPcSave(std::string& why) {
       ++skills;
       continue;
       }
-    if(kind!="item") { ++unknown; if(world->onLog) world->onLog("pc save: stack " + st.guid + " x" + std::to_string(st.amount) + (st.learned ? " learned" : "") + ": " +
-                                     (tfile.empty() ? std::string("no template with it") : "template " + tfile + ", neither item nor skill")); continue; }
+    if(kind!="item") {
+      // (Fix 1008) a learned perk / spell of the PC save is a stack of the template It_Perk_<x> / It_Spell_<x> (items_skills_..._it_perk_x.tple,
+      // _spells_..._it_spell_x.tple: no Texture / GoldValue of an item, so not an item here): the skill of that name (perk_x / spell_x)
+      // is known - the port keeps it as G3A_Skill_<name> (the quick bar and the spell book ask for it)
+      const std::string lf = g3::lowerName(tfile);
+      bool learnedHere = false;
+      for(const char* pre : {"it_perk_","it_spell_"}) {
+        const size_t at = lf.rfind(pre);
+        if(at==std::string::npos || !lf.ends_with(".tple")) continue;
+        const std::string nm = lf.substr(at+3,lf.size()-5-(at+3));       // perk_x / spell_x
+        out << "known=G3A_Skill_" << nm << "\n";
+        if(const auto* sk = world->skillByName(nm))
+          for(auto& g:sk->guids) out << "known=G3A_Learned_" << g << "\n";
+        ++skills;
+        if(world->onLog) world->onLog("pc save: stack " + st.guid + " (" + tfile + ") -> learned " + nm + " (Fix 1008)");
+        learnedHere = true;
+        break;
+        }
+      if(learnedHere) continue;
+      ++unknown; if(world->onLog) world->onLog("pc save: stack " + st.guid + " x" + std::to_string(st.amount) + (st.learned ? " learned" : "") + ": " +
+                                     (tfile.empty() ? std::string("no template with it") : "template " + tfile + ", neither item nor skill"));
+      continue;
+      }
     if(g3::lowerName(name)=="it_gold") { gold += st.amount; continue; }
     if(!bag.count(name)) order.push_back(name);
     bag[name] += st.amount;
@@ -6388,8 +6427,11 @@ void Viewer::paintHud(Painter& p) {
       if(!quick[size_t(i)].empty())
         for(auto& e:inventory)
           if(e.tmpl.name==quick[size_t(i)]) {
+            HudSprite ip;
             auto it = thumbs.find(e.tmpl.mesh);
-            if(it==thumbs.end())
+            if(itemPicture(e.tmpl,ip))
+              sprite(p,ip,x+qs*0.12f,y+qs*0.12f,qs*0.76f,qs*0.76f);
+            else if(it==thumbs.end())
               thumbWanted.push_back(e.tmpl.mesh);
             else {
               p.setBrush(Brush(textureCast<const Texture2d&>(it->second),PaintDevice::Alpha,ClampMode::ClampToEdge));

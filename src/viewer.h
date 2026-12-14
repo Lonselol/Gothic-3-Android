@@ -538,6 +538,7 @@ class Viewer final : public Tempest::Window {
     const void*              itemTmplWorld = nullptr;
     const g3::ItemTemplate*  itemTemplateCached(const std::string& name);
     std::string              skillIconKey(const std::string& name);
+    bool                     itemPicture(const g3::ItemTemplate& t, HudSprite& out);   // Fix 1008: the g3.igl picture (Texture) of a rune / scroll
     int                      questTab = 0;           // 0 running, 1 succeeded, 2 failed
     int                      questSel = -1;
     float                    questScroll = 0, questLogScroll = 0;

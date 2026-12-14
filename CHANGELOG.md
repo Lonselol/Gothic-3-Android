@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1008: (1) Runy i zwoje (`UseType` 15) w ekwipunku, w szczegółach i na pasku mają obrazek z `g3.igl` z pola `Texture` szablonu (np. `IT_Teleport_King`), jak na PC (białe ikony); kamienie teleportu dzielą jeden model, więc ich miniatury z modelu były jednakowe. Brak obrazka w `g3.igl`: miniatura modelu i linia w logu. (2) Import zapisu z PC: stosy szablonów `It_Perk_<x>` / `It_Spell_<x>` (pliki `items_skills_..._it_perk_x.tple`, `_spells_..._it_spell_x.tple`) były liczone jako „nieznane” (log: „neither item nor skill”), więc bohater po imporcie nie znał żadnej umiejętności ani zaklęcia i żadna runa nie dawała się użyć („Nie znasz tego zaklęcia”); teraz są zapisywane jako nauczone `G3A_Skill_perk_x` / `spell_x`. Wymaga ponownego importu zapisu z PC. Linia w logu `pc save: stack … -> learned …`.
 - Fix 1007: Po udanej teleportacji (runa, zwój, kamień) runa znika z dłoni bohatera i przycisk magii się chowa (wcześniej runa została w ręce w nowym miejscu). Linia w logu `teleport: the rune … put away after the teleport`. [nasze]
 - Fix 1006: Skok bohatera wyżej o ok. 50 cm [nasze, wg gracza]: prędkość odbicia 776 cm/s zamiast 620 – przy grawitacji
   portu 2200 cm/s² szczyt skoku ok. 137 cm zamiast ok. 87 cm (wysokość = v²/2g). Wartości skoku i grawitacji gry
