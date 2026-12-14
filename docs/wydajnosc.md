@@ -82,3 +82,12 @@ przyjęte). Czy ekran naprawdę się przełączył, pokaże `fps` w liniach `pro
 - Percepcja (Fix 969): `HasImportantInfo` / `HasCommentInfo` liczone raz na osobę w rundzie `zonesUpdate` (0,5 s);
   osoba bez rozmów pomijana od razu; po rozmowie i komentarzu liczone od nowa. Ślad: `info_queries=… info_cached=…`.
 - Nie zrobione bez logu: wczytywanie komórek w wątku w tle, rzadsza aktualizacja dalekich postaci, kolizja z `.xnvmsh`.
+
+## Dalekie postacie i przycięcia skryptów (Fix 997)
+
+- Postać dalej niż 30 m od bohatera (nie w walce, nie w napadzie ani bitwie o miasto, nie w drużynie, nie pod
+  kontrolą) dostaje aktualizację co czwartą klatkę z czasem tych czterech klatek (najwyżej 0,25 s) – rutyna, chód
+  i ruch idą tym samym tempem, większymi krokami. W profilu: `far_updates_put_off`.
+- Strefy właścicieli spoza plików miast (`ownerZonesOutside`, 269 plików, ok. 600 ms) czytane za ekranem wczytywania.
+- `profile: slow part …` podaje teraz liczbę instrukcji x86 i trzy funkcje silnika portu, które zajęły najwięcej
+  czasu w tej części – żeby następną poprawkę zrobić w tym miejscu, które naprawdę kosztuje.

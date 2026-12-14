@@ -67,6 +67,7 @@ struct Import {
   int         argBytes = -1;  // bytes of arguments on the stack (from the decorated name; -1: not known)
   HostFn      fn;
   uint64_t    calls = 0;
+  uint64_t    hostUs = 0;     // (Fix 997) time in its host function, microseconds (the profile's slow parts)
   };
 
 class Machine {

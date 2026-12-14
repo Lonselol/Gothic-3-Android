@@ -1,5 +1,7 @@
 #include "x86.h"
 
+#include <chrono>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -529,7 +531,9 @@ void Machine::callImport(size_t idx) {
   argBytesNow = -1;
   uint32_t retAddr = mem.r32(r[ESP]);
   if(im.fn) {
+    const auto t0 = std::chrono::steady_clock::now();
     im.fn(*this);
+    im.hostUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count());
     } else {
     if(missing[im.name]++==0 && log)
       log("x86: import without a host function: "+im.dll+"!"+im.name);

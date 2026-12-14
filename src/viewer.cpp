@@ -1241,9 +1241,10 @@ void Viewer::render() {
                      " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
         infoQueries = infoCached = 0;
         world->onLog("profile: saving shadow_maps drawn=" + std::to_string(shadowDrawn) + " kept=" + std::to_string(shadowKept) +
-                     " people_posed=" + std::to_string(world->animPosed) + " passed_over=" + std::to_string(world->animSkipped));
+                     " people_posed=" + std::to_string(world->animPosed) + " passed_over=" + std::to_string(world->animSkipped) +
+                     " far_updates_put_off=" + std::to_string(world->lodSkipped));
         shadowDrawn = shadowKept = 0;
-        world->animPosed = world->animSkipped = 0;
+        world->animPosed = world->animSkipped = world->lodSkipped = 0;
         }
       profSplit = {};
       world->onLog(performance::deviceReport());
@@ -1329,6 +1330,9 @@ void Viewer::render() {
           } while(warmLeft>0 && Application::tickCount()-t0<60);
         }
       if(world->pendingCells(loadAt)==0 && warmLeft==0 && loadShown>=0.99f) {
+        // (Fix 997) the owned zones outside the towns' files (269 files looked through: ~600 ms) behind the loading
+        // screen, not in the first round of the perception in the game (done once; later calls return at once)
+        world->ownerZonesOutside();
         screen = loadAfter;
         if(screen==Screen::Game && hintPending) {
           // the beginning of the game: the first hint (TUT_Start, opened by Game.dll at the start of a new game,
@@ -1437,10 +1441,30 @@ void Viewer::render() {
       const auto tScr = pclk::now();
       // Fix 923: which part of the scripts and guards takes long (a frame of 25 s at the start of the game in the log): every part over 40 ms is written
       auto timed = [this](const char* what, auto&& fn) {
+        // (Fix 997) and where in it: the x86 instructions run and the engine functions of the port that took the most
+        std::vector<uint64_t> host0;
+        uint64_t steps0 = 0;
+        if(scriptDll) {
+          steps0 = scriptDll->m.steps;
+          for(auto& im:scriptDll->m.importList()) host0.push_back(im.hostUs);
+          }
         const auto t0 = pclk::now();
         fn();
         const auto us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t0).count());
-        if(us>=40000 && world && world->onLog) world->onLog(std::string("profile: slow part ") + what + " took " + std::to_string(us/1000) + " ms (Fix 923)");
+        if(us>=40000 && world && world->onLog) {
+          std::string top;
+          if(scriptDll) {
+            std::vector<std::pair<uint64_t,std::string>> d;
+            const auto& il = scriptDll->m.importList();
+            uint64_t hostAll = 0;
+            for(size_t k=0; k<il.size() && k<host0.size(); ++k)
+              if(il[k].hostUs>host0[k]) { d.emplace_back(il[k].hostUs-host0[k],il[k].name); hostAll += il[k].hostUs-host0[k]; }
+            std::sort(d.begin(),d.end(),std::greater<>());
+            top = "; " + std::to_string(scriptDll->m.steps-steps0) + " x86 instructions, engine functions " + std::to_string(hostAll/1000) + " ms";
+            for(size_t k=0; k<d.size() && k<3; ++k) top += (k ? ", " : ": ") + d[k].second.substr(0,60) + " " + std::to_string(d[k].first/1000) + " ms";
+            }
+          world->onLog(std::string("profile: slow part ") + what + " took " + std::to_string(us/1000) + " ms (Fix 923)" + top);
+          }
         };
       if(walk) {
         timed("crimesUpdate",[&]{ crimesUpdate(); }); timed("guardsUpdate",[&]{ guardsUpdate(); }); timed("zonesUpdate",[&]{ zonesUpdate(); });

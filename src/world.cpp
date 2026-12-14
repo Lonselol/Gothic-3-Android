@@ -8949,7 +8949,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(n.off)
       continue;
     // a time bubble over it (ZS_Timebubble: gCTimeZone_PS TimeScale, src/magic.cpp): its own time runs at that pace
-    const float dt = dtWorld*n.timeScale;
+    float dt = dtWorld*n.timeScale;
     const float dx = n.pos.x-hero.x, dz = n.pos.z-hero.z, d = std::sqrt(dx*dx+dz*dz);
     // Entity.ROI of ge3.ini (40 m): people and animals within it move and fight; the fighters of the raid live
     // over the whole village
@@ -8983,6 +8983,19 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     else if(n.ch && d>std::max(7000.f,near+2000.f))
       n.ch.reset();
+    // (Fix 997, ours) saving the processor: one farther than 30 m from the hero, not fighting, not in a raid or a
+    // battle, not of his party and not under his control, is updated every fourth frame with the time of the four
+    // (its routine, its walk and its motion go on at the same pace, in bigger steps); it is posed by its own rule below
+    if(dt>0.f && d>3000.f && n.fight==0 && !inRaid(n) && n.follow==0 && !n.partyWaiting && !n.controlled) {
+      n.lodDt += dt;
+      if(((animTick+uint32_t(&n-npcs.data()))&3u)!=0) { ++lodSkipped; continue; }
+      dt = std::min(n.lodDt,0.25f);
+      n.lodDt = 0.f;
+      }
+    else if(n.lodDt>0.f) {
+      dt += std::min(n.lodDt,0.25f);
+      n.lodDt = 0.f;
+      }
     // The highest surface may be a roof or terrain over a cave. Report an uncertain placement, never move a
     // character to that surface: the source position can legitimately be underground.
     if(!n.fileYSet) { n.fileY = n.pos.y; n.fileYSet = true; }
