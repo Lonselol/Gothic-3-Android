@@ -3434,7 +3434,8 @@ void Viewer::paintInventory(Painter& p) {
       for(auto& t:world->skillList()) {
         const std::string l = g3::lowerName(t.name);
         if(!(spells ? l.rfind("spell_",0)==0 : l.rfind("perk_",0)==0) || !seen.insert(l).second) continue;
-        if(spells && !learned(t)) continue;
+        // the book lists every spell stack of the hero's inventory, learned or not (InventoryAssureStartupItems gives them all
+        // with learned false; the PC book shows all of them with their icons) - Fix 956; the rune is assigned/used only once learned
         all.push_back(&t);
         }
       }

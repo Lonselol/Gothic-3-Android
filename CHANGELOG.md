@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 956: Księga zaklęć: pokazuje wszystkie zaklęcia bohatera (jak na PC), a nie tylko wyuczone – `InventoryAssureStartupItems` daje wszystkie
+  stosy zaklęć jako niewyuczone, a księga na PC pokazuje je z ikonami. Wcześniej port filtrował po `G3A_Skill_*`, więc przy nowej grze księga była
+  pusta (same ciemne pola bez ikon). Użycie runy nadal wymaga wyuczenia (`HasLearnedSpell`). Kompiluje się, w grze nie sprawdzone.
 - Fix 955: Magia NPC – reszta: (1) ochrona NPC przed ogniem, lodem i błyskawicą (`GetProtectionFire/Ice/Lightning`, 0x100348c0 …):
   wszystkie sześć rodzajów to `LevelMax` (+10 na trudnym, −10 na łatwym, min. 1) × 1,5, najwyżej 80 (wcześniej tylko trzy rodzaje
   fizyczne i bez trudności); (2) bohater podpalany i zamrażany czarami osób (`CanBurn` 0x1002d530, `CanFreeze` 0x1002d7b0 z `Perk_ResistHeat`/
