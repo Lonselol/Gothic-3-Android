@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1002: `ZS_ObserveSuspect` (0x1001e570): postać siedząca, leżąca albo klęcząca (AniState 6–9), która ma bohatera
+  w polu widzenia, zostaje na miejscu (bez `_AI_StandUp`) i nie obraca ciała; po końcu obserwacji wraca do tego, co
+  robiła. Wcześniej port zawsze ją podnosił. Pole widzenia = półprzestrzeń przed nią [zgad]; obrót głowy
+  (`SetLookAtTarget`) jeszcze nie. W logu `zone: … ZS_ObserveSuspect (0x1001e570): seated …`. DoIT: przegląd SI
+  i rutyn (co bez pracy, `GetDCCRadius` z uzasadnieniem).
 - Fix 1001: Twarze: obrazek głowy brany z jej materiału (`.xshmat`, ścieżka diffuse), jak w silniku, a nie z nazwy
   zapisanej w siatce. Głowy niewolników (materiał `G3_Animation_Head_Slave_Main_01`) dostawały obrazek zwykłej głowy
   (`G3_Animation_Head_Main_01_S1`), którego twarz leży w innym miejscu UV – podwójny nos, usta i brwi. Wariant skóry

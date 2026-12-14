@@ -1444,6 +1444,8 @@ class World {
       Float3                                startPos, lifeGoal;
       bool                                  attitudeSet = false;   // its attitude to the hero set from its species
       bool                                  zoneFree = false;
+      bool                                  zoneSeated = false; // (Fix 1002) ZS_ObserveSuspect watching from its seat (AniState 6..9, IsInFOV)
+      std::string                           zoneSeatTask;       // the task it sat in (back to it after)
       // Fix 820-827 (src/routine.cpp): the states of the routine of Script_Game.dll at and round its destination.
       // rtnSub: the part of the state now (ZS_Smith_Anvil ...; empty: the main state picks one), rtnStage 0 to pick,
       // 1 going to its point, 2 at its action, 3 ZS_WaitForFreeDestination; rtnAct the gEAction played (_AI_Action /

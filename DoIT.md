@@ -136,7 +136,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   (`readCreaturePlaces`); z co najmniej dwoma punktami działają `ZS_AnimalSleep` (+ `OnAnimalSleep`) i `ZS_Monster` /
   `ZS_Monster_Roam`. Ile stworzeń ma punkty i jakich typów – nieznane, dopóki log nie pokaże linii `creature places: …`.
   `ZS_Herd` i `ZS_Goblin_*` są w DLL, ale nic ich nie woła (gobliny idą gałęzią zwierząt `SelectRoutineTask`, punkty
-  89–91 dają `ZS_Ambient`) – port też ich nie woła.
+  89–91 dają `ZS_Ambient`) – port też ich nie woła. Tak samo bez pracy (sprawdzone ponownie przy Fix 1002):
+  `ZS_WaitForDawn` (0x1005e760, pusta funkcja), `ZS_NavEval` (+`_Loop`, tylko edytor), `OnGateGuard` (0x10086cb0: co
+  0,1 s czasu stanu `FUN_100295f0` – port robi to samo w `guardsUpdate`).
   - **[zgad]** `ZS_AnimalSleep` bez drogi do punktu → `ZS_Ambient` (jak `ZS_Monster`; koniec dojścia nieodczytany);
   - **[zgad]** `OnAnimalSleep` sprawdzane co 0,5 s, pion ± 400 cm; po pobudce z postawą 6 (Panic) port zostawia ucieczkę
     percepcji; reakcja silnika na `AssessTarget(7)` = atak portu;
@@ -298,7 +300,11 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
     konsoli), `ZS_Land` (akcja 0x3c, `ZS_Talk` przy rozmowie), `IsFirstPersonCameraAllowed` (port bez kamery 1. osoby),
     `GetAniStateByAction` (silnik portu ma własne stany ruchu), `OnExit_Gorn` (`0x100b1620`: tylko ustawia `ExitROIScript` na pusty ciąg; port nie ma ROI ze skryptem wyjścia), reszta `OnTouchDamage`
     (wybór trafionego przy dotyku ostrza), ostrzeżenie `GO_ArenaWarning` z `OnEnterArea` dla NPC (arena portu ma swoje).
-  - **[nasze]** `GetDCCRadius` (60 / 120 / 20) nieużyte – port ma własne promienie ciał (`personRadius`: 42 / 62 / …).
+  - **[nasze]** `GetDCCRadius` (0x100aa3a0: gatunek 7 → 120, gdy `FUN_10010140` → 20, reszta 60) nieużyte – port ma
+    własne promienie ciał (`personRadius`: 42 / 62 / …). Uzasadnienie: DCC to koło omijania w nawigacji silnika
+    (rezerwa miejsca na drodze), a `personRadius` portu służy rozpychaniu ciał w kontakcie; 60 cm na osobę
+    rozsuwałoby ludzi na 120 cm (rozmowy, ławki). Do zrobienia przy omijaniu postaci na drodze (koła przeszkód),
+    gdy będzie wiadomo, czym jest `FUN_10010140`.
   - **[zgad]** strefa, w której stoi postać: `World::navZoneAt` (najmniejsza `gCNavZone_PS`, tolerancja wysokości 400 cm
     nasza); `Respawn` bez `CanEvade` (wolne miejsce przyjęte) i bez sprawdzenia wody; czas śmierci nie jest zapisywany
     w stanie gry (po wczytaniu liczony od nowa); zadania typu 8 z celem, który nie jest strefą: dalej nasze 7 m.
@@ -600,8 +606,10 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   linią – zasięgów percepcji silnika nie odczytano; co 0,5 s.
 - **[zgad]** `GetDirectionTo`: wektor w układzie świata (y w górę); układ gry nieodczytany. `PlayerFame` miasta =
   reputacja `ModReputEnc` o jego nazwie. `GetPoliticalFame` od Fix 680 czyta sławę stronnictwa trzymaną przez port.
-- **[brak]** `ZS_ObserveSuspect`: siedząca postać, która widzi bohatera, w grze zostaje i patrzy głową – port ją
-  podnosi. `ZS_ReactToZone`: `_AI_SelectWeapon` (broń w ręku) nie pokazany;
+- **[częściowo] Fix 1002** `ZS_ObserveSuspect` (0x1001e570): siedząca/leżąca/klęcząca postać (AniState 6–9), która ma
+  bohatera w polu widzenia (`IsInFOV`), zostaje na miejscu i po końcu obserwacji wraca do tego, co robiła. **[zgad]**
+  pole widzenia = półprzestrzeń przed postacią (kąt `IsInFOV` nieodczytany). **[brak]** obrót głowy
+  (`SetLookAtTarget`) – port nie ma patrzenia głową dla postaci. `ZS_ReactToZone`: `_AI_SelectWeapon` (broń w ręku) nie pokazany;
   okrzyk `FUN_1000baf0` gra zawsze (warunek nieodczytany).
 - **[zgad]** Spanie (Fix 615): właściciel rozmów łóżka = nazwa modelu (sprawdzić z `story: infos with Sleep by owner`);
   ruchy łóżka wybierane po nazwach (`hero bed motions`), miejsce = początek obiektu łóżka, kierunek = jego oś z (jak

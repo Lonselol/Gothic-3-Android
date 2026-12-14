@@ -6762,8 +6762,23 @@ void World::npcZoneReact(size_t i, int kind) {
     if(onLog) onLog("zone: " + n.e.name + " ZS_ReactToFootsteps: wakes up" + (say ? ", says YouDisturbedMySlumber" : "") + ", ZS_ObserveSuspect");
     return;
     }
-  // _AI_StandUp: up from a seat (ZS_ObserveSuspect stays seated when it sees him: AniState 6..9 and IsInFOV - the
-  // port stands it up either way)
+  // (Fix 1002) ZS_ObserveSuspect (0x1001e570): seated (AniState 6..9: the sitting, lying and kneeling states) and the
+  // hero in its field of view (Entity::IsInFOV) it stays where it is - no _AI_StandUp - and the loop only turns its
+  // head to him (SetLookAtTarget). The port: it stays seated and watches; its head is not turned (the port has no
+  // look-at for people). [zgad] the field of view of IsInFOV: the half in front of it (the angle is not read)
+  if(kind==1 && (n.seat>=0 || seatedMotion(n.action))) {
+    const float dx = heroAt.x-n.pos.x, dz = heroAt.z-n.pos.z;
+    const bool inFov = std::sin(n.yaw)*dx+std::cos(n.yaw)*dz>0.f;
+    if(inFov) {
+      n.zoneSeatTask = n.task;
+      n.zone = 1; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0; n.zoneSeated = true;
+      n.task = "ZS_ObserveSuspect"; n.taskSub.clear();
+      if(onLog) onLog("zone: " + n.e.name + " ZS_ObserveSuspect (0x1001e570): seated (AniState 6..9) and the hero in its view - stays seated, watches (SetLookAtTarget; the head is not turned in the port)");
+      return;
+      }
+    }
+  n.zoneSeated = false;
+  // _AI_StandUp: up from a seat (ZS_ObserveSuspect stays seated only when it sees him: above)
   leaveSeat(n); n.chatWith = -1; n.action = 0; n.walk = 2; n.path.clear();
   n.zone = kind; n.zonePos = 0; n.zoneTaskT = 0; n.zoneStateT = 0;
   static const char* tasks[6] = {"","ZS_ObserveSuspect","ZS_ReactToZone","ZS_Threaten","ZS_ReactToSneak","ZS_ReactToWeapon"};
@@ -7095,6 +7110,12 @@ bool World::reactStep(Npc& n, float dt, const Float3& hero) {
 bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   auto end = [&](const std::string& why) {
     if(onLog) onLog("zone: " + n.e.name + " ends " + n.task + " (" + why + "), ContinueRoutine");
+    if(n.zoneSeated) {
+      // (Fix 1002) watched from its seat: it goes on with what it sat doing
+      n.zone = 0; n.zonePos = 0; n.zoneSeated = false; n.zoneFree = false; n.watchT = n.watchA = -2;
+      n.task = n.zoneSeatTask.empty() ? std::string("ZS_HangAround") : n.zoneSeatTask;
+      return false;
+      }
     n.zone = 0; n.zonePos = 0; n.walk = 2; n.action = 0; n.zoneFree = false; n.watchT = n.watchA = -2; n.applaudT = 0;
     n.task = "ZS_HangAround"; n.taskSub = "Stand";
     n.phase = -1;
@@ -7118,9 +7139,9 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     }
   const float dx = hero.x-n.pos.x, dz = hero.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
   n.zoneTaskT += dt; n.zoneStateT += dt;
-  // SetAlignmentTarget: it faces the hero the whole state
+  // SetAlignmentTarget: it faces the hero the whole state (seated: not its body, Fix 1002)
   const float y = std::atan2(dx,dz);
-  if(std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.05f) { n.yawTarget = y; n.turning = true; }
+  if(!n.zoneSeated && std::fabs(std::remainder(y-n.yaw,6.2831853f))>0.05f) { n.yawTarget = y; n.turning = true; }
   // ZS_Threaten_Loop (0x10026440): nearer than DAT_101074c4 (700) or TaskTime over DAT_101073f4 (5 s) - AssessTarget
   // with the reason 7 Angry; farther than DAT_10107588 (1000) - ContinueRoutine; else the Warn gesture again
   if(n.zone==3) {
