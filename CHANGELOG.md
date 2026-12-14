@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 944: Krwawy ekran przy niskim życiu bohatera (`Viewer::paintBloodScreen`): czerwone krawędzie ekranu pulsują, gdy życie spada poniżej 30%.
+  **[zgad]**: w `Script_Game.dll`, `Game.dll` i `Engine.dll` nie znaleziono ani progu, ani obrazka tego efektu, więc próg, siła i tempo
+  pulsu są zgadnięte, a pierścienie rysowane ręcznie. Nie sprawdzone w grze.
 - Fix 943: Usunięte logi diagnostyczne `near:` (co sekundę, osoby w promieniu 2 m; Fix 932) i `left out within 30 m` (Fix 931/933): zapychały log, a
   przyczyna (orkowie jako osoby, Fix 935) znaleziona. Zachowanie bez zmian; log `intruder:` i `zone:` zostają. Nie sprawdzone w grze.
 - Fix 942: Odmowa strażnika bramy bez własnej rozmowy w danych mówi linie jego głosu w kolejności z PC (według użytkownika): przy pierwszym ostrzeżeniu

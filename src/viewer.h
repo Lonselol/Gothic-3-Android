@@ -510,6 +510,7 @@ class Viewer final : public Tempest::Window {
     int                      itemCount(const std::string& name) const;
     void                     giveItem(const std::string& name, int n);   // n < 0: takes
     void                     paintBars(Tempest::Painter& p);
+    void                     paintBloodScreen(Tempest::Painter& p);
     Float3                   defaultButtonPos(int b) const;
     void                     editPointer(const Tempest::MouseEvent& e, bool down, bool up);
     void                     paintEditor(Tempest::Painter& p);

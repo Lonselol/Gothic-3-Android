@@ -5572,6 +5572,32 @@ void Viewer::paintBars(Painter& p) {
     }
   }
 
+// Low-health blood vignette (as on the PC: the screen edges turn red and pulse while the life is low).
+// The game files give no threshold: the glow starts below 30% of the life, grows to full at 0 and beats about once
+// a second - GUESSED (Fix 944), the rings of the vignette are drawn by hand (the picture of the game was not found).
+void Viewer::paintBloodScreen(Painter& p) {
+  if(stats.hpMax<=0.f || stats.hp<=0.f) return;
+  const float frac = stats.hp/stats.hpMax;
+  constexpr float kStart = 0.30f;
+  if(frac>=kStart) return;
+  const float need = 1.f-frac/kStart;   // 0 at the threshold .. 1 at no life
+  const float t = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const float beat = 0.75f+0.25f*std::sin(t*6.2832f*(0.8f+0.8f*need));
+  const float W = float(w()), H = float(h());
+  const int rings = 14;
+  const float depth = std::min(W,H)*(0.10f+0.20f*need);
+  for(int i=0; i<rings; ++i) {
+    const float k = 1.f-float(i)/float(rings);        // 1 at the edge .. 0 inside
+    const float a = (0.05f+0.30f*need)*beat*k*k;
+    const float d0 = depth*float(i)/float(rings), d1 = depth*float(i+1)/float(rings);
+    p.setBrush(Brush(Color(0.55f,0.02f,0.02f,a)));
+    p.drawRect(int(0),int(d0),int(W),int(d1-d0+1));                     // top
+    p.drawRect(int(0),int(H-d1),int(W),int(d1-d0+1));                   // bottom
+    p.drawRect(int(d0),int(d1),int(d1-d0+1),int(H-2*d1));               // left
+    p.drawRect(int(W-d1),int(d1),int(d1-d0+1),int(H-2*d1));            // right
+    }
+  }
+
 void Viewer::paintHud(Painter& p) {
   takeRect = {0,0,0,0};
   if(!fontOk)
@@ -5770,6 +5796,8 @@ void Viewer::paintHud(Painter& p) {
       p.drawText(int(x+qs*0.1f),int(y+qs*0.32f),n);
       }
     }
+  if(walk)
+    paintBloodScreen(p);
   if(walk || editLayout)
     paintBars(p);
   if(editLayout) {

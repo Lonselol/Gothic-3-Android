@@ -928,3 +928,6 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - Fix 917 `[zgad]`: porzucenie pościgu z powodem 11 po wyjściu z miasta wg logu PC; dokładny warunek DLL i strefa miasta (nie 60 m od środka) do odczytania z logu stref (Fix 916).
 - Fix 918 `[zgad]`: strefa miasta = największa zewnętrzna strefa typu 0 o poziomie ≥ 2 i polu ≥ 200 m2; właściciel strefy (osoba, np. Varek) nie jest sprawdzany, choć wg DLL o reakcji decyduje `PSEnclave`.
 - Fix 942: klucze linii strażnika bramy (`DontGoFurther`, `ISaidDontGoFurther`) dopasowane po nazwach do opisu użytkownika `[zgad]`; podział na 2 ostrzeżenia też. Fix 938: dobijanie bohatera przy powodach 12/13/19/20 wg `HasAttackReasonToKill`; strażnik bramy (10) nadal tylko powala `[nasze]` (PC). Fix 936: koniec ataku od razu po wyjściu ze strefy `[nasze]` (PC: czekają w WaitForFlee ok. 6 s). Fix 934: GetZone nie sprawdza wysokości dla stref z `UnlimitedHeight`, ale w logu każda strefa ma `no` (czytnik albo znaczenie do sprawdzenia); limit ±250 cm `[zgad]`. 
+
+- **[zgad]** Krwawy ekran przy niskim życiu (Fix 944): próg 30%, siła i puls zgadnięte; w DLL nie znaleziono progu ani obrazka efektu
+  (może być w zasobach GUI/efektów, `skan.py` pokaże nazwy z `blood`/`vignette`). Do poprawy po porównaniu z PC.
