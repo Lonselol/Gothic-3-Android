@@ -98,3 +98,12 @@ przyjęte). Czy ekran naprawdę się przełączył, pokaże `fps` w liniach `pro
   `shadow_maps drawn=3165 kept=0` przy `shadows_setting=0`).
 - Woda ma osobny przebieg (czyta głębię świata), a na kafelkowym GPU telefonu każdy osobny przebieg zapisuje i wczytuje
   cały obraz. Gdy w kadrze nie ma wody, przebieg jest pomijany (`water_passes_left_out` w profilu).
+
+## Promienie przez kolizję (Fix 1000)
+
+- `World::raycast` przechodzi tylko przez kubełki siatki kolizji leżące na drodze promienia (od najbliższego, koniec,
+  gdy trafienie jest bliżej niż następny kubełek), każdy trójkąt sprawdzany raz. Wcześniej – wszystkie kubełki
+  prostokąta obejmującego promień, te same trójkąty wielokrotnie. Sprawdzone na 20 000 losowych promieni wobec starej
+  wersji: te same trafienia (poza promieniami wychodzącymi spoza siatki – dla nich zostaje stary sposób).
+- Walczący patrzy na przeciwnika (IsFreeLOS / IsFreeLOSKneeHeight) i sprawdza drogi uniku (CanEvade, 3 promienie)
+  co 0,15–0,25 s zamiast w każdej klatce [nasze]. W logu z Reddock walka zajmowała 5–11 ms na klatkę.

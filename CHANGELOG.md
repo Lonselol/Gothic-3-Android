@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1000: Wydajność, krok 3: promienie przez kolizję (wzrok walczących, unik, kamera, ruch postaci) sprawdzają tylko
+  kubełki na drodze promienia i każdy trójkąt raz, zamiast całego prostokąta wokół promienia; walczący patrzą na
+  przeciwnika i drogi uniku co 0,15–0,25 s, nie w każdej klatce [nasze]. W ostatnim logu walka zajmowała 5–11 ms,
+  a cała logika 12–21 ms na klatkę. Opis w `docs/wydajnosc.md`.
 - Fix 999: Wydajność, krok 2 [nasze]: przy wyłączonych cieniach mapa cieni nie jest już czyszczona w każdej klatce
   (tylko raz), a przebieg wody (osobny przebieg rysowania, który na kafelkowym GPU telefonu zapisuje i wczytuje cały
   obraz) jest pomijany, gdy w kadrze nie ma wody. W profilu `water_passes_left_out`. Opis w `docs/wydajnosc.md`.

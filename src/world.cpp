@@ -9683,41 +9683,83 @@ void World::placementCheck(const Float3& p) {
 bool World::raycast(const Float3& o, const Float3& d, float maxT, float& tOut, Float3* normal, uint8_t* surface) const {
   if(!col.valid)
     return false;
-  const Float3 e = o + d*maxT;
-  int bx0 = int(std::floor((std::min(o.x,e.x)-col.x0)/kColBucket)), bx1 = int(std::floor((std::max(o.x,e.x)-col.x0)/kColBucket));
-  int bz0 = int(std::floor((std::min(o.z,e.z)-col.z0)/kColBucket)), bz1 = int(std::floor((std::max(o.z,e.z)-col.z0)/kColBucket));
-  if(bx1<0 || bz1<0 || bx0>=col.n || bz0>=col.n)
-    return false;
-  bx0 = std::max(bx0,0); bz0 = std::max(bz0,0); bx1 = std::min(bx1,col.n-1); bz1 = std::min(bz1,col.n-1);
+  // (Fix 1000) the buckets along the ray only (a walk over the grid, nearest first; done once the nearest hit is
+  // nearer than the next bucket), each triangle tested once (a stamp): before, every bucket of the ray's bounding
+  // box was gone through - a 20 m look of a fighter at its foe across the box tested the same triangles many times
+  if(rayStamp.size()<col.tris.size()/3) rayStamp.assign(col.tris.size()/3,0u);
+  if(++rayStampNow==0) { std::fill(rayStamp.begin(),rayStamp.end(),0u); rayStampNow = 1; }
   float  best = maxT;
   bool   hit  = false;
   Float3 bestN;
   uint8_t bestS = 0;
-  for(int z=bz0; z<=bz1; ++z)
-    for(int x=bx0; x<=bx1; ++x)
-      for(uint32_t t:col.buckets[size_t(z*col.n+x)]) {
-        // Moller-Trumbore, both sides
-        const Float3& a = col.tris[t*3]; const Float3& b = col.tris[t*3+1]; const Float3& c = col.tris[t*3+2];
-        const Float3 e1 = b-a, e2 = c-a;
-        const Float3 pv = cross(d,e2);
-        const float  det = dot(e1,pv);
-        if(std::fabs(det)<1e-8f)
-          continue;
-        const float  inv = 1.f/det;
-        const Float3 tv = o-a;
-        const float  u = dot(tv,pv)*inv;
-        if(u<0 || u>1)
-          continue;
-        const Float3 qv = cross(tv,e1);
-        const float  v = dot(d,qv)*inv;
-        if(v<0 || u+v>1)
-          continue;
-        const float  dist = dot(e2,qv)*inv;
-        if(dist>=0 && dist<best) {
-          best = dist; hit = true; bestN = normalize(cross(e1,e2));
-          bestS = t<col.surf.size() ? col.surf[t] : 0;
-          }
+  auto testBucket = [&](int x, int z) {
+    for(uint32_t t:col.buckets[size_t(z*col.n+x)]) {
+      if(rayStamp[t]==rayStampNow) continue;
+      rayStamp[t] = rayStampNow;
+      // Moller-Trumbore, both sides
+      const Float3& a = col.tris[t*3]; const Float3& b = col.tris[t*3+1]; const Float3& c = col.tris[t*3+2];
+      const Float3 e1 = b-a, e2 = c-a;
+      const Float3 pv = cross(d,e2);
+      const float  det = dot(e1,pv);
+      if(std::fabs(det)<1e-8f)
+        continue;
+      const float  inv = 1.f/det;
+      const Float3 tv = o-a;
+      const float  u = dot(tv,pv)*inv;
+      if(u<0 || u>1)
+        continue;
+      const Float3 qv = cross(tv,e1);
+      const float  v = dot(d,qv)*inv;
+      if(v<0 || u+v>1)
+        continue;
+      const float  dist = dot(e2,qv)*inv;
+      if(dist>=0 && dist<best) {
+        best = dist; hit = true; bestN = normalize(cross(e1,e2));
+        bestS = t<col.surf.size() ? col.surf[t] : 0;
         }
+      }
+    };
+  // the grid walk in x/z (Amanatides-Woo), from the start bucket; outside the grid: clipped to it
+  const float fx = (o.x-col.x0)/kColBucket, fz = (o.z-col.z0)/kColBucket;
+  const float dxB = d.x/kColBucket, dzB = d.z/kColBucket;      // buckets per unit of t
+  float tEnter = 0.f, tExit = maxT;
+  auto clip = [&](float p, float dp) {
+    if(std::fabs(dp)<1e-9f) return p>=0.f && p<float(col.n);
+    float t0 = (0.f-p)/dp, t1 = (float(col.n)-p)/dp;
+    if(t0>t1) std::swap(t0,t1);
+    tEnter = std::max(tEnter,t0); tExit = std::min(tExit,t1);
+    return tEnter<=tExit;
+    };
+  const bool outside = fx<0.f || fz<0.f || fx>=float(col.n) || fz>=float(col.n);
+  if(outside) {
+    // from outside the grid (rare: the grid is round the hero): every bucket of the box, as before
+    const Float3 e = o + d*maxT;
+    int bx0 = int(std::floor((std::min(o.x,e.x)-col.x0)/kColBucket)), bx1 = int(std::floor((std::max(o.x,e.x)-col.x0)/kColBucket));
+    int bz0 = int(std::floor((std::min(o.z,e.z)-col.z0)/kColBucket)), bz1 = int(std::floor((std::max(o.z,e.z)-col.z0)/kColBucket));
+    if(bx1<0 || bz1<0 || bx0>=col.n || bz0>=col.n)
+      return false;
+    bx0 = std::max(bx0,0); bz0 = std::max(bz0,0); bx1 = std::min(bx1,col.n-1); bz1 = std::min(bz1,col.n-1);
+    for(int bz=bz0; bz<=bz1; ++bz)
+      for(int bx=bx0; bx<=bx1; ++bx)
+        testBucket(bx,bz);
+    }
+  else if(clip(fx,dxB) && clip(fz,dzB)) {
+  float px = fx+dxB*tEnter, pz = fz+dzB*tEnter;
+  int x = std::clamp(int(std::floor(px)),0,col.n-1), z = std::clamp(int(std::floor(pz)),0,col.n-1);
+  const int sx = dxB>0 ? 1 : -1, sz = dzB>0 ? 1 : -1;
+  const float inf = std::numeric_limits<float>::infinity();
+  const float tdx = std::fabs(dxB)>1e-9f ? 1.f/std::fabs(dxB) : inf, tdz = std::fabs(dzB)>1e-9f ? 1.f/std::fabs(dzB) : inf;
+  float tmx = std::fabs(dxB)>1e-9f ? tEnter+((sx>0 ? float(x+1)-px : px-float(x))*tdx) : inf;
+  float tmz = std::fabs(dzB)>1e-9f ? tEnter+((sz>0 ? float(z+1)-pz : pz-float(z))*tdz) : inf;
+  for(int guard=0; guard<4*col.n; ++guard) {
+    testBucket(x,z);
+    const float tNext = std::min(tmx,tmz);
+    if(hit && best<=tNext) break;               // the nearest hit lies before the next bucket
+    if(tNext>tExit) break;
+    if(tmx<tmz) { x += sx; tmx += tdx; } else { z += sz; tmz += tdz; }
+    if(x<0 || z<0 || x>=col.n || z>=col.n) break;
+    }
+  }
   if(hit) {
     tOut = best;
     if(normal!=nullptr)

@@ -539,6 +539,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     int      spellCastType = 0, spellMaxMana = 0;   // gECastType / MaxManaCost of its spell (FUN_10052a10)
     int      rangedKind = 0;               // a bow (1) / a crossbow (2) in its hands: FAI_Ranged (0x10050370) instead of FAI_Active
     bool     losFree = true;               // Entity::IsFreeLOS to the foe
+    float    rayT = 0.f;                   // (Fix 1000) the next look along the rays (LOS, CanEvade) in s
     bool     shotFired = false, fireNow = false;   // ZS_Attack_Shoot: the arrow of _AI_Shoot goes now (the update spawns it)
     int      shootPhase = -1;
     bool     drinkDone = false;            // _AI_UseItem finished: the update heals it and takes the potion
@@ -2543,7 +2544,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       b.levelMax = std::max(1,n.levelMax);
       b.foeSpecies = 0;
       if(cs.target(s.id)!=combat::kNone && cs.target(s.id)!=F.hero) if(auto* fs = F.slotOf(cs.target(s.id))) b.foeSpecies = std::max(0,npcs[fs->npc].species);
-      if((b.rangedKind>0 || !b.extended || b.misted) && b.active && cs.target(s.id)!=combat::kNone && dt>0.f) {
+      // (Fix 1000, ours) the rays of a fighter (its look at the foe, the ways to step aside) every 0.15-0.25 s, not
+      // every frame: four rays through the collision per fighter and frame were the most of the fight's time
+      bool rayDue = false;
+      if(dt>0.f) {
+        b.rayT -= dt;
+        if(b.rayT<=0.f) { rayDue = true; b.rayT = 0.15f+0.1f*float(s.npc%10)/10.f; }
+        }
+      if(rayDue && (b.rangedKind>0 || !b.extended || b.misted) && b.active && cs.target(s.id)!=combat::kNone && dt>0.f) {
         // Entity::IsFreeLOS (FAI_Ranged, FUN_1004e8d0): a ray from the eye to the chest of the foe meets no wall
         const Float3 eye = n.pos+Float3{0,160.f,0};
         const Float3 chest = fv(cs.view(cs.target(s.id)).pos)+Float3{0,110.f,0};
@@ -2566,7 +2574,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(b.magicKind>0) if(const auto* sp = spellInfo(n.spellGuid)) { b.spellCastType = sp->t.castType; b.spellMaxMana = sp->t.maxMana; }
       b.altBalance = altBalance;
       b.diseaseMod = g3::rules::rangedMoveSpeed(0,n.diseasedStatus,npcAttackReason && npcAttackReason(s.npc)==18 && difficulty==2);
-      if(b.magicKind>0 && b.active && cs.target(s.id)!=combat::kNone && dt>0.f) {
+      if(rayDue && b.magicKind>0 && b.active && cs.target(s.id)!=combat::kNone && dt>0.f) {
         // Entity::IsFreeLOSKneeHeight (FAI_Magic)
         const Float3 knee = n.pos+Float3{0,50.f,0};
         const Float3 at = fv(cs.view(cs.target(s.id)).pos)+Float3{0,50.f,0};
@@ -2609,7 +2617,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
           b.mvT = 0;
           }
         }
-      if(dt>0.f && n.ch && n.fid!=combat::kNone) {
+      if(rayDue && n.ch && n.fid!=combat::kNone) {
         // Entity::CanEvade (Script.dll 0x10018820): the point 100 cm (0x10034274, read) to the side (type 3 left, 4 right: cross of the
         // direction to the foe with the up vector) / behind (2), then gCNavigationMap::CanEvade (CanGoto, zone, collision circles).
         // GUESSED: the nav-mesh test is replaced by a clear ray of those 100 cm
