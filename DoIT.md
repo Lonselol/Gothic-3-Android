@@ -155,8 +155,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   - **[zgad]** `DeliveryAmounts` brakujące w pliku `.quest`: 1 (wartość domyślna nieodczytana).
   - **[brak]** `NotifyEnclave` powód 1 (`_AI_Excuse`) – port nie ma `_AI_Excuse`; spis zadań `gCQuestManager_PS`
     (zadanie 7 FollowNpc członka, za którym szedł gracz → 6 Lost) – `GetInstance` daje 0.
-  - **[brak]** Muzyka `TriggerRevolution` przy członku miasta w statusie 1 (`HandleMusicSituation`): port gra utwór walki
-    przy bitwie miasta (`battleAt`), zwycięstwo raz przy statusie 2 (bez sprawdzania odległości 30 m).
+  - **[częściowo]** Muzyka `HandleMusicSituation`: rewolucja gra przy bitwie miasta portu (`battleAt`, nie przy każdym członku miasta w statusie 1); zwycięstwo od Fix 996 czeka na członka miasta w 30 m od gracza (jak w DLL), raz (MusicPlayed).
   - **[zgad]** Członkowie bez znalezionej encji miasta (GUID `Enclave` spoza plików z `gCEnclave_PS`): miasto ich sektora.
   - **[dane]** Fix 862: GUID miasta to własny identyfikator encji (`eCEntity::ReadV63` → `eCNode::Read`), zapisany
     przed jej nazwą i macierzami, więc należy do encji *za* nim (wcześniej port brał poprzednią: Ardea → „Vangard”).
@@ -286,9 +285,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   `Thickness` 500 (granice wejścia/wyjścia). Do wdrożenia trzeba: pozycji z węzła (da `g3node.py` / `loadSectorObjects`), ustalenia z `Game.dll`,
   jak `Thickness` buduje objętość wejścia (`OnEnter/OnLeave`), i wywołania z kolizji bohatera/NPC – bez tego byłoby zgadywanie.
 - **Zdarzenia silnika (Fix 847–855) – zostało:**
-  - **[brak]** `OnResetPlayer` (zdarzenie `gCSession`, w porcie bez wyzwalacza), `OnCheatDefeat` (brak polecenia
+  - **[brak]** `OnResetPlayer` (`0x100aff20`: czyści trzy zestawy zadań/celów przez `FUN_10035660/36440/35e10`, AIMode 0, `ForceGroundAlignment` wył., `ContinueRoutine`; w porcie bez wyzwalacza), `OnCheatDefeat` (`0x100ab120`: FullStop, cel pusty, zadanie `ZS_Unconscious` dla gatunku 0 i 5, inaczej `ZS_RagDollDead`; brak polecenia
     konsoli), `ZS_Land` (akcja 0x3c, `ZS_Talk` przy rozmowie), `IsFirstPersonCameraAllowed` (port bez kamery 1. osoby),
-    `GetAniStateByAction` (silnik portu ma własne stany ruchu), `OnExit_Gorn` (`ExitROIScript`), reszta `OnTouchDamage`
+    `GetAniStateByAction` (silnik portu ma własne stany ruchu), `OnExit_Gorn` (`0x100b1620`: tylko ustawia `ExitROIScript` na pusty ciąg; port nie ma ROI ze skryptem wyjścia), reszta `OnTouchDamage`
     (wybór trafionego przy dotyku ostrza), ostrzeżenie `GO_ArenaWarning` z `OnEnterArea` dla NPC (arena portu ma swoje).
   - **[nasze]** `GetDCCRadius` (60 / 120 / 20) nieużyte – port ma własne promienie ciał (`personRadius`: 42 / 62 / …).
   - **[zgad]** strefa, w której stoi postać: `World::navZoneAt` (najmniejsza `gCNavZone_PS`, tolerancja wysokości 400 cm

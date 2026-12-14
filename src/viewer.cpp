@@ -5070,6 +5070,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   if(musicSeq) musicSeq->reset();
   musicDayTime.clear();
   musicVictory = false;
+  musicVictoryDue.clear();
   focus = takeWhat = World::Focus{};
   sprintOn = fastTime = false;
   heroPos = pos; heroYaw = hy; yaw = cy; pitch = cp; hour = std::fmod(std::max(0.f,hr),24.f);
@@ -8957,7 +8958,7 @@ void Viewer::scriptSelfTest() {
       // 30 m of one of its people: 0x10107648 = 9000000 squared)
       if(!talkState.known.count("G3A_MusicPlayed_" + key)) {
         talkState.known.insert("G3A_MusicPlayed_" + key);
-        if(musicSeq) musicVictory = true; else playJingle("myrtana_revolutionwon_day_01.ogg");
+        musicVictoryDue.push_back(key);
         }
       }
     world->enclaveStatusChanged(e,v);
@@ -9938,7 +9939,7 @@ void Viewer::storyUpdate() {
   if(!talkState.known.count("G3A_ArdeaFreed") && freedNow) {
     talkState.known.insert("G3A_ArdeaFreed");
     talkState.known.insert("G3A_Freed_ardea");
-    if(musicSeq) musicVictory = true; else playJingle("myrtana_revolutionwon_day_01.ogg");
+    musicVictoryDue.push_back("ardea");
     if(int f = world->nearestFriend(heroPos); f>=0)
       playShout(world->npcVoice(size_t(f)),"revolutionhero",world->npcPos(size_t(f)),long(f));
     if(D.quest("Ardea_Revolution")!=nullptr && talkState.quest("Ardea_Revolution")!=Dialogs::Success) {
@@ -12410,6 +12411,23 @@ void Viewer::updateSounds(float dt) {
   if(world!=nullptr)
     ambience->fightPiece((world->raidGoesOn() && world->cityAt(heroPos)=="ardea") || !world->battleAt(heroPos).empty()
                          ? "myrtana_revolution_day_01.ogg" : "");
+  // HandleMusicSituation (0x100b4070): Status 2 and not MusicPlayed -> TriggerVictory once, but only for an NPC of that
+  // enclave within 30 m (0x10107648 = 9e6 squared) of the hero; before that the music waits (not while a menu is open)
+  if(world!=nullptr && !musicVictoryDue.empty() && screen!=Screen::Pause) {
+    for(size_t k=0; k<musicVictoryDue.size(); ) {
+      bool near = false;
+      for(size_t i=0; i<world->npcCount() && !near; ++i) {
+        if(world->npcTown(i)!=musicVictoryDue[k]) continue;
+        const Float3 q = world->npcPos(i);
+        const float dx = q.x-heroPos.x, dy = q.y-heroPos.y, dz = q.z-heroPos.z;
+        near = dx*dx+dy*dy+dz*dz<=9000000.f;
+        }
+      if(!near) { ++k; continue; }
+      if(world->onLog) world->onLog("music: victory of " + musicVictoryDue[k] + " (HandleMusicSituation: an NPC of the enclave within 30 m, MusicPlayed set)");
+      if(musicSeq) musicVictory = true; else playJingle("myrtana_revolutionwon_day_01.ogg");
+      musicVictoryDue.erase(musicVictoryDue.begin()+long(k));
+      }
+    }
   // HandleMusicSituation of Script_Game.dll (0x100b4070): Revolution while an NPC within 30 m belongs to an enclave
   // in revolution (the raid on Ardea, a battle of a town: the piece above), Fight while one there fights the hero or
   // his party, else Explore. (Showdown: no piece of its own found - the one of fighting; dead: the music of death.)

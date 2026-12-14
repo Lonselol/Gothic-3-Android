@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 996: Muzyka zwycięstwa miasta (`HandleMusicSituation`, `0x100b4070`) gra dopiero, gdy członek wyzwolonego miasta jest w 30 m od gracza (wcześniej od razu przy zmianie statusu); raz na miasto. Linia w logu `music: victory of …`. W `DoIT.md` opisane odczytane z DLL `OnResetPlayer`, `OnCheatDefeat`, `OnExit_Gorn`; reszta punktów (GUID enklaw, bariera magiczna) nadal [dane].
 - Fix 995: Walka dystansowa NPC: ruchy strzału i rzucania czarów używają mnożników z `FUN_100042a0` (napinanie kuszy ×1,5, chory ×0,75, Arena na trudnym ×1,25) zarówno w czasie trwania fazy, jak i w tempie animacji; w logu linie z użytą szybkością. Dodany test `rangedMoveSpeed`. Kamera celowania, dźwięki cięciwy, strzały wybuchowe/tępe/ostre i znaczenie PathStyle 0 pozostają niepotwierdzone w DLL (lista w `DoIT.md`).
 - Fix 994: Ognik znowu jako efekt czaru Światło (`eff_magic_light_source_01`, wszystkie jego emitery), tylko w 1/5
   rozmiaru (wielkość, rozrzut, prędkości) i biały (kolory krzywych na biel, przezroczystość zostaje) [nasze] – kropka

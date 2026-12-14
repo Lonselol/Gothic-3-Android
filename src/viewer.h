@@ -237,6 +237,7 @@ class Viewer final : public Tempest::Window {
     bool                     musicFightWas = false; // the music of fighting playing (logged when it changes)
     std::unique_ptr<MusicSequencer> musicSeq;       // the music of the game (Library/g3.mul), Fix 567
     std::string              musicDayTime;          // the day time last given to it (gCClock_PS::OnProcess)
+    std::vector<std::string> musicVictoryDue;       // towns won, whose victory music waits for an NPC of theirs within 30 m
     bool                     musicVictory = false;  // a revolution won: TriggerVictory once (its MusicPlayed)
     // talking (the dialogues of the game): what the player knows, the quests; the talk going on
     Dialogs::State           talkState;
