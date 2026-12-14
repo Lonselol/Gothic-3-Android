@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 979: Chodzenie pod kątem: gra ma ruchy tylko w czterech kierunkach (przód, tył, lewo, prawo), a port grał ruch z
+  przeważającej osi – bohater biegł przodem i sunął bokiem. Teraz przy gałce na skos (przód lub tył razem z bokiem, jak W+E)
+  bohater obraca ciało w stronę, w którą idzie, i biegnie przodem (do tyłu: plecami w tę stronę), kamera zostaje.
+  Z bronią w ręku i w wodzie jak dotąd krok w bok. [zgad] wg opisu gracza, nie z Game.dll.
 - Fix 978: Powalony bohater: walkę kończą wszyscy ludzie, którzy go atakowali, nie tylko ci, którzy mieli już przydzielone
   miejsce w walce portu. Wcześniej ktoś jeszcze w drodze (Sobota, Basir…) uderzał go po wstaniu, jego okrzyk
   (`SendPerceptionFightSound`) ściągał całe miasto z AttackReason 12 i bohater był powalany w kółko.

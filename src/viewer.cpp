@@ -780,8 +780,18 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   if(len>1.f) { dir = dir*(1.f/len); len = 1.f; }
   const Float3 before = heroPos;
   // the hero looks where the camera looks (as in the game): the stick moves him forward, back or aside
-  const float toCam = approach ? wrap(approachYaw-heroYaw) : wrap(yaw-heroYaw);
+  float toCam = approach ? wrap(approachYaw-heroYaw) : wrap(yaw-heroYaw);
   heroDir    = approach ? 0 : std::fabs(mz)>=std::fabs(mx) ? (mz>=0 ? 0 : 1) : (mx>0 ? 3 : 2);
+  // at an angle (forward or back with aside, W+E in the game): the game has motions only for the four ways, so
+  // the hero turns his body to the way he goes and runs it forward (back: his back to it, the back motion), the
+  // camera stays. [zgad] by the user's account of the game; not read from Game.dll. Not with a weapon drawn
+  // (in a fight he faces the foe and steps aside) and not swimming
+  if(!approach && len>0.05f && std::fabs(mz)>0.3f*len && std::fabs(mx)>0.3f*len && !world->heroArmed() &&
+     !world->heroRangedDrawn() && !world->heroFightBlocking() && heroWater!=2) {
+    const float way = std::atan2(dir.x,dir.z);
+    toCam   = wrap((mz>0 ? way : way+3.14159265f)-heroYaw);
+    heroDir = mz>0 ? 0 : 1;
+    }
   heroSprint = run && heroDir==0;
   heroTurn   = 0;
   if(placed && len>0.05f) {
