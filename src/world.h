@@ -74,6 +74,7 @@ class World {
     void loadAll(const Float3& camPos);
     // cells around the point still to be loaded (the loading screen counts them down)
     size_t pendingCells(const Float3& camPos) const;
+    size_t pendingCellsNear(const Float3& at, float radius) const;   // Fix 974: missing cells within radius of at
 
     void draw(Tempest::Encoder<Tempest::CommandBuffer>& enc, const Tempest::RenderPipeline& pso,
               const Tempest::RenderPipeline& water, const Mat4& viewProj, const Float3& camPos, float drawDistance,

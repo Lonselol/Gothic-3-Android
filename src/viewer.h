@@ -550,6 +550,7 @@ class Viewer final : public Tempest::Window {
     void     startLoading(const Tempest::Vec3& at, Screen after, bool quiet = false);
     // Fix 973: a teleport loads behind a flash of light fading to black instead of the loading screen ([ours])
     bool     loadQuiet = false;
+    uint64_t teleportArrive = 0;   // Fix 974: the tick of a teleport while the cells round the place still load (0 none)
     // Fix 973: the rune or scroll chosen on the quick bar: it is cast only with the magic button (BtnMagic)
     std::string magicSel;
     void     castSelected();

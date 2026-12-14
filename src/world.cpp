@@ -11086,6 +11086,16 @@ bool World::update(const Float3& cam) {
   return true;
   }
 
+size_t World::pendingCellsNear(const Float3& at, float radius) const {
+  size_t n = 0;
+  for(auto& [k,c]:cells) {
+    if(c.loaded) continue;
+    const float dx = float(c.x)-at.x, dz = float(c.z)-at.z;
+    if(std::sqrt(dx*dx+dz*dz)<radius+7072.f) ++n;
+    }
+  return n;
+  }
+
 size_t World::pendingCells(const Float3& cam) const {
   size_t n = 0;
   for(auto& [k,c]:cells) {

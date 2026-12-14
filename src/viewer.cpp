@@ -685,6 +685,15 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   trackMoveMode();
   if(world==nullptr)
     return;
+  if(teleportArrive!=0) {
+    // Fix 974: after a teleport the collision waits for the cells round the hero (each loaded cell near it made it be
+    // built anew); at most 10 s
+    const size_t left = world->pendingCellsNear(heroPos,3500.f);   // (the square of the collision: World::kColHalf)
+    if(left>0 && Application::tickCount()-teleportArrive<10000) return;
+    if(world->onLog) world->onLog("teleport: arrived, the cells round the place loaded in " +
+                                  std::to_string(Application::tickCount()-teleportArrive) + " ms (" + std::to_string(left) + " left)");
+    teleportArrive = 0;
+    }
   world->prepareCollision(heroPos);
 
   if(!placed && world->onLog && Application::tickCount()-lastWalkLog>2000) {
@@ -1320,7 +1329,10 @@ void Viewer::render() {
       }
     else if(world!=nullptr) {
       const auto streamStart = std::chrono::steady_clock::now();
-      const bool loaded = world->update(camPos);   // streaming: at most one cell per frame
+      bool loaded = world->update(camPos);   // streaming: at most one cell per frame
+      // Fix 974: just after a teleport, cells round the new place as many as fit in 30 ms
+      if(teleportArrive!=0 && loaded)
+        while(std::chrono::steady_clock::now()-streamStart<std::chrono::milliseconds(30) && world->update(heroPos)) {}
       if(screen==Screen::Game) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now()-streamStart).count();
@@ -5259,10 +5271,13 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
     if(world->onLog) world->onLog("teleport: MagicTeleport 0x100573d0: " + world->npcEntity(i) + " of type " + std::to_string(t) + " stays: " + r);
     }
   // the hero stands there (on the ground under the point) once the world there is loaded (as goto of the console)
+  // (Fix 974) as on the PC: no loading screen - Entity::Teleport puts the player there at once; the port streams the
+  // cells round the place first (teleportArrive, several a frame) and builds the collision once they are there, the hero
+  // held where he arrives until it is ready
   heroPos   = Float3{p.x,p.y+100.f,p.z};
   placed    = false;
   fallSpeed = 0;
-  startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game,true);
+  teleportArrive = Application::tickCount();
   return true;
   }
 

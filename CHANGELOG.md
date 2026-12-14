@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 974: Teleport jak na PC: bez ekranu ładowania i bez zanikającego światła z poprzedniej poprawki – bohater od razu stoi w
+  nowym miejscu. Komórki wokół niego wczytują się w grze (po teleporcie kilka na klatkę, do 30 ms), a kolizja buduje się raz,
+  gdy komórki w jej zasięgu są już wczytane (do tego czasu bohater czeka w miejscu, najwyżej 10 s). Log `teleport: arrived …`.
 - Fix 973: Magia na dotyku: przycisk rzucania (ikona `cast` z gałęzi `touch-ui` OpenGothic-Android) nad przyciskiem ciosu.
   Runa, zwój albo kamień teleportu wybrany na pasku szybkiego dostępu nie rzuca się od razu – jest wybrany (ponowne
   dotknięcie odkłada) i rzuca się dopiero przyciskiem magii. Teleport nie pokazuje ekranu ładowania: ekran wypełnia światło
