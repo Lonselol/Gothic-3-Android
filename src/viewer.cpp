@@ -2862,7 +2862,7 @@ void Viewer::menuAction(int a) {
         }
       }
     else if(a==1316) {
-      // (Fix 991) a rune (Fix 1004: any of useType 15 - magic, summon, transformation) into the hand (or put away): the magic button casts it
+      // (Fix 991) a rune (Fix 1005: any of useType 15 - magic, summon, transformation) into the hand (or put away): the magic button casts it
       if(invSel>=0 && size_t(invSel)<inventory.size() && world!=nullptr) {
         const auto& e = inventory[size_t(invSel)];
         if(magicSel==e.tmpl.name) {
