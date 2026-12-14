@@ -261,10 +261,19 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   - **[zgad]** Napisy kwestii SVM w rozmowie: klucz tekstu z nazwy próbki, potem `SVM_<głos>_<klucz>`,
     `SVM_<klucz>`, sam klucz (`gCSVMManager::GetStringID` nieodczytane do końca); długość z `.xlip` albo z tekstu.
   - **[zgad]** `FUN_1000ba50` (najwyższy poziom przestępstw strażnika) bez sprawdzenia bloku SVM `GuardAndBoss`.
-- **[brak] Interpreter – importy silnika (Fix 865–868):** po atrybutach `PSPlayerMemory` brakuje 142 funkcji silnika
-  (wcześniej 187; `x86check`). Najczęstsze: `PSRoutine::GetStateTime` / `StatePosition` (port nie prowadzi stanów
-  `ZS_*` w interpreterze), `gCScriptAdmin::RunScriptFunction`, `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner`
-  (przywołania liczy port sam), `PSPlayerMemory IsConsumingItem`, `PSNpc DefeatedByPlayer`, `PSItem::IsRobe`.
+- **[częściowo] Interpreter – importy silnika (Fix 865–868, 997):** `x86check` (874 funkcje skryptów na sucho) pokazuje
+  114 brakujących funkcji silnika (Fix 997; wcześniej 127; starsze liczby 142/187 są nieaktualne); w całej tabeli
+  importów `Script_Game.dll` (943) bez funkcji hosta zostaje 466 (`x86check DLL --unbound`; większość to konstruktory
+  `bCObjectRefBase`, stany `ZS_*` / `PS_*` liczone natywnie w porcie i telemetria). Od Fix 997 wartość, którą skrypt zapisał do
+  właściwości piszącej tylko skryptami (`PSNpc Ransacked`, `DefeatedByPlayer`, `ManaUsed`, `LastDistToTarget`,
+  `PSRoutine StatePosition` / `TaskPosition` / `CommandTime`, `PSNavigation IsOnDestination`, `PSDamage DamageAmount` /
+  `DamageHitMultiplier`, `PSPlayerMemory BookOf*` / `TalkedTo*` / `LPAttribs` ...), jest czytana z powrotem przez getter
+  (na encję; 0 przed zapisem; przebieg na sucho nic nie zapisuje). Nadal bez semantyki (potrzebny stan silnika, nie
+  zgadujemy): `PSRoutine::GetStateTime` / `GetTaskTime` (rosnący czas stanu), `gCScriptAdmin::RunScriptFunction`,
+  `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner` (przywołania liczy port sam), `PSNavigation::GetGotoStatus` /
+  `StopAIGoto` / `SetCurrentDestinationPoint`, `PSCharacterControl::IsPressed` / `PressedKey` (klawisze), `PSInventory`
+  zestawy skarbu / `HoldStacks` / `EquipStackToSlot`, `PSItem::IsRobe` / `GetGoldValue`, `PSMagic` właściwości szablonu czaru,
+  `PSQuestManager::OnNPCKilled` / `RunQuest`, `bCUnicodeString` (konstruktory, `Format`, sklejanie).
 - **[zrobione, nie sprawdzone z DLL] Fix 947:** wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (strona z `Viewer::gamePage`) i
   `PSCharacterMovement::GetLastMovementMode` (tryb przed ostatnią zmianą, tylko bohater; ludzie 0). Brakujących funkcji silnika
   (`x86check`, 874 skrypty na sucho): 142 → 134 (`GUI2::IsMenuOpen`; Fix 948: `PSDamageReceiver` HitPointsMax / StaminaPoints / StaminaPointsMax, `PSPlayerMemory IsConsumingItem`, `GUI2::ShowCrossHair`); sprawdzone na DLL: wiązania i skrypt `PlayerOpenInventory`

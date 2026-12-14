@@ -358,6 +358,7 @@ class ScriptDll {
     uint32_t randState = 1;                                // rand of the C runtime (Fix 643)
     std::unordered_map<uint32_t,uint32_t> lastZone;        // PSNavigation::GetLastZone (Fix 853)
     std::unordered_map<uint32_t,float> lastFight;           // PSNpc LastFightTimestamp (the scripts set and read it)                                   // CallScriptFromScript inside a call (debug panel)
+    std::unordered_map<std::string,uint32_t> storedProps;  // Fix 997: "Prop@Class#entity" -> the value a script wrote (read back by the getter)
     std::unordered_map<std::string,uint32_t> scripts;      // name -> address
     std::unordered_map<std::string,uint32_t> registrar;    // name -> its registrar
     uint32_t stateStack = 0;                               // a state stack of one empty entry (dry runs)

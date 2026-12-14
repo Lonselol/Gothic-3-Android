@@ -246,5 +246,24 @@ int main(int argc, char** argv) {
   std::printf("%llu x86 instructions, %d unexpected\n",(unsigned long long)d.m.steps,bad);
   // all the script functions once, dry: what of the engine they still need
   d.coverageReport({0,1,2,3});
+  // Fix 997: a value a script wrote to a property that only scripts write is read back by the getter (per entity); 0 before
+  {
+    auto find = [&](const char* nm) { for(const auto& i:d.m.importList()) if(i.name==nm) return i.thunk; return uint32_t(0); };
+    const uint32_t setB = find("??4PropertyRansacked@PSNpc@@QAEAAV01@AB_N@Z"), getB = find("??BPropertyRansacked@PSNpc@@QBE_NXZ"),
+                   setF = find("??4PropertyManaUsed@PSNpc@@QAEAAV01@ABH@Z"), getF = find("??BPropertyManaUsed@PSNpc@@QBEHXZ");
+    if(setB && getB && setF && getF) {
+      const uint32_t a = d.m.alloc(0xa8), b = d.m.alloc(0xa8), val = d.m.alloc(4);
+      d.m.mem.w32(a,ScriptDll::npcHandle(0)); d.m.mem.w32(b,ScriptDll::npcHandle(1));
+      auto check = [&](bool ok, const char* what) { if(!ok) ++bad; std::printf("stored: %s%s\n",what,ok ? "" : " (failed)"); };
+      check(d.m.call(getB,{},a)==0,"Ransacked is 0 before a write");
+      d.m.mem.w8(val,1); d.m.call(setB,{val},a);
+      check(d.m.call(getB,{},a)==1 && d.m.call(getB,{},b)==0,"Ransacked written on one person is read back, the other stays 0");
+      d.m.mem.w32(val,35); d.m.call(setF,{val},a);
+      check(d.m.call(getF,{},a)==35,"ManaUsed 35 read back");
+      d.dry = true; d.m.mem.w8(val,0); d.m.call(setB,{val},a); d.dry = false;
+      check(d.m.call(getB,{},a)==1,"a dry run writes nothing");
+      }
+    else std::printf("stored: the DLL does not import these properties (skipped)\n");
+    }
   return bad ? 2 : 0;
   }

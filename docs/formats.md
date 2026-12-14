@@ -1104,3 +1104,11 @@ Co port czyta (`src/g3/pcsave.cpp`):
   gEQuestStatus: 0 Open, 1 Running, 2 Success, 3 Failed, 4 Obsolete, 5 Cancelled, 6 Lost, 7 Won).
 
 Nie znalezione jeszcze: doświadczenie i punkty nauki, godzina i dzień, odbyte rozmowy, stan świata.
+
+### Interpreter: właściwości zapisywane tylko przez skrypty (Fix 997)
+
+Importy `??4Property…` (zapis) bez własnej obsługi w porcie są zapisywane w logu (`change`). Jeśli DLL importuje też getter
+`??BProperty…` tej samej właściwości (klasa + nazwa), getter oddaje ostatnią wartość zapisaną przez skrypt dla tej encji
+(≤ 4 bajty: float `M`, bool `_N`, liczby `K/J/H/I`, wyliczenia `W4`); przed zapisem 0; przebieg na sucho nic nie zapamiętuje.
+Właściwości z własną obsługą (życie, stan walki, `LastFightTimestamp` itd.) mają pierwszeństwo. Stany `ZS_*` / `PS_*` pozostają
+natywne w porcie (nie biegną w interpreterze), więc ich `GetStateTime` / `GetTaskTime` nie są podpinane bez stanu silnika.

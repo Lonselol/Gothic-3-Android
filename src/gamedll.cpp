@@ -2,6 +2,7 @@
 
 #include "debuglog.h"
 
+#include <unordered_set>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -2199,15 +2200,50 @@ void ScriptDll::bindEngine() {
   // the other writes of a property that the scripts make and the port keeps none of (PSNpc Class, Level, Type,
   // PoliticalAlignment, DefeatedByPlayer, LastFightComment; PSDialog PartyEnabled; PSPlayerMemory XP ...): written down only
   {
-    std::vector<std::string> names;
+    // Fix 997: the value a script wrote is kept per (class, property, entity) and read back by the getter of the same
+    // property when the DLL imports one that nothing else binds (the engine keeps such properties on the entity: a
+    // person's Ransacked / DefeatedByPlayer / LastDistToTarget, the states' StatePosition / TaskPosition, the
+    // Navigation's IsOnDestination ...). 4 bytes at most (a bool 1 byte); before any write the getter gives 0
+    std::vector<std::string> names, getters;
     for(auto& i:m.importList())
-      if(!i.fn && !i.data && i.name.rfind("??4Property",0)==0) names.push_back(i.name);
+      if(!i.fn && !i.data) {
+        if(i.name.rfind("??4Property",0)==0) names.push_back(i.name);
+        else if(i.name.rfind("??BProperty",0)==0) getters.push_back(i.name);
+        }
+    // "Prop@Class" of a property import name ("??4PropertyX@PSNpc@@..." / "??BPropertyX@PSNpc@@...")
+    auto keyOf = [](const std::string& nm) {
+      const size_t at = nm.find('@',11), cls = at==std::string::npos ? at : nm.find('@',at+1);
+      return at==std::string::npos ? std::string() : nm.substr(11,cls-11);
+      };
+    std::unordered_set<std::string> written;
     for(auto& nm:names) {
+      const std::string key = keyOf(nm);
       const size_t at = nm.find('@',11), cls = at==std::string::npos ? at : nm.find('@',at+1);
       const std::string what = at==std::string::npos ? nm : nm.substr(11,at-11) + " of " + nm.substr(at+1,cls-at-1);
-      M.bind(nm,[this,what](Machine& c) {
-        change(what + " = " + std::to_string(m.mem.r32(c.arg(0))) + " on " + who(entityOf(c.self())));
+      const size_t ab = nm.find("AB",cls);       // the argument: ABM float, AB_N bool, ABK / ABJ / ABH int, ABW4 enum
+      const bool isBool = ab!=std::string::npos && nm.compare(ab+2,2,"_N")==0;
+      const bool isVal = ab!=std::string::npos && (nm[ab+2]=='M' || nm[ab+2]=='K' || nm[ab+2]=='J' || nm[ab+2]=='H' || nm[ab+2]=='I' || nm.compare(ab+2,2,"W4")==0 || isBool);
+      if(isVal) written.insert(key);
+      M.bind(nm,[this,what,key,isVal,isBool](Machine& c) {
+        const uint32_t v = isBool ? uint32_t(m.mem.r8(c.arg(0))) : m.mem.r32(c.arg(0));
+        change(what + " = " + std::to_string(v) + " on " + who(entityOf(c.self())));
+        if(isVal && !dry) storedProps[key + "#" + std::to_string(entityOf(c.self()))] = v;
         c.ret(c.self());
+        });
+      }
+    for(auto& nm:getters) {
+      const std::string key = keyOf(nm);
+      if(!written.count(key)) continue;
+      const size_t q = nm.find("QBE");
+      if(q==std::string::npos) continue;
+      const bool isF = nm[q+3]=='M';
+      const bool isI = nm[q+3]=='K' || nm[q+3]=='J' || nm[q+3]=='H' || nm[q+3]=='I' || nm.compare(q+3,2,"_N")==0 || nm.compare(q+3,2,"W4")==0;
+      if(!isF && !isI) continue;
+      M.bind(nm,[this,key,isF](Machine& c) {
+        const auto it = storedProps.find(key + "#" + std::to_string(entityOf(c.self())));
+        const uint32_t v = it==storedProps.end() ? 0u : it->second;
+        if(isF) { float f; std::memcpy(&f,&v,4); c.retF(double(f)); }
+        else c.ret(v);
         });
       }
     }
