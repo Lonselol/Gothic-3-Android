@@ -8397,9 +8397,11 @@ void Viewer::scriptSelfTest() {
   // then ZS_Attack_End). A fighter beaten counts for the goal (the port's quest goals)
   world->onHeroDropHands = [this](const char* why) { dropHeroHandItems(why); };
   // Fix 882: the people fighting the hero when he goes down (see World::wouldFinishHero)
-  // Fix 915: on the PC only the intruders (AttackReason 11) finish the hero; the gate guards (10) knock him down and go home
+  // Fix 915: on the PC the gate guards (AttackReason 10) knock the hero down and go home; the intruders (11) finish him.
+  // Fix 938: the rest goes by HasAttackReasonToKill of Script_Game.dll (0x100103b0): 12 Enemy, 13 Murder, 19 Revolution, 20 Kill finish
+  // him too (the user: the hero who struck an orc in the intruders' zone, or killed a person, dies; theft and a beating 4/5/8 only knock down)
   world->wouldFinishHero = [this](size_t n) {
-    if(const auto r = attackReasons.find(n); r==attackReasons.end() || r->second!=11) return false;
+    if(const auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==10) return false;
     int kill = 0;
     if(!scriptDll || !scriptDll->callFunction("HasAttackReasonToKill",ScriptDll::npcHandle(n),ScriptDll::kHero,0,kill)) return false;
     return kill!=0;

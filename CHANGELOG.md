@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 938: Bohater znokautowany przez napastnika ginie nie tylko przy powodzie ataku 11 (intruz), ale przy każdym, dla którego `HasAttackReasonToKill`
+  z `Script_Game.dll` (0x100103b0) mówi tak: 12 Enemy, 13 Murder, 19 Revolution, 20 Kill. Wyjątek zostaje strażnik bramy (10), który tylko powala, i
+  kradzież/pobicie (4, 5, 8), które DLL też nie dobija. Zgodnie z opisem użytkownika z PC: zaatakowany ork w strefie intruza, zabity człowiek lub ork =
+  śmierć. Towarzysze bohatera (`follow`) nie dobijają. Nie sprawdzone w grze.
 - Fix 937: Usunięte koło Montery (Fix 930) i pas (Fix 928/929): nie są potrzebne, odkąd orkowie liczą się jako osoby (Fix 935) i strefa z plików gry
   działa sama. Intruza wyznacza tylko wielokąt strefy miasta. Nie sprawdzone w grze.
 - Fix 936: Po wyjściu bohatera ze strefy miasta napastnicy z powodem 11 kończą atak od razu (`ZS_Attack_End`, powrót do rutyny), zamiast stać w

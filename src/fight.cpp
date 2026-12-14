@@ -1442,7 +1442,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         // (HasAttackReasonToKill, FinishingAttack - the port just kills him). Everyone lets go of the fight (Fix 882, 906)
         const bool kill = w.wouldFinishHero && w.wouldFinishHero(sl.npc);
         if(kill) {
-          if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down, AttackReason 11 Intruder + HasAttackReasonToKill: the hero is killed (Fix 915)");
+          if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down, AttackReason " + std::to_string(w.npcAttackReason ? w.npcAttackReason(sl.npc) : 0) + " + HasAttackReasonToKill: the hero is killed (Fix 915/938)");
           w.heroKillPending = true;
           }
         n.hostile = false; n.fight = 0;
