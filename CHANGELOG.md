@@ -12,7 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
-- Fix 975: Ustawienia → Rozgrywka: „Drużyna przy teleporcie” – „zostaje (jak w grze)” albo „idzie z bohaterem” (jak w modyfikacjach
+- Fix 975: Opcje → Inne: „Drużyna przy teleporcie” – „zostaje (jak w grze)” albo „idzie z bohaterem” (jak w modyfikacjach
   gry). Przy drugiej towarzysze po teleporcie zostają w drużynie i port stawia ich obok bohatera, gdy są poza jego wzrokiem.
   Komentarze bez napisów potwierdzone z gry (wpis w `DoIT.md` usunięty).
 - Fix 974: Teleport jak na PC: bez ekranu ładowania i bez zanikającego światła z poprzedniej poprawki – bohater od razu stoi w
