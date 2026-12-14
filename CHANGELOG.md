@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 941: Komunikaty gry (`PrintGameMessage`, np. brakująca reputacja przy odmowie strażnika) są rysowane także nad rozmową; dotąd `paintHud` pokazywał je tylko
+  podczas chodzenia, a okna dialogu zasłaniały je. Ten sam obszar, zanikanie i unoszenie jak w HUD. Nie sprawdzone w grze.
 - Fix 940: Odmowa strażnika bramy bez własnej rozmowy w danych (Montera) pokazuje teraz komunikaty gry o brakującej reputacji, jak odmowa w rozmowie
   (`GO_RequiredEnclaveReputation` z miastem i 75, `HUD_MissingPoints` z liczbą brakujących punktów), teksty z `stringtable.ini`. Linie strażnika
   „Ani kroku dalej!” / „Jeszcze jeden krok…” nie są dodane: nie znam ich kluczy ani miejsca w danych. Nie sprawdzone w grze.

@@ -10847,6 +10847,38 @@ void Viewer::talkUpdate(float dt) {
 
 // The talk on the screen as in the game: the line in the view of the talk at the top (IDD_VIEW_TALK, 227,100), the
 // choices in the view of the dialogue at the bottom (IDD_VIEW_DIALOG, 22,534; its list 60,22 - 918,191)
+// Fix 941: the messages of the game (PrintGameMessage) over a dialogue too: paintHud draws them only when walking, and the dialogue's
+// windows are drawn over them (the user: the reputation message was hidden behind the dialogue). Drawn after the dialogue, the same
+// area, fade and drift as in paintHud
+void Viewer::paintGameMessages(Painter& p) {
+  if(!fontOk || gameMessages.empty())
+    return;
+  const float W = float(w()), H = float(h());
+  const uint64_t now = Application::tickCount();
+  gameMessages.erase(std::remove_if(gameMessages.begin(),gameMessages.end(),[&](const GameMessage& m) { return now>=m.at+3000; }),gameMessages.end());
+  fontSmall.setPixelSize(H*0.030f*uiScale());
+  auto textW = [&](const Font& f, const std::string& s) {
+    float x = 0;
+    Utf8Iterator i(s);
+    while(i.hasData()) x += float(f.letterGeometry(char16_t(i.next())).advance.x);
+    return x;
+    };
+  p.setFont(fontSmall);
+  const float k = H/768.f, lineH = 20.f*k;
+  const int shown = int(std::min<size_t>(gameMessages.size(),10));
+  for(int n=0; n<shown; ++n) {
+    const GameMessage& m = gameMessages[gameMessages.size()-1-size_t(n)];
+    const float age = float(now-m.at)/1000.f;
+    const float a = std::min({1.f,age/0.3f,(3.f-age)/1.f});
+    const float tw = textW(fontSmall,m.text);
+    const float y = 524.f*k-lineH*float(n)-20.f*k*age;
+    p.setBrush(Brush(Color(0,0,0,0.7f*a)));
+    p.drawText(int(W*0.5f-tw*0.5f)+1,int(y)+1,m.text);
+    p.setBrush(Brush(messageColor(m.tone,a)));
+    p.drawText(int(W*0.5f-tw*0.5f),int(y),m.text);
+    }
+  }
+
 void Viewer::paintDialog(Painter& p) {
   menuItems.clear();
   if(!fontOk)
@@ -11207,6 +11239,7 @@ void Viewer::paintMenu(Painter& p) {
     }
   if(screen==Screen::Dialog) {
     paintDialog(p);
+    paintGameMessages(p);
     if(!talkPicture.empty()) {
       // ShowPicture: the picture of g3.igl in the middle of the darkened screen, as large as fits; a tap closes it
       menuItems.clear();

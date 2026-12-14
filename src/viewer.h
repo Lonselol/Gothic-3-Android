@@ -506,6 +506,7 @@ class Viewer final : public Tempest::Window {
     int                      questSel = -1;
     float                    questScroll = 0, questLogScroll = 0;
     void                     paintDialog(Tempest::Painter& p);
+    void                     paintGameMessages(Tempest::Painter& p);   // Fix 941
     int                      itemCount(const std::string& name) const;
     void                     giveItem(const std::string& name, int n);   // n < 0: takes
     void                     paintBars(Tempest::Painter& p);
