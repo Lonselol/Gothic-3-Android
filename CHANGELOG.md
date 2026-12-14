@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1001: Twarze: obrazek głowy brany z jej materiału (`.xshmat`, ścieżka diffuse), jak w silniku, a nie z nazwy
+  zapisanej w siatce. Głowy niewolników (materiał `G3_Animation_Head_Slave_Main_01`) dostawały obrazek zwykłej głowy
+  (`G3_Animation_Head_Main_01_S1`), którego twarz leży w innym miejscu UV – podwójny nos, usta i brwi. Wariant skóry
+  (`_S18` …) jest teraz dobierany do obrazka materiału. W logu `head material …: picture …`.
 - Fix 1000: Wydajność, krok 3: promienie przez kolizję (wzrok walczących, unik, kamera, ruch postaci) sprawdzają tylko
   kubełki na drodze promienia i każdy trójkąt raz, zamiast całego prostokąta wokół promienia; walczący patrzą na
   przeciwnika i drogi uniku co 0,15–0,25 s, nie w każdej klatce [nasze]. W ostatnim logu walka zajmowała 5–11 ms,

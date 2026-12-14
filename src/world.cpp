@@ -4684,21 +4684,41 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
         ballPart.cutoff = -1.f;
         parts.push_back(ballPart);
         }
-      // The mesh texture supplies the face family; the entity variant supplies only the skin suffix.
+      // (Fix 1001) a head's picture by its material (.xshmat, its diffuse ImageFilePath), as the engine draws it: the
+      // name written in the mesh is the picture it was made with - the heads of slaves (G3_Animation_Head_Slave_Main_01)
+      // carried the picture of the common head (G3_Animation_Head_Main_01_S1), whose face lies elsewhere in the UV
+      // (doubled nose, mouth and brows on every face)
+      std::string headTex = m.texture;
+      if(head && !m.material.empty()) {
+        const auto md = vfs.read(g3::lowerName(m.material)+".xshmat");
+        if(!md.empty()) {
+          const auto info = g3::loadMaterial(md);
+          if(!info.diffuse.empty() && g3::lowerName(info.diffuse)!=g3::lowerName(m.texture)) {
+            if(const auto* t = textureIfAny(info.diffuse); t!=&white) {
+              part.tex = t;
+              headTex  = info.diffuse;
+              }
+            if(onLog && headMaterialLogged.insert(g3::lowerName(m.material)).second)
+              onLog("head material " + m.material + ": picture " + info.diffuse + (headTex==info.diffuse ? "" : " (NOT FOUND)") +
+                    " in place of the mesh's " + m.texture + " (Fix 1001)");
+            }
+          }
+        }
+      // The material's texture supplies the face family; the entity variant supplies only the skin suffix.
       if(head && !e.headVariant.empty() && !eyes && g3::lowerName(m.material).find("main")!=std::string::npos) {
-        const std::string name = faceTextureVariant(m.texture,e.headVariant);
+        const std::string name = faceTextureVariant(headTex,e.headVariant);
         auto* v = name.empty() ? &white : textureIfAny(name);
         // Fix 906: the alpha of a face picture cuts out the eye openings (cutoff mode of mesh.frag). A skin variant
         // whose alpha is not that mask (holes in the cheeks, the moustache, covered eye openings) is not used: the
         // head keeps its own picture. The test, a share of transparent texels near the base picture's, is OURS (guess)
         bool rejected = false;
         if(v!=&white && part.cutoff>2.f) {
-          const std::string key = g3::lowerName(m.texture) + "|" + g3::lowerName(name);
+          const std::string key = g3::lowerName(headTex) + "|" + g3::lowerName(name);
           auto it = faceVariantOk.find(key);
           if(it==faceVariantOk.end()) {
             bool ok = true;
             g3::Image baseImg, altImg;
-            const auto bd = vfs.read(g3::lowerName(m.texture)+".ximg"), ad = vfs.read(g3::lowerName(name)+".ximg");
+            const auto bd = vfs.read(g3::lowerName(headTex)+".ximg"), ad = vfs.read(g3::lowerName(name)+".ximg");
             if(!bd.empty() && !ad.empty() && g3::loadImage(bd,baseImg) && g3::loadImage(ad,altImg)) {
               const float th = std::max(0.05f,part.cutoff-2.f);
               const float sb = transparentShare(baseImg,th), sa = transparentShare(altImg,th);
