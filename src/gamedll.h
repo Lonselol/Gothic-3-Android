@@ -83,8 +83,16 @@ class ScriptDll {
     // the things the hero has on (gESlot: 1 RightHand, 2 LeftHand, 17 Body ...): handles of PSInventory::GetItemFromSlot
     static uint32_t heroSlotHandle(int slot) { return 0xB2000000u | uint32_t(slot&0xff); }
 
+    // Fix 951: a stack of the hero's bag (gCInventoryStack): the index is its place in the bag; above kLegacyStack a stack index
+    // is a gESlot of the older slot model (the weapon of the blow that is not in the bag)
+    struct HeroStack { std::string name; int count = 0; uint32_t quality = 0; int category = 0; int useType = 0; int slot = 0;
+                       int quick = -1; bool mission = false; bool permanent = false; };
+    static constexpr int kLegacyStack = 0x7000;
+
     // what of our world the bound functions read and change
     struct Host {
+      std::function<int()>                    heroStackCount;   // the stacks of the hero's bag
+      std::function<bool(int, HeroStack&)>    heroStack;        // one of them by index
       std::function<void(const std::string&)> log;
       std::function<V3()>                     heroPos;
       std::function<long(const std::string&)> npcByName;       // -1: none

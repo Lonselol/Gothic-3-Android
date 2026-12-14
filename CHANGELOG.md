@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 951: Interpreter: stosy ekwipunku bohatera dla `PSInventory` (odczyty): `GetStackCount`, `GetAmount`, `GetQuality`, `GetCategory`,
+  `GetSlotFromStack`, `IsPermanent`, `IsGenerated`, `IsStackMerchandise`, `GetTemplate`, `FindStackIndex` (po szablonie z indeksem startowym
+  i pomijaniem noszonych, `Game.dll` 0x100c3ac0), `FindStackIndexByQuickSlot`, `Template()` i przypisania `Template`. Indeks stosu bohatera to teraz
+  miejsce w jego torbie (`Viewer::inventory`), a `FindStackIndex(slot)` / `GetUseType` / `GetTemplateItem` zwracają prawdziwe indeksy;
+  broń ciosu spoza torby dostaje indeks `kLegacyStack`+slot (stary model). Uchwyt stosu 0xB3 (`PSItem` IsMissionItem, UseType, Category,
+  Quality). `x86check` na DLL: 11 sprawdzeń stosów, 0 nieoczekiwanych, brakujących funkcji silnika 134 → 129. Nie zrobione: zmiany stosów
+  (`EquipStack`, `DeleteItems`, `CreateItems`, `SplitStack` ...) i stosy postaci poza liczbą. Kompiluje się, w grze nie sprawdzone.
 - Fix 950: Rutyny: postać, która po obchodzeniu przeszkód nie dojdzie do punktu rutyny, przechodzi w `ZS_Deadlock` (jak
   `GotoStatus` 15 w `EndGoto`: marchewka 10–20 s w kółko, bez `ContinueRoutine`) i czeka na następny cel dnia. Wcześniej
   port wybierał inny punkt, czego gra nie robi. Utożsamienie „nie doszedł” ze statusem 15 jest zgadywane.

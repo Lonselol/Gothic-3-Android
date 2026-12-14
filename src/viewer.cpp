@@ -7971,6 +7971,21 @@ void Viewer::scriptSelfTest() {
     if(world && world->onLog && op>=4) world->onLog("scriptdll: PSPlayerMemory: attribute '" + tag + "' not kept by the port");
     return 0;
     };
+  // Fix 951: the stacks of the hero's bag for PSInventory (GetAmount, FindStackIndex by template ...): one stack a name in the
+  // bag, in the port's order; the worn ones carry their gESlot (1 right hand, 2 left hand, 17 body), the quick slot key is
+  // (place + 1) % 10 (OnPlayerUseQuickSlot). Gold is not a stack here (the port keeps it apart) [zgad]
+  host.heroStackCount = [this]() { return int(inventory.size()); };
+  host.heroStack      = [this](int i, ScriptDll::HeroStack& s) {
+    if(i<0 || size_t(i)>=inventory.size()) return false;
+    const auto& e = inventory[size_t(i)];
+    s.name = e.tmpl.name; s.count = e.count; s.quality = e.quality; s.category = int(e.tmpl.category);
+    s.useType = std::max(e.tmpl.useType,0);
+    s.slot = (!weapon.empty() && e.tmpl.name==weapon) ? 1 : (!shield.empty() && e.tmpl.name==shield) ? 2 : (!armour.empty() && e.tmpl.name==armour) ? 17 : 0;
+    s.quick = -1;
+    for(size_t q=0; q<quick.size(); ++q) if(!quick[q].empty() && quick[q]==e.tmpl.name) { s.quick = int((q+1)%10); break; }
+    s.mission = false;
+    return true;
+    };
   host.heroSlotCategory = [this](int slot) {
     const std::string& name = slot==2 ? shield : slot==17 ? armour : slot==1 ? weapon : std::string();
     for(auto& e:inventory) if(!name.empty() && e.tmpl.name==name) return int(e.tmpl.category);

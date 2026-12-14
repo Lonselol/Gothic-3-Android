@@ -1058,3 +1058,15 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
   pole +0x104, które `SetMovementMode` (0x100e7630) wypełnia starym trybem (+0x100) przy zmianie. Port: `Viewer::trackMoveMode`
   (bohater); ludzie 0 (port nie ma ich trybu).
 - Test: `x86check <Script_Game.dll>` (wiązania, `GetActivePage`/`IsAnyPageOpen` z `X86_PAGE`, `PlayerOpenInventory` czyta stronę).
+
+## Interpreter: stosy ekwipunku bohatera (Fix 951)
+
+- `gCInventory_PS` (`Game.dll`): stosy w tablicy (+0x30/+0x34); stos: slot `gESlot` (+0x38, 0 brak), ilość (+0x3c), skrót klawisza (+0x44),
+  tryb generowany/handlowy (+0x50). `PSInventory` (`Script.dll` 0x10006480…): `GetAmount`, `GetSlotFromStack`, `IsGenerated` (+0x50 ≠ 0),
+  `IsStackMerchandise` (+0x50 == 2), `GetQuality` (`GetCombinedQuality`), `GetTemplate` (Template zwracany przez wskaźnik wyniku),
+  `FindStackIndex(slot)` (pierwszy stos z tym slotem, -1), `FindStackIndexByQuickSlot` (skrót ≥ 0, -1).
+- `FindStackIndex(Template, po, bez noszonych)` (0x10006c20 → `FUN_100c3ac0`): pierwszy stos tego szablonu o indeksie > `po` (-1: od początku);
+  z flagą pomijane stosy w slocie.
+- Port: `Host::heroStackCount/heroStack` = torba `Viewer::inventory` (jeden stos na nazwę), slot noszonego 1/2/17, klawisz `(miejsce+1)%10`.
+  Indeks ≥ `ScriptDll::kLegacyStack` (0x7000) to dawny model „slot jako stos” (broń ciosu spoza torby). Uchwyt stosu bohatera 0xB3000000|indeks.
+- Test: `x86check <DLL>` (sekcja `stacks:`).

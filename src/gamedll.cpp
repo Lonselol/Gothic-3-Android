@@ -225,7 +225,7 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   const uint32_t* sets = nullptr; size_t count = 0;
   if(handle==kHero || isNpc(handle,n))           { sets = person; count = std::size(person); }
   else if((handle&0xFF000000u)==0xB0000000u)     { sets = weapon; count = std::size(weapon); }
-  else if(handle==kItem || (handle&0xFF000000u)==0xB2000000u) { sets = item; count = std::size(item); }
+  else if(handle==kItem || (handle&0xFF000000u)==0xB2000000u || (handle&0xFF000000u)==0xB3000000u) { sets = item; count = std::size(item); }
   else if((handle&0xFF000000u)==0x90000000u)     { sets = zone;   count = std::size(zone); }
   else if((handle&0xFF000000u)==0x84000000u)     { sets = area;   count = std::size(area); }
   else if(handle==kSpell)                        { sets = spell;  count = std::size(spell); }
@@ -327,6 +327,7 @@ std::string ScriptDll::who(uint32_t h) const {
   if(h==kItem) return item.name;
   if((h&0xFF000000u)==0xB0000000u) return "weapon of " + who(weaponOwner(h));
   if((h&0xFF000000u)==0xB2000000u) return "slot " + std::to_string(h&0xff) + " of the hero";
+  if((h&0xFF000000u)==0xB3000000u) { HeroStack s; return host.heroStack && host.heroStack(int(h&0xffffff),s) ? "stack " + std::to_string(h&0xffffff) + " (" + s.name + ") of the hero" : "stack of the hero"; }
   if(isZone(h,n)) {
     std::string owner, name; int sec = 0;
     if(host.ownerZone && host.ownerZone(n,owner,sec,name)) return "room " + name + " of " + (owner.empty() ? "?" : owner);
@@ -746,10 +747,12 @@ void ScriptDll::bindEngine() {
   // (gCItem_PS MissionItem: Script.dll 0x100081a0 reads the byte +0x20 of the item's property set)
   M.bind("?GetStackCount@PSInventory@@QBEHXZ", [this](Machine& c) {
     size_t n; const uint32_t h = entityOf(c.self());
+    if(h==kHero && host.heroStackCount) { c.ret(uint32_t(std::max(host.heroStackCount(),0))); return; }   // Fix 951: the hero's stacks
     c.ret(isNpc(h,n) && host.stackCount ? uint32_t(std::max(host.stackCount(n),0)) : 0u);
     });
   M.bind("?IsMissionItem@PSItem@@QBE_NXZ", [this](Machine& c) {
     const uint32_t h = entityOf(c.self());
+    if((h&0xFF000000u)==0xB3000000u) { HeroStack s; c.ret(host.heroStack && host.heroStack(int(h&0xffffff),s) && s.mission); return; }
     if((h&0xFF000000u)!=0xA1000000u) { c.ret(0); return; }
     const size_t n = ((h>>8)&0xFFFFu)-1;
     c.ret(host.stackMission && host.stackMission(n,int(h&0xff)) ? 1u : 0u);
@@ -901,6 +904,14 @@ void ScriptDll::bindEngine() {
     c.ret(c.self());
     });
   M.bind("??1Template@@QAE@XZ", [=](Machine& c) { freeStr(c.self()); });
+  // Fix 951: Template() (empty, the 20 bytes zeroed) and its two assignments (a Template, a name) - the stacks of PSInventory give
+  // a Template back (GetTemplate) that the scripts copy
+  M.bind("??0Template@@QAE@XZ", [=,this](Machine& c) { for(uint32_t k=0; k<0x14; k+=4) m.mem.w32(c.self()+k,0); c.ret(c.self()); });
+  M.bind("??4Template@@QAEAAV0@ABV0@@Z", [=,this](Machine& c) { const std::string t = str(c.arg(0)); freeStr(c.self()); newStr(c.self(),t); c.ret(c.self()); });
+  M.bind("??4Template@@QAEAAV0@PBD@Z", [=,this](Machine& c) {
+    const std::string t = c.arg(0) ? m.mem.cstr(c.arg(0),256) : std::string();
+    freeStr(c.self()); newStr(c.self(),t); c.ret(c.self());
+    });
   M.bind("?IsValid@Template@@QBE_NXZ", [this](Machine& c) { c.ret(!str(c.self()).empty()); });
   M.bind("?AssureItems@PSInventory@@QAEHABVTemplate@@KH@Z", [this](Machine& c) {
     size_t n;
@@ -1462,6 +1473,7 @@ void ScriptDll::bindEngine() {
     WeaponInfo w;
     if(h==kItem) { c.ret(uint32_t(item.useType)); return; }
     if((h&0xFF000000u)==0xB2000000u) { c.ret(host.heroSlot && host.heroSlot(int(h&0xff),w) ? uint32_t(std::max(w.useType,0)) : 0u); return; }
+    if((h&0xFF000000u)==0xB3000000u) { HeroStack s; c.ret(host.heroStack && host.heroStack(int(h&0xffffff),s) ? uint32_t(std::max(s.useType,0)) : 0u); return; }
     c.ret((h&0xFF000000u)==0xB0000000u && weaponOf(weaponOwner(h),w) ? uint32_t(w.useType) : 0u);
     });
   // PSItem::GetCategory (gCItem_PS Category): the hero's items by their template; the weapon in a person's hand is a
@@ -1469,6 +1481,7 @@ void ScriptDll::bindEngine() {
   M.bind("?GetCategory@PSItem@@QBE?AW4gEItemCategory@@XZ", [this,self](Machine& c) {
     const uint32_t h = self(c);
     if((h&0xFF000000u)==0xB2000000u) { const int k = host.heroSlotCategory ? host.heroSlotCategory(int(h&0xff)) : -1; c.ret(uint32_t(std::max(k,0))); return; }
+    if((h&0xFF000000u)==0xB3000000u) { HeroStack s; c.ret(host.heroStack && host.heroStack(int(h&0xffffff),s) ? uint32_t(std::max(s.category,0)) : 0u); return; }
     if(h==kHeroWeapon) { const int k = host.heroSlotCategory ? host.heroSlotCategory(1) : -1; c.ret(uint32_t(std::max(k,0))); return; }
     c.ret((h&0xFF000000u)==0xB0000000u ? 1u : 0u);
     });
@@ -1481,7 +1494,11 @@ void ScriptDll::bindEngine() {
   M.bind("?GetSpell@PSItem@@QBE?AVEntity@@XZ", none);
   // the item taken: dropped by someone (not an owner's: no theft); its quality (not kept by the port: 0)
   M.bind("?IsDropped@PSItem@@QBE_NXZ", [this,self](Machine& c) { c.ret(self(c)==kItem && item.dropped); });
-  M.bind("?GetQuality@PSItem@@QBEKXZ", [](Machine& c) { c.ret(0); });
+  M.bind("?GetQuality@PSItem@@QBEKXZ", [this,self](Machine& c) {
+    const uint32_t h = self(c);
+    HeroStack s;
+    c.ret((h&0xFF000000u)==0xB3000000u && host.heroStack && host.heroStack(int(h&0xffffff),s) ? s.quality : 0u);   // Fix 951: a stack of the hero
+    });
   // poison, burning ...: the port has none of the status effects of the game yet
   M.bind("?HasStatusEffects@PSNpc@@QBE_NH@Z", [this](Machine& c) {
     // 0x40 Misted (ZS_Misted_Loop 0x1005d410); the others of the port are asked by their Is... functions
@@ -1573,6 +1590,49 @@ void ScriptDll::bindEngine() {
     fillEntity(c.arg(0),h);
     c.ret(c.arg(0));
     });
+  // ==== Fix 951: the stacks of the hero (Script.dll 0x10006480 ... PSInventory: gCInventory_PS stacks, Game.dll 0x100b57f0 ...) ====
+  // The index of a stack of the hero is its place in his bag (Viewer::inventory: one stack a name, gold apart [zgad]); a stack worn
+  // in a slot has its gESlot (+0x38), quick slot key 1..9, 0 (+0x44). What the port does not keep for a person is counted missing.
+  auto heroStk = [this](Machine& c, int idx, HeroStack& s) {
+    if(entityOf(c.self())==kHero && host.heroStack && idx>=0 && host.heroStack(idx,s)) return true;
+    if(entityOf(c.self())!=kHero || !host.heroStack) ++m.missing["PSInventory stack of a person"];
+    return false;
+    };
+  M.bind("?GetAmount@PSInventory@@QBEHH@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(s.count) : 0u); });
+  M.bind("?GetQuality@PSInventory@@QBEKH@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? s.quality : 0u); });
+  M.bind("?GetCategory@PSInventory@@QBE?AW4gEItemCategory@@H@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(std::max(s.category,0)) : 0u); });
+  M.bind("?GetSlotFromStack@PSInventory@@QBE?AW4gESlot@@H@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(std::max(s.slot,0)) : 0u); });
+  M.bind("?IsPermanent@PSInventory@@QBE_NH@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) && s.permanent); });
+  // IsGenerated / IsStackMerchandise: a stack made by the treasure sets / on sale (+0x50): the hero's bag has neither
+  M.bind("?IsGenerated@PSInventory@@QBE_NH@Z", [this,heroStk](Machine& c) { HeroStack s; heroStk(c,int(c.arg(0)),s); c.ret(0); });
+  M.bind("?IsStackMerchandise@PSInventory@@QAE_NH@Z", [this,heroStk](Machine& c) { HeroStack s; heroStk(c,int(c.arg(0)),s); c.ret(0); });
+  M.bind("?GetTemplate@PSInventory@@QBE?AVTemplate@@H@Z", [this,heroStk,newStr](Machine& c) {
+    for(uint32_t k=0; k<0x14; k+=4) m.mem.w32(c.arg(0)+k,0);
+    HeroStack s;
+    if(heroStk(c,int(c.arg(1)),s)) newStr(c.arg(0),s.name);
+    c.ret(c.arg(0));
+    });
+  // FindStackIndex(Template, after, skipWorn): the first stack of the template after the index (-1: from the start); with the flag the
+  // stacks in a slot are passed over (0x10006c20)
+  M.bind("?FindStackIndex@PSInventory@@QBEHABVTemplate@@H_N@Z", [this,self](Machine& c) {
+    if(self(c)!=kHero || !host.heroStack) { ++m.missing["PSInventory stack of a person"]; c.ret(0xFFFFFFFFu); return; }
+    auto bare = [](std::string t) { t = std::string(t); for(auto& ch:t) ch = char(std::tolower((unsigned char)ch)); if(t.rfind("it_",0)==0) t = t.substr(3); return t; };
+    const std::string want = bare(str(c.arg(0)));
+    const bool skipWorn = (c.arg(2)&0xff)!=0;
+    HeroStack s;
+    for(int i=std::max(int(c.arg(1))+1,0), n=host.heroStackCount ? host.heroStackCount() : 0; i<n; ++i)
+      if(host.heroStack(i,s) && bare(s.name)==want && !(skipWorn && s.slot!=0)) { c.ret(uint32_t(i)); return; }
+    c.ret(0xFFFFFFFFu);
+    });
+  M.bind("?FindStackIndexByQuickSlot@PSInventory@@QBEHH@Z", [this,self](Machine& c) {
+    if(self(c)!=kHero || !host.heroStack) { ++m.missing["PSInventory stack of a person"]; c.ret(0xFFFFFFFFu); return; }
+    HeroStack s;
+    const int key = int(c.arg(0));
+    if(key>=0)
+      for(int i=0, n=host.heroStackCount ? host.heroStackCount() : 0; i<n; ++i)
+        if(host.heroStack(i,s) && s.quick==key) { c.ret(uint32_t(i)); return; }
+    c.ret(0xFFFFFFFFu);
+    });
   // the inventory of the hero by its slots (gESlot): the stack index of a slot is the slot itself here
   auto slotInfo = [this](uint32_t owner, int slot, WeaponInfo& w) {
     if(owner==kHero) {
@@ -1596,17 +1656,39 @@ void ScriptDll::bindEngine() {
   M.bind("?FindStackIndex@PSInventory@@QBEHW4gESlot@@@Z", [this,self,slotInfo](Machine& c) {
     WeaponInfo w;
     const int slot = int(c.arg(0));
-    c.ret(slotInfo(self(c),slot,w) ? uint32_t(slot) : 0xFFFFFFFFu);
+    const uint32_t o = self(c);
+    if(o==kHero && host.heroStack && slot>0) {
+      // Fix 951: the stack the hero wears in the slot (gCInventory_PS 0xb57f0); the hands are empty while the weapon is away
+      if((slot==1 || slot==2) && host.heroWeaponDrawn && !host.heroWeaponDrawn()) { c.ret(0xFFFFFFFFu); return; }
+      HeroStack s;
+      for(int i=0, n=host.heroStackCount ? host.heroStackCount() : 0; i<n; ++i)
+        if(host.heroStack(i,s) && s.slot==slot) { c.ret(uint32_t(i)); return; }
+      // not among the stacks of the bag (the weapon of the blow): the slot itself, above the real indices
+      c.ret(slotInfo(o,slot,w) ? uint32_t(kLegacyStack+slot) : 0xFFFFFFFFu);
+      return;
+      }
+    c.ret(slotInfo(o,slot,w) ? uint32_t(slot) : 0xFFFFFFFFu);
     });
   M.bind("?GetUseType@PSInventory@@QBE?AW4gEUseType@@H@Z", [this,self,slotInfo](Machine& c) {
     WeaponInfo w;
-    c.ret(int(c.arg(0))>=0 && slotInfo(self(c),int(c.arg(0)),w) ? uint32_t(std::max(w.useType,0)) : 0u);
+    int k = int(c.arg(0));
+    if(self(c)==kHero && host.heroStack) {
+      if(k>=kLegacyStack) k -= kLegacyStack;
+      else { HeroStack s; c.ret(k>=0 && host.heroStack(k,s) ? uint32_t(std::max(s.useType,0)) : 0u); return; }
+      }
+    c.ret(k>=0 && slotInfo(self(c),k,w) ? uint32_t(std::max(w.useType,0)) : 0u);
     });
   M.bind("?GetTemplateItem@PSInventory@@QBE?AVEntity@@H@Z", [this,self,slotInfo](Machine& c) {
     WeaponInfo w;
-    const int slot = int(c.arg(1));
+    int slot = int(c.arg(1));
     size_t n;
-    uint32_t h = self(c)==kHero && slot>=0 && slotInfo(kHero,slot,w) ? heroSlotHandle(slot) : kNone;
+    uint32_t h = kNone;
+    if(self(c)==kHero && host.heroStack) {
+      // Fix 951: a stack of the hero: the item he wears when it is in a slot, else the stack itself (0xB3)
+      if(slot>=kLegacyStack) slot -= kLegacyStack;
+      else { HeroStack s; if(slot>=0 && host.heroStack(slot,s)) h = s.slot>0 ? heroSlotHandle(s.slot) : (0xB3000000u|uint32_t(slot&0xffffff)); slot = -1; }
+      }
+    if(slot>=0 && self(c)==kHero && slotInfo(kHero,slot,w)) h = heroSlotHandle(slot);
     // a person's stack (Fix 700: NotifyEnclave asks IsMissionItem of each one)
     if(isNpc(self(c),n) && slot>=0 && slot<256 && host.stackCount && slot<host.stackCount(n)) h = npcStackHandle(n,slot);
     fillEntity(c.arg(0),h);

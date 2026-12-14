@@ -5,6 +5,7 @@
 #include "gamedll.h"
 
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <string>
 
@@ -35,6 +36,13 @@ int main(int argc, char** argv) {
   h.activePage    = [&pageCalls]() { ++pageCalls; const char* e = std::getenv("X86_PAGE"); return e ? std::atoi(e) : -1; };
   h.lastMoveMode  = [](uint32_t) { return 13; };   // (Fix 947: GetLastMovementMode)
   h.consuming     = []() { return false; };
+  h.heroStackCount = []() { return 3; };
+  h.heroStack      = [](int i, ScriptDll::HeroStack& s) {
+    static const ScriptDll::HeroStack st[3] = {{"It_Arrow",50,0,0,5,0,-1,false,false},{"It_Sword",1,0,0,2,1,-1,false,false},{"It_Potion",2,4,0,0,0,3,false,false}};
+    if(i<0 || i>=3) return false;
+    s = st[i];
+    return true;
+    };
   h.standing      = [](uint32_t) { return std::getenv("X86_MOVING")==nullptr; };
   // (a spell being cast: X86_SPELL=1; the area spells standing: X86_AREA="type,type"; a lock aimed at: X86_LOCK=difficulty)
   h.spellActive       = []() { return std::getenv("X86_SPELL")!=nullptr; };
@@ -121,6 +129,37 @@ int main(int argc, char** argv) {
                         "?ShowCrossHair@GUI2@@QAEX_N@Z","?IsMenuOpen@GUI2@@QAE_NXZ"})
     for(const auto& i:d.m.importList())
       if(i.name==nm) { if(!i.fn) ++bad; std::printf("bound: %s %s\n",nm,i.fn ? "yes" : "NO (failed)"); }
+  // the stacks of the hero (Fix 951): the bag of the stub: 0 Arrow x50, 1 a sword worn in the right hand (slot 1), 2 a potion on key 3
+  {
+    auto find = [&](const char* nm) { for(const auto& i:d.m.importList()) if(i.name==nm) return i.thunk; return uint32_t(0); };
+    const uint32_t count = find("?GetStackCount@PSInventory@@QBEHXZ"), amount = find("?GetAmount@PSInventory@@QBEHH@Z"),
+                   slotOf = find("?GetSlotFromStack@PSInventory@@QBE?AW4gESlot@@H@Z"), bySlot = find("?FindStackIndex@PSInventory@@QBEHW4gESlot@@@Z"),
+                   byTmpl = find("?FindStackIndex@PSInventory@@QBEHABVTemplate@@H_N@Z"), byKey = find("?FindStackIndexByQuickSlot@PSInventory@@QBEHH@Z"),
+                   useType = find("?GetUseType@PSInventory@@QBE?AW4gEUseType@@H@Z"), mkTmpl = find("??0Template@@QAE@PBD@Z");
+    if(count && amount && slotOf && bySlot && byTmpl && byKey && useType && mkTmpl) {
+      const uint32_t inv = d.m.alloc(4), tmpl = d.m.alloc(0x14), name = d.m.alloc(32);
+      d.m.mem.w32(inv,ScriptDll::kHero);
+      auto tmplOf = [&](const char* s) { d.m.mem.write(name,s,uint32_t(std::strlen(s)+1)); d.m.call(mkTmpl,{name},tmpl); };
+      auto expect = [&](int got, int want, const char* what) {
+        if(got!=want) ++bad;
+        std::printf("stacks: %s %d%s\n",what,got,got==want ? "" : (" (expected " + std::to_string(want) + ")").c_str());
+        };
+      expect(int(d.m.call(count,{},inv)),3,"GetStackCount");
+      expect(int(d.m.call(amount,{0},inv)),50,"GetAmount(0)");
+      expect(int(d.m.call(slotOf,{1},inv)),1,"GetSlotFromStack(1)");
+      expect(int(d.m.call(bySlot,{1},inv)),1,"FindStackIndex(slot 1)");
+      expect(int(d.m.call(bySlot,{2},inv)),-1,"FindStackIndex(slot 2)");
+      expect(int(d.m.call(useType,{1},inv)),2,"GetUseType(1)");
+      tmplOf("Arrow");
+      expect(int(d.m.call(byTmpl,{tmpl,uint32_t(-1),0},inv)),0,"FindStackIndex(Arrow)");
+      expect(int(d.m.call(byTmpl,{tmpl,0,0},inv)),-1,"FindStackIndex(Arrow after 0)");
+      tmplOf("Sword");
+      expect(int(d.m.call(byTmpl,{tmpl,uint32_t(-1),1},inv)),-1,"FindStackIndex(Sword, not worn)");
+      expect(int(d.m.call(byTmpl,{tmpl,uint32_t(-1),0},inv)),1,"FindStackIndex(Sword)");
+      expect(int(d.m.call(byKey,{3},inv)),2,"FindStackIndexByQuickSlot(3)");
+      }
+    else std::printf("stacks: PSInventory reads not imported by this DLL (skipped)\n");
+    }
   // GUI2::GetActivePage / IsAnyPageOpen (Fix 947): bound, give what the host says, and a script that needs them (PlayerOpenInventory:
   // the page is read, the target is 7 unless the page is 0) runs without them missing
   {
