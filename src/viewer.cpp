@@ -703,7 +703,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   if(world==nullptr)
     return;
   if(teleportArrive!=0) {
-    // (Fix 989) held at the place of the teleport while it loads: after a PC import the hero was found back at the
+    // (Fix 988) held at the place of the teleport while it loads: after a PC import the hero was found back at the
     // place he cast from within 3 s (something of the frame wrote the old position back)
     if(std::fabs(heroPos.x-teleportTo.x)+std::fabs(heroPos.z-teleportTo.z)>50.f) {
       if(world->onLog) world->onLog("teleport: the hero was moved to " + std::to_string(int(heroPos.x)) + "," + std::to_string(int(heroPos.z)) +

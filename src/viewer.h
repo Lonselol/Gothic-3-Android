@@ -213,7 +213,7 @@ class Viewer final : public Tempest::Window {
     std::string              pcSaveFile() const;
     bool                     importPcSave(std::string& why);
     std::string              pcSaveSeen;
-    Float3                   teleportTo;          // (Fix 989) where the last teleport put him          // pcSaveFile() when the files screen was last refreshed
+    Float3                   teleportTo;          // (Fix 988) where the last teleport put him          // pcSaveFile() when the files screen was last refreshed
     void                     resetGame();
     size_t                   loadTotal  = 0;
     float                    loadShown  = 0;           // progress drawn (follows the real one smoothly)

@@ -2291,7 +2291,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   heroHandDamageType = hf.damageType; heroHandUseType = hf.useType; heroHandQuality = hf.weaponQuality;
   F.heroBody.pos = heroPos;
   F.heroBody.ang = heroYaw;
-  const Float3 heroIn = heroPos;      // (Fix 989) a teleport during this update (a spell's script) is kept
+  const Float3 heroIn = heroPos;      // (Fix 988) a teleport during this update (a spell's script) is kept
 
   // the hero: his values (the viewer's stats, his weapon, his armour)
   combat::FighterData hd;
