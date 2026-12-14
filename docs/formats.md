@@ -1074,3 +1074,9 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
   false; stos stały (permanent) bez zmian (true); n równe stosowi usuwa go tylko gdy `IsDisposable` (slot +0x38 == 0), inaczej false; klawisz szybkiego slotu
   czyszczony, gdy stos znika. `CreateItems(szablon, jakość, n)` (0x10006ce0 → `FUN_100c3700`): stos tego samego szablonu, jakości i typu dostaje przedmioty,
   inaczej nowy; -1 dla nieprawidłowego szablonu lub n < 1. `DeleteStack` (0xb5e90 → `FUN_100c3c20`), `SetAmount` (0xb5b40, 0 = usuń stos).
+
+## Interpreter: otwieranie stron (Fix 953)
+
+- `GUI2::Open<Page>` / `ClosePage` (`Script.dll` → `gCGUIManager`): strony `gEGamePage` 7 Inventory, 4 Skills, 5 Spells, 6 Quests, 1 Map, 2 Book, 3 Letter, 0 = zamknięcie.
+  Skrypty `PS_HUD` wołają je po bramce i przełączeniu (`PlayerOpen<Page>`). Port: `Host::openPage(strona, stos)` = `Viewer::openGamePage`; księga/list/mapa
+  z uchwytu stosu 0xB3 zaznacza ten przedmiot w zakładce dokumentów (Map → zakładka Map). Wynik: czy strona się otworzyła (ClosePage: czy jakaś była otwarta).

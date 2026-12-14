@@ -12,6 +12,12 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 953: Interpreter / interfejs: importy `GUI2::OpenInventory`, `OpenSkills`, `OpenSpells`, `OpenQuests`, `OpenMap`, `OpenBook`, `OpenLetter` i `ClosePage`
+  (skrypty `PS_HUD`) ustawiają strony ekranu portu (`Viewer::openGamePage`, wydzielone z `hudOpen`: bez bramki i przełączania, bo skrypt już
+  je zrobił). Księga, list lub mapa ze stosu torby otwiera zakładkę dokumentów z tym przedmiotem zaznaczonym; mapa idzie na zakładkę Map.
+  Strony handlu, łupu, rzemiosła i ogniska zostają niedowiązane (port ma własne przepływy; bez atrap). `PSInfoManager::ChildMode`: DLL
+  importuje tylko zapis (już notowany jako zmiana, port nie ma rozmów podrzędnych). `x86check` na DLL: 5 sprawdzeń stron, 0 nieoczekiwanych,
+  brakujących funkcji silnika 128 → 127. Osobna strona Map z gry wymaga zrzutu z PC. Kompiluje się, w grze nie sprawdzone.
 - Fix 952: Interpreter: zmiany stosów bohatera dla `PSInventory`: `DeleteItems` (zasady `gCInventory_PS` 0xb5ea0: zły indeks, ilość < 1 lub większa
   niż stos → false; cały stos znika tylko gdy nie jest noszony w slocie, `IsDisposable`), `DeleteStack`, `SetAmount` (0 usuwa stos) i `CreateItems`
   (indeks stosu, -1 dla nieznanego szablonu lub ilości < 1). Zmiana następuje tylko gdy skrypt działa (`scriptActs`); próba na sucho tylko notuje.

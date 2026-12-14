@@ -178,6 +178,8 @@ class Viewer final : public Tempest::Window {
     // Fix 856: OnHUDHandleInput (0x100699d0) and PS_HUD (0x10068860): the HUD page opened (page: the number of
     // PS_HUD, 7 inventory, 4 skills, 5 spells, 6 quests); false when the hero may not open it now (the reason logged)
     bool                     hudOpen(int page, const char* fn);
+    bool                     openGamePage(int page, const char* fn, int stack);
+    std::string              docWant;   // the item the documents page selects when it is drawn next
     // Fix 859: OnPlayerPotionQuickUse (0x10064b50): 0 It_Potion_Health, 1 It_Potion_Mana, 2 It_Potion_Stamina
     bool                     potionQuickUse(int kind);
     void                     equipShield(const std::string& name);

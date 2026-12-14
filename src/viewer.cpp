@@ -3614,6 +3614,10 @@ void Viewer::paintInventory(Painter& p) {
       if((t.docKind!=0 || t.map || t.category==7) && tabOf(t)==docTab) docs.push_back(int(i));
       }
     std::sort(docs.begin(),docs.end(),[&](int a, int b) { return inventory[size_t(a)].title<inventory[size_t(b)].title; });
+    if(!docWant.empty()) {   // GUI2::OpenBook / OpenLetter / OpenMap of a stack: that one selected
+      for(size_t k=0; k<docs.size(); ++k) if(inventory[size_t(docs[k])].tmpl.name==docWant) { docSel = int(k); break; }
+      docWant.clear();
+      }
     if(docSel>=int(docs.size())) docSel = -1;
     if(docSel<0 && !docs.empty()) docSel = 0;
     auto imgSprite = [&](const g3::UiImage* im, HudSprite& out) {
@@ -5412,6 +5416,21 @@ bool Viewer::hudOpen(int page, const char* fn) {
     if(world!=nullptr && world->onLog) world->onLog(std::string("HUD: ") + fn + ": the page was open - GUI2::ClosePage (PS_HUD page 0)");
     return true;
     }
+  return openGamePage(page,fn,-1);
+  }
+
+// Fix 953: GUI2::Open<Page> (Script.dll -> gCGUIManager): the page set on the screen of the port, without the gate and the toggle of
+// hudOpen (the scripts did those before). page: gEGamePage 7 Inventory, 4 Skills, 5 Spells, 6 Quests, 1 Map, 2 Book, 3 Letter; stack: the
+// stack of the bag the page is about (a book, letter, map), -1 none; page 0 is GUI2::ClosePage (true when a page was open)
+bool Viewer::openGamePage(int page, const char* fn, int stack) {
+  if(page==0) {
+    const bool was = screen==Screen::Inventory;
+    if(was) screen = Screen::Game;
+    if(world!=nullptr && world->onLog) world->onLog(std::string("HUD: ") + fn + ": GUI2::ClosePage, " + (was ? "a page was open" : "no page open"));
+    return was;
+    }
+  const int portPage = page==4 ? 1 : page==5 ? 2 : page==6 ? 4 : (page==1 || page==2 || page==3) ? 3 : 0;
+  if(page<1 || page>7) return false;
   std::string done;
   if(world!=nullptr) {
     if(world->heroMagicActive()) { world->heroMagicLeave("PS_HUD"); done += ", the cast stopped (ManaUsed 0)"; }
@@ -5420,7 +5439,13 @@ bool Viewer::hudOpen(int page, const char* fn) {
   if(screen!=Screen::Inventory) invSel = inventory.empty() ? -1 : 0;
   screen  = Screen::Inventory;
   invPage = portPage;
-  if(portPage==3) docGamePage = page;
+  if(portPage==3) {
+    docGamePage = page;
+    docTab = page==1 ? 4 : 3;                       // the tab Maps for the Map, Books and letters for the rest
+    docSel = -1;
+    docWant.clear();
+    if(stack>=0 && size_t(stack)<inventory.size()) docWant = inventory[size_t(stack)].tmpl.name;   // found in the list when it is drawn
+    }
   questSel = -1;
   for(auto& tt:touches) tt = Touch{};
   if(world!=nullptr && world->onLog)
@@ -7577,6 +7602,11 @@ void Viewer::scriptSelfTest() {
   host.npcAlignment  = [this](size_t n) { return world->npcAlignment(n); };
   host.npcSpecies    = [this](size_t n) { return world->npcSpecies(n); };
   host.heroTransformed = [this]() { return world->heroTransformed(); };
+  // Fix 953: GUI2::Open<Page> / ClosePage of the scripts (PS_HUD) -> the screen of the port
+  host.openPage        = [this](int page, int stack) {
+    static const char* names[8] = {"GUI2::ClosePage","GUI2::OpenMap","GUI2::OpenBook","GUI2::OpenLetter","GUI2::OpenSkills","GUI2::OpenSpells","GUI2::OpenQuests","GUI2::OpenInventory"};
+    return openGamePage(page,names[std::clamp(page,0,7)],stack);
+    };
   host.consuming       = [this]() { return world!=nullptr && world->heroConsuming(); };
   host.activePage      = [this]() { return gamePage(); };   // Fix 947: GUI2::GetActivePage / IsAnyPageOpen
   host.gameEvent     = [this](const std::string& e) { return talkState.known.count(e)>0; };

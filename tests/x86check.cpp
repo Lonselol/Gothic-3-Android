@@ -41,6 +41,8 @@ int main(int argc, char** argv) {
   h.heroDeleteItems = [&lastChange](int i, int n, bool a) { lastChange = "delete " + std::to_string(i) + " " + std::to_string(n) + (a ? " apply" : " dry"); return i!=1 || n<1; };
   h.heroSetAmount   = [&lastChange](int i, int n, bool a) { lastChange = "set " + std::to_string(i) + " " + std::to_string(n) + (a ? " apply" : " dry"); return true; };
   h.heroCreateItems = [&lastChange](const std::string& s, uint32_t q, int n, bool a) { lastChange = "create " + s + " " + std::to_string(q) + " " + std::to_string(n) + (a ? " apply" : " dry"); return 4; };
+  std::string lastPage;
+  h.openPage = [&lastPage](int p, int s) { lastPage = std::to_string(p) + ":" + std::to_string(s); return p!=5; };   // (Spells refuses)
   h.heroStackCount = []() { return 3; };
   h.heroStack      = [](int i, ScriptDll::HeroStack& s) {
     static const ScriptDll::HeroStack st[3] = {{"It_Arrow",50,0,0,5,0,-1,false,false},{"It_Sword",1,0,0,2,1,-1,false,false},{"It_Potion",2,4,0,0,0,3,false,false}};
@@ -182,6 +184,25 @@ int main(int argc, char** argv) {
         }
       }
     else std::printf("stacks: PSInventory reads not imported by this DLL (skipped)\n");
+    }
+  // GUI2::Open<Page> / ClosePage (Fix 953): the page and the stack reach the host, its answer comes back; a dry run opens nothing
+  {
+    auto find = [&](const char* nm) { for(const auto& i:d.m.importList()) if(i.name==nm) return i.thunk; return uint32_t(0); };
+    const uint32_t inv = find("?OpenInventory@GUI2@@QAE_NXZ"), spells = find("?OpenSpells@GUI2@@QAE_NXZ"), close = find("?ClosePage@GUI2@@QAE_NXZ"),
+                   book = find("?OpenBook@GUI2@@QAE_NABVEntity@@@Z");
+    if(inv && spells && close && book) {
+      const uint32_t gui = d.m.alloc(4), ent = d.m.alloc(0xa8);
+      d.m.mem.w32(ent,0xB3000002u);
+      auto check = [&](bool ok, const char* what) { if(!ok) ++bad; std::printf("pages: %s%s (host \"%s\")\n",what,ok ? "" : " (failed)",lastPage.c_str()); };
+      check(d.m.call(inv,{},gui)==1 && lastPage=="7:-1","OpenInventory -> page 7");
+      check(d.m.call(spells,{},gui)==0 && lastPage=="5:-1","OpenSpells refused by the host -> false");
+      check(d.m.call(close,{},gui)==1 && lastPage=="0:-1","ClosePage -> page 0");
+      check(d.m.call(book,{ent},gui)==1 && lastPage=="2:2","OpenBook of stack 2");
+      lastPage.clear(); d.dry = true;
+      check(d.m.call(inv,{},gui)==0 && lastPage.empty(),"dry run opens nothing");
+      d.dry = false;
+      }
+    else std::printf("pages: GUI2 Open<Page> not imported by this DLL (skipped)\n");
     }
   // GUI2::GetActivePage / IsAnyPageOpen (Fix 947): bound, give what the host says, and a script that needs them (PlayerOpenInventory:
   // the page is read, the target is 7 unless the page is 0) runs without them missing

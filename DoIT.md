@@ -262,7 +262,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   - **[brak]** `Set{Sleeping,Working,Relaxing}Point` (29–31), `OpenDoor` (17), `DoLoot` (44): tylko w logu – port nie
     zna nazw encji drzwi ani punktów rutyny postaci, a okna łupu w rozmowie nie ma. `Wear` postaci (nie bohatera)
     też tylko w logu.
-  - **[brak]** `PSInfoManager::ChildMode` (po udanej wymówce/łapówce false): port nie ma trybu rozmów podrzędnych,
+  - **[częściowo]** `PSInfoManager::ChildMode` (po udanej wymówce/łapówce false): DLL importuje tylko zapis (notowany); port nie ma trybu rozmów podrzędnych,
     po rozmowie i tak wraca do wszystkich wyborów.
   - `AddQuestLog`: wpisy są odkładane do `OnEndInfo` i dzielone po `#`; dokładna obsługa nietypowych pustych części
     pozostaje do potwierdzenia w DLL.
@@ -676,7 +676,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   i handlu; kategoria kupca oraz pojedynczy/hurtowy handel są obsługiwane. HUD aktualizuje paski z atrybutów bohatera,
   pokazuje celownik przy celowaniu, nazwę fokusu i pasek życia przeciwnika w walce. Komunikaty `PrintGameMessage`
   trafiają teraz do kolejki HUD (maks. 10, `DecayDelaySeconds=3`); zachowane kolory typów są z palety portu.
-  Brakuje pełnej konfiguracji kanałów `log.ini` (w tym
+  Fix 953: `GUI2::Open<Page>`/`ClosePage` dla stron portu (inwentarz, umiejętności, czary, zadania, mapa, księga, list); niedowiązane: `OpenTrade`, `OpenLoot`, `OpenAlchemy`, `OpenSmithing`, `OpenCooking`, `OpenFry`, `OpenBless`, `OpenPoison`, `OpenSharpen`, `OpenDialog`, `ToggleQuickSlots`. Brakuje pełnej konfiguracji kanałów `log.ini` (w tym
   `Battle.L0–L2`) i `PSInfoManager::ChildMode`. `PlayerOpenMap` nadal otwiera stronę Dokumenty; zgodność z osobną
   stroną Map z gry wymaga potwierdzenia na zrzucie z PC.
 - **[zgad]** Wybór poziomu trudności jest w menu Inne portu, nie w oknie trudności gry (nazwy już z

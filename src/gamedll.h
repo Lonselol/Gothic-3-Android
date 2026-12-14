@@ -112,6 +112,7 @@ class ScriptDll {
       std::function<int(size_t)>              npcAlignment;    // gEPoliticalAlignment (-1 not known)
       // GUI2::GetActivePage (gEGamePage of the page open, 0x11 while a menu is, -1 none); GUI2::IsAnyPageOpen is
       // "this is not -1" (gCGUIManager 0x1007b490 / 0x1007b4c0). Not set: the two imports stay unbound (reported missing)
+      std::function<bool(int, int)>           openPage;         // GUI2::Open<Page> (gEGamePage, stack of the bag or -1; 0 ClosePage)
       std::function<bool()>                   consuming;        // the hero eats or drinks (PSPlayerMemory IsConsumingItem)
       std::function<int()>                    activePage;
       std::function<bool()>                   heroTransformed; // PSNpc::IsTransformed of the hero (an animal form or the ghost)

@@ -740,6 +740,27 @@ void ScriptDll::bindEngine() {
   if(host.activePage) {
     M.bind("?GetActivePage@GUI2@@QAE?AW4gEGamePage@@XZ", [this](Machine& c) { c.ret(uint32_t(host.activePage())); });
     M.bind("?IsAnyPageOpen@GUI2@@QAE_NXZ", [this](Machine& c) { c.ret(host.activePage()!=-1 ? 1u : 0u); });
+    // Fix 953: GUI2::Open<Page> / ClosePage (Script.dll -> gCGUIManager): the page asked for on the screen of the port (Inventory 7, Skills 4,
+    // Spells 5, Quests 6; Map 1, Book 2, Letter 3 of the stack the entity is). Result: whether the page was opened (ClosePage: one was open).
+    // The pages of trade, loot, crafting and the fire have flows of their own in the port: their imports stay unbound
+  }
+  if(host.openPage) {
+    for(auto [name,page] : {std::pair<const char*,int>{"?OpenInventory@GUI2@@QAE_NXZ",7},{"?OpenSkills@GUI2@@QAE_NXZ",4},
+                            {"?OpenSpells@GUI2@@QAE_NXZ",5},{"?OpenQuests@GUI2@@QAE_NXZ",6},{"?ClosePage@GUI2@@QAE_NXZ",0}})
+      M.bind(name,[this,page](Machine& c) {
+        change(std::string("GUI2 page ") + std::to_string(page));
+        c.ret(!dry && host.openPage(page,-1));
+        });
+    for(auto [name,page] : {std::pair<const char*,int>{"?OpenMap@GUI2@@QAE_NABVEntity@@@Z",1},{"?OpenBook@GUI2@@QAE_NABVEntity@@@Z",2},
+                            {"?OpenLetter@GUI2@@QAE_NABVEntity@@@Z",3}})
+      M.bind(name,[this,page](Machine& c) {
+        const uint32_t e = entityOf(c.arg(0));
+        const int stack = (e&0xFF000000u)==0xB3000000u ? int(e&0xffffff) : -1;
+        change(std::string("GUI2 page ") + std::to_string(page) + " of " + who(e));
+        c.ret(!dry && host.openPage(page,stack));
+        });
+    }
+  if(host.activePage) {
     // GUI2::IsMenuOpen (0x1001bdd0 -> gCGUIManager 0x1007c2c0): the menu has a page open = GetActivePage gives 0x11
     M.bind("?IsMenuOpen@GUI2@@QAE_NXZ", [this](Machine& c) { c.ret(host.activePage()==0x11 ? 1u : 0u); });
     }
