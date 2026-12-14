@@ -201,6 +201,7 @@ class Viewer final : public Tempest::Window {
     uint64_t                 teleportAt = 0;
     bool                     castTeleport(size_t at);   // a rune or scroll of teleport (MagicTeleport of Script_Game.dll)
     bool                     magicTeleport(const g3::ItemTemplate& tmpl, const std::string& title, const char* by);
+    bool                     teleportToSpellPlace(const std::string& spell, const char* by);
     // saved games: 5 slots in <app folder>/saves/slot<N>.sav (text)
     static constexpr int     kSlots = 5;
     std::string              slotFile(int i) const;

@@ -102,6 +102,8 @@ const World::SpellInfo* World::spellInfo(const std::string& guid) {
   return &s;
   }
 
+std::string World::heroCastSpell() const { return heroCast.s ? heroCast.s->t.name : std::string(); }
+
 void World::heroCastMotion(const std::string& action, const std::vector<std::string>& phases) {
   heroCast.motions.clear();
   auto it = heroCastClips.find(action);

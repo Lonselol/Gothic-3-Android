@@ -208,8 +208,14 @@ class World {
     // the damage type (gEDamageType) of the weapon of the hero: -1 none (the fists)
     void           setHeroWeaponDamageType(int t) { heroWeaponDamageType = t; }
     int            heroWeaponDamageType = -1;
-    mutable std::unordered_map<std::string,std::string> tmplNameGuid;
-    mutable int    tmplNameScan = 0;
+    // Fix 965: the template files by GUID (World::templateFileOf): every .tple's header GUIDs (u32 0x3E + GUID, the first
+    // 1200 bytes), each GUID with the files it stands in and how many GUIDs each of those has
+    struct TmplRef { std::string file; uint16_t count = 0, index = 0; };
+    mutable std::unordered_map<std::string,std::vector<TmplRef>> tmplRefs;
+    mutable bool   tmplRefsRead = false;
+    mutable int    tmplOwnIndex = -1;    // where a header has its own GUID (learnt from the GUIDs found in one file only)
+    mutable std::unordered_map<std::string,std::string> tmplNameGuid;   // the choice made (GUID -> file)
+    std::string    templateFileOf(const std::string& guid, std::string* why = nullptr) const;
     mutable std::unordered_map<std::string,std::pair<bool,Float3>> entityPosCache;
     mutable std::vector<g3::SkillTemplate>                         skillTemplates;
     mutable std::unordered_map<std::string,size_t>                 skillGuid;     // GUID -> skillTemplates
@@ -1579,6 +1585,7 @@ class World {
     bool heroCastStart(const std::string& item, const std::string& spellGuid, int itemCategory, bool permanent,
                        int focusNpc, std::string& why);
     bool heroCasting() const { return heroCast.phase!=0; }
+    std::string heroCastSpell() const;   // the name of the spell being cast (Spl_Teleport_Ardea), "" none
     // PS_Magic_Reload (0x1007ca40): after a cast the next one waits ReloadDelaySeconds of its spell
     bool heroCastReloading() const { return heroCastReloadLeft>0.f; }
     // OnMagicHandleInput (0x1007d360): whether the key of the cast is still held (the viewer sets it each frame)

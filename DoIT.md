@@ -932,3 +932,5 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 - **[zgad]** Krwawy ekran przy niskim życiu (Fix 944): próg 30%, siła i puls zgadnięte; w DLL nie znaleziono progu ani obrazka efektu
   (może być w zasobach GUI/efektów, `skan.py` pokaże nazwy z `blood`/`vignette`). Do poprawy po porównaniu z PC.
+- **[zgad]** Fix 965: właściciel GUID-u szablonu wybierany regułą (miejsce własnego GUID-u w nagłówku, potem najmniej GUID-ów);
+  przy teleporcie nie przenosimy `Smn_Light`, nie gasimy `Smn_Mist`, nie zdejmujemy `Smn_Timebubble`.

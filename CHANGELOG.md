@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 965: Teleport: kamień, runa i zwój z czarem przenosiły w złe miejsce, bo szablon czaru po GUID był brany z pierwszego
+  pliku, w którego nagłówku stał ten GUID (szablon pochodny ma w nagłówku też GUID bazowego). Teraz właściciel GUID-u to plik,
+  w którym GUID stoi na miejscu własnego (to samo dla przedmiotów i startowego ekwipunku). Teleport idzie zwykłym rzucaniem
+  czaru (ruch, efekty faz z szablonu, mana), a `MagicTeleport` bierze nazwę czaru bez `Spl_` jak w DLL.
 - Fix 964: Walka dystansowa NPC: `_AI_Shoot` (0x1004a710) nie ustawia `HitMultiplier` – strzała NPC bierze go z szablonu (prędkość = mnożnik × `ShootVelocity`), dotąd stałe 1; log podaje źródło wartości i `PathStyle 0`. Usunięto folder `docs/prompty` (zbędne prompty). Miasta/zdarzenia: bez zmian, braki oznaczone `[dane]` w `DoIT.md`. Kompiluje się, w grze nie sprawdzone.
 - Fix 963: Księga zaklęć i zdolności: najechanie wskaźnikiem na wpis pokazuje jego opis bez stuknięcia (`Viewer::skillHover`; stuknięcie nadal
   zaznacza, drugie stuknięcie rzuca); wyuczone zaklęcia kolorowe (czerwone tło), niewyuczone szare (Fix 962). Kompiluje się, w grze nie sprawdzone.

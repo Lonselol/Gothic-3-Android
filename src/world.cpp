@@ -2219,8 +2219,13 @@ void World::loadItems() {
       std::memcpy(worldMapArea,t.mapArea,sizeof(worldMapArea));
       hasWorldMap = true;
       }
-    for(auto& g:t.guids)
-      itemsByGuid.emplace(g,t);
+    // under the GUIDs it owns (templateFileOf: a derived template's header has its base's GUID too - that GUID
+    // gave the first template read, not its own); none judged its own: all of them, as before
+    {
+      bool any = false;
+      for(auto& g:t.guids) if(templateFileOf(g)==f) { itemsByGuid.emplace(g,t); any = true; }
+      if(!any) for(auto& g:t.guids) itemsByGuid.emplace(g,t);
+    }
     if(!t.requiredSkills.empty()) ++itemsWithRequiredSkill;
     // the weapons and their blows as the templates give them (all of them in the log, once)
     if(t.damage>0 && weaponNames.insert(g3::lowerName(t.name)).second) {
@@ -2320,25 +2325,75 @@ float World::personRadius(const Npc& n) const {
   return std::max(40.f,(30.f+bodyReach(n.e.kind))*n.scale);
   }
 
-std::string World::templateNameByGuid(const std::string& guid, const std::string& hint) const {
+// The template a GUID belongs to. A template's header has its own GUID and the GUIDs of the templates it refers to
+// (the one it was made from), so the same GUID stands in several files: before, the first file of the scan that had
+// it in its first 400 bytes won (scanned by a hint of the name, the scan state shared by all hints) - a teleport stone
+// could get the spell of another place. Now every header is read once and the owner is the file with the fewest
+// header GUIDs among those that have it (the base template has its own only; a derived one has its own and its
+// base's), on a tie the one where it stands first. [guess] the rule: the header's fields are not read by name
+std::string World::templateFileOf(const std::string& guid, std::string* why) const {
   if(guid.empty()) return {};
-  auto scan = [&](bool all) {
+  if(auto it = tmplNameGuid.find(guid); it!=tmplNameGuid.end()) return it->second;
+  if(!tmplRefsRead) {
+    tmplRefsRead = true;
+    const auto t0 = std::chrono::steady_clock::now();
+    size_t files = 0;
     for(auto& f:vfs.find(".tple")) {
       if(!f.ends_with(".tple")) continue;
-      const std::string l = g3::lowerName(f);
-      const bool hinted = l.find(hint)!=std::string::npos;
-      if(all ? hinted : !hinted) continue;
-      auto d = vfs.read(f);
-      std::string base = f;
-      if(auto sl = base.find_last_of("/\\"); sl!=std::string::npos) base = base.substr(sl+1);
-      base.resize(base.size()-5);
-      for(auto& g:g3::templateGuids(d,0,std::min<size_t>(d.size(),400))) tmplNameGuid.emplace(g,base);
+      ++files;
+      const auto d = vfs.read(f);
+      const auto gs = g3::templateGuids(d,0,std::min<size_t>(d.size(),1200));
+      for(size_t k=0; k<gs.size(); ++k) {
+        auto& v = tmplRefs[gs[k]];
+        if(v.empty() || v.back().file!=f) v.push_back({f,uint16_t(gs.size()),uint16_t(k)});
+        }
       }
-    };
-  auto it = tmplNameGuid.find(guid);
-  if(it==tmplNameGuid.end() && tmplNameScan<1) { scan(false); tmplNameScan = 1; it = tmplNameGuid.find(guid); }
-  if(it==tmplNameGuid.end() && tmplNameScan<2) { scan(true);  tmplNameScan = 2; it = tmplNameGuid.find(guid); }
-  return it==tmplNameGuid.end() ? std::string() : it->second;
+    size_t shared = 0;
+    for(auto& [g,v]:tmplRefs) if(v.size()>1) ++shared;
+    // the place of the own GUID in a header of several: a GUID standing in one file only is that file's own (nobody
+    // refers to it) - the most common place of those in the headers of more than one GUID
+    std::map<int,size_t> at;
+    for(auto& [g,v]:tmplRefs) if(v.size()==1 && v[0].count>1) ++at[v[0].index];
+    size_t most = 0;
+    for(auto& [k,c]:at) if(c>most) { most = c; tmplOwnIndex = k; }
+    if(onLog) {
+      std::string h;
+      for(auto& [k,c]:at) h += " " + std::to_string(k+1) + ":" + std::to_string(c);
+      onLog("templates by GUID: own GUID of a header of several at place " + std::to_string(tmplOwnIndex+1) + " (unique GUIDs by place:" + h + ")");
+      }
+    if(onLog) onLog("templates by GUID: " + std::to_string(files) + " files, " + std::to_string(tmplRefs.size()) + " GUIDs, " +
+                    std::to_string(shared) + " standing in more than one file (" +
+                    std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms)");
+    }
+  auto it = tmplRefs.find(guid);
+  if(it==tmplRefs.end() || it->second.empty()) { tmplNameGuid[guid] = std::string(); return {}; }
+  const TmplRef* best = nullptr;
+  // the file where it stands at the place of an own GUID (or is the only GUID); else the fewest GUIDs, then the first place
+  size_t own = 0;
+  for(auto& r:it->second) if(r.count==1 || int(r.index)==tmplOwnIndex) { ++own; best = &r; }
+  if(own!=1) {
+    best = nullptr;
+    for(auto& r:it->second)
+      if(best==nullptr || r.count<best->count || (r.count==best->count && r.index<best->index)) best = &r;
+    }
+  if(it->second.size()>1) {
+    std::string w = "template GUID " + guid.substr(0,8) + " in " + std::to_string(it->second.size()) + " files:";
+    for(auto& r:it->second) w += " " + r.file + " (" + std::to_string(r.index+1) + "/" + std::to_string(r.count) + ")";
+    w += " -> " + best->file;
+    if(why) *why = w;
+    if(onLog) onLog(w);
+    }
+  tmplNameGuid[guid] = best->file;
+  return best->file;
+  }
+
+std::string World::templateNameByGuid(const std::string& guid, const std::string& hint) const {
+  (void)hint;
+  std::string base = templateFileOf(guid);
+  if(base.empty()) return {};
+  if(auto sl = base.find_last_of("/\\"); sl!=std::string::npos) base = base.substr(sl+1);
+  if(base.size()>5) base.resize(base.size()-5);
+  return base;
   }
 
 std::string World::itemTitle(const g3::ItemTemplate& t) const {
@@ -2374,16 +2429,9 @@ std::string World::resolveHeroTemplate(const std::string& guid, std::string& kin
   kind = "unknown"; file.clear();
   if(auto it = itemsByGuid.find(guid); it!=itemsByGuid.end()) { kind = "item"; return it->second.name; }
   if(const auto* sk = skillByGuid(guid)) { kind = "skill"; return sk->name; }
-  if(templateFileByGuid.empty())
-    for(auto& f:vfs.find(".tple")) {
-      const auto data = vfs.read(f);
-      for(auto& g:g3::templateGuids(data,14,std::min<size_t>(data.size(),1200)))
-        templateFileByGuid.emplace(g,f);
-      }
-  auto tf = templateFileByGuid.find(guid);
-  if(tf==templateFileByGuid.end())
+  file = templateFileOf(guid);
+  if(file.empty())
     return std::string();
-  file = tf->second;
   kind = "other";
   // an armour worn: the slot names its body part template (HumanBodyParts_Body_*); the item of the bag is the
   // It_ template with the same body (loadItems gave them the body by their picture)

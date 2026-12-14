@@ -4993,7 +4993,9 @@ bool Viewer::useItem(size_t at) {
   if(at>=inventory.size())
     return false;
   auto& e = inventory[at];
-  if(g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos)
+  // a teleport stone, rune or scroll: its spell is cast as any other (PS_Magic: the motion, the effects of the spell,
+  // its mana), and its FuncOnTargetHit MagicTeleport moves the hero (spellScript below). Without a spell: at once
+  if(g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos && (e.tmpl.spell.empty() || e.tmpl.category==4 || world==nullptr))
     return castTeleport(at);
   if(const auto ln=g3::lowerName(e.tmpl.name); ln=="it_potion_poison" || ln=="it_scroll_blessweapon" || ln=="it_spell_blessweapon")
     return useOnWeapon(at);
@@ -5018,6 +5020,9 @@ bool Viewer::useItem(size_t at) {
         };
       // the effect scripts of the spells (FuncOnTargetHit ...) in Script_Game.dll: self the hero, other the target
       world->spellScript = [this](const std::string& func, int target) {
+        // MagicTeleport (0x100573d0): the name of the spell without its first four letters (Spl_) is the entity the
+        // player goes to (Entity::Teleport) - the port's teleport (the place, the party staying, the world loaded)
+        if(func=="MagicTeleport") return teleportToSpellPlace(world->heroCastSpell(),"MagicTeleport (cast)");
         if(!scriptDll) return false;
         const uint32_t ho = target==-1 ? ScriptDll::kHero : target>=0 ? ScriptDll::npcHandle(size_t(target)) :
                             target==-3 ? ScriptDll::kLock : target==-4 ? ScriptDll::kItem : ScriptDll::kNone;
@@ -5192,29 +5197,42 @@ bool Viewer::castTeleport(size_t at) {
 // the place is not in the world files (a message on the screen)
 bool Viewer::magicTeleport(const g3::ItemTemplate& tmpl, const std::string& title, const char* by) {
   const std::string nm = tmpl.name;
-  struct { const g3::ItemTemplate& tmpl; std::string title; } e{tmpl,title};
-  // the spell of the item (gCInteraction_PS Spell -> its template): its name gives the place, as MagicTeleport does
-  // (the item's own name does not always: the rune a test called "Ardea" was It_Teleport_AlShedim by its name)
-  const std::string spell = world->templateNameByGuid(e.tmpl.spell,"teleport");
-  const std::string from  = spell.empty() ? nm : spell;
-  const size_t k = g3::lowerName(from).find("teleport");
-  std::string place = k!=std::string::npos ? from.substr(k) : std::string();     // Teleport_KapDun
-  std::string key;
-  if(auto u = place.find('_'); u!=std::string::npos) key = g3::lowerName(place.substr(u+1));
-  Float3 p;
-  bool ok = !place.empty() && world->entityPos(place,key.empty() ? std::string("teleport") : key,p);
-  // (also its name in another spelling: TP_<Place>, <Place>_Teleport)
-  if(!ok && !key.empty()) ok = world->entityPos(place.substr(place.find('_')+1)+"_Teleport",key,p);
-  if(world->onLog) world->onLog(std::string("teleport (") + by + "): " + nm + " (spell " + (spell.empty() ? (e.tmpl.spell.empty() ? std::string("none in the template") :
-                                "template " + e.tmpl.spell + " not found") : spell) + ") -> " + place + (ok ? " at " + std::to_string(int(p.x)) + "," + std::to_string(int(p.y)) + "," +
-                                std::to_string(int(p.z)) : std::string(": the place not found in the world files")));
-  if(!ok) {
-    toast = e.title + ": nie znaleziono celu teleportu";
+  // the spell of the item (gCInteraction_PS Spell -> its template, World::templateFileOf); without it the item's name
+  std::string spell = world->templateNameByGuid(tmpl.spell,"teleport");
+  if(auto k = g3::lowerName(spell).find("spl_"); k!=std::string::npos) spell = spell.substr(k);
+  if(world->onLog) world->onLog(std::string("teleport (") + by + "): " + nm + " (" + title + "), spell " +
+                                (spell.empty() ? (tmpl.spell.empty() ? std::string("none in the template") : "template " + tmpl.spell + " not found") : spell));
+  if(spell.empty()) {
+    // (no spell: the place from the item's name, Teleport_<rest of it>)
+    const size_t k = g3::lowerName(nm).find("teleport");
+    if(k==std::string::npos) return false;
+    spell = "Spl_" + nm.substr(k);
+    }
+  if(!teleportToSpellPlace(spell,by)) {
+    toast = title + ": nie znaleziono celu teleportu";
     toastUntil = Application::tickCount()+2500;
     return false;
     }
   toast = title;
   toastUntil = Application::tickCount()+2000;
+  return true;
+  }
+
+// MagicTeleport (Script_Game.dll 0x100573d0) with the name of the spell: bCString::Delete(0, 4) of it (Spl_Teleport_Ardea
+// -> Teleport_Ardea) is the entity (Entity::Teleport by name), looked up in the world files (the files of its town -
+// the word after the first "_" - first). The party stays (WaitPlayerParty / DismissPlayerParty / type 4 its routine)
+bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
+  if(world==nullptr || spell.size()<=4) return false;
+  teleportAt = Application::tickCount();
+  const std::string place = spell.substr(4);
+  std::string key;
+  if(auto u = place.find('_'); u!=std::string::npos) key = g3::lowerName(place.substr(u+1));
+  Float3 p;
+  bool ok = world->entityPos(place,key.empty() ? std::string("teleport") : key,p);
+  if(!ok && !key.empty()) ok = world->entityPos(place.substr(place.find('_')+1)+"_Teleport",key,p);
+  if(world->onLog) world->onLog(std::string("teleport (") + by + "): " + spell + " -> " + place + (ok ? " at " + std::to_string(int(p.x)) + "," +
+                                std::to_string(int(p.y)) + "," + std::to_string(int(p.z)) : std::string(": the place not found in the world files")));
+  if(!ok) return false;
   // MagicTeleport: the members of the party stay behind
   for(size_t i=0; i<world->npcCount(); ++i) {
     if(!world->npcPartyMember(i) || !world->npcAlive(i)) continue;

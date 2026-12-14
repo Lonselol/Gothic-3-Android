@@ -381,6 +381,19 @@ szablonu czaru), nazwa szablonu czaru od „Teleport” to encja celu; gdy szabl
 szukany w plikach świata (`World::entityPos`, także `.lrentdat`); zwój znika, runa zostaje; bez many, ruchu
 rzucania i efektu. Log: `teleport: <przedmiot> (spell <szablon>) -> <cel>`.
 
+Fix 965 (z dekompilacji 0x100573d0): `PSInteraction::GetSpell` → `Entity::GetName` → `bCString::Delete(0, 4)` → nazwa encji;
+`HoldStacks(FindStackIndex(2), -1)`, `AniState` z 0x10118ab4, drużyna jak wyżej, `Smn_Mist` gaśnie (`Decay`, status 0x40
+zdjęty z postaci), `Smn_Timebubble` – `SetTimeScale(1)`, `Smn_Light` przenoszony razem z graczem i jego efekt
+`eff_magic_light_source_01` uruchamiany od nowa, potem `Entity::Teleport` gracza. Kamień, runa i zwój teleportu z czarem
+idą w porcie zwykłym rzucaniem (`heroCastStart`: ruch, efekty faz czaru z `gCMagic_PS`, mana), a w fazie Cast
+`FuncOnTargetHit` `MagicTeleport` przenosi bohatera (`Viewer::teleportToSpellPlace`, nazwa czaru bez `Spl_` jak w DLL).
+Przyczyna złego celu: szablon czaru szukany po GUID brał pierwszy plik, w którego pierwszych 400 bajtach stał ten GUID,
+a nagłówek szablonu pochodnego ma też GUID szablonu bazowego (stan przeszukiwania był wspólny dla różnych podpowiedzi
+nazwy). Teraz `World::templateFileOf`: wszystkie nagłówki raz, właściciel GUID-u to plik, gdzie stoi na miejscu własnego
+GUID-u (miejsce wyliczone z GUID-ów występujących w jednym pliku), inaczej plik z najmniejszą liczbą GUID-ów. Log
+`templates by GUID: …` i `template GUID … in N files: … -> …`. **[zgad]** reguła wyboru (pól nagłówka nie czytamy po
+nazwie). Brak w porcie: `Smn_Light` / `Smn_Mist` / `Smn_Timebubble` przy teleporcie.
+
 ## Śmierć czy nieprzytomność: `IsDeadlyDamage` (`Script_Game.dll` 0x1002db80)
 
 `AssessHit` (0x1002b580), gdy cios zabiera resztę życia (życie ≤ obrażenia): `IsDeadlyDamage(trafiony, zadający)`
