@@ -4295,7 +4295,7 @@ void Viewer::paintInventory(Painter& p) {
       static const char* pn[3] = {"Ochrona przed ostrzem","Ochrona przed obuchem","Ochrona przed pociskami"};
       for(int k=0; k<3; ++k) if(e.tmpl.prot[k]>0) stat(pn[k],std::to_string(e.tmpl.prot[k]),light);
       }
-    if(e.tmpl.category==4 || (e.tmpl.category==2 && !e.tmpl.armor))
+    if(e.tmpl.category==4 || (e.tmpl.category==2 && !e.tmpl.armor) || (e.tmpl.category==3 && e.tmpl.useType==44))
       for(auto& m:e.tmpl.mods) {
         const std::string nm = m.tag=="HP" ? text("ATTRIB_HP","Energia życiowa") : m.tag=="SP" ? text("ATTRIB_SP","Wytrzymałość") :
                                m.tag=="MP" ? text("ATTRIB_MP","Mana") : text("ATTRIB_" + m.tag,m.tag.c_str());
@@ -4335,6 +4335,8 @@ void Viewer::paintInventory(Painter& p) {
       button(vx+147,vy+358,140,armour==e.tmpl.name ? "Zdejmij" : "Załóż",1312);
     else if(e.tmpl.category==4 && !e.tmpl.mods.empty())
       button(vx+147,vy+358,140,"Użyj",1313);
+    else if(e.tmpl.category==3 && e.tmpl.useType==44)   // (Fix 1013) a book to read: it adds its attribute / learning points
+      button(vx+147,vy+358,140,"Czytaj",1313);
     else if(isJewel(e.tmpl))
       button(vx+147,vy+358,140,std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end() ? "Zdejmij" : "Załóż",1314);
     }
@@ -5548,7 +5550,9 @@ bool Viewer::useItem(size_t at) {
   // casts, maps, books...) have their own ways, not this one.
   const int ut = e.tmpl.useType>0 ? e.tmpl.useType : -1;   // (0 None as none)
   if(ut>=0) {
-    const bool hudUse = (ut>=16 && ut<=23) || ut==32;
+    // Fix 1013: 44 with gEItemCategory 3 (magic: the books that add an attribute or learning points when read) goes to
+    // PS_HUD_Use too (OnPlayerUseStack case 0x2c: only category 3, else nothing)
+    const bool hudUse = (ut>=16 && ut<=23) || ut==32 || (ut==44 && e.tmpl.category==3);
     if(!hudUse) {
       if(world && world->onLog) world->onLog("use " + e.tmpl.name + ": UseType " + std::to_string(ut) + " not PS_HUD_Use (OnPlayerUseStack)");
       return false;
@@ -5556,12 +5560,22 @@ bool Viewer::useItem(size_t at) {
     if(ut==16 && !e.tmpl.spell.empty() && world && world->onLog)
       world->onLog("use " + e.tmpl.name + ": a potion with a spell - PS_MagicPotion of the game, the port applies only its ModAttrib (Fix 676)");
     }
-  if(e.tmpl.category!=4 || e.tmpl.mods.empty())
+  const bool book = ut==44 && e.tmpl.category==3;   // Fix 1013
+  if((e.tmpl.category!=4 && !book) || e.tmpl.mods.empty()) {
+    if(book && world && world->onLog) world->onLog("use " + e.tmpl.name + ": a book (UseType 44) without ModAttrib - nothing to add");
     return false;
+    }
   std::string what;
   for(auto& m:e.tmpl.mods) {
     float *val = nullptr, *max = nullptr;
     const char* name = nullptr;
+    // (Fix 1013) learning points and experience of a book [zgad: the tags LP / XP]
+    if((m.tag=="LP" || m.tag=="XP") && (m.op==0 || m.op==1) && m.value>0) {
+      if(m.tag=="LP") attr.lp += m.value; else giveXp(m.value);
+      if(!what.empty()) what += ", ";
+      what += (m.tag=="LP" ? text("ATTRIB_LP","Punkty nauki") : text("ATTRIB_XP","Doświadczenie")) + " +" + std::to_string(m.value);
+      continue;
+      }
     if(m.tag=="HP")      { val = &stats.hp;   max = &stats.hpMax;   name = "ATTRIB_HP"; }
     else if(m.tag=="SP") { val = &stats.sta;  max = &stats.staMax;  name = "ATTRIB_SP"; }
     else if(m.tag=="MP") { val = &stats.mana; max = &stats.manaMax; name = "ATTRIB_MP"; }
@@ -5605,6 +5619,10 @@ bool Viewer::useItem(size_t at) {
     }
   toast      = title + (what.empty() ? std::string() : ": " + what);
   toastUntil = Application::tickCount()+2000;
+  if(book) {   // (Fix 1013) read: no eating sound or motion (which one the game plays for a book is not read)
+    if(world && world->onLog) world->onLog("use " + usedName + ": a book read (UseType 44, PS_HUD_Use)" + (what.empty() ? std::string() : ", " + what));
+    return true;
+    }
   // _AI_UseInventoryItem (0x1004cdd0), the player using It_Stollengrollen: with GetStaminaPointsMax (0x10036440) of 200
   // or more the game events Ugolf_StollengrollenSuccess is set and Ugolf_StollengrollenRunning cleared; with less he
   // loses his grip (DropHandItems 0x10024d10) and falls (AniState 2, "DOWN")
