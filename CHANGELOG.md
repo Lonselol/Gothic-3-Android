@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 984: Handel: towary kupca i bohatera przewija się palcem, rząd po rzędzie (strzałki za małe na telefonie, zostają);
+  przeciągnięcie nie wybiera przedmiotu [nasze]. Ognik zbiera dwa razy szybciej: leci do łupu 1400 cm/s (było 700),
+  rozgląda się co 0,25 s (było 0,5) i po zebraniu szuka dalej po 0,15 s.
 - Fix 983: Szybkie łupienie skrzyń [nasze]: przytrzymanie przycisku interakcji przez 1 s na skrzyni, która otwiera się
   bez wytrycha (otwarta, już otwierana, otwarta czarem albo bohater ma klucz), otwiera ją i od razu zabiera wszystko,
   bez okna (jak „Weź wszystko”: kradzież liczona tak samo). Skrzynia na wytrych – zwykłe otwieranie. Przycisk czaszki

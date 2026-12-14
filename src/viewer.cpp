@@ -1810,6 +1810,36 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     if(up)
       invTouch = false;
     }
+  if(screen==Screen::Trade) {
+    // (Fix 984, ours) the goods of the trader and of the hero follow the finger, a row at a time; a drag is no tap
+    if(down) {
+      tradeTouch = -1;
+      for(int g=0; g<2; ++g) {
+        const auto& r = tradeGridRect[g];
+        if(float(e.x)>=r[0] && float(e.x)<=r[0]+r[2] && float(e.y)>=r[1] && float(e.y)<=r[1]+r[3]) tradeTouch = g;
+        }
+      tradeDrag    = false;
+      tradeDragY0  = float(e.y);
+      tradeScroll0 = tradeTouch>=0 ? tradeScroll[tradeTouch] : 0;
+      }
+    else if(tradeTouch>=0 && !up) {
+      const float dy = float(e.y)-tradeDragY0, row = std::max(1.f,tradeRowPx[tradeTouch]);
+      if(tradeDrag || std::fabs(dy)>row*0.3f) {
+        tradeDrag   = true;
+        menuPressed = -1;
+        tradeScroll[tradeTouch] = std::max(0,tradeScroll0-int(std::lround(dy/row)));   // (clamped when drawn)
+        }
+      return;
+      }
+    else if(up && tradeDrag) {
+      tradeTouch  = -1;
+      tradeDrag   = false;
+      menuPressed = -1;
+      return;
+      }
+    if(up)
+      tradeTouch = -1;
+    }
   if(screen==Screen::Dialog && !talk.speaking) {
     // the choices of the talk follow the finger, a row at a time (as the list of the bag); a drag is no choice.
     // OURS: on the PC the list is scrolled with the wheel and its arrows - a phone has neither wheel nor mouse
@@ -3015,7 +3045,7 @@ void Viewer::wispUpdate(float dt) {
   // something to take: the nearest item not in an owned room, else a body of an enemy / a creature
   w.lookT -= dt;
   if(w.kind==0 && w.lookT<=0.f) {
-    w.lookT = 0.5f;
+    w.lookT = 0.25f;   // (Fix 984: twice as quick, was 0.5)
     for(auto& f:world->itemsNear(heroPos,1200.f)) {
       const long z = world->ownerZoneAt(f.pos);
       const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
@@ -3039,7 +3069,7 @@ void Viewer::wispUpdate(float dt) {
   const Float3 goal = w.kind==0 ? follow : w.goal;
   Float3 d = goal-w.pos;
   const float dist = d.length();
-  const float speed = w.kind==0 ? 900.f : 700.f;
+  const float speed = w.kind==0 ? 900.f : 1400.f;   // to the loot twice as quick (Fix 984, was 700)
   if(dist>1.f) w.pos = w.pos+d*(std::min(dist,speed*dt)/dist);
   if(w.kind==0 && dist>3000.f) w.pos = follow;                  // left far behind (a teleport): at his shoulder again
   for(auto id:w.fx) world->moveParticles(id,w.pos);
@@ -3068,7 +3098,7 @@ void Viewer::wispUpdate(float dt) {
       if(!got.empty()) { toast = "Ognik: " + got; toastUntil = Application::tickCount()+3000; }
       if(world->onLog) world->onLog("wisp searched the body of " + world->npcEntity(w.body) + ": " + (got.empty() ? std::string("nothing") : got));
       }
-    w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.3f;
+    w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.15f;
     }
   // the thing gone meanwhile (taken by the hero) or the hero far: back to him
   if(w.kind!=0) {
@@ -13616,6 +13646,10 @@ void Viewer::paintTrade(Painter& p) {
     const int count = int(std::min(list.size(),actionLimit));
     const int maxScroll = std::max(0,(count+cols-1)/cols-rows);
     scroll = std::clamp(scroll,0,maxScroll);
+    if(side==0 || side==1) {
+      tradeGridRect[side][0] = x; tradeGridRect[side][1] = y; tradeGridRect[side][2] = width; tradeGridRect[side][3] = height;
+      tradeRowPx[side] = cellH;
+      }
     for(int r=0; r<rows; ++r)
       for(int c=0; c<cols; ++c) {
         const float x0 = x+float(c)*cellW, y0 = y+float(r)*cellH;

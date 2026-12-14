@@ -635,6 +635,11 @@ class Viewer final : public Tempest::Window {
     void                     tradeAction(int a);
     size_t                   tradeNpc = 0;
     int                      tradeScroll[4] = {0,0,0,0};   // rows: the trader, the hero, the two offers
+    // (Fix 984, ours) the two grids of the trade follow the finger, a row at a time (the arrows too small on a phone)
+    float                    tradeGridRect[2][4] = {}, tradeRowPx[2] = {1,1};
+    int                      tradeTouch = -1, tradeScroll0 = 0;
+    bool                     tradeDrag = false;
+    float                    tradeDragY0 = 0;
     int                      tradeTab = 0;                 // the tab of the hero's things (as in the bag)
     std::vector<std::pair<std::string,int>> tradeOffer[2]; // what the trader gives, what the hero gives
     int                      tradeGold = 0;                // gold the hero puts in
