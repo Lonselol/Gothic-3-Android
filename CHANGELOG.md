@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 973: Magia na dotyku: przycisk rzucania (ikona `cast` z gałęzi `touch-ui` OpenGothic-Android) nad przyciskiem ciosu.
+  Runa, zwój albo kamień teleportu wybrany na pasku szybkiego dostępu nie rzuca się od razu – jest wybrany (ponowne
+  dotknięcie odkłada) i rzuca się dopiero przyciskiem magii. Teleport nie pokazuje ekranu ładowania: ekran wypełnia światło
+  zanikające do czerni, aż miejsce się wczyta (nasze; gra pokazuje ekran ładowania).
 - Fix 972: Kamienie teleportu: przedmiot leżący w świecie dostaje szablon po nazwie swojej encji, a dopiero bez niej po modelu.
   Wszystkie kamienie mają ten sam model, więc wcześniej każdy był `It_Teleport_AlShedim` i układały się w jeden stos (na PC
   każdy osobno). Nazwa czaru do celu teleportu jest brana od `spl_` bez względu na wielkość liter: port szukał encji

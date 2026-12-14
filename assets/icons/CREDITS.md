@@ -11,6 +11,7 @@
 
 - `shoot`, `target`, `target_lock`: z [OpenGothic-Android](https://github.com/borsuczyna/OpenGothic-Android), identyczne z plikami z [gałęzi `touch-ui`](https://github.com/matixds99/OpenGothic-Android/tree/c394c6c986ca9ebef2fce8338e75c028e6323b59/android/assets/touch-icons) (MIT).
 - `finish`: nowa ikona czaszki wykonana dla portu (CC0).
+- `cast`: z gałęzi [`touch-ui`](https://github.com/matixds99/OpenGothic-Android/tree/c394c6c986ca9ebef2fce8338e75c028e6323b59/android/assets/touch-icons) forka matixds99/OpenGothic-Android (MIT), tam ikona rzucania czaru.
 
 <!-- /coderabbit-ai-generated:v1 -->
 

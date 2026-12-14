@@ -1584,6 +1584,7 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnParry:  return { W-r*9.8f, H-r*1.7f, r };        // the parade while held
     case BtnTarget: return { W-r*9.8f, H-r*4.4f, r };        // lock a target while using a ranged weapon
     case BtnFinish: return { W-r*4.4f, H-r*4.4f, r*1.1f };   // finish the focused unconscious NPC
+    case BtnMagic:  return { W-r*7.1f, H-r*7.1f, r*1.1f };   // cast the rune chosen on the quick bar (Fix 973)
     }
   return {};
   }
@@ -1626,6 +1627,12 @@ bool Viewer::buttonShown(int b) const {
     return (walk && world!=nullptr && world->heroFightCanFinish()) || editLayout;
   if(b==BtnWeapon)
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
+  if(b==BtnMagic) {
+    if(editLayout) return true;
+    if(!walk || magicSel.empty()) return false;
+    for(auto& e:inventory) if(e.tmpl.name==magicSel && e.count>0) return true;
+    return false;
+    }
   return true;
   }
 
@@ -1884,6 +1891,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         }
       } else if(t.button==BtnTarget) {
       if(walk && world!=nullptr) world->toggleRangedTarget(camPos,forward());
+      } else if(t.button==BtnMagic) {
+      if(walk) castSelected();
       } else if(t.button==BtnFinish) {
       // The skull button is a held action; Viewer::tick sends FinishingAttack after one second.
       } else if(t.button==BtnRun) {
@@ -5253,7 +5262,7 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   heroPos   = Float3{p.x,p.y+100.f,p.z};
   placed    = false;
   fallSpeed = 0;
-  startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
+  startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game,true);
   return true;
   }
 
@@ -5309,6 +5318,18 @@ bool Viewer::quickAssignOk(const InvItem& e) {
 //  - Potion with a spell: PS_MagicPotion; Potion, Plant, Meat, Fruit, Bread, Bottle, Cup, Bowl, Smoke: PS_QuickUse;
 //  - Letter of gEItemCategory 3 (Artefact): PS_QuickUse (read);
 //  - anything else: nothing.
+// Fix 973: the magic button - the rune / scroll / teleport stone chosen on the quick bar is cast (useItem: PS_Magic)
+void Viewer::castSelected() {
+  if(magicSel.empty()) return;
+  for(size_t k=0; k<inventory.size(); ++k)
+    if(inventory[k].tmpl.name==magicSel && inventory[k].count>0) {
+      if(world!=nullptr && world->onLog) world->onLog("magic button: casts " + magicSel);
+      if(!useItem(k)) { toast = inventory[k].title; toastUntil = Application::tickCount()+1500; }
+      return;
+      }
+  magicSel.clear();
+  }
+
 void Viewer::useQuick(int i) {
   if(i<0 || i>=10 || quick[size_t(i)].empty())
     return;
@@ -5349,8 +5370,16 @@ void Viewer::useQuick(int i) {
     if(ut==15) {
       std::string spell;
       if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,&spell)) { log("- nothing, the spell " + spell + " not learned"); return; }
-      log("-> PS_Magic");
-      useItem(k);
+      // (Fix 973, [ours]) chosen here, cast with the magic button: the same slot again puts it away
+      if(magicSel==name) {
+        magicSel.clear();
+        log("-> put away (the magic button hidden)");
+        }
+      else {
+        magicSel = name;
+        toast = e.title; toastUntil = Application::tickCount()+1500;
+        log("-> PS_Magic: chosen, cast with the magic button");
+        }
       return;
       }
     if(ut==8 || ut==24) { log("- the port has no " + std::string(ut==8 ? "fist item" : "torch in the hand") + " [brak]"); return; }
@@ -5599,7 +5628,8 @@ void Viewer::paintEditor(Painter& p) {
     }
   }
 
-void Viewer::startLoading(const Vec3& at, Screen after) {
+void Viewer::startLoading(const Vec3& at, Screen after, bool quiet) {
+  loadQuiet = quiet;
   loadBegan = Application::tickCount();
   loadAt    = Float3{at.x,at.y,at.z};
   loadAfter = after;
@@ -5619,6 +5649,15 @@ void Viewer::paintLoading(Painter& p) {
   const float real = world!=nullptr ? cellsDone*0.75f+warmDone*0.25f : 1.f;
   loadShown = std::min(real,loadShown+0.04f);
   const float v = std::clamp(loadShown,0.f,1.f);
+  if(loadQuiet) {
+    // (Fix 973) the teleport: the light of its cast fills the screen and fades to black while the place loads - no
+    // picture, no bar ([ours]: the game shows its loading screen)
+    const float t = float(Application::tickCount()-loadBegan)/1000.f;
+    const float k = std::clamp(1.f-t/0.8f,0.f,1.f);
+    p.setBrush(Brush(Color(k,k*0.92f,k,1)));
+    p.drawRect(0,0,int(W),int(H));
+    return;
+    }
   p.setBrush(Brush(Color(0,0,0,1)));
   p.drawRect(0,0,int(W),int(H));
   const Texture2d* slide = nullptr;
@@ -5856,7 +5895,7 @@ void Viewer::paintHud(Painter& p) {
   // the pictures of the buttons over their rings (drawControls), the gold under the bag
   for(int b=0; b<BtnCount; ++b) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
-                                          "settings","weapon","attack","block","finish","target"};
+                                          "settings","weapon","attack","block","finish","target","cast"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
