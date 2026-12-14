@@ -2662,31 +2662,49 @@ void World::shiftSoundsNear(const Float3& from, float radius, const Float3& delt
   for(auto& s:fightSounds)        if(near(s.pos)) s.pos = s.pos+delta;
   for(auto& t:delayedFightSounds) if(near(t.sound.pos)) t.sound.pos = t.sound.pos+delta;
   }
-uint32_t World::startTinyLight(const std::string& effect, const Float3& at) {
+uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int kind) {
+  // (ours) the wisp as in Gothic 2: a white flash with a trail of sparks behind it, from the texture of the effect
+  // given, added (brightening). Few particles: the glow 3, the trail 18
   if(tinyLightTex<0) {
     if(effectMapState==0) startEffect("eff_none_wisp_probe",at,"tiny light: the effect map read",false);   // (no such effect: only the map read)
     auto it = effectMap.find(g3::lowerName(effect));
     if(it==effectMap.end()) return 0;
+    const g3::ParticleTemplate* base = nullptr;
     for(auto& sp:it->second.spawns) {
       int tex = 0;
       const g3::ParticleTemplate* t = vfxTemplate(sp.templateGuid,tex);
       if(t==nullptr || t->texture.empty()) continue;
-      tinyLight = *t;
+      base = t;
       tinyLightTex = tex;
       break;
       }
-    if(tinyLightTex<0) return 0;
-    auto& t = tinyLight;
-    t.maxParticles = 3; t.particlesPerSecond = 8.f; t.automaticSpawning = true; t.respawnDead = true;
-    t.lifetime[0] = 0.3f; t.lifetime[1] = 0.4f;
-    for(auto& v:t.startVelocity) v = 0; for(auto& v:t.acceleration) v = 0;
-    for(auto& v:t.startBox) v = 0; t.startSphere[0] = t.startSphere[1] = 0; for(auto& v:t.startOffset) v = 0;
-    t.uniformSize = true; t.useSizeScale = false; t.useVelocityScale = false; t.useCollision = false;
-    t.startSize[0] = 8.f; t.startSize[1] = 12.f; for(int k=2; k<6; ++k) t.startSize[k] = t.startSize[k&1];
-    t.facing = 0; t.drawStyle = 6; t.autoKill = false;
-    if(onLog) onLog("wisp: tiny light from " + t.name + " (texture " + t.texture + "), 3 particles of 8..12 cm");
+    if(base==nullptr) return 0;
+    for(int k=0; k<2; ++k) {
+      auto& t = tinyLight[k];
+      t = *base;
+      for(auto& v:t.startVelocity) v = 0; for(auto& v:t.acceleration) v = 0;
+      for(auto& v:t.startBox) v = 0; t.startSphere[0] = t.startSphere[1] = 0; for(auto& v:t.startOffset) v = 0;
+      t.uniformSize = true; t.useSizeScale = false; t.useVelocityScale = false; t.useCollision = false;
+      t.useColorScale = false; t.fadeIn = false;
+      t.facing = 0; t.drawStyle = 6; t.autoKill = false; t.respawnDead = true;
+      }
+    // the glow: a bright ball of about 30 cm, its three particles over each other (added: white)
+    auto& g = tinyLight[0];
+    g.maxParticles = 3; g.automaticSpawning = true; g.particlesPerSecond = 20.f;
+    g.lifetime[0] = 0.12f; g.lifetime[1] = 0.2f;
+    g.startSize[0] = 26.f; g.startSize[1] = 36.f; for(int k=2; k<6; ++k) g.startSize[k] = g.startSize[k&1];
+    g.fadeOut = false;
+    // the trail: small sparks left on the way, drifting a little, fading
+    auto& r = tinyLight[1];
+    r.maxParticles = 18; r.automaticSpawning = false; r.particlesPerSecond = 45.f;
+    r.lifetime[0] = 0.3f; r.lifetime[1] = 0.45f;
+    r.startSize[0] = 5.f; r.startSize[1] = 11.f; for(int k=2; k<6; ++k) r.startSize[k] = r.startSize[k&1];
+    for(int k=0; k<3; ++k) { r.startVelocity[k] = -15.f; r.startVelocity[k+3] = 15.f; }
+    r.fadeOut = true; r.fadeOutStart = 0.05f;
+    for(auto& v:r.faceOut) v = 0;
+    if(onLog) onLog("wisp: white glow and trail from " + base->name + " (texture " + base->texture + "), 3 + 18 particles");
     }
-  return particles.start(tinyLight,tinyLightTex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true);
+  return particles.start(tinyLight[std::clamp(kind,0,1)],tinyLightTex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true);
   }
 
 void World::moveParticles(uint32_t id, const Float3& p) { particles.moveTo(id,fx::V3{p.x,p.y,p.z},true); }

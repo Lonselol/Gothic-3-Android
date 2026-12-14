@@ -3039,13 +3039,14 @@ void Viewer::wispUpdate(float dt) {
   if(!w.shown) {
     w.shown = true; w.pos = follow; w.kind = 0;
     // (Fix 977) a small dot, not the whole effect of the light spell (it filled the screen)
-    if(const uint32_t id = world->startTinyLight("eff_magic_light_source_01",w.pos)) w.fx.push_back(id);
+    for(int k=0; k<2; ++k)
+      if(const uint32_t id = world->startTinyLight("eff_magic_light_source_01",w.pos,k)) w.fx.push_back(id);
     if(world->onLog) world->onLog("wisp: shown (" + std::to_string(w.fx.size()) + " emitter)");
     }
   // something to take: the nearest item not in an owned room, else a body of an enemy / a creature
   w.lookT -= dt;
   if(w.kind==0 && w.lookT<=0.f) {
-    w.lookT = 0.25f;   // (Fix 984: twice as quick, was 0.5)
+    w.lookT = 0.15f;   // (Fix 985: quicker again, was 0.5, then 0.25)
     for(auto& f:world->itemsNear(heroPos,1200.f)) {
       const long z = world->ownerZoneAt(f.pos);
       const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
@@ -3069,7 +3070,7 @@ void Viewer::wispUpdate(float dt) {
   const Float3 goal = w.kind==0 ? follow : w.goal;
   Float3 d = goal-w.pos;
   const float dist = d.length();
-  const float speed = w.kind==0 ? 900.f : 1400.f;   // to the loot twice as quick (Fix 984, was 700)
+  const float speed = w.kind==0 ? 900.f : 2800.f;   // to the loot (Fix 985: 2800, was 700, then 1400)
   if(dist>1.f) w.pos = w.pos+d*(std::min(dist,speed*dt)/dist);
   if(w.kind==0 && dist>3000.f) w.pos = follow;                  // left far behind (a teleport): at his shoulder again
   for(auto id:w.fx) world->moveParticles(id,w.pos);
@@ -3098,7 +3099,7 @@ void Viewer::wispUpdate(float dt) {
       if(!got.empty()) { toast = "Ognik: " + got; toastUntil = Application::tickCount()+3000; }
       if(world->onLog) world->onLog("wisp searched the body of " + world->npcEntity(w.body) + ": " + (got.empty() ? std::string("nothing") : got));
       }
-    w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.15f;
+    w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.08f;
     }
   // the thing gone meanwhile (taken by the hero) or the hero far: back to him
   if(w.kind!=0) {

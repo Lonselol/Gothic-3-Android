@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 985: Ognik jak w Gothic 2: biały błysk (kula ok. 30 cm, 3 rozjaśniające cząsteczki z obrazka efektu
+  `eff_magic_light_source_01`) i za nim smuga małych iskier (18 cząsteczek, gasną w 0,3–0,45 s). Do łupu leci 2800 cm/s
+  (było 1400), rozgląda się co 0,15 s i po zebraniu szuka dalej po 0,08 s [nasze].
 - Fix 984: Handel: towary kupca i bohatera przewija się palcem, rząd po rzędzie (strzałki za małe na telefonie, zostają);
   przeciągnięcie nie wybiera przedmiotu [nasze]. Ognik zbiera dwa razy szybciej: leci do łupu 1400 cm/s (było 700),
   rozgląda się co 0,25 s (było 0,5) i po zebraniu szuka dalej po 0,15 s.
