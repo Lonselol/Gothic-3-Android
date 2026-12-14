@@ -1838,7 +1838,7 @@ void World::npcShoot(size_t i, const char* why) {
 // person without a PlayerMemory 1000 and nothing is taken (read), so FUN_10052a10 picks the PowerCast (0x2d) when MaxManaCost <= 1000.
 // Done by the function of the spell (FuncOnCast): MagicProjectile (a flying projectile), MagicInstant (FuncOnTargetHit run by the
 // script interpreter, the caster the person), MagicSummon with a spawn state of the area spells (wave / rain / mist; its enemies and
-// the hero are the victims). The summoning of creatures of a person (MagicSummonDemon ...) is not ported (logged)
+// the hero are the victims). The summoning of creatures of a person (MagicSummonDemon ...): magicSummonFunc with the caster (0x10055210)
 void World::npcCast(size_t i, bool power, const char* why) {
   if(i>=npcs.size() || !fightImpl) return;
   auto& F = *fightImpl;
@@ -1901,7 +1901,10 @@ void World::npcCast(size_t i, bool power, const char* why) {
       }
     else res = "MagicSummon " + s->spawnName + ": its state '" + s->spawnState + "' is not in the port";
     }
-  else res = func + " (the summoning of creatures by a person) is not ported";
+  else {
+    std::string r2;
+    res = magicSummonFunc(func,*s,r2,int(i)) ? r2 : func + " (a summoning not in the port)";
+    }
   if(onLog)
     onLog(std::string("fight: ") + n.e.name + " " + why + ": _AI_Cast " + s->t.name + " (" + n.spellItem + ") " + (power ? "PowerCast 0x2d" : "Cast") + " at " +
           F.nameOf(foe) + ": " + res + " (NPC mana 1000, none taken: GetMana 0x10035d40)");

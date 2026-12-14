@@ -102,7 +102,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   `FUN_10007030`, `FUN_10006e60`, `FUN_100071b0`), łuk NPC trzymany w `Slot_LeftHand_Weapon`. Wybór ruchów `PierceAttack` /
   `HackAttack` / `SimpleWhirl` / `WhirlAttack` / `FinishingAttack` jest (silnik: Fix 794–798;
   rodzaj wybiera cios tylko z własnym ruchem, `HackAttack` na ruchu `PowerAttack` – zgadywane). **Brak:** `ZS_Evade*` (w archiwach nie ma ruchów `Hero_Evade*`), przywoływanie stworzeń przez
-  NPC (`MagicSummonDemon` …, tylko log), nakładki animacji łuku NPC jako górna część ciała (grane jako cały ruch), strzała
+  NPC zrobione w Fix 954 (powód ataku `Enemy` zgadywany), nakładki animacji łuku NPC jako górna część ciała (grane jako cały ruch), strzała
   na cięciwie NPC, uniki celu przed strzałą, stan animacji 15 (`FAI_Active` 0x1004ee00), `ZS_Attack_Cast` czeka na zatrzymanie
   celu. **Zgadywane:** test `CanEvade` (promień 100 cm zamiast siatki nawigacji), tempo wywołań (0,1 s), prędkość kroków wstecz
   i na boki bez ruchu w nazwie (150), HitMultiplier strzału NPC (1), lot strzały NPC (jak bohatera), mnożnik sprintu 1,4 gdy

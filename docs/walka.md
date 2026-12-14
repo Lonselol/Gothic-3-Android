@@ -4736,3 +4736,11 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
   walka przejmuje ją w następnej klatce. System walki nie odnawia już wytrzymałości bohatera, a postaciom odnawia
   10/s bez opóźnienia i bez mnożników. Brak w porcie: choroby i temperatury miejsca (te przypadki dają +10). Log:
   `stamina: OnTick (0x100b0520) N a second (…), now a/b` przy każdej zmianie wartości.
+
+## Przywołania stworzeń przez NPC (Fix 954)
+
+`MagicSummonDemon` (0x100554e0), `…Skeleton` (0x100555d0), `…Golem` (0x100556c0), `…Goblin` (0x100557b0): `FUN_10054770` (odwołanie
+poprzednich członków drużyny typu 5), potem `FUN_10055210(szablon, poza, bez efektu)`. Dla rzucającego innego niż gracz: nowy
+stworzony kopiuje `PoliticalAlignment` rzucającego, trafia do jego drużyny (typ 5, `Waiting` false); gracz w odległości
+≤ 2000 cm (`DAT_10107480`, double) od niego → `AssessTarget(nowy, gracz, AttackReason rzucającego)`, inaczej `Entity::Kill`.
+Port: `World::magicSummonFunc(..., caster)`, wywoływane z `npcCast`. `AttackReason` rzucającego **[zgad]**: 12 (Enemy).

@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 954: Magia NPC: przywołanie stworzeń przez osobę (`MagicSummonDemon`, `Skeleton`, `Golem`, `Goblin`, army, companion – `FUN_10055210`
+  dla rzucającego, który nie jest graczem): `World::magicSummonFunc` dostał rzucającego (`caster`). Przywołaniec staje w
+  `FindSpawnPose` przy rzucającym, ma typ drużyny 5 i `summonOwner`; przejmuje stronę rzucającego; bohater w zasięgu 2000 cm
+  (`DAT_10107480`) → `AssessTarget` (atak na bohatera), dalej → `Entity::Kill`. Odwołanie (`FUN_10054770`) dotyczy tylko
+  przywołańców tej samej osoby. Powód ataku to zgadywane `Enemy` (12) – port nie trzyma `AttackReason` rzucającego. Kompiluje się, w grze nie sprawdzone.
 - Fix 953: Interpreter / interfejs: importy `GUI2::OpenInventory`, `OpenSkills`, `OpenSpells`, `OpenQuests`, `OpenMap`, `OpenBook`, `OpenLetter` i `ClosePage`
   (skrypty `PS_HUD`) ustawiają strony ekranu portu (`Viewer::openGamePage`, wydzielone z `hudOpen`: bez bramki i przełączania, bo skrypt już
   je zrobił). Księga, list lub mapa ze stosu torby otwiera zakładkę dokumentów z tym przedmiotem zaznaczonym; mapa idzie na zakładkę Map.

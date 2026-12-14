@@ -593,10 +593,12 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
 // goes on (ContinueRoutine) - it lives; PartyMemberType 5 (summoned): FullStop, the task ZS_RagDollDead (0x1001c4a0:
 // SetMovementMode 0xe, the ragdoll falls, ends in ZS_Dead), PartyLeader none, Waiting false, and out of the processing
 // range (no body built) AIMode 9 (Decay): it just disappears
-void World::dismissSummons(std::string& res) {
+void World::dismissSummons(std::string& res, int owner) {
   std::string who, freed;
   for(size_t i=0; i<npcs.size(); ++i) {
     auto& n = npcs[i];
+    if(n.summoned && n.summonOwner!=owner) continue;     // the party of the caster: a person's own summoned ones only
+    if(owner>=0 && !n.summoned) continue;
     if(n.controlled && !n.down()) {
       n.controlled = false; n.follow = 0; n.ally = false;
       freed += (freed.empty() ? "" : ", ") + n.e.name;
@@ -625,8 +627,8 @@ void World::dismissSummons(std::string& res) {
 // The summoning scripts: 0x10054770 first, then 0x10055210(template, pose, noEffect) for each one - spawned at
 // FindSpawnPose near the caster, MoveTo there, EffectTargetCast of the spell, PSParty::Add to the caster's party,
 // Waiting false, PartyMemberType 5 (Summoned), PartyEnabled; the player's: ZS_FollowPlayer
-bool World::magicSummonFunc(const std::string& func, const SpellInfo& s, std::string& res) {
-  if(magicTransformFunc(func,s,res)) return true;      // MagicTransform, MagicAnimalForm, MagicSoulTravel ... (src/transform.cpp)
+bool World::magicSummonFunc(const std::string& func, const SpellInfo& s, std::string& res, int caster) {
+  if(caster<0 && magicTransformFunc(func,s,res)) return true;      // MagicTransform, MagicAnimalForm, MagicSoulTravel ... (src/transform.cpp)
   struct One { const char* func; const char* tpl; };
   static const One ones[] = {{"MagicSummonDemon","Demon"},{"MagicSummonSkeleton","Skeleton_Sword"},
                              {"MagicSummonGolem","Golem"},{"MagicSummonGoblin","Goblin"}};
@@ -664,22 +666,44 @@ bool World::magicSummonFunc(const std::string& func, const SpellInfo& s, std::st
   if(list.empty() && func!="MagicSummonCompanion") return false;
   std::string pre = res;
   res.clear();
-  dismissSummons(res);
+  dismissSummons(res,caster);
   res = func + ": " + pre + res;
+  const Float3 castAt = caster>=0 ? npcs[size_t(caster)].pos : heroCastAt;
+  const float castYaw = caster>=0 ? npcs[size_t(caster)].yaw : heroCastYaw;
   for(size_t k=0; k<list.size(); ++k) {
     // Entity::FindSpawnPose of Script.dll (0x1001a180): the k-th summoned one takes the k-th of the eight places round
     // the caster (the slot, 1..), the ring widening while the place is not free (src/transform.cpp)
-    Float3 at = heroCastAt;
+    Float3 at = castAt;
     std::string poseWhy;
-    if(!findSpawnPose(heroCastAt,heroCastYaw,0.f,int(k)+1,at,poseWhy)) {
+    if(!findSpawnPose(castAt,castYaw,0.f,int(k)+1,at,poseWhy)) {
       res += list[k] + ": not spawned (FindSpawnPose: " + poseWhy + "; 'SummonPartyMonster -> Could not find spawn pose' in the game); ";
       continue;
       }
     std::string how;
-    const int i = spawnCreature(list[k],at,heroCastYaw,how);
+    const int i = spawnCreature(list[k],at,castYaw,how);
     if(i<0) { res += list[k] + ": not spawned (" + how + "; 'SummonPartyMonster -> Could not find spawn pose' in the game); "; continue; }
     auto& n = npcs[size_t(i)];
     n.summoned = true;
+    n.summonOwner = caster;
+    if(caster>=0) {
+      // 0x10055210 for a caster that is not the player: PSNpc PoliticalAlignment of the caster copied; the player within
+      // 2000 cm (DAT_10107480) of the new one -> AssessTarget(new, player, the caster's AttackReason), else Entity::Kill
+      if(!s.t.targetCast.empty()) startEffect(s.t.targetCast,at,"summon (target cast)",false);
+      n.hostile = npcs[size_t(caster)].hostile; n.ally = npcs[size_t(caster)].ally;
+      const Float3 hp = heroAt;
+      const float d = (hp-at).length();
+      if(d<=2000.f) {
+        npcAttackHero(size_t(i));
+        const int reason = 12;     // [zgad] the AttackReason of the caster is not kept by the port: Enemy
+        if(attackStarted) attackStarted(size_t(i),-1,reason);
+        res += list[k] + " (" + how + ") PartyMemberType 5 of " + npcs[size_t(caster)].e.name + ", hero " + std::to_string(int(d)) + " cm away: AssessTarget; ";
+        }
+      else {
+        n.off = true; n.ch.reset(); n.fight = 0; n.ragdollDead = true;
+        res += list[k] + " (" + how + ") hero " + std::to_string(int(d)) + " cm away (> 2000): Entity::Kill; ";
+        }
+      continue;
+      }
     setFollow(size_t(i),1);        // ZS_FollowPlayer, ally of the hero
     if(!s.t.targetCast.empty()) startEffect(s.t.targetCast,at,"summon (target cast)",false);
     res += list[k] + " (" + how + ") PartyMemberType 5, ZS_FollowPlayer; ";

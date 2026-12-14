@@ -1328,6 +1328,7 @@ class World {
       bool                                  raider = false;     // one of the orcs of the raid on Ardea
       bool                                  defender = false;   // fights for his town whatever his alignment (Hamlar)
       bool                                  undead = false;     // a zombie, skeleton, mummy on the human skeleton (an enemy)
+      int                                   summonOwner = -1;   // the person that cast it (-1 the hero)
       bool                                  summoned = false;   // spawned by a spell: PSParty PartyMemberType 5 (Summoned)
       bool                                  controlled = false; // MagicWordOfControl / MagicTameAnimal: PartyMemberType 4 (Controlled)
       int                                   cls = -1;           // gEClass of its template (1 Mage)
@@ -1714,10 +1715,10 @@ class World {
     void spellProjectileStep(Projectile& p, float dt);
     // MagicSummon (0x100530e0) and the summoning scripts (MagicSummonDemon ...: 0x10055210 / 0x10054770)
     void magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk, std::string& res);
-    bool magicSummonFunc(const std::string& func, const SpellInfo& s, std::string& res);
+    bool magicSummonFunc(const std::string& func, const SpellInfo& s, std::string& res, int caster = -1);
     int  spawnCreature(const std::string& tpl, const Float3& at, float yaw, std::string& how);
     int  addSpawnedNpc(g3::NpcEntry e, const Float3& at, float yaw, int src, const std::string& title);
-    void dismissSummons(std::string& res);
+    void dismissSummons(std::string& res, int owner = -1);
     // hero forms (src/transform.cpp)
     struct HeroForm {
       bool   active = false;
