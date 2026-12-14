@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 940: Odmowa strażnika bramy bez własnej rozmowy w danych (Montera) pokazuje teraz komunikaty gry o brakującej reputacji, jak odmowa w rozmowie
+  (`GO_RequiredEnclaveReputation` z miastem i 75, `HUD_MissingPoints` z liczbą brakujących punktów), teksty z `stringtable.ini`. Linie strażnika
+  „Ani kroku dalej!” / „Jeszcze jeden krok…” nie są dodane: nie znam ich kluczy ani miejsca w danych. Nie sprawdzone w grze.
 - Fix 939: Wyjaśnienie do Fix 938 wg użytkownika z PC: postrzelenie orka (łuk, kusza) lub pobicie tylko powala, wtedy reszta dostaje powód powalenia, nie
   zabójstwa. Powód 12 (wróg) dobija bohatera tylko, gdy świadek zapamiętał morderstwo (`LastPlayerCrime` 4); inaczej tylko powala. Powody 11, 13, 19, 20
   jak w Fix 938. Magia zabija od razu i idzie inną drogą (zabójstwo). Nie sprawdzone w grze.

@@ -8973,6 +8973,21 @@ void Viewer::guardsUpdate() {
           talk.dur = std::max(3.5f,talk.dur);
           talk.speaking = true;
           }
+        // Fix 940: the PC shows the missing reputation with the guard's refusal (the lines GO_RequiredEnclaveReputation and HUD_MissingPoints
+        // of IS_Running_NoEnclaveReputation, as the talk's refusal below): the town, 75, the points the hero lacks
+        {
+          const auto rp = talkState.reput.find(town);
+          const int fame = rp==talkState.reput.end() ? 0 : rp->second;
+          std::string townName = world->npcTown(i);
+          if(townName.empty()) townName = town;
+          std::string m1 = text("GO_RequiredEnclaveReputation","Wymagana reputacja w $(name): $(value)");
+          if(auto at = m1.find("$(name)"); at!=std::string::npos) m1.replace(at,7,townName);
+          if(auto at = m1.find("$(value)"); at!=std::string::npos) m1.replace(at,8,"75");
+          std::string m2 = text("HUD_MissingPoints","Brakuje: $(value)");
+          if(auto at = m2.find("$(value)"); at!=std::string::npos) m2.replace(at,8,std::to_string(std::max(0,75-fame)));
+          printGameMessage(m1,2);
+          printGameMessage(m2,2);
+          }
         talk.endNow = true;
         talk.camA = std::atan2(heroPos.x-np.x,heroPos.z-np.z)+1.0f;
         heroSpeed = 0;
