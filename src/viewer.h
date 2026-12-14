@@ -207,7 +207,12 @@ class Viewer final : public Tempest::Window {
     std::string              slotFile(int i) const;
     std::string              slotSummary(int i) const;   // empty: free
     bool                     saveGame(int i);
-    bool                     loadGame(int i);
+    bool                     loadGame(int i, const std::string& path = {});
+    // (Fix 986) a savegame of the PC game (saves/pc/*.g3savcpxdat or *.g3savcpdat): the newest one found, its name
+    // for the button, and the import (the hero made a port save saves/pc_import.sav, then loaded)
+    std::string              pcSaveFile() const;
+    bool                     importPcSave(std::string& why);
+    std::string              pcSaveSeen;          // pcSaveFile() when the files screen was last refreshed
     void                     resetGame();
     size_t                   loadTotal  = 0;
     float                    loadShown  = 0;           // progress drawn (follows the real one smoothly)

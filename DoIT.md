@@ -942,3 +942,11 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   przy teleporcie nie przenosimy `Smn_Light`, nie gasimy `Smn_Mist`, nie zdejmujemy `Smn_Timebubble`.
 - **[nasze]** Fix 976: ognik (opcja) – cały dodatek nasz; prędkości 900/700 cm/s i zasięg 12 m zgadnięte (porównać z New Balance).
 - **[nasze]** Fix 977: ognik jako przedmiot u Sebastiana (5000 złota, sprzedaż 1500), kropka 8–12 cm z obrazka czaru Światło.
+
+## Import zapisu z PC (Fix 986)
+
+Pierwszy etap: bohater (miejsce, poziom, atrybuty, ekwipunek, założone rzeczy, pasek, umiejętności, zadania).
+Brakuje (nie znalezione w zapisie): doświadczenia i punktów nauki (XP = minimum poziomu, LP 0), godziny i dnia,
+odbytych rozmów (`known=` informacji), wpisów dziennika, reputacji, drużyny i stanu świata (zabici, skrzynie,
+podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejsca 1..9, 0 → dziesiąte; gESlot
+5/6 (plecy) jako założona broń.

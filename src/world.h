@@ -721,6 +721,9 @@ class World {
     bool  heroItemInHand(bool shield) const;
     void  setTakenItems(const std::unordered_set<uint64_t>& t);   // the cells load again (update / loading screen)
     const g3::ItemTemplate* itemByName(const std::string& name) const;
+    // (Fix 986) a template GUID of a PC savegame's inventory: an item or a skill (kind "item", "skill"), as the hero's
+    // start inventory is read
+    std::string templateOfGuid(const std::string& guid, std::string& kind) { std::string f; return resolveHeroTemplate(guid,kind,f); }
     // itemByName, else a template file named <...>_<name>.tple not taken by loadItems (no _It_ in its name: Arrow)
     const g3::ItemTemplate* findItemTemplate(const std::string& name);
     const g3::ItemTemplate* itemByGuid(const std::string& guid) const;

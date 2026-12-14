@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 986: Import zapisu z PC, pierwszy etap [nasze]: w menu „Wczytaj grę” przycisk „Import z PC” bierze najnowszy
+  zapis z `saves/pc` (`.g3savcpxdat` z Community Patcha albo `.g3savcpdat`), czyta z niego bohatera (`src/g3/pcsave.cpp`:
+  rozpakowanie zlib, tablica napisów, bloki właściwości – postać z głosem `Player`) i robi z niego zapis portu
+  `saves/pc_import.sav`, wczytany jak każdy inny: miejsce i kierunek, poziom, siła, zręczność, inteligencja,
+  kowalstwo, kradzież, alchemia, życie, mana i wytrzymałość z maksimami, przedmioty i złoto (GUID-y szablonów jak
+  przy ekwipunku startowym), umiejętności i czary, broń, pancerz, tarcza, amulet i pierścienie, pasek oraz stan zadań.
+  Jeszcze bez doświadczenia (minimum poziomu), godziny, odbytych rozmów i stanu świata. Format w `docs/formats.md`.
 - Fix 985: Ognik jak w Gothic 2: biały błysk (kula ok. 30 cm, 3 rozjaśniające cząsteczki z obrazka efektu
   `eff_magic_light_source_01`) i za nim smuga małych iskier (18 cząsteczek, gasną w 0,3–0,45 s). Do łupu leci 2800 cm/s
   (było 1400), rozgląda się co 0,15 s i po zebraniu szuka dalej po 0,08 s [nasze].

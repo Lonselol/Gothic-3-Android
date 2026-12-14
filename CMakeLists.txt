@@ -40,6 +40,7 @@ add_library(g3formats STATIC
   src/g3/weather.cpp src/g3/navmap.cpp src/g3/music.cpp
   src/g3/items.cpp
   src/g3/infos.cpp
+  src/g3/pcsave.cpp
   src/x86/x86.cpp
   lib/miniz/miniz.c)
 target_include_directories(g3formats PUBLIC src lib/miniz)

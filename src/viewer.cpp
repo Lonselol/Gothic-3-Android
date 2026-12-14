@@ -7,6 +7,7 @@
 #include "viewer.h"
 #include "debuglog.h"
 #include "g3/rules.h"
+#include "g3/pcsave.h"
 #include "g3/bookstand.h"
 
 #include <Tempest/Application>
@@ -2753,6 +2754,17 @@ void Viewer::menuAction(int a) {
       menuAction((screen==Screen::Save ? 2000 : 2100)+filesSel);
     return;
     }
+  if(a==2402) {
+    // (Fix 986) the newest PC savegame of saves/pc: the hero of it in a new save of the port, loaded
+    std::string why;
+    if(importPcSave(why)) {
+      toast = "Wczytano zapis z PC";
+      startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
+      }
+    else toast = why;
+    toastUntil = Application::tickCount()+3000;
+    return;
+    }
   if(a==2401) {
     if(filesSel>=0 && slotInfo[size_t(filesSel)].used) {
       deleteSlot(filesSel);
@@ -4664,8 +4676,132 @@ void Viewer::testKit() {
     world->onLog("test kit: " + (sword ? sword->name : std::string("-")) + ", " + (arm ? arm->name : std::string("-")));
   }
 
-bool Viewer::loadGame(int i) {
-  std::ifstream in(slotFile(i));
+// (Fix 986) The newest savegame of the PC game in saves/pc (the Community Patch's .g3savcpxdat, the plain game's
+// .g3savcpdat: the world; the header file beside it is not needed)
+std::string Viewer::pcSaveFile() const {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path dir = fs::path(slotFile(0)).parent_path()/"pc";
+  std::string best;
+  fs::file_time_type bestT{};
+  for(fs::directory_iterator it(dir,ec), end; !ec && it!=end; it.increment(ec)) {
+    const std::string n = g3::lowerName(it->path().filename().string());
+    if(!n.ends_with(".g3savcpxdat") && !n.ends_with(".g3savcpdat")) continue;
+    const auto t = fs::last_write_time(it->path(),ec);
+    if(best.empty() || t>bestT) { best = it->path().string(); bestT = t; }
+    }
+  return best;
+  }
+
+// (Fix 986, ours) Import of a PC savegame, its first part: the hero. g3::readPcSave finds him (the person with the voice
+// Player) and his property sets; here they become a save of the port (saves/pc_import.sav), loaded as any other:
+// - his place and direction (his matrix), level (gCNPC_PS Level; the XP the least of that level, the learn points 0:
+//   where the game keeps them is not found yet),
+// - attributes STR DEX INT SMT THF ALC, HP SP MP with their maxima (gCAttribute / gCStat: Value + Modifier),
+// - the inventory stacks by their template GUIDs (as the start inventory of the hero: items; perks and spells are
+//   skills -> learned), It_Gold as his gold, quick slots (QuickSlot 1..9 -> 1..9, 0 -> the tenth: GUESSED),
+// - what he wears (the gESlot of a stack: 1/5/6 the weapon, 2/3 the shield, 9 the armour, 11 amulet, 12/13 rings;
+//   gCInventorySlot Body: an armour), the quests (gEQuestStatus: Running 1, Success/Won 2, Failed/Obsolete/
+//   Cancelled/Lost: closed).
+// Not taken yet: the time of the day, the talks held, the world (the dead, chests, items taken)
+bool Viewer::importPcSave(std::string& why) {
+  namespace fs = std::filesystem;
+  if(world==nullptr) { why = "no world"; return false; }
+  const std::string file = pcSaveFile();
+  if(file.empty()) { why = "Brak zapisu z PC w saves/pc"; return false; }
+  std::vector<uint8_t> data;
+  {
+    std::ifstream in(file,std::ios::binary);
+    data.assign(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+  }
+  g3::PcSave ps;
+  std::string log;
+  const bool ok = g3::readPcSave(data,ps,log);
+  std::vector<uint8_t>().swap(data);
+  if(world->onLog) world->onLog("pc save: " + file + ": " + log);
+  if(!ok || !ps.placed) { why = ok ? "Nie znaleziono miejsca bohatera" : "Nie udało się odczytać zapisu z PC"; return false; }
+
+  std::ostringstream out;
+  out << "version=1\nsaved=PC " << fs::path(file).stem().string() << "\n";
+  const float hy = std::atan2(ps.m[8],ps.m[10]);
+  out << "pos=" << ps.m[12] << " " << ps.m[13] << " " << ps.m[14] << "\nyaw=" << hy << "\ncamera=" << hy << " -0.25\n";
+  const int level = std::max(1,ps.level);
+  out << "xp=" << level << " " << (level>1 ? g3::rules::nextLevelXp(level-1) : 0) << " 0\n";
+  auto at = [&](const char* tag, int def) { for(auto& a:ps.attribs) if(a.tag==tag) return a.value; return def; };
+  auto mx = [&](const char* tag, int def) { for(auto& a:ps.attribs) if(a.tag==tag && a.max>=0) return a.max; return def; };
+  out << "attr=" << at("STR",attr.str) << " " << at("DEX",attr.dex) << " " << at("INT",attr.intel) << " " << at("SMT",attr.smith) << " "
+      << at("THF",attr.thief) << " " << at("ALC",attr.alchemy) << "\n";
+  out << "stats=" << at("HP",200) << " " << mx("HP",200) << " " << at("MP",100) << " " << mx("MP",100) << " "
+      << at("SP",100) << " " << mx("SP",100) << "\n";
+
+  int gold = 0, items = 0, skills = 0, unknown = 0;
+  std::string weaponN, armourN, shieldN, jewelN[3], quickN[10];
+  std::map<std::string,int> bag;
+  std::vector<std::string> order;
+  for(const auto& st:ps.stacks) {
+    std::string kind;
+    const std::string name = world->templateOfGuid(st.guid,kind);
+    if(kind=="skill") {
+      out << "known=G3A_Skill_" << g3::lowerName(name) << "\n";
+      if(const auto* sk = world->skillByName(name))
+        for(auto& g:sk->guids) out << "known=G3A_Learned_" << g << "\n";
+      ++skills;
+      continue;
+      }
+    if(kind!="item") { ++unknown; if(world->onLog) world->onLog("pc save: stack " + st.guid + " x" + std::to_string(st.amount) + ": no item or skill"); continue; }
+    if(g3::lowerName(name)=="it_gold") { gold += st.amount; continue; }
+    if(!bag.count(name)) order.push_back(name);
+    bag[name] += st.amount;
+    ++items;
+    if(st.quick>=0 && st.quick<=9) quickN[st.quick==0 ? 9 : st.quick-1] = name;
+    const auto* t = world->itemByName(name);
+    switch(st.slot) {
+      case 1: case 5: case 6: if(t && t->damage>0 && weaponN.empty()) weaponN = name; break;
+      case 2: case 3:         if(t && isShield(*t)) shieldN = name; break;
+      case 9:                 armourN = name; break;
+      case 11:                jewelN[0] = name; break;
+      case 12:                jewelN[1] = name; break;
+      case 13:                jewelN[2] = name; break;
+      default: break;
+      }
+    }
+  for(const auto& [slot,guid]:ps.slots) {
+    std::string kind;
+    const std::string name = world->templateOfGuid(guid,kind);
+    const auto* t = kind=="item" ? world->itemByName(name) : nullptr;
+    if(t && t->armor && armourN.empty()) { armourN = name; if(!bag.count(name)) { order.push_back(name); bag[name] = 1; } }
+    }
+  out << "gold=" << gold << "\n";
+  for(auto& n:order) out << "item=" << bag[n] << " " << n << "\n";
+  if(!weaponN.empty()) out << "weapon=" << weaponN << "\n";
+  if(!armourN.empty()) out << "armour=" << armourN << "\n";
+  if(!shieldN.empty()) out << "shield=" << shieldN << "\n";
+  for(int j=0; j<3; ++j) if(!jewelN[j].empty()) out << "jewel" << j << "=" << jewelN[j] << "\n";
+  for(int q=0; q<10; ++q) if(!quickN[q].empty()) out << "quick" << q << "=" << quickN[q] << "\n";
+  int quests = 0;
+  for(const auto& q:ps.quests) {
+    const int v = q.status==1 ? 1 : (q.status==2 || q.status==7) ? 2 : q.status>=3 ? 3 : 0;
+    if(v==0) continue;
+    out << "quest=" << v << " " << q.name << "\n";
+    ++quests;
+    }
+  out << "end=1\n";
+  const std::string path = (fs::path(slotFile(0)).parent_path()/"pc_import.sav").string();
+  {
+    std::ofstream f(path,std::ios::trunc);
+    f << out.str();
+    if(!f) { why = "Nie udało się zapisać pc_import.sav"; return false; }
+  }
+  if(world->onLog)
+    world->onLog("pc save: hero level " + std::to_string(level) + ", " + std::to_string(items) + " item stacks, " + std::to_string(skills) +
+                 " skills, " + std::to_string(unknown) + " unknown, gold " + std::to_string(gold) + ", weapon '" + weaponN + "', armour '" +
+                 armourN + "', shield '" + shieldN + "', " + std::to_string(quests) + " quests (last spell " + ps.lastSpell + ") -> " + path);
+  if(!loadGame(-1,path)) { why = "Nie udało się wczytać"; return false; }
+  return true;
+  }
+
+bool Viewer::loadGame(int i, const std::string& path) {
+  std::ifstream in(path.empty() ? slotFile(i) : path);
   if(!in || world==nullptr)
     return false;
   hintPending = false;     // a saved game: past the hints of its beginning
@@ -4900,7 +5036,7 @@ bool Viewer::loadGame(int i) {
   equipShield(shd);
   jewels = jw;
   if(world->onLog)
-    world->onLog("loaded game " + std::to_string(i+1) + ": " + std::to_string(inventory.size()) + " items, " +
+    world->onLog("loaded game " + (path.empty() ? std::to_string(i+1) : path) + ": " + std::to_string(inventory.size()) + " items, " +
                  std::to_string(taken.size()) + " taken from the world");
   return true;
   }
@@ -11740,6 +11876,7 @@ void Viewer::paintFiles(Painter& p) {
   if(slotInfoStale) {
     for(int i=0; i<kSlots; ++i)
       slotInfo[size_t(i)] = readSlotInfo(i);
+    pcSaveSeen = pcSaveFile();
     slotInfoStale = false;
     }
   const bool saving = screen==Screen::Save;
@@ -11805,6 +11942,9 @@ void Viewer::paintFiles(Painter& p) {
     };
   button(93,271,265,303,saving ? text("HUD_File_Save","Zapisz") : text("HUD_File_Load","Wczytaj"),2400,sel && (saving || used),false);
   button(93,319,265,351,text("HUD_File_Delete","Usuń"),2401,used,false);
+  // (Fix 986, ours) the import of a PC savegame (saves/pc): only when loading
+  if(!saving)
+    button(93,367,265,399,pcSaveSeen.empty() ? std::string("Import z PC (brak)") : "Import z PC",2402,!pcSaveSeen.empty(),false);
   button(462,682,562,714,text("HUD_Menu_Back","Wróć"),ActBack,true,true);
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     fontItem.setPixelSize(17*S);

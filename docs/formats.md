@@ -1080,3 +1080,27 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
 - `GUI2::Open<Page>` / `ClosePage` (`Script.dll` → `gCGUIManager`): strony `gEGamePage` 7 Inventory, 4 Skills, 5 Spells, 6 Quests, 1 Map, 2 Book, 3 Letter, 0 = zamknięcie.
   Skrypty `PS_HUD` wołają je po bramce i przełączeniu (`PlayerOpen<Page>`). Port: `Host::openPage(strona, stos)` = `Viewer::openGamePage`; księga/list/mapa
   z uchwytu stosu 0xB3 zaznacza ten przedmiot w zakładce dokumentów (Map → zakładka Map). Wynik: czy strona się otworzyła (ClosePage: czy jakaś była otwarta).
+
+
+## Zapis gry z PC (`.g3savcpx` / `.g3savcpxdat`, Fix 986)
+
+Community Patch zapisuje parę plików: `<nazwa>.g3savcpx` (nagłówek `GENOMESG`: nazwa zapisu, świat `G3_World_01`,
+data, obrazek `G3IMG`) i `<nazwa>.g3savcpxdat` (świat). Gra bez patcha: `.g3savcp` / `.g3savcpdat`. `Game.dll`
+sprawdza w `gCWorld::gCSaveGameHeader::Read`, czy zapis zrobiono wersją NORMAL czy EXTENDED patcha.
+
+Plik świata: `GENOMFLE`, u32 rozmiar po rozpakowaniu, u16, u16, strumień zlib. Po rozpakowaniu (ok. 40 MB):
+u16 1, u32 przesunięcie tablicy napisów, dynamiczna warstwa świata, a pod przesunięciem u8 1, u32 liczba, napisy
+(u16 długość + znaki). Dane jak w `.lrentdat`: bloki właściwości (u16 0x1E, u32 liczba, potem u16 nazwa, u16 typ
+– indeksy tablicy – u16 0x1E, u32 rozmiar, dane), przed blokami encji dwie macierze 4×4 (świat, lokalna).
+
+Co port czyta (`src/g3/pcsave.cpp`):
+- bohater: blok `gCNPC_PS` z `Voice` = `Player`; `Level`, `LastSpell`; jego miejsce: dwie macierze przed nim;
+- po nim jego `gCInventory_PS`: stosy (`Amount`, `QuickSlot`, `Learned`, `Template` – eCTemplateEntityProxy
+  `01 00 01` + GUID, `Slot` – gESlot: 0 None, 1 RightHand, 2 LeftHand, 3 EquipLeftHand, 4 Beard, 5 BackLeft,
+  6 BackRight, 7 Bow, 8 Crossbow, 9 Armor, 10 Belt, 11 Amulet, 12 Ring1, 13 Ring2, 14 Ammo, 15 Hair, 16 Head,
+  17 Body, 18 Helmet), `gCInventorySlot` (`Template`, `Item`, `Slot`), atrybuty `gCAttribute` (`Tag`, `Modifier`,
+  `Value`) i `gCStat` (z `BaseMaximum`, `MaximumModifier`); koniec na `gCDialog_PS` (`TalkedToPlayer`);
+- zadania: blok z jedną właściwością `Quests` (gCQuestManager_PS), w nim bloki `gCQuest_PS` (`Name`, `Status` –
+  gEQuestStatus: 0 Open, 1 Running, 2 Success, 3 Failed, 4 Obsolete, 5 Cancelled, 6 Lost, 7 Won).
+
+Nie znalezione jeszcze: doświadczenie i punkty nauki, godzina i dzień, odbyte rozmowy, stan świata.
