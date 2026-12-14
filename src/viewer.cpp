@@ -3472,13 +3472,19 @@ void Viewer::paintInventory(Painter& p) {
       const auto& G = groups[g];
       std::vector<const g3::SkillTemplate*> list;
       for(auto* t:all) if(groupOf(*t)==int(g)) list.push_back(t);
-      std::stable_sort(list.begin(),list.end(),[&](auto* a, auto* b) { return orderOf(a)<orderOf(b); });
-      centred(fontTitle,spells ? 26 : 22,text(G.key,G.fall),X(PX(G.cx)-150),X(PX(G.cx)+150),Y(PY(G.hy)+8),spells ? ink : head);
+      // the PC lists the basic skill first (1H_1, Smith first hammer, lock pick, bow) and the larger ones after: the
+      // SortOrder of the skill itself, the item's as the tie break (the item's alone put them mid-grid in the port) [zgad]
+      std::stable_sort(list.begin(),list.end(),[&](auto* a, auto* b) {
+        if(a->sortOrder!=b->sortOrder) return a->sortOrder<b->sortOrder;
+        return orderOf(a)<orderOf(b);
+        });
+      centred(fontTitle,spells ? 26 : 22,text(G.key,G.fall),X(PX(G.cx)-150),X(PX(G.cx)+150),Y(PY(G.hy)+8),spells ? Color(0.98f,0.92f,0.72f,1.f) : head);
       for(int k=0; k<G.rows*6; ++k) {
         const float x = PX(G.gx)+pitchX*float(k%6), y = PY(G.ry)+pitchY*float(k/6);
         if(k>=int(list.size())) {
           // an empty place of the grid
-          sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,spells ? Color(0.36f,0.24f,0.15f,0.80f) : Color(0.12f,0.10f,0.07f,0.55f));
+          // the book on the PC: an empty place is pale parchment in a gold frame, a filled one sits on dark red
+          sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,spells ? Color(0.80f,0.68f,0.48f,0.55f) : Color(0.12f,0.10f,0.07f,0.55f));
           sprite(p,hud::frameThin,X(x),Y(y),slot*S,slotH*S,spells ? Color(0.80f,0.66f,0.42f,1.f) : Color(0.55f,0.46f,0.32f,0.8f));
           continue;
           }
@@ -3487,7 +3493,12 @@ void Viewer::paintInventory(Painter& p) {
         if(k==0) skillIconKey(t.name);
         HudSprite ic;
         bool tint = false;
-        if(iconOf(t,!spells && !has,ic,tint))
+        if(spells && iconOf(t,false,ic,tint)) {
+          sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,Color(0.45f,0.12f,0.10f,1.f));
+          sprite(p,hud::frameThin,X(x),Y(y),slot*S,slotH*S,Color(0.80f,0.66f,0.42f,1.f));
+          sprite(p,ic,X(x+slot*0.06f),Y(y+slotH*0.06f),slot*0.88f*S,slotH*0.88f*S);
+          }
+        else if(iconOf(t,!spells && !has,ic,tint))
           {
           sprite(p,ic,X(x),Y(y),slot*S,slotH*S);
           // no grey picture found: the red one under a grey veil

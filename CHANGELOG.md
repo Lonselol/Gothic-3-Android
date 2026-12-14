@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 946: Strona umiejętności i księga czarów dopasowane do zrzutów z PC: kolejność wpisów w grupie według `SortOrder` samej umiejętności
+  (podstawowa pierwsza, potem większe; przedmiotu tylko przy remisie), tytuły księgi jasne, puste pola księgi jasne w złotej ramce, zajęte
+  na ciemnej czerwieni. **[zgad]**: kolejność (nie wiadomo, czy PC sortuje po umiejętności czy po nazwie). Brak: paska szybkich slotów pod
+  oknem i czcionki szeryfowej PC. Nie sprawdzone w grze.
 - Fix 945: Strona umiejętności i księga czarów nie pokazują wpisów bez ikony w `g3.igl` (kafelki z tekstem `1h1h_se`, `orchunt` na zrzucie z portu).
   **[zgad]**: że PC ich nie pokazuje. Nie sprawdzone w grze.
 - Fix 944: Krwawy ekran przy niskim życiu bohatera (`Viewer::paintBloodScreen`): czerwone krawędzie ekranu pulsują, gdy życie spada poniżej 30%.
