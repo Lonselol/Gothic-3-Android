@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 1006: Skok bohatera wyżej o ok. 50 cm [nasze, wg gracza]: prędkość odbicia 776 cm/s zamiast 620 – przy grawitacji
+  portu 2200 cm/s² szczyt skoku ok. 137 cm zamiast ok. 87 cm (wysokość = v²/2g). Wartości skoku i grawitacji gry
+  (Engine.dll) nieodczytane.
 - Fix 1005: W ekwipunku każda runa (magii, przywołania, przemiany druida – `UseType` 15) ma przycisk „Do ręki” / „Schowaj” (wcześniej tylko runa teleportu); runa nienauczonego zaklęcia nie trafia do ręki (komunikat „Nie znasz tego zaklęcia”). Rzuca się ją przyciskiem magii jak z paska. Linia w logu `inventory: <runa> in the hand`. [nasze]: gra wybiera runy tylko z paska.
 - Fix 1004: Orkowie siadają: dla orków nie były szukane ruchy siedzenia (ławka, ognisko, stołek, spanie na ziemi
   i w łóżku), więc w Reddock Orc_Warrior_02 i Jarock stali przy ławce i ognisku (log: `ZS_HangAround (Bench) …
