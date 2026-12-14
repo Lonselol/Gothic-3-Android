@@ -242,7 +242,9 @@ class Viewer final : public Tempest::Window {
     bool                     musicVictory = false;  // a revolution won: TriggerVictory once (its MusicPlayed)
     // talking (the dialogues of the game): what the player knows, the quests; the talk going on
     Dialogs::State           talkState;
-    bool                     quickLoot = false;    // (Fix 983) the chest opened by holding the action button: all taken
+    bool                     quickLoot = false;
+    mutable std::unordered_map<std::string,int> invIndex;   // (Fix 1007) itemCount: the bag's names (lower case)
+    mutable uint64_t         invIndexSig = ~0ull;    // (Fix 983) the chest opened by holding the action button: all taken
     struct Talk {
       size_t                 npc = 0;                 // SIZE_MAX: an object talked to (a statue)
       std::string            owner, title;            // Hamlar, its name in the game

@@ -6185,6 +6185,9 @@ void World::leaveSeat(Npc& n) {
 void World::smalltalkPair(Npc& n, bool near) {
   const size_t self = size_t(&n-npcs.data());
   if(n.chatWith>=0 || !near || n.seat>=0 || n.rtnPoint<0 || ipoints[size_t(n.rtnPoint)].use!=91) return;
+  // (Fix 1009, ours) a pair broken at once (its leader's routine takes it elsewhere) is not made again every frame:
+  // 150 frames pass first (Orc_Elite_02 and _01 in Faring: 640 starts of the same Smalltalk in the log)
+  if(n.chatPairedTick!=0 && animTick-n.chatPairedTick<150u) return;
   for(size_t k=0; k<npcs.size(); ++k) {
     auto& o = npcs[k];
     if(k==self || o.chatWith>=0 || o.walk!=2 || o.seat>=0 || !o.ch || o.task!="ZS_HangAround" || o.rtnPoint<0 ||
@@ -6192,6 +6195,7 @@ void World::smalltalkPair(Npc& n, bool near) {
     const float dx = o.pos.x-n.pos.x, dz = o.pos.z-n.pos.z;
     if(dx*dx+dz*dz>500.f*500.f || std::fabs(o.pos.y-n.pos.y)>150.f) continue;
     n.chatWith = int(k); o.chatWith = int(self);
+    n.chatPairedTick = o.chatPairedTick = std::max(1u,animTick);
     n.chatLeader = true; o.chatLeader = false;
     n.chatT = o.chatT = 120.f;
     n.chatTurnT = 0.5f; o.chatTurnT = 3.5f;

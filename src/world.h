@@ -1379,7 +1379,8 @@ class World {
       int                                   summonOwner = -1;   // the person that cast it (-1 the hero)
       bool                                  summoned = false;   // spawned by a spell: PSParty PartyMemberType 5 (Summoned)
       bool                                  controlled = false; // MagicWordOfControl / MagicTameAnimal: PartyMemberType 4 (Controlled)
-      float                                 lodDt = 0.f;        // (Fix 998) the time not yet given to it (far: every 4th frame)
+      float                                 lodDt = 0.f;
+      uint32_t                              chatPairedTick = 0; // (Fix 1009) the frame its last Smalltalk pair was made        // (Fix 998) the time not yet given to it (far: every 4th frame)
       // dismissed (0x10054770: PartyLeader none, ContinueRoutine) but still PartyMemberType 4 until it is on its
       // destination: HandleControlledReturnHome (0x10042bc0, called by EndGoto) sets it to 0 there
       bool                                  controlledHome = false;

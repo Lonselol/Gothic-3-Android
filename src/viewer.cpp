@@ -7186,18 +7186,29 @@ void Viewer::itemReceived(const std::string& name) {
   }
 
 int Viewer::itemCount(const std::string& name) const {
-  if(g3::lowerName(name)=="it_gold")
+  if(name.size()==7 && g3::lowerName(name)=="it_gold")
     return gold;
+  const std::string l = g3::lowerName(name);
   {
     // the perks learned (Perk_LockPick_1 / It_Perk_LockPick_1): as one item each
-    std::string l = g3::lowerName(name);
-    if(l.rfind("it_",0)==0) l = l.substr(3);
-    if((l.rfind("perk_",0)==0 || l.rfind("spell_",0)==0) && talkState.known.count("G3A_Skill_"+l)) return 1;
+    std::string k = l;
+    if(k.rfind("it_",0)==0) k = k.substr(3);
+    if((k.rfind("perk_",0)==0 || k.rfind("spell_",0)==0) && talkState.known.count("G3A_Skill_"+k)) return 1;
   }
-  for(auto& e:inventory)
-    if(g3::lowerName(e.tmpl.name)==g3::lowerName(name))
-      return e.count;
-  return 0;
+  // (Fix 1007) by an index of the bag's names, made again when the bag changes (a cheap signature over its stacks):
+  // before, every call lowered the name of every stack - with the ~760 stacks of a PC import the conditions of the
+  // infos of one trader (AssessActivePerception's HasImportantInfo) took ~40 ms each round in Faring
+  uint64_t sig = inventory.size();
+  for(size_t i=0; i<inventory.size(); ++i)
+    sig = sig*1099511628211ull + (uint64_t(uint32_t(inventory[i].count))<<20) + inventory[i].tmpl.name.size()*131u +
+          uint64_t(inventory[i].tmpl.name.empty() ? 0 : uint8_t(inventory[i].tmpl.name[0]));
+  if(sig!=invIndexSig || invIndex.size()>inventory.size()+1) {
+    invIndex.clear();
+    for(auto& e:inventory) invIndex.emplace(g3::lowerName(e.tmpl.name),e.count);   // the first stack of a name, as before
+    invIndexSig = sig;
+    }
+  auto it = invIndex.find(l);
+  return it==invIndex.end() ? 0 : it->second;
   }
 
 void Viewer::giveItem(const std::string& name, int n) {
@@ -9744,9 +9755,18 @@ void Viewer::guardsUpdate() {
       }
     if(dist(np,heroPos)<500.f) {
       // Fix 916: Behind also at a town gate (PC: leaving through the gate, the guard no longer speaks - only in front of it)
-      if(st==0 && dist(np,gp)>dGP) {
+      // Fix 1009 [zgad]: the hero on the town's side of the guard point (nearer the town's middle - the mean place of
+      // its people - than the guard point is) comes from inside: leaving, not entering - Behind, no refusal (Faring:
+      // the hero walking out was stopped as if coming in and the second warning turned into the guards' raid). The
+      // test before (the guard farther from its point than the hero) almost never held with the guard at its point
+      bool fromInside = false;
+      if(Float3 c; !town.empty() && world->townCentre(town,c)) {
+        const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
+        fromInside = hx*hx+hz*hz < gx*gx+gz*gz;
+        }
+      if(st==0 && (dist(np,gp)>dGP || fromInside)) {
         st = talkState.nums["guard."+lo] = 4;
-        if(world->onLog) world->onLog("guard " + who + ": the hero is past it (Behind)");
+        if(world->onLog) world->onLog("guard " + who + ": the hero is past it (Behind" + std::string(fromInside ? ", on the town's side" : "") + ")");
         }
       talkState.place = world->cityAt(np);
       guardContext(i,who);
