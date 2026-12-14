@@ -91,6 +91,10 @@ class ScriptDll {
 
     // what of our world the bound functions read and change
     struct Host {
+      // Fix 952: changes of the hero's stacks; the last argument: apply (false: only the result it would give)
+      std::function<bool(int, int, bool)>     heroDeleteItems;   // stack, amount
+      std::function<bool(int, int, bool)>     heroSetAmount;     // stack, amount (0: the stack goes)
+      std::function<int(const std::string&, uint32_t, int, bool)> heroCreateItems;   // template, quality, amount -> stack or -1
       std::function<int()>                    heroStackCount;   // the stacks of the hero's bag
       std::function<bool(int, HeroStack&)>    heroStack;        // one of them by index
       std::function<void(const std::string&)> log;

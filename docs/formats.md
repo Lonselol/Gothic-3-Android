@@ -1070,3 +1070,7 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
 - Port: `Host::heroStackCount/heroStack` = torba `Viewer::inventory` (jeden stos na nazwę), slot noszonego 1/2/17, klawisz `(miejsce+1)%10`.
   Indeks ≥ `ScriptDll::kLegacyStack` (0x7000) to dawny model „slot jako stos” (broń ciosu spoza torby). Uchwyt stosu bohatera 0xB3000000|indeks.
 - Test: `x86check <DLL>` (sekcja `stacks:`).
+- Zmiany (Fix 952): `DeleteItems(stos, n)` (`PSInventory` 0x10006b10 → `gCInventory_PS` 0xb5ea0 → `FUN_100c38e0`): zły indeks / n < 1 / n większe niż stos →
+  false; stos stały (permanent) bez zmian (true); n równe stosowi usuwa go tylko gdy `IsDisposable` (slot +0x38 == 0), inaczej false; klawisz szybkiego slotu
+  czyszczony, gdy stos znika. `CreateItems(szablon, jakość, n)` (0x10006ce0 → `FUN_100c3700`): stos tego samego szablonu, jakości i typu dostaje przedmioty,
+  inaczej nowy; -1 dla nieprawidłowego szablonu lub n < 1. `DeleteStack` (0xb5e90 → `FUN_100c3c20`), `SetAmount` (0xb5b40, 0 = usuń stos).

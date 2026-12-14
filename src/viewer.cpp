@@ -7986,6 +7986,45 @@ void Viewer::scriptSelfTest() {
     s.mission = false;
     return true;
     };
+  // Fix 952: DeleteItems / DeleteStack / SetAmount / CreateItems of PSInventory on the hero's bag (gCInventory_PS 0xb5ea0, 0xb5e90,
+  // 0xb5b40, 0xb5c20 -> FUN_100c38e0 / FUN_100c3c20 / FUN_100c3700): the rules are those of the engine, the change is made only while a
+  // script acts. [zgad] a stack of another quality than the one of the entry is not a stack of its own here (the port keeps one
+  // quality a name); gold (a stack of the engine, ours apart) is changed but gives no index (-1)
+  auto wornSlot = [this](const InvItem& e) {
+    return (!weapon.empty() && e.tmpl.name==weapon) || (!shield.empty() && e.tmpl.name==shield) || (!armour.empty() && e.tmpl.name==armour);
+    };
+  host.heroSetAmount = [this,wornSlot](int idx, int n, bool apply) {
+    if(idx<0 || size_t(idx)>=inventory.size() || n<0) return false;
+    const InvItem e = inventory[size_t(idx)];
+    if(n==0 && wornSlot(e)) return false;                       // IsDisposable: a stack in a slot is not
+    if(apply && scriptActs) giveItem(e.tmpl.name,n-e.count);
+    return true;
+    };
+  host.heroDeleteItems = [this,wornSlot](int idx, int n, bool apply) {
+    if(idx<0 || size_t(idx)>=inventory.size() || n<1) return false;
+    const InvItem e = inventory[size_t(idx)];
+    if(e.count<n) return false;                                 // not enough: DisposeItems warns and gives false
+    if(e.count==n && wornSlot(e)) return false;                 // the whole stack only when it is disposable
+    if(apply && scriptActs) giveItem(e.tmpl.name,-n);
+    return true;
+    };
+  host.heroCreateItems = [this](const std::string& name, uint32_t quality, int n, bool apply) -> int {
+    if(n<1 || world==nullptr) return -1;
+    const bool gold = g3::lowerName(name)=="it_gold";
+    if(!gold && world->findItemTemplate(name)==nullptr) return -1;            // a template that is not valid
+    if(!apply || !scriptActs) {
+      for(size_t i=0; i<inventory.size(); ++i) if(g3::lowerName(inventory[i].tmpl.name)==g3::lowerName(name)) return int(i);
+      return gold ? -1 : int(inventory.size());
+      }
+    giveItem(name,n);
+    if(gold) return -1;
+    for(size_t i=0; i<inventory.size(); ++i)
+      if(g3::lowerName(inventory[i].tmpl.name)==g3::lowerName(name)) {
+        if(inventory[i].count==n) inventory[i].quality = quality;   // a new stack takes the quality given
+        return int(i);
+        }
+    return -1;
+    };
   host.heroSlotCategory = [this](int slot) {
     const std::string& name = slot==2 ? shield : slot==17 ? armour : slot==1 ? weapon : std::string();
     for(auto& e:inventory) if(!name.empty() && e.tmpl.name==name) return int(e.tmpl.category);

@@ -1624,6 +1624,37 @@ void ScriptDll::bindEngine() {
       if(host.heroStack(i,s) && bare(s.name)==want && !(skipWorn && s.slot!=0)) { c.ret(uint32_t(i)); return; }
     c.ret(0xFFFFFFFFu);
     });
+  // The changes of the hero's stacks (Script.dll 0x10006b10 ... -> gCInventory_PS 0xb5ea0, 0xb5c20, 0xb5e90, 0xb5b40, FUN_100c38e0 ...):
+  //  DeleteItems(stack, n): false for a bad index, n < 1 or more than the stack holds; a permanent stack is left as it is (true); the
+  //  whole stack goes only when it is disposable (worn in no slot), else false; the quick slot key of a stack that goes is cleared
+  //  CreateItems(template, quality, n): the index of the stack the items went to (the stack of that template and quality gets them,
+  //  else a new one), -1 for a template that is not valid or n < 1; DeleteStack(stack): the stack if disposable; SetAmount(stack, n): 0
+  //  deletes it. Only for the hero and only while a script acts (a dry run notes what it would do)
+  M.bind("?DeleteItems@PSInventory@@QAE_NHH@Z", [this,self](Machine& c) {
+    const int idx = int(c.arg(0)), n = int(c.arg(1));
+    if(self(c)!=kHero || !host.heroDeleteItems) { ++m.missing["PSInventory stack of a person"]; c.ret(0); return; }
+    change("DeleteItems stack " + std::to_string(idx) + " x" + std::to_string(n));
+    c.ret(host.heroDeleteItems(idx,n,!dry));
+    });
+  M.bind("?DeleteStack@PSInventory@@QAE_NH@Z", [this,self](Machine& c) {
+    const int idx = int(c.arg(0));
+    if(self(c)!=kHero || !host.heroSetAmount) { ++m.missing["PSInventory stack of a person"]; c.ret(0); return; }
+    change("DeleteStack " + std::to_string(idx));
+    c.ret(host.heroSetAmount(idx,0,!dry));
+    });
+  M.bind("?SetAmount@PSInventory@@QAE_NHK@Z", [this,self](Machine& c) {
+    const int idx = int(c.arg(0)), n = int(c.arg(1));
+    if(self(c)!=kHero || !host.heroSetAmount) { ++m.missing["PSInventory stack of a person"]; c.ret(0); return; }
+    change("SetAmount stack " + std::to_string(idx) + " = " + std::to_string(n));
+    c.ret(host.heroSetAmount(idx,n,!dry));
+    });
+  M.bind("?CreateItems@PSInventory@@QAEHABVTemplate@@KH@Z", [this,self](Machine& c) {
+    const std::string tmpl = str(c.arg(0));
+    const int n = int(c.arg(2));
+    if(self(c)!=kHero || !host.heroCreateItems) { ++m.missing["PSInventory stack of a person"]; c.ret(0xFFFFFFFFu); return; }
+    change("CreateItems " + tmpl + " x" + std::to_string(n));
+    c.ret(uint32_t(host.heroCreateItems(tmpl,c.arg(1),n,!dry)));
+    });
   M.bind("?FindStackIndexByQuickSlot@PSInventory@@QBEHH@Z", [this,self](Machine& c) {
     if(self(c)!=kHero || !host.heroStack) { ++m.missing["PSInventory stack of a person"]; c.ret(0xFFFFFFFFu); return; }
     HeroStack s;

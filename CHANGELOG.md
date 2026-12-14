@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 952: Interpreter: zmiany stosów bohatera dla `PSInventory`: `DeleteItems` (zasady `gCInventory_PS` 0xb5ea0: zły indeks, ilość < 1 lub większa
+  niż stos → false; cały stos znika tylko gdy nie jest noszony w slocie, `IsDisposable`), `DeleteStack`, `SetAmount` (0 usuwa stos) i `CreateItems`
+  (indeks stosu, -1 dla nieznanego szablonu lub ilości < 1). Zmiana następuje tylko gdy skrypt działa (`scriptActs`); próba na sucho tylko notuje.
+  **[zgad]** port ma jedną jakość na nazwę (stos o innej jakości nie powstaje osobno), złoto zmienia się, ale nie ma indeksu (-1). Nie
+  zrobione: `ConsumeItems` (stosuje atrybuty przedmiotu i uczy umiejętności – robi to już własna ścieżka portu, dublowanie dałoby podwójny
+  efekt), `EquipStack*`, `SplitStack`, `MergeStacks`, `HoldStacks`. `x86check` na DLL: argumenty dochodzą do hosta w dobrej kolejności, 0
+  nieoczekiwanych, brakujących funkcji silnika 129 → 128. Kompiluje się, w grze nie sprawdzone.
 - Fix 951: Interpreter: stosy ekwipunku bohatera dla `PSInventory` (odczyty): `GetStackCount`, `GetAmount`, `GetQuality`, `GetCategory`,
   `GetSlotFromStack`, `IsPermanent`, `IsGenerated`, `IsStackMerchandise`, `GetTemplate`, `FindStackIndex` (po szablonie z indeksem startowym
   i pomijaniem noszonych, `Game.dll` 0x100c3ac0), `FindStackIndexByQuickSlot`, `Template()` i przypisania `Template`. Indeks stosu bohatera to teraz

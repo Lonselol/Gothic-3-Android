@@ -36,6 +36,11 @@ int main(int argc, char** argv) {
   h.activePage    = [&pageCalls]() { ++pageCalls; const char* e = std::getenv("X86_PAGE"); return e ? std::atoi(e) : -1; };
   h.lastMoveMode  = [](uint32_t) { return 13; };   // (Fix 947: GetLastMovementMode)
   h.consuming     = []() { return false; };
+  // (Fix 952: the changes the host is asked for: the last one, what it was given)
+  std::string lastChange;
+  h.heroDeleteItems = [&lastChange](int i, int n, bool a) { lastChange = "delete " + std::to_string(i) + " " + std::to_string(n) + (a ? " apply" : " dry"); return i!=1 || n<1; };
+  h.heroSetAmount   = [&lastChange](int i, int n, bool a) { lastChange = "set " + std::to_string(i) + " " + std::to_string(n) + (a ? " apply" : " dry"); return true; };
+  h.heroCreateItems = [&lastChange](const std::string& s, uint32_t q, int n, bool a) { lastChange = "create " + s + " " + std::to_string(q) + " " + std::to_string(n) + (a ? " apply" : " dry"); return 4; };
   h.heroStackCount = []() { return 3; };
   h.heroStack      = [](int i, ScriptDll::HeroStack& s) {
     static const ScriptDll::HeroStack st[3] = {{"It_Arrow",50,0,0,5,0,-1,false,false},{"It_Sword",1,0,0,2,1,-1,false,false},{"It_Potion",2,4,0,0,0,3,false,false}};
@@ -157,6 +162,24 @@ int main(int argc, char** argv) {
       expect(int(d.m.call(byTmpl,{tmpl,uint32_t(-1),1},inv)),-1,"FindStackIndex(Sword, not worn)");
       expect(int(d.m.call(byTmpl,{tmpl,uint32_t(-1),0},inv)),1,"FindStackIndex(Sword)");
       expect(int(d.m.call(byKey,{3},inv)),2,"FindStackIndexByQuickSlot(3)");
+      // the changes (Fix 952): the arguments reach the host in the right order, the result comes back
+      const uint32_t del = find("?DeleteItems@PSInventory@@QAE_NHH@Z"), setA = find("?SetAmount@PSInventory@@QAE_NHK@Z"),
+                     delS = find("?DeleteStack@PSInventory@@QAE_NH@Z"), mk = find("?CreateItems@PSInventory@@QAEHABVTemplate@@KH@Z");
+      auto expectS = [&](const std::string& want, const char* what) {
+        if(lastChange!=want) ++bad;
+        std::printf("stacks: %s -> host \"%s\"%s\n",what,lastChange.c_str(),lastChange==want ? "" : (" (expected \"" + want + "\")").c_str());
+        };
+      if(del && setA && delS && mk) {
+        expect(int(d.m.call(del,{2,1},inv)),1,"DeleteItems(2, 1)");  expectS("delete 2 1 apply","DeleteItems");
+        expect(int(d.m.call(del,{1,1},inv)),0,"DeleteItems(1, 1) refused");
+        expect(int(d.m.call(setA,{2,0},inv)),1,"SetAmount(2, 0)");   expectS("set 2 0 apply","SetAmount");
+        expect(int(d.m.call(delS,{0},inv)),1,"DeleteStack(0)");      expectS("set 0 0 apply","DeleteStack");
+        tmplOf("Sword");
+        expect(int(d.m.call(mk,{tmpl,7,5},inv)),4,"CreateItems(Sword, 7, 5)"); expectS("create Sword 7 5 apply","CreateItems");
+        d.dry = true;
+        d.m.call(del,{2,1},inv); expectS("delete 2 1 dry","DeleteItems (dry run)");
+        d.dry = false;
+        }
       }
     else std::printf("stacks: PSInventory reads not imported by this DLL (skipped)\n");
     }
