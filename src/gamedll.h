@@ -312,6 +312,12 @@ class ScriptDll {
 
     // dry: the engine functions that change the world only write what they would do (into the log of the call)
     bool     dry = false;
+    // Fix 970: a call of the interpreter is running. A host callback may call a script again (as CallScriptFromScript
+    // does): the state of the running call (self, other, what it did, the bytes of the arguments of the import being
+    // served) is kept and given back - before, the nested call overwrote it, the import returned with a wrong stack
+    // and the script ran its SetTask again and again (Hamlar's ZS_Talk 378 times in a row, then SIGSEGV)
+    bool     inCall = false;
+    uint64_t nestedCalls = 0;
     std::vector<std::string> did;          // what the last call changed (or would have, dry)
 
     // every script function once, dry, on these people: which engine functions they need that we do not have,

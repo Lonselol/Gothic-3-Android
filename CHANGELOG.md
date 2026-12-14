@@ -12,6 +12,13 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 971: Szablony po GUID: pliki szablonów usuniętych przez grę (`_deleted_` w nazwie) przegrywają z pozostałymi; miejsce
+  własnego GUID-u w nagłówku nie decyduje, gdy dane go nie wyróżniają (w logu miejsca 1 i 2 po 6058). Wszystkie 80 wspólnych
+  GUID-ów stało w plikach `_deleted_`, m.in. `_deleted_it_teleport_alshedim`.
+- Fix 970: Wywalenie gry przy Hamlarze (SIGSEGV po 378 razach `ZS_Talk` w jednej chwili): rozmowa i komentarz ze skryptu
+  percepcji zaczynają się dopiero po rundzie percepcji, informacje osoby są liczone przed skryptem, a interpreter przy
+  wywołaniu skryptu z wnętrza innego zachowuje i oddaje stan biegnącego wywołania (wcześniej je nadpisywał, import wracał
+  ze złym stosem i skrypt w kółko ustawiał `ZS_Talk`).
 - Fix 969: Percepcja: pytania o ważną informację i komentarz osoby są liczone raz na rundę percepcji (co 0,5 s), osoby bez
   rozmów pomijane od razu (wcześniej dwa pełne przejścia po rozmowach i kontekst strażnika na każde pytanie skryptu).
 - Fix 968: Rysowanie: tekstury przypinane tylko przy zmianie (każde przypięcie w Tempeście wymuszało nowy zestaw deskryptorów

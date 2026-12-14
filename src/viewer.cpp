@@ -8149,7 +8149,12 @@ void Viewer::scriptSelfTest() {
     if(world==nullptr || n>=world->npcCount() || screen!=Screen::Game || comment.info!=nullptr) return false;
     return infoOf(n).comment;
     };
-  host.startComment = [this](size_t n) { return commentStart(n); };
+  host.startComment = [this](size_t n) {
+    // (Fix 970: begun after the round of the perception, see ZS_Talk)
+    if(comment.info!=nullptr || pendingComment!=SIZE_MAX || !infoOf(n).comment) return false;
+    pendingComment = n;
+    return true;
+    };
   host.npcLeader    = [this](size_t n) { return world ? world->npcLeader(n) : -1L; };
   host.setNpcLeader = [this](size_t n, long l) { if(world) world->setNpcLeader(n,l); };
   host.npcCount     = [this]() { return world ? world->npcCount() : size_t(0); };
@@ -8158,11 +8163,11 @@ void Viewer::scriptSelfTest() {
     // ZS_Talk (0x10024ff0, set by AssessTalk 0x10030d50 when HasImportantInfo: the person and the player both):
     // PSInfoManager::Start at once - gCInfoManager_PS::StartInfoManager opens the talk where they stand
     if(task=="ZS_Talk") {
-      if(screen==Screen::Game && world->npcAlive(n)) {
+      // (Fix 970: begun after the round of the perception, not inside the running script - talkBegin asks scripts too)
+      if(screen==Screen::Game && world->npcAlive(n) && pendingTalk==SIZE_MAX) {
+        pendingTalk = n;
         log("scriptdll: " + world->npcEntity(n) + " ZS_Talk (AssessTalk 0x10030d50, HasImportantInfo): StartInfoManager with the player at " +
             std::to_string(int(std::sqrt(std::pow(world->npcPos(n).x-heroPos.x,2.f)+std::pow(world->npcPos(n).z-heroPos.z,2.f)))) + " cm");
-        comment = Comment{};
-        talkBegin(n,world->npcTitle(n));
         }
       return;
       }
@@ -8986,7 +8991,21 @@ void Viewer::sleepApply(int hourTo, const std::string& why) {
 // every 0.5 s; the world carries out the states set towards the hero (host.setTask). The gate guards stay with
 // guardsUpdate (its own version of their branch). Before Fix 646 only 0x1002fca0 was called, with our own guess of
 // who sees him (1500 cm and a ray)
+// Fix 970: a talk or a comment the scripts started (ZS_Talk, StartComment) begins here, outside any running script
+void Viewer::startPendingTalks() {
+  const size_t t = pendingTalk, c = pendingComment;
+  pendingTalk = pendingComment = SIZE_MAX;
+  if(world==nullptr || screen!=Screen::Game) return;
+  if(t!=SIZE_MAX && t<world->npcCount() && world->npcAlive(t)) {
+    comment = Comment{};
+    talkBegin(t,world->npcTitle(t));
+    return;
+    }
+  if(c!=SIZE_MAX) commentStart(c);
+  }
+
 void Viewer::zonesUpdate() {
+  startPendingTalks();
   if(world==nullptr || !scriptDll || screen!=Screen::Game) return;
   const uint64_t now = Application::tickCount();
   if(now<zonesAt) return;
@@ -9013,6 +9032,7 @@ void Viewer::zonesUpdate() {
     if(world->npcHasGuardPoint(i) && scriptDll->callFunction("IsGateGuard",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r) && r!=0)
       continue;
     ++asked;
+    infoOf(i);          // (Fix 970: its infos asked before the script, which only reads them)
     scriptActs = true;
     const bool ok = scriptDll->callAddress(0x100295f0,"AssessActivePerception (0x100295f0)",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r);
     scriptActs = false;
@@ -9031,6 +9051,7 @@ void Viewer::zonesUpdate() {
       }
     }
   sayAttackReasons();
+  startPendingTalks();
   // once a minute how much it costs
   if(world->onLog && now>=perceptionReportAt) {
     perceptionReportAt = now+60000;

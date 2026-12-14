@@ -2354,8 +2354,9 @@ std::string World::templateFileOf(const std::string& guid, std::string* why) con
     // refers to it) - the most common place of those in the headers of more than one GUID
     std::map<int,size_t> at;
     for(auto& [g,v]:tmplRefs) if(v.size()==1 && v[0].count>1) ++at[v[0].index];
-    size_t most = 0;
-    for(auto& [k,c]:at) if(c>most) { most = c; tmplOwnIndex = k; }
+    size_t most = 0, second = 0;
+    for(auto& [k,c]:at) { if(c>most) { second = most; most = c; tmplOwnIndex = k; } else if(c>second) second = c; }
+    if(second==most) tmplOwnIndex = -1;     // (no place stands out - the first test: places 1 and 2 equal - it decides nothing)
     if(onLog) {
       std::string h;
       for(auto& [k,c]:at) h += " " + std::to_string(k+1) + ":" + std::to_string(c);
@@ -2367,15 +2368,15 @@ std::string World::templateFileOf(const std::string& guid, std::string* why) con
     }
   auto it = tmplRefs.find(guid);
   if(it==tmplRefs.end() || it->second.empty()) { tmplNameGuid[guid] = std::string(); return {}; }
+  // the templates the game removed (_deleted_ in the file name: the first test showed the 80 shared GUIDs all among
+  // them) last; then the place of an own GUID (when the data shows one), the fewest GUIDs, the first place
+  auto rank = [&](const TmplRef& r) {
+    const bool deleted = g3::lowerName(r.file).find("_deleted_")!=std::string::npos;
+    const bool ownPlace = r.count==1 || (tmplOwnIndex>=0 && int(r.index)==tmplOwnIndex);
+    return std::make_tuple(deleted ? 1 : 0, ownPlace ? 0 : 1, int(r.count), int(r.index));
+    };
   const TmplRef* best = nullptr;
-  // the file where it stands at the place of an own GUID (or is the only GUID); else the fewest GUIDs, then the first place
-  size_t own = 0;
-  for(auto& r:it->second) if(r.count==1 || int(r.index)==tmplOwnIndex) { ++own; best = &r; }
-  if(own!=1) {
-    best = nullptr;
-    for(auto& r:it->second)
-      if(best==nullptr || r.count<best->count || (r.count==best->count && r.index<best->index)) best = &r;
-    }
+  for(auto& r:it->second) if(best==nullptr || rank(r)<rank(*best)) best = &r;
   if(it->second.size()>1) {
     std::string w = "template GUID " + guid.substr(0,8) + " in " + std::to_string(it->second.size()) + " files:";
     for(auto& r:it->second) w += " " + r.file + " (" + std::to_string(r.index+1) + "/" + std::to_string(r.count) + ")";

@@ -2256,6 +2256,23 @@ bool ScriptDll::callFunction(const std::string& name, uint32_t self, uint32_t ot
 
 bool ScriptDll::callAddress(uint32_t addr, const std::string& name, uint32_t self, uint32_t other, int param, int& result) {
   result = 0;
+  if(inCall) {
+    // (Fix 970) inside a running call: run this one and give the running one its state back
+    ++nestedCalls;
+    const uint32_t s0 = selfNow, o0 = otherNow;
+    auto did0 = did; auto t0 = targetsSet; auto a0 = altTargetsSet; auto m0 = aiModeSet; auto mi0 = missingInCall;
+    const int bytes = m.argBytesNow;
+    inCall = false;
+    bool ok2 = false;
+    try { ok2 = callAddress(addr,name,self,other,param,result); }
+    catch(...) { inCall = true; selfNow = s0; otherNow = o0; m.argBytesNow = bytes; throw; }
+    inCall = true;
+    m.argBytesNow = bytes;
+    selfNow = s0; otherNow = o0;
+    did = std::move(did0); targetsSet = std::move(t0); altTargetsSet = std::move(a0); aiModeSet = std::move(m0);
+    missingInCall = std::move(mi0);
+    return ok2;
+    }
   did.clear();
   targetsSet.clear();
   altTargetsSet.clear();
@@ -2274,6 +2291,8 @@ bool ScriptDll::callAddress(uint32_t addr, const std::string& name, uint32_t sel
     };
   try {
     // self / other as 0: the script asks the processing unit for them (GetSelfEntity / GetOtherEntity)
+    inCall = true;
+    struct Out { bool& f; ~Out() { f = false; } } out{inCall};
     result = int(m.call(addr,{spu,0,0,uint32_t(param)},0,2'000'000));
     missedNow();
     if(!dry && !missingInCall.empty())

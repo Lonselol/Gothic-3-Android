@@ -209,7 +209,7 @@ class World {
     // the damage type (gEDamageType) of the weapon of the hero: -1 none (the fists)
     void           setHeroWeaponDamageType(int t) { heroWeaponDamageType = t; }
     int            heroWeaponDamageType = -1;
-    // Fix 965: the template files by GUID (World::templateFileOf): every .tple's header GUIDs (u32 0x3E + GUID, the first
+    // Fix 965, 971: the template files by GUID (World::templateFileOf): every .tple's header GUIDs (u32 0x3E + GUID, the first
     // 1200 bytes), each GUID with the files it stands in and how many GUIDs each of those has
     struct TmplRef { std::string file; uint16_t count = 0, index = 0; };
     mutable std::unordered_map<std::string,std::vector<TmplRef>> tmplRefs;
