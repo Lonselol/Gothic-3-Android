@@ -732,6 +732,14 @@ void ScriptDll::bindEngine() {
     });
   // GUI2::UpdatePlayer (OnPlayerChanged): the HUD of the port reads the hero every frame - nothing to do
   M.bind("?UpdatePlayer@GUI2@@QAEXXZ", [](Machine&) {});
+  // Fix 947: GUI2::GetActivePage (Script.dll 0x1001bd80 -> gCGUIManager::GetActivePage 0x1007b490: 0x11 when a menu page is
+  // open, else the page, -1 none; no session: -1) and GUI2::IsAnyPageOpen (0x1001bdb0 -> 0x1007b4c0: a menu or a page open;
+  // no session: false). thiscall, no arguments, the result in EAX. Bound only when the host knows the page (never a made-up
+  // answer: without it the scripts report the import as missing and keep our own check).
+  if(host.activePage) {
+    M.bind("?GetActivePage@GUI2@@QAE?AW4gEGamePage@@XZ", [this](Machine& c) { c.ret(uint32_t(host.activePage())); });
+    M.bind("?IsAnyPageOpen@GUI2@@QAE_NXZ", [this](Machine& c) { c.ret(host.activePage()!=-1 ? 1u : 0u); });
+    }
   // the stacks a person carries: their count, the template of one (a handle of the stack) and IsMissionItem
   // (gCItem_PS MissionItem: Script.dll 0x100081a0 reads the byte +0x20 of the item's property set)
   M.bind("?GetStackCount@PSInventory@@QBEHXZ", [this](Machine& c) {
@@ -1618,6 +1626,13 @@ void ScriptDll::bindEngine() {
   // at +0x100 (Game.dll 0x100e82e0 IsFalling == 13, 0x100e8300 IsSwimming == 7, 0x100e8310 IsDiving == 8; Sneaking 2)
   M.bind("?GetMovementMode@PSCharacterMovement@@QBE?AW4gECharMovementMode@@XZ", [this,self](Machine& c) {
     c.ret(host.moveMode ? uint32_t(host.moveMode(self(c))) : 0u);
+    });
+  // Fix 947: GetLastMovementMode (Script.dll 0x10002f90 -> gCCharacterMovement_PS 0x100e7fb0, +0x104: the mode before the last
+  // change of it). Known for the hero (Viewer::trackMoveMode); for a person the port keeps no mode, so it gives 0, the
+  // same as the mode (GetMovementMode) it gives them [zgad]
+  M.bind("?GetLastMovementMode@PSCharacterMovement@@QBE?AW4gECharMovementMode@@XZ", [this,self](Machine& c) {
+    const int v = host.lastMoveMode ? host.lastMoveMode(self(c)) : -1;
+    c.ret(v<0 ? 0u : uint32_t(v));
     });
   M.bind("?IsFalling@PSCharacterMovement@@QBE_NXZ",  [this,self](Machine& c) { c.ret(host.moveMode && host.moveMode(self(c))==13); });
   M.bind("?IsSwimming@PSCharacterMovement@@QBE_NXZ", [this,self](Machine& c) { c.ret(host.moveMode && host.moveMode(self(c))==7); });

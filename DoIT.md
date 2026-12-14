@@ -265,8 +265,13 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[brak] Interpreter – importy silnika (Fix 865–868):** po atrybutach `PSPlayerMemory` brakuje 142 funkcji silnika
   (wcześniej 187; `x86check`). Najczęstsze: `PSRoutine::GetStateTime` / `StatePosition` (port nie prowadzi stanów
   `ZS_*` w interpreterze), `gCScriptAdmin::RunScriptFunction`, `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner`
-  (przywołania liczy port sam), `GUI2::GetActivePage`, `PSCharacterMovement::GetLastMovementMode` (port nie pamięta
-  poprzedniego trybu ruchu), `PSPlayerMemory IsConsumingItem`, `PSNpc DefeatedByPlayer`, `PSItem::IsRobe`.
+  (przywołania liczy port sam), `PSPlayerMemory IsConsumingItem`, `PSNpc DefeatedByPlayer`, `PSItem::IsRobe`.
+- **[zrobione, nie sprawdzone z DLL] Fix 947:** wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (strona z `Viewer::gamePage`) i
+  `PSCharacterMovement::GetLastMovementMode` (tryb przed ostatnią zmianą, tylko bohater; ludzie 0). Liczba brakujących importów
+  (142 w Fix 868) **nie została przeliczona**: w tej sesji nie było `Script_Game.dll`, tylko jego dekompilacja; `x86check <DLL>`
+  sprawdzi oba wiązania i skrypt `PlayerOpenInventory`. **[zgad]** które ekrany portu to „menu” gry (strona 0x11) i że zakładka
+  dokumentów to strona Map/Book/Letter ostatnio otwarta. Dalej brakuje m.in. `PSRoutine::GetStateTime` / `StatePosition`
+  (port nie prowadzi stanów `ZS_*` w interpreterze), `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner`.
 - **[zgad] Tryb ruchu (Fix 867):** port zna tylko tryby bohatera: spadanie 13, pływanie 7, brodzenie 10, skradanie 2;
   na lądzie zwraca 0 (wartości chodu i biegu w `gECharMovementMode` nieodczytane), u ludzi zawsze 0.
 - **[zgad] Modyfikator atrybutów (Fix 865):** `GetModifier` atrybutu = suma ModAttrib noszonej biżuterii (port wlicza je
@@ -661,7 +666,7 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   i handlu; kategoria kupca oraz pojedynczy/hurtowy handel są obsługiwane. HUD aktualizuje paski z atrybutów bohatera,
   pokazuje celownik przy celowaniu, nazwę fokusu i pasek życia przeciwnika w walce. Komunikaty `PrintGameMessage`
   trafiają teraz do kolejki HUD (maks. 10, `DecayDelaySeconds=3`); zachowane kolory typów są z palety portu.
-  Brakuje wiązań DLL `GUI2::GetActivePage` / `IsAnyPageOpen`, pełnej konfiguracji kanałów `log.ini` (w tym
+  Brakuje pełnej konfiguracji kanałów `log.ini` (w tym
   `Battle.L0–L2`) i `PSInfoManager::ChildMode`. `PlayerOpenMap` nadal otwiera stronę Dokumenty; zgodność z osobną
   stroną Map z gry wymaga potwierdzenia na zrzucie z PC.
 - **[zgad]** Wybór poziomu trudności jest w menu Inne portu, nie w oknie trudności gry (nazwy już z

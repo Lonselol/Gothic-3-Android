@@ -30,6 +30,10 @@ int main(int argc, char** argv) {
   // (the perception, Fix 643: the people 0 and 1 near the hero; X86_ANISTATE: the hero's gEAniState, 3 Sneak)
   h.npcsNear      = []() { return std::vector<size_t>{0,1}; };
   h.aniState      = [](uint32_t who) { const char* e = std::getenv("X86_ANISTATE"); return who==ScriptDll::kHero && e ? std::atoi(e) : 2; };
+  // (the page of the HUD, Fix 947: X86_PAGE = gEGamePage, default -1 none; the calls counted)
+  int pageCalls = 0;
+  h.activePage    = [&pageCalls]() { ++pageCalls; const char* e = std::getenv("X86_PAGE"); return e ? std::atoi(e) : -1; };
+  h.lastMoveMode  = [](uint32_t) { return 13; };   // (Fix 947: GetLastMovementMode)
   h.standing      = [](uint32_t) { return std::getenv("X86_MOVING")==nullptr; };
   // (a spell being cast: X86_SPELL=1; the area spells standing: X86_AREA="type,type"; a lock aimed at: X86_LOCK=difficulty)
   h.spellActive       = []() { return std::getenv("X86_SPELL")!=nullptr; };
@@ -103,6 +107,41 @@ int main(int argc, char** argv) {
   else {
     ++bad;
     std::printf("party: required imports not found\n");
+    }
+  // PSCharacterMovement::GetLastMovementMode (Fix 947): bound (the mode before the last change of the hero)
+  for(const auto& i:d.m.importList())
+    if(i.name=="?GetLastMovementMode@PSCharacterMovement@@QBE?AW4gECharMovementMode@@XZ") {
+      if(!i.fn) ++bad;
+      std::printf("movement: GetLastMovementMode %s\n",i.fn ? "bound" : "not bound (failed)");
+      }
+  // GUI2::GetActivePage / IsAnyPageOpen (Fix 947): bound, give what the host says, and a script that needs them (PlayerOpenInventory:
+  // the page is read, the target is 7 unless the page is 0) runs without them missing
+  {
+    uint32_t getPage = 0, anyPage = 0;
+    for(const auto& i:d.m.importList()) {
+      if(i.name=="?GetActivePage@GUI2@@QAE?AW4gEGamePage@@XZ") { getPage = i.thunk; if(!i.fn) { ++bad; std::printf("page: GetActivePage not bound (failed)\n"); } }
+      if(i.name=="?IsAnyPageOpen@GUI2@@QAE_NXZ")               { anyPage = i.thunk; if(!i.fn) { ++bad; std::printf("page: IsAnyPageOpen not bound (failed)\n"); } }
+      }
+    if(getPage && anyPage) {
+      const int want = std::getenv("X86_PAGE") ? std::atoi(std::getenv("X86_PAGE")) : -1;
+      const int got  = int(d.m.call(getPage,{},0));
+      const bool any = d.m.call(anyPage,{},0)!=0;
+      const bool ok  = got==want && any==(want!=-1);
+      if(!ok) ++bad;
+      std::printf("page: GetActivePage %d, IsAnyPageOpen %d%s\n",got,int(any),ok ? "" : " (expected otherwise)");
+      const int before = pageCalls;
+      int r = 0;
+      d.dry = true;
+      const bool ran = d.callFunction("PlayerOpenInventory",ScriptDll::kHero,ScriptDll::kNone,0,r);
+      d.dry = false;
+      const bool used = pageCalls>before && d.missingInCall.find("GetActivePage")==std::string::npos;
+      if(!ran || !used) ++bad;
+      std::printf("page: PlayerOpenInventory %s, read the page %s%s%s\n",ran ? "ran" : "stopped (failed)",used ? "yes" : "no (failed)",
+                  d.missingInCall.empty() ? "" : ", still missing: ",d.missingInCall.c_str());
+      }
+    else {
+      std::printf("page: GetActivePage / IsAnyPageOpen not imported by this DLL (skipped)\n");
+      }
     }
   for(size_t n=0; n<10; ++n) {
     int gate = -1, crime = -1;

@@ -1044,3 +1044,17 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
   - w trakcie przejścia głośność starego = `Volume` × `CalcSrcVolume` (1 do `FadeOutBegin`, liniowo do 0 przy
     `FadeOutEnd`), nowego × `CalcDstVolume` (0 do `FadeInBegin`, liniowo do 1 przy `FadeInEnd`);
   - po końcu przejścia stary kanał i przejście stop.
+
+
+## Interpreter: strony HUD i poprzedni tryb ruchu (Fix 947)
+
+- `GUI2::GetActivePage` (`Script.dll` 0x1001bd80, `?GetActivePage@GUI2@@QAE?AW4gEGamePage@@XZ`, thiscall bez argumentów,
+  wynik w EAX) woła `gCGUIManager::GetActivePage` (`Game.dll` 0x1007b490): strona menu otwarta → 0x11, inaczej strona
+  (`gEGamePage`, tabela w `docs/walka.md`), brak → -1; bez sesji -1.
+- `GUI2::IsAnyPageOpen` (0x1001bdb0, `?IsAnyPageOpen@GUI2@@QAE_NXZ`) → `gCGUIManager::IsAnyPageOpen` (0x1007b4c0): menu albo
+  strona ≠ -1; bez sesji `false`. Port: `Host::activePage` = `Viewer::gamePage()`; bez tej funkcji hosta oba importy
+  zostają niedowiązane (skrypty zgłaszają je jako brakujące, nie dostają zmyślonej odpowiedzi).
+- `PSCharacterMovement::GetLastMovementMode` (`Script.dll` 0x10002f90, bez komponentu 0) → `gCCharacterMovement_PS` 0x100e7fb0:
+  pole +0x104, które `SetMovementMode` (0x100e7630) wypełnia starym trybem (+0x100) przy zmianie. Port: `Viewer::trackMoveMode`
+  (bohater); ludzie 0 (port nie ma ich trybu).
+- Test: `x86check <Script_Game.dll>` (wiązania, `GetActivePage`/`IsAnyPageOpen` z `X86_PAGE`, `PlayerOpenInventory` czyta stronę).

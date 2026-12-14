@@ -98,6 +98,9 @@ class ScriptDll {
       std::function<bool(size_t)>             followsHero;     // in the party of the hero
       std::function<int(size_t)>              npcType;         // gENPCType
       std::function<int(size_t)>              npcAlignment;    // gEPoliticalAlignment (-1 not known)
+      // GUI2::GetActivePage (gEGamePage of the page open, 0x11 while a menu is, -1 none); GUI2::IsAnyPageOpen is
+      // "this is not -1" (gCGUIManager 0x1007b490 / 0x1007b4c0). Not set: the two imports stay unbound (reported missing)
+      std::function<int()>                    activePage;
       std::function<bool()>                   heroTransformed; // PSNpc::IsTransformed of the hero (an animal form or the ghost)
       std::function<int(size_t)>              npcSpecies;      // gESpecies (-1 not known)
       std::function<bool(const std::string&)> gameEvent;       // SetGameEvent of the infos (the known events)
@@ -225,6 +228,7 @@ class ScriptDll {
       std::function<int(uint32_t)>            swimming;
       // PSCharacterMovement::IsJumping (AssessTalk): the hero off the ground after a jump (Fix 864)
       std::function<bool(uint32_t)>           jumping;
+      std::function<int(uint32_t)>            lastMoveMode;    // GetLastMovementMode: the mode before the last change (-1 not known)
       std::function<int(uint32_t)>            moveMode;        // gECharMovementMode the port knows (0 the rest)
       std::function<std::string(uint32_t)>    currentState;
       // Entity::StartSaySVM / StartSay: the speaker says a key of the SVM (the voice of the speaker), to a listener

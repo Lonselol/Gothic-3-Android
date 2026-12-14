@@ -478,6 +478,11 @@ class Viewer final : public Tempest::Window {
     std::string              questTitle(const std::string& quest) const;
     // the pages of the side bar (gEHUDPage): 0 inventory, 1 skills, 2 spells, 3 documents, 4 quests
     int                      invPage = 0;
+    int                      docGamePage = 2;   // gEGamePage the documents tab of the port stands for (1 Map, 2 Book, 3 Letter)
+    int                      heroMoveMode() const;     // gECharMovementMode of the hero the port knows (0 the rest)
+    void                     trackMoveMode();          // keeps the mode before the last change (GetLastMovementMode)
+    int                      moveModeNow = 0, moveModeLast = 0;
+    int                      gamePage() const;   // GUI2::GetActivePage of the page the port shows (-1 none)
     std::map<std::string,uint64_t> bringLogAt;           // BringNpc quests: when their state goes to the log next
     int                      lastFightLevelKey = -1;   // fighting level and weapon use type last written to the log
     // the skills page (its 7 groups HL_Skills_STR..Misc), the spell book (HL_Innos, HL_Beliar, HL_Adanos), the

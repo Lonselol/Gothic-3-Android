@@ -668,7 +668,21 @@ void Viewer::setWalk(bool on) {
     }
   }
 
+int Viewer::heroMoveMode() const {
+  return fallTime>0 ? 13 : heroWater==2 ? 7 : heroWater==1 ? 10 : sneakOn ? 2 : 0;
+  }
+
+// Fix 947: gCCharacterMovement_PS::SetMovementMode (Game.dll 0x100e7630) copies the old mode (+0x100) into +0x104 when the
+// mode changes, and GetLastMovementMode (0x100e7fb0) reads it: the port notes the change when it sees one (each walk frame)
+void Viewer::trackMoveMode() {
+  const int m = heroMoveMode();
+  if(m==moveModeNow) return;
+  moveModeLast = moveModeNow;
+  moveModeNow  = m;
+  }
+
 void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
+  trackMoveMode();
   if(world==nullptr)
     return;
   world->prepareCollision(heroPos);
@@ -2731,6 +2745,7 @@ void Viewer::menuAction(int a) {
       // the pages of the side bar: inventory, skills, spells, documents, quests
       invPage = a-1400; questSel = -1;
       if(invPage>4) invPage = 0;
+      if(invPage==3) docGamePage = docTab==4 ? 1 : 2;   // [zgad] the tab Maps is the page Map, the others the page Book
       }
     else if(a>=1500 && a<1510) { skillGroup = a-1500; skillSel = -1; }
     else if(a>=1510 && a<1520) { spellGroup = a-1510; spellSel = -1; }
@@ -5360,6 +5375,22 @@ bool Viewer::potionQuickUse(int kind) {
 // page); a cast loaded is stopped (StopEffect, ManaUsed 0); AIMode 6, camera mode 5 (Inventory); unless the hands hold
 // nothing to fight with (the hand mode of FUN_10002d30 is 2, PS_Normal) _AI_HoldInventoryItems(-1, -1): the weapon goes
 // back; then GUI2::Open<Page>.
+// Fix 947: GUI2::GetActivePage of the port (gCGUIManager::GetActivePage 0x1007b490): the menu pages -> 0x11, else the page
+// (gEGamePage, docs/walka.md): 7 Inventory, 4 Skills, 5 Spells, 6 Quests, the documents as the page last opened (Map,
+// Book, Letter), 9 Dialog, 10 Loot, 8 Trade, 13 Smithing; -1 none. [zgad] which screens of the port are the "menu" of the
+// game (Pause, Options, About, Save, Load) and the documents tab of the port standing for one of three pages.
+int Viewer::gamePage() const {
+  switch(screen) {
+    case Screen::Pause: case Screen::Options: case Screen::About: case Screen::Save: case Screen::Load: return 0x11;
+    case Screen::Inventory: return invPage==0 ? 7 : invPage==1 ? 4 : invPage==2 ? 5 : invPage==3 ? docGamePage : invPage==4 ? 6 : -1;
+    case Screen::Dialog:    return 9;
+    case Screen::Loot:      return 10;
+    case Screen::Trade:     return 8;
+    case Screen::Smithing:  return 13;
+    default: return -1;
+    }
+  }
+
 bool Viewer::hudOpen(int page, const char* fn) {
   std::string why;
   if(world!=nullptr) {
@@ -5389,6 +5420,7 @@ bool Viewer::hudOpen(int page, const char* fn) {
   if(screen!=Screen::Inventory) invSel = inventory.empty() ? -1 : 0;
   screen  = Screen::Inventory;
   invPage = portPage;
+  if(portPage==3) docGamePage = page;
   questSel = -1;
   for(auto& tt:touches) tt = Touch{};
   if(world!=nullptr && world->onLog)
@@ -7545,6 +7577,7 @@ void Viewer::scriptSelfTest() {
   host.npcAlignment  = [this](size_t n) { return world->npcAlignment(n); };
   host.npcSpecies    = [this](size_t n) { return world->npcSpecies(n); };
   host.heroTransformed = [this]() { return world->heroTransformed(); };
+  host.activePage      = [this]() { return gamePage(); };   // Fix 947: GUI2::GetActivePage / IsAnyPageOpen
   host.gameEvent     = [this](const std::string& e) { return talkState.known.count(e)>0; };
   host.questState    = [this](const std::string& q) { return talkState.quest(q); };
   // Fix 805: Entity::GetPlayingTime as Script.dll (0x1001a000) counts it - game hours from gCClock_PS: Year x 365 x 24
@@ -7864,9 +7897,12 @@ void Viewer::scriptSelfTest() {
   // 2 sneaking; the modes on land the port does not tell apart (0)
   host.moveMode      = [this](uint32_t h) -> int {
     // (the people: the port keeps no mode of their movement, 0)
-    if(h==ScriptDll::kHero) return fallTime>0 ? 13 : heroWater==2 ? 7 : heroWater==1 ? 10 : sneakOn ? 2 : 0;
+    if(h==ScriptDll::kHero) { trackMoveMode(); return moveModeNow; }
     return 0;
     };
+  // Fix 947: PSCharacterMovement::GetLastMovementMode (Script.dll 0x10002f90 -> Game.dll 0x100e7fb0: the mode before the last
+  // change). The hero only; the people: not known (the import stays unbound for them: see the binding)
+  host.lastMoveMode  = [this](uint32_t h) -> int { if(h!=ScriptDll::kHero) return -1; trackMoveMode(); return moveModeLast; };
   host.swimming      = [this](uint32_t h) { return h==ScriptDll::kHero && heroWater==2 ? 1 : 0; };
   // (the port does not tell a jump from a fall: the hero off the ground, not in water)
   host.jumping       = [this](uint32_t h) { return h==ScriptDll::kHero && placed && !onGround && heroWater==0; };
