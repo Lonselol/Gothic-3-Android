@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 993: Ognik przyciemniony: kula i iskry dodawały się na sobie daleko ponad biel, a poświata (Bloom / HDR) rozlewała
+  je w świecącą plamę na kilka metrów. Teraz jedna kula i iskry ze stałą jasnością 0,45 / 0,35 (ColorScale) [nasze].
 - Fix 992: Ognik nie wlatuje w kamerę: jego miejsce przy bohaterze liczone było za plecami bohatera (jego kierunek), więc
   przy chodzeniu po skosie (bohater odwraca się w stronę marszu, Fix 979) i do tyłu ognik trafiał tuż przed obiektyw
   i kilkucentymetrowa kropka zasłaniała ekran (migała). Teraz leci przy ramieniu tak, jak widzi go kamera, i nigdy

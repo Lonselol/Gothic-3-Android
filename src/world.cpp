@@ -2722,7 +2722,17 @@ uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int 
     for(int k=0; k<3; ++k) { r.startVelocity[k] = -15.f; r.startVelocity[k+3] = 15.f; }
     r.fadeOut = true; r.fadeOutStart = 0.05f;
     for(auto& v:r.faceOut) v = 0;
-    if(onLog) onLog("wisp: white glow and trail from " + base->name + " (texture " + base->texture + "), 2 + 12 particles");
+    // (Fix 993) dimmed by a constant ColorScale: the two glows and the sparks added over each other went far above
+    // white, and the bloom of the HDR / Bloom setting spread them into a ball metres wide
+    auto dim = [](g3::ParticleTemplate& t, float a) {
+      t.useColorScale = true; t.colorRepeats = 0;
+      t.colorScale.dims = 4;
+      t.colorScale.keys = {0.f,a,a,a,a, 1.f,a,a,a,a};   // (colour and alpha: added either way)
+      };
+    g.maxParticles = 1;
+    dim(g,0.45f);
+    dim(r,0.35f);
+    if(onLog) onLog("wisp: white glow and trail from " + base->name + " (texture " + base->texture + "), 1 + 12 particles, dimmed (Fix 993)");
     }
   return particles.start(tinyLight[std::clamp(kind,0,1)],tinyLightTex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true);
   }
