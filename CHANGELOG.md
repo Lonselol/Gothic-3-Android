@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 980: Ustawienia: nowa opcja „Logowanie” (wyłączone / normalne / pełne) – ile trafia do `Gothic3-log.txt`: wyłączone nic (poza zapisem awarii), normalne bez wierszy skryptów (interpreter `Script_Game.dll`, konsola, `x86`; błędy zostają), pełne wszystko jak dotąd (domyślne). Panel debugowania trzyma wszystko w pamięci w każdym trybie. Opcje podzielone na sześć grup: „Inne” rozdzielone na „Rozgrywka” (doba, wskazówki, balans, drużyna, ognik, trudność) i „Testy i logi” (logowanie, tryb testowy, raport skryptów). Zapis `logmode=` w `settings.ini`. Kompiluje się, w grze nie sprawdzone.
 - Fix 979: Chodzenie pod kątem: gra ma ruchy tylko w czterech kierunkach (przód, tył, lewo, prawo), a port grał ruch z
   przeważającej osi – bohater biegł przodem i sunął bokiem. Teraz przy gałce na skos (przód lub tył razem z bokiem, jak W+E)
   bohater obraca ciało w stronę, w którą idzie, i biegnie przodem (do tyłu: plecami w tę stronę), kamera zostaje.

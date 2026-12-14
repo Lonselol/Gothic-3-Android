@@ -14,6 +14,13 @@
 
 namespace dbg {
 
+// How much of the log goes to the file Gothic3-log.txt (setting "Logowanie"): 0 off (only a crash is written), 1 normal (the
+// lines of the scripts - Level::Debug: Script_Game.dll, the interpreter, the console - left out; errors always stay),
+// 2 full (every line). The panel of the console keeps all lines in memory in any mode.
+void setLogMode(int mode);
+int  logMode();
+bool logToFile(const std::string& text);   // does this line belong in the file in the mode now
+
 // the kind of a line (by its words when not given): errors in red, debug the lines of the scripts
 enum class Level : uint8_t { Info, Debug, Error };
 

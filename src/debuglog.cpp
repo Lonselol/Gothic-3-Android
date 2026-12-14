@@ -1,4 +1,5 @@
 #include "debuglog.h"
+#include <atomic>
 
 #include <algorithm>
 #include <cctype>
@@ -32,6 +33,16 @@ std::string lower(std::string s) {
 
 uint64_t nowMs() {
   return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count());
+  }
+
+namespace { std::atomic<int> gLogMode{2}; }
+void setLogMode(int mode) { gLogMode = mode<0 ? 0 : mode>2 ? 2 : mode; }
+int  logMode() { return gLogMode; }
+bool logToFile(const std::string& text) {
+  const int m = gLogMode;
+  if(m>=2) return true;
+  if(m<=0) return false;
+  return classify(text)!=Level::Debug;      // normal: errors and the game's own lines, not the traffic of the scripts
   }
 
 Level classify(const std::string& text) {

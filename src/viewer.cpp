@@ -2389,6 +2389,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
+    if(k=="logmode") { settings.logMode = std::clamp(v,0,2); dbg::setLogMode(settings.logMode); }
     if(k=="videos")  settings.videos  = std::clamp(v,0,1);
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
@@ -2438,6 +2439,7 @@ void Viewer::saveSettings() const {
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
+      << "logmode=" << settings.logMode << "\n"
       << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
       << "altbalance=" << settings.altBalance << "\n"
@@ -2534,8 +2536,8 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp,
-  ActOptGroup = 100      // + the group (5 of them): before, the next action after it was taken for a group
+  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode,
+  ActOptGroup = 100      // + the group (6 of them): before, the next action after it was taken for a group
   };
 }
 
@@ -2822,7 +2824,7 @@ void Viewer::menuAction(int a) {
     else if(a==1051) invScroll += 1.f;
     return;
     }
-  if(a>=ActOptGroup && a<ActOptGroup+5) {
+  if(a>=ActOptGroup && a<ActOptGroup+6) {
     optionsPage = a-ActOptGroup+1;
     return;
     }
@@ -2875,6 +2877,15 @@ void Viewer::menuAction(int a) {
     case ActBright:   settings.bright   = (settings.bright+1)%5;   saveSettings(); logGammaRamp(); break;
     case ActContrast: settings.contrast = (settings.contrast+1)%3; saveSettings(); logGammaRamp(); break;
     case ActEffects:  settings.effects  = (settings.effects+1)%3;  saveSettings(); logGammaRamp(); break;
+    case ActLogMode:
+      {
+        const int next = (settings.logMode+1)%3;      // off -> normal -> full -> off
+        dbg::log(std::string("log mode: ") + (next==0 ? "off" : next==1 ? "normal (no lines of the scripts)" : "full") + " (option Logowanie)");
+        settings.logMode = next;
+        dbg::setLogMode(next);
+      }
+      saveSettings();
+      break;
     case ActScriptReport:
       settings.scriptReport = 1-settings.scriptReport; saveSettings();
       if(settings.scriptReport) writeScriptReport("option on");
@@ -11940,12 +11951,12 @@ void Viewer::paintMenu(Painter& p) {
       y  = menuArt[0]!=nullptr ? H*0.48f : H*0.35f;
       if(uk>1.f)
         y = std::max(H*0.28f,y-(uk-1.f)*H*0.12f);
-      static const char* groups[] = {"Grafika","Dźwięk","Wydajność","Sterowanie","Inne"};
+      static const char* groups[] = {"Grafika","Dźwięk","Wydajność","Sterowanie","Rozgrywka","Testy i logi"};
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
         // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {5,9,2,1,4,6};   // Inne: 6 with "Raport skryptów"
-        const int   n     = rows[std::clamp(optionsPage,0,5)];
+        static const int rows[] = {6,9,2,2,4,6,3};   // the groups (0: the list of them)
+        const int   n     = rows[std::clamp(optionsPage,0,6)];
         const float avail = H*0.97f - y;
         dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
         rowH = dy;
@@ -11953,7 +11964,7 @@ void Viewer::paintMenu(Painter& p) {
         fontItem.setPixelSize(itemPx);
       }
       if(optionsPage==0) {
-        for(int g=0; g<5; ++g) { item(groups[g],y,ActOptGroup+g); y += dy; }
+        for(int g=0; g<6; ++g) { item(groups[g],y,ActOptGroup+g); y += dy; }
         }
       else {
         centred(fontItem,groups[optionsPage-1],y-dy*0.9f,gold);
@@ -12010,9 +12021,14 @@ void Viewer::paintMenu(Painter& p) {
               const int dk = std::clamp(settings.difficulty,0,2);
               item(text("HUD_Menu_Options_Difficulty","Poziom trudności") + ": " + text(diffKey[dk],diff[dk]),y,ActDifficulty); y += dy;
             }
+            break;
+          case 6: {
+            static const char* lm[] = {"wyłączone","normalne","pełne"};
+            item(std::string("Logowanie: ")+lm[std::clamp(settings.logMode,0,2)],y,ActLogMode); y += dy;
             item(std::string("Tryb testowy: ")+(settings.test ? "włączony" : "wyłączony"),y,ActTest); y += dy;
             item(std::string("Raport skryptów: ")+(settings.scriptReport ? "włączony" : "wyłączony"),y,ActScriptReport); y += dy;
             break;
+            }
           }
         }
       y += dy*0.3f;

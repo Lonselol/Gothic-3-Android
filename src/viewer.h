@@ -570,6 +570,7 @@ class Viewer final : public Tempest::Window {
       int ui      = 1;   // size of the controls: 0 small, 1 medium, 2 large, 3 very large
       int speed   = 1;   // fast-forward: 0 x1.5, 1 x2, 2 x2.5, 3 x3
       int test    = 0;   // test mode: the strongest sword and a paladin armour
+      int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
       int videos  = 1;   // the logos at the start and the intro of a new game
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)

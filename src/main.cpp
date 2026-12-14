@@ -37,7 +37,7 @@ void log(const A&... a) {
   std::string s;
   ((s += [&]{ if constexpr(std::is_arithmetic_v<A>) return std::to_string(a); else return std::string(a); }()), ...);
   dbg::log(s);       // the Log tab of the debug panel of the console
-  if(logFile!=nullptr) {
+  if(logFile!=nullptr && dbg::logToFile(s)) {
     std::fprintf(logFile,"%s\n",s.c_str());
     std::fflush(logFile);
     }
