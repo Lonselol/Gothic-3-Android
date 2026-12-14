@@ -585,12 +585,28 @@ void Viewer::tick(float dt) {
   for(auto& t:touches) {
     if(t.active && t.button==BtnFinish && !t.longAction && walk && world!=nullptr) {
       t.hold += dt;
-      if(t.hold>=1.f && world->heroFightCanFinish()) {
+      // OnPlayerAction (0x10062480): the attack key held with the parade over 100 ms is FinishingAttack (specialHold);
+      // the skull button the same (was 1 s of ours: with the Raise and the 1.2 s of the kill about 3 s)
+      if(t.hold>=0.1f && world->heroFightCanFinish()) {
         world->heroFightInput(combat::Action::FinishingAttack);
         t.longAction = true;
-        if(world->onLog) world->onLog("fight: skull button held 1 s -> FinishingAttack on focused unconscious NPC");
+        if(world->onLog) world->onLog("fight: skull button held 0.1 s -> FinishingAttack on focused unconscious NPC");
       }
     }
+    // quickloot (ours, Fix 983): the action button held 1 s on a chest that opens without a lockpick - opened and all
+    // taken at once, no window. Released, the button does nothing more
+    if(t.active && t.button==BtnAction && !t.longAction && walk && world!=nullptr && screen==Screen::Game) {
+      t.hold += dt;
+      if(t.hold>=1.f && focus.valid && focus.chest && !world->heroBusy() && !world->heroInFight() &&
+         world->chestOpensFreely(focus,[this](const std::string& n){ return itemCount(n); })) {
+        t.longAction = true;
+        quickLoot = true;
+        heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
+        if(world->onLog) world->onLog("quickloot: action button held 1 s on a chest that needs no lockpick");
+        openChestNow(focus);
+        if(!lootChest) quickLoot = false;
+        }
+      }
     if(!t.active || !t.move)
       continue;
     float sx = float(t.x-t.x0)/sr, sy = float(t.y-t.y0)/sr;
@@ -1376,6 +1392,11 @@ void Viewer::render() {
       if(chestPending!=0 && (world->chestOpened() || Application::tickCount()-chestPending>4000)) {
         chestPending = 0;
         if(screen==Screen::Game) screen = Screen::Loot;
+        if(quickLoot && screen==Screen::Loot && lootChest) {
+          // quickloot: "Weź wszystko" at once (the same as the button of the window: theft, toast, the lid)
+          quickLoot = false;
+          menuAction(2800);
+          }
         }
       if(screen!=Screen::Loot)
         world->endHeroKneel(1);
@@ -1917,7 +1938,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       } else if(t.button==BtnMagic) {
       if(walk) castSelected();
       } else if(t.button==BtnFinish) {
-      // The skull button is a held action; Viewer::tick sends FinishingAttack after one second.
+      // The skull button is a held action; Viewer::tick sends FinishingAttack after 0.1 s.
       } else if(t.button==BtnRun) {
       // walking slowly, then sneaking (Fix 644: gEAniState 3), then neither
       if(!runToggle && !sneakOn) runToggle = true;
@@ -1954,6 +1975,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       return;
       } else if(t.button==BtnTime) {
       fastTime = !fastTime;   // the game runs faster until tapped again (see render)
+      } else if(t.button==BtnAction && t.longAction) {
+      // the quickloot was done while held (Fix 983)
       } else if(t.button==BtnAction) {
       // OnPlayerConfirm (0x10064340): a transformed hero returns to his body / his own shape with the Confirm key
       // (ours: the action button with nothing in the focus)

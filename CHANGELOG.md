@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 983: Szybkie łupienie skrzyń [nasze]: przytrzymanie przycisku interakcji przez 1 s na skrzyni, która otwiera się
+  bez wytrycha (otwarta, już otwierana, otwarta czarem albo bohater ma klucz), otwiera ją i od razu zabiera wszystko,
+  bez okna (jak „Weź wszystko”: kradzież liczona tak samo). Skrzynia na wytrych – zwykłe otwieranie. Przycisk czaszki
+  (dobijanie): wystarczy przytrzymać 0,1 s jak klawisz ataku z paradą w grze (`OnPlayerAction`), było 1 s; razem
+  z zamachem i 1,2 s do zabicia (z `Script_Game.dll`) wychodziło ok. 3 s.
 - Fix 982: Ognik wygląda jak amulet obrony `It_Am_Prot_Edge_01` (wybrany przez gracza); jego ochrony nie przenosi.
 - Fix 981: Ognik jako amulet: `It_Wisp` bierze obrazek i model amuletu z gry (najpierw magicznego, jak amulet ognika
   u Saturasa w New Balance; bez amuletów jak dotąd runa lub zwój światła), bez jego bonusów i wymagań. W torbie przycisk

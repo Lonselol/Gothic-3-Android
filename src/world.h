@@ -171,6 +171,9 @@ class World {
     // (It_Key_Lockpick) and the skill Perk_LockPick_1 are needed, for Difficulty 2 and 3 also Perk_LockPick_2 / _3.
     // count: how many of a template (by name) the hero carries. Opened: true and its things in out; not: the
     // message of the game in msg; lockpicked: this opening used a lockpick, not a key
+    // quickloot (ours, Fix 983): the chest opens without a lockpick (open, opened before, unlocked by the spell or
+    // the hero has its key)
+    bool  chestOpensFreely(const Focus& f, const std::function<int(const std::string&)>& count) const;
     bool  openChest(const Focus& f, const std::function<int(const std::string&)>& count,
                     std::vector<std::pair<std::string,int>>& out, std::string& msg, uint64_t& id,
                     bool* lockpicked = nullptr);

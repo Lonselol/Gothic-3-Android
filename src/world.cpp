@@ -3192,6 +3192,19 @@ int World::lockCheck(const g3::PlacedObject& o, bool spell, const char* what,
   return 1;
   }
 
+bool World::chestOpensFreely(const Focus& f, const std::function<int(const std::string&)>& count) const {
+  auto ci = cells.find(f.cell);
+  if(!f.valid || !f.chest || ci==cells.end() || !ci->second.loaded || f.item>=ci->second.chests.size())
+    return false;
+  const auto& ch = ci->second.chests[f.item];
+  const auto& o  = ci->second.locations[ch.loc];
+  if(chestLoot.count(ch.id)>0 || o.lockStatus!=0 || spellUnlocked.count(ch.id)>0)
+    return true;
+  if(o.key.empty()) return false;
+  auto k = itemsByGuid.find(o.key);
+  return k!=itemsByGuid.end() && count(k->second.name)>=std::max(1,o.keyAmount);
+  }
+
 bool World::openChest(const Focus& f, const std::function<int(const std::string&)>& count,
                       std::vector<std::pair<std::string,int>>& out, std::string& msg, uint64_t& id,
                       bool* lockpicked) {
