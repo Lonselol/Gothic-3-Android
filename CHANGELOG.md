@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 982: Ognik wygląda jak amulet obrony `It_Am_Prot_Edge_01` (wybrany przez gracza); jego ochrony nie przenosi.
 - Fix 981: Ognik jako amulet: `It_Wisp` bierze obrazek i model amuletu z gry (najpierw magicznego, jak amulet ognika
   u Saturasa w New Balance; bez amuletów jak dotąd runa lub zwój światła), bez jego bonusów i wymagań. W torbie przycisk
   „Wypuść” / „Schowaj” zamiast używania tylko z paska.
