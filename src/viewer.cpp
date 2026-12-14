@@ -4524,6 +4524,7 @@ void Viewer::resetGame() {
   gameDay = 1;
   attr = Attributes{};
   gateFightReinforcements.clear();
+  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear();   // Fix 1010: a loaded game starts with no intruder
   talkState = Dialogs::State{};
   crimeSeen.clear();
   gathered = false;
@@ -5084,6 +5085,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     return false;   // cut short: not used
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
   gateFightReinforcements.clear();
+  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
   heroUse = HeroUse{};
   lootFry = false;
@@ -9737,6 +9739,18 @@ void Viewer::guardsUpdate() {
     if(!admitted && st==2) {
       auto gl = talkState.nums.find("guardlast."+lo);
       if(gl!=talkState.nums.end() && dGP<float(gl->second)-80.f) {
+        // Fix 1010 (the user, PC: Faring as Montera): past the warnings the guard does not attack and the town does not
+        // rise; the hero is past it (Behind) and an intruder - the orcs inside call him one and attack (ZS_ReactToZone,
+        // AttackReason 11, intruderUpdate) and leave him alone some metres away from the guard post
+        // the user: so in every town but Kap Dun, where the guards keep a house - there the guard still attacks (the old way below)
+        if(town!="kap_dun") {
+        st = talkState.nums["guard."+lo] = 4;
+        talkState.nums.erase("guardlast."+lo);
+        if(!town.empty()) { intruderTowns.insert(town); intruderGate[town] = gp; }
+        if(world->onLog) world->onLog("guard " + who + ": the hero walks past the second warning (" + std::to_string(int(dGP)) + " cm from the guard point, warned at " +
+                                      std::to_string(gl->second) + ") - an intruder in " + town + ", no attack of the guard (Fix 1010)");
+        continue;
+        }
         attackReasons[i] = 10;   // record the breach even without a loaded script or when a shout is on cooldown
         world->npcAttackHero(i);
         // Use the enclave's Attack state without NotifyEnclave(1), which records a known murder.
@@ -9766,6 +9780,7 @@ void Viewer::guardsUpdate() {
         }
       if(st==0 && (dist(np,gp)>dGP || fromInside)) {
         st = talkState.nums["guard."+lo] = 4;
+        if(!town.empty() && !admitted && town!="kap_dun") { intruderTowns.insert(town); intruderGate[town] = gp; }   // Fix 1010
         if(world->onLog) world->onLog("guard " + who + ": the hero is past it (Behind" + std::string(fromInside ? ", on the town's side" : "") + ")");
         }
       talkState.place = world->cityAt(np);
@@ -9881,10 +9896,26 @@ void Viewer::intruderUpdate() {
   for(auto it = intruderTowns.begin(); it!=intruderTowns.end();) {
     const std::string town = *it;
     const auto es = talkState.nums.find("enclavestatus."+town);
-    const bool left = inTown!=town;
+    // Fix 1010: past a gate guard the hero stays an intruder until he is out of the town's zone, on the outer side of the
+    // guard post (farther from the town's middle than it) and kLeaveGate away from it [zgad: 15 m, "some metres" of the user]
+    bool left = inTown!=town;
+    if(left) {
+      if(const auto g = intruderGate.find(town); g!=intruderGate.end()) {
+        constexpr float kLeaveGate = 1500.f;
+        const Float3 gp = g->second;
+        const float dx = heroPos.x-gp.x, dz = heroPos.z-gp.z;
+        bool inside = false;
+        if(Float3 c; world->townCentre(town,c)) {
+          const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
+          inside = hx*hx+hz*hz < gx*gx+gz*gz;
+          }
+        left = !inside && dx*dx+dz*dz > kLeaveGate*kLeaveGate;
+        }
+      }
     if(left || hasGateReputation(town) || (es!=talkState.nums.end() && es->second==1) || world->heroKnockedOut()) {
       if(world->onLog) world->onLog("intruder: " + town + ": " + (left ? "the hero left the town's zone" : "no longer an intruder (reputation, raid or the hero down)") + " (Fix 915)");
       intruderSince.erase(town);
+      intruderGate.erase(town);
       it = intruderTowns.erase(it);
       continue;
       }

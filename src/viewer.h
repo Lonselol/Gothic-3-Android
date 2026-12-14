@@ -376,6 +376,7 @@ class Viewer final : public Tempest::Window {
     std::unordered_set<size_t> gateFightReinforcements;
     std::map<size_t,uint64_t> intruderReactAt;
     std::set<std::string>    intruderTowns;              // Fix 915
+    std::map<std::string,Float3> intruderGate;           // Fix 1010: the guard post the hero passed (town -> its point)
     std::map<std::string,uint64_t> intruderSince;
     void                     intruderUpdate();
     std::string              heroZoneLogged;
