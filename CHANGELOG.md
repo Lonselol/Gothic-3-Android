@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 936: Po wyjściu bohatera ze strefy miasta napastnicy z powodem 11 kończą atak od razu (`ZS_Attack_End`, powrót do rutyny), zamiast stać w
+  `ZS_Attack_WaitForFlee` w zasięgu, dopóki bohater nie oddali się (Fix 919). W teście jeden ork został wtedy czerwono zaznaczony i obserwował bohatera.
+  Nie sprawdzone w grze.
 - Fix 935: Przyczyna, że orkowie nie reagowali na strefę ani na nic wokół Vareka: `World::npcPerson` uznawało za osobę tylko tych bez `kind`, a orkowie
   mają `kind` = `orc`, więc byli pomijani po cichu przez reakcję strefy (intruz), wezwanie obrońców bramy (`rallyGateRaid`), świadków kradzieży,
   właściciela strefy (Varek jest orkiem) i log `near:`. Teraz osoba = człowiek lub ork; pomijane są tylko zwierzęta i potwory. Nie sprawdzone w grze.

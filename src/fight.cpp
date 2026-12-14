@@ -857,7 +857,12 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
             if(fleeLast<dist) { fleeLast = dist; mvT = 0; return Action::None; }
             // Fix 919: the intruder out of the town's zone: the PC log shows them standing in WaitForFlee for ~6 s at a time with the hero
             // in range and not moving (the Loop only for an instant, then WaitForFlee again), not chasing him - so it stays here
-            if(attackReason==11 && intruderGone) { fleeLast = dist; mvT = 0; return Action::None; }
+            // Fix 936: the user's test - one orc within range stayed marked red and watching the hero after he left the zone, until he was far;
+            // the zone's end ends the attack at once (ZS_Attack_End, back to the routine)
+            if(attackReason==11 && intruderGone) {
+              endAttack = true; go(AM::Loop,"the intruder is out of the town's zone: ZS_Attack_End (FUN_1001a4d0)");
+              return Action::None;
+              }
             go(AM::Loop,"the foe does not run on");
             break;
             }
