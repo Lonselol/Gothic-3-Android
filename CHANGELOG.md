@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 978: Powalony bohater: walkę kończą wszyscy ludzie, którzy go atakowali, nie tylko ci, którzy mieli już przydzielone
+  miejsce w walce portu. Wcześniej ktoś jeszcze w drodze (Sobota, Basir…) uderzał go po wstaniu, jego okrzyk
+  (`SendPerceptionFightSound`) ściągał całe miasto z AttackReason 12 i bohater był powalany w kółko.
 - Fix 977: Ognik: zamiast całego efektu czaru Światło (zasłaniał widok) mała kropka – jeden emiter z obrazkiem tego efektu,
   3 cząsteczki po 8–12 cm. Ognik jest przedmiotem `It_Wisp` („Ognik”, obrazek runy lub zwoju światła z gry, bez czaru): przy
   włączonej opcji „Ognik (u Sebastiana w Reddock)” sprzedaje go Sebastian za 5000 złota; po kupnie leci od razu, użycie z

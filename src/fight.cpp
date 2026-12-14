@@ -1453,6 +1453,20 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         w.routineAfterFight(sl.npc,"ZS_Attack_End (the hero down)");   // Fix 909
         if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End, its fight is over (Fix 882)");
         }
+      // Fix 978: everyone else in ZS_Attack against him too - ZS_Attack_Loop of each attacker looks at its target, not
+      // at the port's combat slots. Before, only those with a slot aimed at him let go: one still on its way (Sobota,
+      // Basir...) hit him when he got up, his cry (SendPerceptionFightSound) made the whole town join again (AttackReason
+      // 12) - knocked down over and over. People only; a creature on its way stays (it would finish him on reaching)
+      for(size_t i=0; i<w.npcs.size(); ++i) {
+        auto& n = w.npcs[i];
+        if(!n.hostile || n.down() || n.off || n.follow!=0 || n.spellFoe>=0) continue;
+        if(!(n.e.kind.empty() || n.e.kind=="orc")) continue;
+        n.hostile = false; n.fight = 0;
+        for(auto& sl:slots) if(sl.npc==i) { cs->setTarget(sl.id,combat::kNone); cs->clearInput(sl.id); }
+        if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(i);
+        w.routineAfterFight(i,"ZS_Attack_End (the hero down, no combat slot)");
+        if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down (unconscious) - ZS_Attack_End too (on its way, no combat slot; Fix 978)");
+        }
       }
     }
   void onKill(const combat::HitEvent& e) override {
