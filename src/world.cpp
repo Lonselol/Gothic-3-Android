@@ -3642,6 +3642,10 @@ std::vector<std::vector<std::pair<std::string,int>>> World::pickpocketSets(size_
   std::vector<std::vector<std::pair<std::string,int>>> out;
   if(i>=npcs.size()) return out;
   auto& n = npcs[i];
+  // (Fix 1011) read once per person: the dialog conditions (PickPocket 18, guardContext) asked it of everyone near
+  // every round, each time searching the files and reading the treasure sets - 50-90 ms a frame in Faring with the
+  // perk of the PC save
+  if(n.pickpocketMade) return n.pickpocket;
   if(!n.armed) { armNpc(n); }
   for(auto& ts:n.treasure) {
     const std::string want = "_" + g3::lowerName(ts) + ".tple";
@@ -3659,6 +3663,7 @@ std::vector<std::vector<std::pair<std::string,int>>> World::pickpocketSets(size_
       break;
       }
     }
+  n.pickpocket = out; n.pickpocketMade = true;
   return out;
   }
 
