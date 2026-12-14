@@ -268,9 +268,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   (przywołania liczy port sam), `PSPlayerMemory IsConsumingItem`, `PSNpc DefeatedByPlayer`, `PSItem::IsRobe`.
 - **[zrobione, nie sprawdzone z DLL] Fix 947:** wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (strona z `Viewer::gamePage`) i
   `PSCharacterMovement::GetLastMovementMode` (tryb przed ostatnią zmianą, tylko bohater; ludzie 0). Brakujących funkcji silnika
-  (`x86check`, 874 skrypty na sucho): 142 → 137 (`GUI2::IsMenuOpen` dołożone); sprawdzone na DLL: wiązania i skrypt `PlayerOpenInventory`
+  (`x86check`, 874 skrypty na sucho): 142 → 134 (`GUI2::IsMenuOpen`; Fix 948: `PSDamageReceiver` HitPointsMax / StaminaPoints / StaminaPointsMax, `PSPlayerMemory IsConsumingItem`, `GUI2::ShowCrossHair`); sprawdzone na DLL: wiązania i skrypt `PlayerOpenInventory`
   czytają stronę (`X86_PAGE`). **[zgad]** które ekrany portu to „menu” gry (strona 0x11) i że zakładka
-  dokumentów to strona Map/Book/Letter ostatnio otwarta. Dalej brakuje m.in. `PSRoutine::GetStateTime` / `StatePosition`
+  dokumentów to strona Map/Book/Letter ostatnio otwarta. Fix 948: stamina osoby – port jej nie trzyma, odczyt liczy się jako brak funkcji silnika (0); `IsConsumingItem` czyta wartość zapisaną przez skrypt, a bez niej animację jedzenia portu; `ShowCrossHair` tylko zapisane (celownik rysuje port). **Nie zrobione:** `PSInventory` (GetAmount, GetQuality, FindStackIndex po szablonie, SplitStack… – indeks stosu bohatera w interpreterze to dziś numer slotu, potrzebny osobny model stosów), `PSItem::IsRobe`/`GetGoldValue`. Dalej brakuje m.in. `PSRoutine::GetStateTime` / `StatePosition`
   (port nie prowadzi stanów `ZS_*` w interpreterze), `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner`.
 - **[zgad] Tryb ruchu (Fix 867):** port zna tylko tryby bohatera: spadanie 13, pływanie 7, brodzenie 10, skradanie 2;
   na lądzie zwraca 0 (wartości chodu i biegu w `gECharMovementMode` nieodczytane), u ludzi zawsze 0.

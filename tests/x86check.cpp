@@ -34,6 +34,7 @@ int main(int argc, char** argv) {
   int pageCalls = 0;
   h.activePage    = [&pageCalls]() { ++pageCalls; const char* e = std::getenv("X86_PAGE"); return e ? std::atoi(e) : -1; };
   h.lastMoveMode  = [](uint32_t) { return 13; };   // (Fix 947: GetLastMovementMode)
+  h.consuming     = []() { return false; };
   h.standing      = [](uint32_t) { return std::getenv("X86_MOVING")==nullptr; };
   // (a spell being cast: X86_SPELL=1; the area spells standing: X86_AREA="type,type"; a lock aimed at: X86_LOCK=difficulty)
   h.spellActive       = []() { return std::getenv("X86_SPELL")!=nullptr; };
@@ -114,6 +115,12 @@ int main(int argc, char** argv) {
       if(!i.fn) ++bad;
       std::printf("movement: GetLastMovementMode %s\n",i.fn ? "bound" : "not bound (failed)");
       }
+  // the imports of Fix 947 / 948 are bound (a DLL that does not import one is skipped)
+  for(const char* nm : {"??BPropertyHitPointsMax@PSDamageReceiver@@QBEJXZ","??BPropertyStaminaPoints@PSDamageReceiver@@QBEJXZ",
+                        "??BPropertyStaminaPointsMax@PSDamageReceiver@@QBEJXZ","??BPropertyIsConsumingItem@PSPlayerMemory@@QBE_NXZ",
+                        "?ShowCrossHair@GUI2@@QAEX_N@Z","?IsMenuOpen@GUI2@@QAE_NXZ"})
+    for(const auto& i:d.m.importList())
+      if(i.name==nm) { if(!i.fn) ++bad; std::printf("bound: %s %s\n",nm,i.fn ? "yes" : "NO (failed)"); }
   // GUI2::GetActivePage / IsAnyPageOpen (Fix 947): bound, give what the host says, and a script that needs them (PlayerOpenInventory:
   // the page is read, the target is 7 unless the page is 0) runs without them missing
   {

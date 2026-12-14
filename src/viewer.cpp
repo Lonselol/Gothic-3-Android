@@ -7577,6 +7577,7 @@ void Viewer::scriptSelfTest() {
   host.npcAlignment  = [this](size_t n) { return world->npcAlignment(n); };
   host.npcSpecies    = [this](size_t n) { return world->npcSpecies(n); };
   host.heroTransformed = [this]() { return world->heroTransformed(); };
+  host.consuming       = [this]() { return world!=nullptr && world->heroConsuming(); };
   host.activePage      = [this]() { return gamePage(); };   // Fix 947: GUI2::GetActivePage / IsAnyPageOpen
   host.gameEvent     = [this](const std::string& e) { return talkState.known.count(e)>0; };
   host.questState    = [this](const std::string& q) { return talkState.quest(q); };

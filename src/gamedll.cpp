@@ -1818,6 +1818,38 @@ void ScriptDll::bindEngine() {
     if(!dry && host.setStat) host.setStat(h,0,v);
     c.ret(c.self());
     });
+  // Fix 948: the other properties of PSDamageReceiver (Script.dll 0x10003bc0 ...: the field of gCDamageReceiver_PS). HitPointsMax: the hero's
+  // and the people's maximum the port keeps (host.stat 1); StaminaPoints / StaminaPointsMax: the hero's (2, 3). The port gives a person
+  // no stamina, so for one the read is counted as a missing engine function (the caller keeps its own value) and gives 0
+  M.bind("??BPropertyHitPointsMax@PSDamageReceiver@@QBEJXZ", [this](Machine& c) {
+    c.ret(host.stat ? uint32_t(std::max(host.stat(entityOf(c.self()),1),0)) : 0u);
+    });
+  for(auto [name,which] : {std::pair<const char*,int>{"??BPropertyStaminaPoints@PSDamageReceiver@@QBEJXZ",2},
+                           {"??BPropertyStaminaPointsMax@PSDamageReceiver@@QBEJXZ",3}})
+    M.bind(name,[this,name,which](Machine& c) {
+      const uint32_t h = entityOf(c.self());
+      if(h!=kHero || !host.stat) { ++m.missing[std::string(name)]; c.ret(0); return; }
+      c.ret(uint32_t(std::max(host.stat(h,which),0)));
+      });
+  // PSPlayerMemory IsConsumingItem (0x1001e... Script.dll): the scripts of the food and potions write it (true while the hero eats or
+  // drinks, PS_Consume...) and OnHUDHandleInput reads it. A value the scripts wrote stands; before that the port's own state
+  // (the eating / drinking animation, host.consuming) for the hero; a person: false
+  M.bind("??4PropertyIsConsumingItem@PSPlayerMemory@@QAEAAV01@AB_N@Z", [this](Machine& c) {
+    const bool v = m.mem.r8(c.arg(0))!=0;
+    change(std::string("IsConsumingItem ") + (v ? "true" : "false"));
+    if(!dry) consumingSet[entityOf(c.self())] = v;
+    c.ret(c.self());
+    });
+  M.bind("??BPropertyIsConsumingItem@PSPlayerMemory@@QBE_NXZ", [this](Machine& c) {
+    const uint32_t h = entityOf(c.self());
+    if(auto it = consumingSet.find(h); it!=consumingSet.end()) { c.ret(it->second); return; }
+    c.ret(h==kHero && host.consuming && host.consuming());
+    });
+  // GUI2::ShowCrossHair (the scripts of the bow and crossbow, PS_Ranged): the port shows the cross-hair itself while he aims
+  // (Viewer, GUI2::ShowCrossHair of the game by OnGetAimAngle), so the call is written down only
+  M.bind("?ShowCrossHair@GUI2@@QAEX_N@Z", [this](Machine& c) {
+    change(std::string("ShowCrossHair ") + (c.arg(0)&0xff ? "true" : "false"));
+    });
   // (AddManaPoints: the attribute table of PSPlayerMemory above, Fix 865)
   M.bind("?IsCheatGodEnabled@Entity@@SG_NXZ", [](Machine& c) { c.ret(0); });
   M.bind("?HasCopyCheckFailed@Entity@@SG_NXZ", [](Machine& c) { c.ret(0); });

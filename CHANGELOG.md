@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 948: Interpreter: kolejne wiązania importów: `PSDamageReceiver` `HitPointsMax` (bohater i postacie), `StaminaPoints` / `StaminaPointsMax`
+  (bohater; dla postaci odczyt liczy się jako brak funkcji silnika, bo port nie trzyma ich wytrzymałości), `PSPlayerMemory IsConsumingItem`
+  (wartość zapisana przez skrypt, inaczej animacja jedzenia portu) i `GUI2::ShowCrossHair` (tylko zapis, celownik rysuje port).
+  `x86check` na DLL: brakujących funkcji silnika 137 → 134, 0 nieoczekiwanych. Nie ruszone: `PSInventory` (potrzebny model stosów bohatera),
+  `PSRoutine` (stany `ZS_*`). Kompiluje się, w grze nie sprawdzone.
 - Fix 947: Interpreter: nowe wiązania importów silnika dla `Script_Game.dll`: `GUI2::GetActivePage`, `GUI2::IsAnyPageOpen` (strona HUD
   portu → `gEGamePage`, menu 0x11, brak -1; czytane z `Viewer::gamePage`) i `PSCharacterMovement::GetLastMovementMode` (tryb przed
   ostatnią zmianą bohatera, `Viewer::trackMoveMode`). Bez funkcji hosta importy zostają niedowiązane (żadnych atrap). `x86check`

@@ -100,6 +100,7 @@ class ScriptDll {
       std::function<int(size_t)>              npcAlignment;    // gEPoliticalAlignment (-1 not known)
       // GUI2::GetActivePage (gEGamePage of the page open, 0x11 while a menu is, -1 none); GUI2::IsAnyPageOpen is
       // "this is not -1" (gCGUIManager 0x1007b490 / 0x1007b4c0). Not set: the two imports stay unbound (reported missing)
+      std::function<bool()>                   consuming;        // the hero eats or drinks (PSPlayerMemory IsConsumingItem)
       std::function<int()>                    activePage;
       std::function<bool()>                   heroTransformed; // PSNpc::IsTransformed of the hero (an animal form or the ghost)
       std::function<int(size_t)>              npcSpecies;      // gESpecies (-1 not known)
@@ -285,6 +286,7 @@ class ScriptDll {
     // the engine functions without a version of ours the last callFunction called ("" none): its result rests on
     // values we do not give, so the caller keeps its own
     std::string missingInCall;
+    std::map<uint32_t,bool> consumingSet;   // PSPlayerMemory IsConsumingItem as the scripts wrote it (Fix 948)
 
     // dry: the engine functions that change the world only write what they would do (into the log of the call)
     bool     dry = false;
