@@ -2163,6 +2163,8 @@ pochodnia albo dwie 1H), 0,7 (2H, topór, kostur, halabarda), inaczej 1,0 (1,4 d
 (0,7 ork, 0,9 dwie 1H). SimpleWhirl i Stumble 1,3. Parada 1,3 (2,3 przy fladze ustawień +0x1eb). Zachwiania 2,0/1,5/1,0.
 Rzucanie 1,6. Potem: chory NPC ×0,75 (0x101075e0), powód ataku Arena na trudnym ×1,25 (0x101075d8).
 
+Mnożniki „potem” (chory, Arena) dotyczą **wszystkich** akcji, także dystansowych i rzucania. Napinanie kuszy (0x2b) u NPC to 1,5 (0x10107638). Port: `rules::rangedMoveSpeed` (Fix 995).
+
 **Gracz z Alternative Balancing:** baza (jak wyżej) + kara zależna od wytrzymałości (SP):
 
 | Akcja | Próg SP | Kara |

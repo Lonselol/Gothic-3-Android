@@ -1835,6 +1835,9 @@ int main() {
   // Fix 955: the protection of a person (GetProtectionFire etc. 0x100348c0): (LevelMax +10 Hard / -10 Easy, at least 1) x 1.5, at most 80
   expect(g3::rules::npcProtection(10)==15 && g3::rules::npcProtection(10,2)==30 && g3::rules::npcProtection(10,0)==1 &&
          g3::rules::npcProtection(5,0)==1 && g3::rules::npcProtection(100)==80,"NPC protection: level x 1.5, difficulty +-10, cap 80");
+  // Fix 995: FUN_100042a0 for ranged moves: the crossbow's cock 1.5, the rest 1.0, x disease 0.75 x Arena on Hard 1.25
+  expect(g3::rules::rangedMoveSpeed(0x2b,false,false)==1.5f && g3::rules::rangedMoveSpeed(0x29,false,false)==1.f &&
+         g3::rules::rangedMoveSpeed(0x2c,true,false)==0.75f && g3::rules::rangedMoveSpeed(0x2b,true,true)==1.5f*0.75f*1.25f,"ranged move speed modifiers");
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }

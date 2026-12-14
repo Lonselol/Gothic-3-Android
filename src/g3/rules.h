@@ -172,6 +172,11 @@ struct StaminaSpeed { float base = 1.f, penalty = 0.f; };
 // SprintAttack 1.5; SimpleWhirl, Parade (16-18), Stumble/R/L 1.3 (0x101075f0); ParadeStumble/R/L and QuickStumble
 // 2.0 (0x10107518); HeavyParadeStumble 1.0 (two 1H 0.7); anything else (QuickAttack, JumpBack...) 1.0.
 // NPC modifiers (disease 0x101075e0, Arena on Hard 0x101075d8) are applied by combatMoveModifier.
+// Fix 995: FUN_100042a0 for a person's ranged and cast moves (outside the normal-game switch cases they get the base 1.0): the cocking of a
+// crossbow (action 0x2b) 1.5 (DAT_10107638), every other 1.0, then the same modifiers as the blows (a disease 0.75, Arena on Hard 1.25)
+inline float rangedMoveSpeed(int action, bool diseased, bool hardArena) {
+  return (action==0x2b ? 1.5f : 1.f)*(diseased ? 0.75f : 1.f)*(hardArena ? 1.25f : 1.f);
+  }
 inline float combatMoveModifier(bool hero, bool diseased, bool hardArena) {
   return hero ? 1.f : (diseased ? 0.75f : 1.f)*(hardArena ? 1.25f : 1.f);
   }

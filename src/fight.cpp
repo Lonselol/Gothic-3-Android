@@ -534,6 +534,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     bool     castNow = false, castPower = false;   // ZS_Attack_Cast: the spell goes now
     int      levelMax = 1, foeSpecies = 0;   // FUN_100071b0: GetLevelMax; the foe's gESpecies (FUN_1004e940)
     int      ammo = 0, assureAmmo = 0;     // the arrows / bolts it holds; AssureItems of ZS_Attack_Shoot asks for this many (the update gives them)
+    float    diseaseMod = 1.f;                      // FUN_100042a0: disease 0.75 x Arena on Hard 1.25 (Fix 995)
     bool     altBalance = false;                    // eSSetupEngine byte 0x1ea (FUN_10052a10: species 6 never PowerCasts with it)
     int      spellCastType = 0, spellMaxMana = 0;   // gECastType / MaxManaCost of its spell (FUN_10052a10)
     int      rangedKind = 0;               // a bow (1) / a crossbow (2) in its hands: FAI_Ranged (0x10050370) instead of FAI_Active
@@ -893,8 +894,8 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           // cast one time in five), then _AI_Cast: Raise, the spell goes with the Hit, Recover; then ZS_Attack_Loop
           if(self.state!=combat::State::Idle) { go(AM::Loop,"struck while casting"); break; }
           const int ci = castPower ? 1 : 0;
-          const float dR = moves->cast[ci][0].valid ? moves->cast[ci][0].duration : 0.5f, dH = moves->cast[ci][1].valid ? moves->cast[ci][1].duration : 0.3f;
-          const float dV = moves->cast[ci][2].valid ? moves->cast[ci][2].duration : 0.3f;
+          const float dR = (moves->cast[ci][0].valid ? moves->cast[ci][0].duration : 0.5f)/diseaseMod, dH = (moves->cast[ci][1].valid ? moves->cast[ci][1].duration : 0.3f)/diseaseMod;
+          const float dV = (moves->cast[ci][2].valid ? moves->cast[ci][2].duration : 0.3f)/diseaseMod;
           if(mvT<dR) return Action::None;
           if(!shotFired) { shotFired = true; castNow = true; return Action::None; }
           if(mvT<dR+dH+dV) return Action::None;
@@ -906,8 +907,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
           // _AI_Shoot 0x1004a710), Recover, then ZS_Attack_Loop. The arrows are assured (AssureItems: 10-19 of Arrow / Bolt): not counted
           if(self.state!=combat::State::Idle) { go(AM::Loop,"struck while aiming"); break; }
           const auto& r = moves->ranged[std::clamp(rangedKind,1,2)-1];
-          const float dC = rangedKind==2 && r.cock.valid ? r.cock.duration : 0.f, dR = r.raise.valid ? r.raise.duration : 0.4f;
-          const float dP = r.power.valid ? r.power.duration : 0.4f, dV = r.recover.valid ? r.recover.duration : 0.3f;
+          // each phase at its own speed (FUN_100042a0): the cock of a crossbow 1.5, the rest 1.0, all x the disease / Arena modifier
+          const float dC = (rangedKind==2 && r.cock.valid ? r.cock.duration : 0.f)/(1.5f*diseaseMod), dR = (r.raise.valid ? r.raise.duration : 0.4f)/diseaseMod;
+          const float dP = (r.power.valid ? r.power.duration : 0.4f)/diseaseMod, dV = (r.recover.valid ? r.recover.duration : 0.3f)/diseaseMod;
           if(mvT<dC+dR+dP) return Action::None;
           if(!shotFired) { shotFired = true; fireNow = true; return Action::None; }
           if(mvT<dC+dR+dP+dV) return Action::None;
@@ -2563,6 +2565,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       b.magicKind = n.rangedKind==0 && !n.spellGuid.empty() && !n.weapon ? 1 : 0;
       if(b.magicKind>0) if(const auto* sp = spellInfo(n.spellGuid)) { b.spellCastType = sp->t.castType; b.spellMaxMana = sp->t.maxMana; }
       b.altBalance = altBalance;
+      b.diseaseMod = g3::rules::rangedMoveSpeed(0,n.diseasedStatus,npcAttackReason && npcAttackReason(s.npc)==18 && difficulty==2);
       if(b.magicKind>0 && b.active && cs.target(s.id)!=combat::kNone && dt>0.f) {
         // Entity::IsFreeLOSKneeHeight (FAI_Magic)
         const Float3 knee = n.pos+Float3{0,50.f,0};
@@ -2853,24 +2856,27 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         if(mv==AM::Cast && br.moves) {
           const int ci = br.castPower ? 1 : 0;
           const auto& r = br.moves->cast[ci][0]; const auto& h = br.moves->cast[ci][1]; const auto& v = br.moves->cast[ci][2];
-          const float dR = r.valid ? r.duration : 0.5f, dH = h.valid ? h.duration : 0.3f;
+          const float dR = (r.valid ? r.duration : 0.5f)/br.diseaseMod, dH = (h.valid ? h.duration : 0.3f)/br.diseaseMod;
           const int phase = br.mvT<dR ? 0 : br.mvT<dR+dH ? 1 : 2;
           if(phase!=br.shootPhase) {
             br.shootPhase = phase;
             const auto& m = phase==0 ? r : phase==1 ? h : v;
-            if(m.valid) s.anim->play(m.clip,1.f,false);
+            if(m.valid) s.anim->play(m.clip,br.diseaseMod,false);
+            if(br.diseaseMod!=1.f && onLog && br.logged<80) onLog("fight: " + n.e.name + " cast move at the speed x" + std::to_string(br.diseaseMod).substr(0,4) + " (FUN_100042a0: disease / Arena on Hard)");
             }
           }
         if(mv==AM::Shoot && br.moves && br.rangedKind>0) {
           // the phases of the shot as motions: Cock (crossbow), Raise, PowerRaise, Recover
           const auto& r = br.moves->ranged[std::clamp(br.rangedKind,1,2)-1];
-          const float dC = br.rangedKind==2 && r.cock.valid ? r.cock.duration : 0.f, dR = r.raise.valid ? r.raise.duration : 0.4f;
-          const float dP = r.power.valid ? r.power.duration : 0.4f;
+          const float dC = (br.rangedKind==2 && r.cock.valid ? r.cock.duration : 0.f)/(1.5f*br.diseaseMod), dR = (r.raise.valid ? r.raise.duration : 0.4f)/br.diseaseMod;
+          const float dP = (r.power.valid ? r.power.duration : 0.4f)/br.diseaseMod;
           const int phase = br.mvT<dC ? 0 : br.mvT<dC+dR ? 1 : br.mvT<dC+dR+dP ? 2 : 3;
           if(phase!=br.shootPhase) {
             br.shootPhase = phase;
             const auto& m = phase==0 ? r.cock : phase==1 ? r.raise : phase==2 ? r.power : r.recover;
-            if(m.valid) s.anim->play(m.clip,1.f,false);
+            const float rate = phase==0 ? 1.5f*br.diseaseMod : br.diseaseMod;      // FUN_100042a0: Cock 0x2b 1.5, the rest 1.0, x disease / Arena
+            if(m.valid) s.anim->play(m.clip,rate,false);
+            if(onLog && br.logged<80 && (rate!=1.f)) onLog("fight: " + n.e.name + " ranged phase " + std::to_string(phase) + " at the speed x" + std::to_string(rate).substr(0,4) + " (FUN_100042a0 action " + (phase==0 ? "0x2b" : "shoot") + ")");
             }
           }
         if(mv==AM::DrinkPotion && br.moves) {
