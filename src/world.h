@@ -723,7 +723,9 @@ class World {
     const g3::ItemTemplate* itemByName(const std::string& name) const;
     // (Fix 986) a template GUID of a PC savegame's inventory: an item or a skill (kind "item", "skill"), as the hero's
     // start inventory is read
-    std::string templateOfGuid(const std::string& guid, std::string& kind) { std::string f; return resolveHeroTemplate(guid,kind,f); }
+    // (Fix 990) found only as a file (its GUID further in the header than the item and skill indices read): the file
+    // read as a skill, or as an item the port knows by name; file: that template file (for the log)
+    std::string templateOfGuid(const std::string& guid, std::string& kind, std::string* file = nullptr);
     // itemByName, else a template file named <...>_<name>.tple not taken by loadItems (no _It_ in its name: Arrow)
     const g3::ItemTemplate* findItemTemplate(const std::string& name);
     const g3::ItemTemplate* itemByGuid(const std::string& guid) const;

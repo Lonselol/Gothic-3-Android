@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 990: Import z PC: 117 z 759 stosów bohatera (wśród nich umiejętności) nie było rozpoznanych. Szablon znaleziony
+  tylko jako plik (jego GUID dalej w nagłówku niż czytają spisy przedmiotów i umiejętności) jest teraz czytany jako
+  umiejętność albo przedmiot znany portowi; reszta trafia do logu z nazwą pliku szablonu albo „no template with it”.
 - Fix 989: Teleport bez czekania i w dobre miejsce: komórki wokół celu doczytywały się tylko wtedy, gdy wokół kamery
   było coś do wczytania – inaczej bohater stał 10 s w miejscu, a potem lądował na niewczytanych komórkach (bez
   ziemi, „dziwne miejsce”). Teraz cel wczytuje się od razu, a kamera przenosi się razem z bohaterem (przełączenie

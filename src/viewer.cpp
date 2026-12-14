@@ -4749,8 +4749,8 @@ bool Viewer::importPcSave(std::string& why) {
   std::map<std::string,int> bag;
   std::vector<std::string> order;
   for(const auto& st:ps.stacks) {
-    std::string kind;
-    const std::string name = world->templateOfGuid(st.guid,kind);
+    std::string kind, tfile;
+    const std::string name = world->templateOfGuid(st.guid,kind,&tfile);
     if(kind=="skill") {
       out << "known=G3A_Skill_" << g3::lowerName(name) << "\n";
       if(const auto* sk = world->skillByName(name))
@@ -4758,7 +4758,8 @@ bool Viewer::importPcSave(std::string& why) {
       ++skills;
       continue;
       }
-    if(kind!="item") { ++unknown; if(world->onLog) world->onLog("pc save: stack " + st.guid + " x" + std::to_string(st.amount) + ": no item or skill"); continue; }
+    if(kind!="item") { ++unknown; if(world->onLog) world->onLog("pc save: stack " + st.guid + " x" + std::to_string(st.amount) + (st.learned ? " learned" : "") + ": " +
+                                     (tfile.empty() ? std::string("no template with it") : "template " + tfile + ", neither item nor skill")); continue; }
     if(g3::lowerName(name)=="it_gold") { gold += st.amount; continue; }
     if(!bag.count(name)) order.push_back(name);
     bag[name] += st.amount;

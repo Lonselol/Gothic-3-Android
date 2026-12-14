@@ -2466,6 +2466,26 @@ void World::loadSkills(bool all) const {
                   std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms)");
   }
 
+std::string World::templateOfGuid(const std::string& guid, std::string& kind, std::string* fileOut) {
+  std::string file;
+  std::string name = resolveHeroTemplate(guid,kind,file);
+  if(fileOut) *fileOut = file;
+  if(kind!="other" || file.empty())
+    return name;
+  const auto data = vfs.read(file);
+  g3::SkillTemplate sk;
+  if(g3::loadSkillTemplate(data,file,sk) && !sk.name.empty()) {
+    kind = "skill";
+    return skillByName(sk.name) ? skillByName(sk.name)->name : sk.name;
+    }
+  g3::ItemTemplate it;
+  if(g3::loadItemTemplate(data,file,it) && !it.name.empty() && itemByName(it.name)) {
+    kind = "item";
+    return itemByName(it.name)->name;
+    }
+  return name;
+  }
+
 std::string World::resolveHeroTemplate(const std::string& guid, std::string& kind, std::string& file) {
   kind = "unknown"; file.clear();
   if(auto it = itemsByGuid.find(guid); it!=itemsByGuid.end()) { kind = "item"; return it->second.name; }
