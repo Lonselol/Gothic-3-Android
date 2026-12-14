@@ -164,6 +164,8 @@ class World {
     float                bodyReach(const std::string& kind) const;   // how far past its middle a body reaches (cm)
     // takes it out of the world; false when it is no more there
     bool  takeItem(const Focus& f, g3::ItemTemplate& out, bool* dropped = nullptr);
+    // Fix 976 (the wisp, ours): the items lying within radius of a point (not those the player dropped), nearest first
+    std::vector<Focus> itemsNear(const Float3& at, float radius) const;
     // chests (Script_Game.dll 0x1006d000, the use of a gCLock_PS): open when it has no lock or is unlocked, or the
     // hero has its key (KeyAmount of it, at least 1); otherwise Difficulty above 3 cannot be picked, a lockpick
     // (It_Key_Lockpick) and the skill Perk_LockPick_1 are needed, for Difficulty 2 and 3 also Perk_LockPick_2 / _3.
@@ -268,6 +270,7 @@ class World {
     // ZS_Flee: the person runs from its attacker (from -1: the hero); revolution: its town rises (RunRevolution)
     void           npcFlee(size_t i, int from, bool revolution);
     bool           npcKnocked(size_t i) const { return i<npcs.size() && npcs[i].knocked; }
+    bool           npcDeadBody(size_t i) const { return i<npcs.size() && !npcs[i].off && npcs[i].down() && !npcs[i].knocked; }   // Fix 976
     bool           npcFleeing(size_t i) const { return i<npcs.size() && npcs[i].flee!=0; }
     // a creature at ZS_EatBody (its callback is OnEatBody_Perception, not AssessActivePerception)
     // a creature whose callback is not AssessActivePerception: eating a body (OnEatBody_Perception) or lying at its
@@ -778,6 +781,9 @@ class World {
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
+    // Fix 976: an effect started with startEffect(persistent ids): moved along (the wisp) / taken away
+    void moveParticles(uint32_t id, const Float3& p);
+    void stopParticles(uint32_t id);
     bool heroInWaterLogged = false;
     bool hasEffectMap() const { return effectMapState>0; }
     // footsteps of the hero: grows by one with each foot set down; gait of the last one (0 walk, 1 run, 2 sprint)

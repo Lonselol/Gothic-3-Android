@@ -1237,6 +1237,7 @@ void Viewer::render() {
       talkUpdate(dt);
     else if(screen==Screen::Game && comment.info!=nullptr)
       commentUpdate(dt);
+    wispUpdate(std::clamp(dt,0.f,0.1f));
     updateBookSpeech(std::clamp(float(frameMs)/1000.f,0.f,0.1f));
     // one hour of the game per real minute (faster with the whole game when fast-forwarded)
     // (PS_DuskToDawn: PSClock::SetFactor; with the time of day stopped in the settings it still runs for that spell)
@@ -2382,6 +2383,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
     if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
+    if(k=="wisp") settings.wisp = std::clamp(v,0,1);
     if(k=="difficulty") settings.difficulty = std::clamp(v,0,2);
     if(k=="quality")  settings.quality  = std::clamp(v,-1,3);
     if(k=="bright")   settings.bright   = std::clamp(v,0,4);
@@ -2430,6 +2432,7 @@ void Viewer::saveSettings() const {
       << "hints="   << settings.hints   << "\n"
       << "altbalance=" << settings.altBalance << "\n"
       << "partyteleport=" << settings.partyTeleport << "\n"
+      << "wisp=" << settings.wisp << "\n"
       << "difficulty=" << settings.difficulty << "\n"
       << "quality=" << settings.quality << "\n"
       << "bright="  << settings.bright  << "\n"
@@ -2521,7 +2524,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport,
+  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp,
   ActOptGroup = 100      // + the group (5 of them): before, the next action after it was taken for a group
   };
 }
@@ -2893,6 +2896,7 @@ void Viewer::menuAction(int a) {
     case ActVideos:   settings.videos  = 1-settings.videos; saveSettings(); break;
     case ActAltBalance: settings.altBalance = 1-settings.altBalance; saveSettings(); break;
     case ActPartyTeleport: settings.partyTeleport = 1-settings.partyTeleport; saveSettings(); break;
+    case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
     case ActConsole:  openConsole(); conBack = Screen::Game; break;
     case ActHints:    settings.hints   = 1-settings.hints; saveSettings(); break;
@@ -2915,6 +2919,12 @@ void Viewer::takeItem(const World::Focus& what) {
   if(g3::lowerName(it.name)!="it_bradley_slavelist")
     theftCount(1,"PS_Normal_Take " + it.name,-1,true);
   theftPerception(it,at,dropped);
+  addTaken(it,"taken");
+  focus = World::Focus{};
+  }
+
+// an item taken from the world into the bag (the purse for coins), with its line on the screen
+void Viewer::addTaken(const g3::ItemTemplate& it, const char* by) {
   const std::string title = world->itemTitle(it);
   const std::string ln = g3::lowerName(it.name);
   if(ln=="it_gold" || ln.starts_with("it_gold_stack")) {   // coins and stacks of coins: the purse
@@ -2929,10 +2939,95 @@ void Viewer::takeItem(const World::Focus& what) {
     toast = "Podniesiono: " + title + (it.amount>1 ? " (" + std::to_string(it.amount) + ")" : "");
     }
   toastUntil = Application::tickCount()+2500;
-  focus = World::Focus{};
   if(world->onLog)
-    world->onLog("taken " + it.name + " x" + std::to_string(it.amount) + ", gold " + std::to_string(gold));
+    world->onLog(std::string(by) + " " + it.name + " x" + std::to_string(it.amount) + ", gold " + std::to_string(gold));
   itemReceived(it.name);
+  }
+
+// Fix 976: the wisp (ours, after Gothic 2 New Balance; an option, off by default). It flies after the hero at the height of
+// his shoulder and, every half second, looks for the nearest item lying within 12 m of him or the body of an enemy or a
+// creature not searched yet; it flies there, takes it into the bag and comes back. Never what is someone's: no item in
+// an owned room (an AI zone with a SecurityLevel - what PS_Normal_Take would count as a theft), no body of a person who
+// was not an enemy. Its look: the effect of the light spell (eff_magic_light_source_01) moved with it. Speeds: 900 cm/s
+// after the hero (he sprints at about that), 700 cm/s to a thing - [guess], to compare with New Balance
+void Viewer::wispUpdate(float dt) {
+  auto& w = wisp;
+  if(world==nullptr) return;
+  const bool want = settings.wisp!=0 && screen==Screen::Game && walk && started;
+  if(!want) {
+    if(w.shown) { for(auto id:w.fx) world->stopParticles(id); w = Wisp{}; }
+    return;
+    }
+  const Float3 follow{heroPos.x-std::sin(heroYaw)*90.f+std::cos(heroYaw)*60.f,heroPos.y+175.f,
+                      heroPos.z-std::cos(heroYaw)*90.f-std::sin(heroYaw)*60.f};
+  if(!w.shown) {
+    w.shown = true; w.pos = follow; w.kind = 0;
+    world->startEffect("eff_magic_light_source_01",w.pos,"wisp",false,&w.fx);
+    if(world->onLog) world->onLog("wisp: shown (eff_magic_light_source_01, " + std::to_string(w.fx.size()) + " emitters)");
+    }
+  // something to take: the nearest item not in an owned room, else a body of an enemy / a creature
+  w.lookT -= dt;
+  if(w.kind==0 && w.lookT<=0.f) {
+    w.lookT = 0.5f;
+    for(auto& f:world->itemsNear(heroPos,1200.f)) {
+      const long z = world->ownerZoneAt(f.pos);
+      const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+      if(zz!=nullptr && zz->security>0) continue;               // someone's: not taken
+      g3::ItemTemplate t;
+      w.kind = 1; w.goal = f.pos+Float3{0,30.f,0}; w.itemName.clear();
+      w.itemName = f.title;
+      break;
+      }
+    if(w.kind==0)
+      for(size_t i=0; i<world->npcCount(); ++i) {
+        if(!world->npcDeadBody(i) || world->npcLooted(i)) continue;
+        if(!world->npcCreature(i) && !world->npcHostile(i)) continue;   // a person who was not an enemy: not searched
+        const Float3 p = world->npcPos(i);
+        const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
+        if(dx*dx+dz*dz>1200.f*1200.f || std::fabs(p.y-heroPos.y)>400.f) continue;
+        w.kind = 2; w.body = i; w.goal = p+Float3{0,60.f,0};
+        break;
+        }
+    }
+  const Float3 goal = w.kind==0 ? follow : w.goal;
+  Float3 d = goal-w.pos;
+  const float dist = d.length();
+  const float speed = w.kind==0 ? 900.f : 700.f;
+  if(dist>1.f) w.pos = w.pos+d*(std::min(dist,speed*dt)/dist);
+  if(w.kind==0 && dist>3000.f) w.pos = follow;                  // left far behind (a teleport): at his shoulder again
+  for(auto id:w.fx) world->moveParticles(id,w.pos);
+  if(w.kind!=0 && dist<40.f) {
+    if(w.kind==1) {
+      // there: the item again by its place (the lists of the cells change as things are taken)
+      for(auto& f:world->itemsNear(w.goal-Float3{0,30.f,0},60.f)) {
+        g3::ItemTemplate it; bool dropped = false;
+        if(f.title!=w.itemName || !world->takeItem(f,it,&dropped)) continue;
+        ++w.taken;
+        addTaken(it,"wisp took");
+        break;
+        }
+      }
+    else if(w.body<world->npcCount() && world->npcDeadBody(w.body) && !world->npcLooted(w.body)) {
+      const auto list = world->lootNpc(w.body);
+      std::string got;
+      for(auto& [name,n]:list) {
+        giveItem(name,n);
+        const auto* t = world->itemByName(name);
+        got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
+               (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
+        }
+      world->takeLoot(w.body);
+      ++w.taken;
+      if(!got.empty()) { toast = "Ognik: " + got; toastUntil = Application::tickCount()+3000; }
+      if(world->onLog) world->onLog("wisp searched the body of " + world->npcEntity(w.body) + ": " + (got.empty() ? std::string("nothing") : got));
+      }
+    w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.3f;
+    }
+  // the thing gone meanwhile (taken by the hero) or the hero far: back to him
+  if(w.kind!=0) {
+    const float hx = w.goal.x-heroPos.x, hz = w.goal.z-heroPos.z;
+    if(hx*hx+hz*hz>1600.f*1600.f) { w.kind = 0; w.body = SIZE_MAX; }
+    }
   }
 
 void Viewer::renderThumbnails(Encoder<CommandBuffer>& enc) {
@@ -11882,6 +11977,7 @@ void Viewer::paintMenu(Painter& p) {
             item(std::string("Wskazówki: ")+(settings.hints ? "włączone" : "wyłączone"),y,ActHints); y += dy;
             item(std::string("Alternatywny balans: ")+(settings.altBalance ? "włączony" : "wyłączony"),y,ActAltBalance); y += dy;
             item(std::string("Drużyna przy teleporcie: ")+(settings.partyTeleport ? "idzie z bohaterem" : "zostaje (jak w grze)"),y,ActPartyTeleport); y += dy;
+            item(std::string("Ognik (zbiera przedmioty): ")+(settings.wisp ? "włączony" : "wyłączony"),y,ActWisp); y += dy;
             {
               // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
               static const char* diffKey[] = {"HUD_Difficulty_Easy","HUD_Difficulty_Medium","HUD_Difficulty_Hard"};

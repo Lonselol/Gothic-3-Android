@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 976: Ognik (nasz dodatek wzorowany na Gothic 2 New Balance; Opcje → Inne, domyślnie wyłączony): małe światło (efekt czaru
+  Światło `eff_magic_light_source_01`) leci za bohaterem na wysokości ramienia, co pół sekundy szuka w promieniu 12 m przedmiotu
+  na ziemi albo nieprzeszukanego ciała wroga lub stworzenia, leci tam i zabiera do torby. Nie bierze cudzego: przedmiotów w
+  pokojach z właścicielem (strefa z SecurityLevel – tam podniesienie byłoby kradzieżą) ani ciał osób, które nie były wrogami.
+  Prędkości 900 cm/s za bohaterem i 700 cm/s do rzeczy – zgadnięte, do porównania z New Balance. Log `wisp: …`.
 - Fix 975: Opcje → Inne: „Drużyna przy teleporcie” – „zostaje (jak w grze)” albo „idzie z bohaterem” (jak w modyfikacjach
   gry). Przy drugiej towarzysze po teleporcie zostają w drużynie i port stawia ich obok bohatera, gdy są poza jego wzrokiem.
   Komentarze bez napisów potwierdzone z gry (wpis w `DoIT.md` usunięty).

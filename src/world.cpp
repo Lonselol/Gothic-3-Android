@@ -2617,6 +2617,31 @@ std::string World::itemDescription(const g3::ItemTemplate& t) const {
   return strings.get("ITEMDESC_"+t.name);
   }
 
+void World::moveParticles(uint32_t id, const Float3& p) { particles.moveTo(id,fx::V3{p.x,p.y,p.z},true); }
+void World::stopParticles(uint32_t id) { particles.stop(id); }
+
+std::vector<World::Focus> World::itemsNear(const Float3& at, float radius) const {
+  std::vector<std::pair<float,Focus>> found;
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(size_t i=0; i<c.items.size(); ++i) {
+      const auto& it = c.items[i];
+      if(it.dropped || it.tmpl==nullptr) continue;
+      const Float3 d = it.pos-at;
+      if(std::fabs(d.y)>400.f) continue;
+      const float dist = std::sqrt(d.x*d.x+d.z*d.z);
+      if(dist>radius) continue;
+      Focus f;
+      f.valid = true; f.cell = k; f.item = i; f.pos = it.pos; f.title = itemTitle(*it.tmpl);
+      found.emplace_back(dist,f);
+      }
+    }
+  std::sort(found.begin(),found.end(),[](const auto& a, const auto& b){ return a.first<b.first; });
+  std::vector<Focus> out;
+  for(auto& [d,f]:found) out.push_back(f);
+  return out;
+  }
+
 World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
   Focus f;
   float best = 1e9f;

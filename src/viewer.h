@@ -588,7 +588,23 @@ class Viewer final : public Tempest::Window {
       int uiScale  = 0;
       // Fix 975 (ours, as mods of the game do): 1 - the party goes along with a teleport (the game: they stay and wait)
       int partyTeleport = 0;
+      // Fix 976 (ours, after the wisp of Gothic 2 New Balance): a small light following the hero that picks up the items
+      // lying around and searches the bodies of enemies and creatures - never what belongs to someone
+      int wisp = 0;
       } settings;
+    struct Wisp {
+      bool                  shown = false;
+      Float3                pos;
+      std::vector<uint32_t> fx;            // its effect (eff_magic_light_source_01), moved with it
+      int                   kind = 0;      // 0 following, 1 to an item, 2 to a body
+      Float3                goal;
+      size_t                body = SIZE_MAX;
+      std::string           itemName;      // the item it goes for (checked again when there)
+      float                 lookT = 0;     // the next search for something to take
+      size_t                taken = 0;
+      } wisp;
+    void                     wispUpdate(float dt);
+    void                     addTaken(const g3::ItemTemplate& it, const char* by);
     float uiK() const { static const float k[] = {1.f,1.15f,1.3f,1.5f}; return k[std::clamp(settings.uiScale,0,3)]; }
     float drawDistance() const { return settings.distance==0 ? 30000.f : settings.distance==1 ? 45000.f : 60000.f; }
     void                     testKit();

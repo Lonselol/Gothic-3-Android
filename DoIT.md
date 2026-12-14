@@ -940,3 +940,4 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   (może być w zasobach GUI/efektów, `skan.py` pokaże nazwy z `blood`/`vignette`). Do poprawy po porównaniu z PC.
 - **[zgad]** Fix 965: właściciel GUID-u szablonu wybierany regułą (miejsce własnego GUID-u w nagłówku, potem najmniej GUID-ów);
   przy teleporcie nie przenosimy `Smn_Light`, nie gasimy `Smn_Mist`, nie zdejmujemy `Smn_Timebubble`.
+- **[nasze]** Fix 976: ognik (opcja) – cały dodatek nasz; prędkości 900/700 cm/s i zasięg 12 m zgadnięte (porównać z New Balance).
