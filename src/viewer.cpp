@@ -1972,7 +1972,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     editPointer(e,down,up);
     return;
     }
-  if(down && walk) {
+  if(down && walk && settings.quickBar) {
     // the quick bar: a slot uses what lies in it
     const Point o = quickOrigin();
     const float qs = quickSlot();
@@ -2488,6 +2488,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
+    if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
     if(k=="logmode") { settings.logMode = std::clamp(v,0,2); dbg::setLogMode(settings.logMode); }
     if(k=="videos")  settings.videos  = std::clamp(v,0,1);
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
@@ -2538,6 +2539,7 @@ void Viewer::saveSettings() const {
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
+      << "quickbar=" << settings.quickBar << "\n"
       << "logmode=" << settings.logMode << "\n"
       << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
@@ -2636,7 +2638,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode,
+  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar,
   ActOptGroup = 100      // + the group (6 of them): before, the next action after it was taken for a group
   };
 }
@@ -3005,6 +3007,11 @@ void Viewer::menuAction(int a) {
     case ActBright:   settings.bright   = (settings.bright+1)%5;   saveSettings(); logGammaRamp(); break;
     case ActContrast: settings.contrast = (settings.contrast+1)%3; saveSettings(); logGammaRamp(); break;
     case ActEffects:  settings.effects  = (settings.effects+1)%3;  saveSettings(); logGammaRamp(); break;
+    case ActQuickBar:
+      settings.quickBar = 1-settings.quickBar;
+      dbg::log(std::string("quick bar: ") + (settings.quickBar ? "shown" : "hidden") + " (option Pasek szybki = GUI2::ToggleQuickSlots of OnToggleQuickSlots 0x1006ca70)");
+      saveSettings();
+      break;
     case ActLogMode:
       {
         const int next = (settings.logMode+1)%3;      // off -> normal -> full -> off
@@ -6340,7 +6347,7 @@ void Viewer::paintHud(Painter& p) {
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
       }
     }
-  if(walk || editLayout) {
+  if((walk && settings.quickBar) || editLayout) {
     // the quick bar of the game (g3_hud_view_quickslots_back: ten slots of 48 between its ends): the slots, the
     // number of each, the picture of what lies in it
     const Point o  = quickOrigin();
@@ -12255,7 +12262,7 @@ void Viewer::paintMenu(Painter& p) {
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
         // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {6,9,2,2,4,6,3};   // the groups (0: the list of them)
+        static const int rows[] = {6,9,2,2,5,6,3};   // the groups (0: the list of them)
         const int   n     = rows[std::clamp(optionsPage,0,6)];
         const float avail = H*0.97f - y;
         dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
@@ -12307,6 +12314,7 @@ void Viewer::paintMenu(Painter& p) {
               item(std::string("Skala interfejsu: ")+sc[settings.uiScale],y,ActUiScale); y += dy;
             }
             item(std::string("Przewijanie: ")+speeds[settings.speed],y,ActSpeed); y += dy;
+            item(std::string("Pasek szybki: ")+(settings.quickBar ? "widoczny" : "ukryty"),y,ActQuickBar); y += dy;
             break;
           case 5:
             item(std::string("Doba: ")+day[settings.day],y,ActDay); y += dy;

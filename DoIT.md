@@ -236,7 +236,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   Zostało:
   - **[brak]** Osobne okno mapy (`PlayerOpenMap`, strona 1): port otwiera Dokumenty; mapa jest widoczna na stronie
     zadań, ale jej osobny układ wymaga porównania ze zrzutem z PC.
-  - **[brak]** `OnToggleQuickSlots` (pokaż/ukryj pasek): port pokazuje pasek zawsze, brak przycisku.
+  - **[częściowo]** `OnToggleQuickSlots` (0x1006ca70: tylko `GUI2::ToggleQuickSlots`): od Fix 1003 opcja „Pasek szybki: widoczny/ukryty” (Sterowanie, `quickbar=` w `settings.ini`) chowa pasek i jego dotyk; na PC jest to klawisz, na telefonie nie ma przycisku na ekranie (decyzja o układzie – do ustalenia).
   - **[brak]** Klawisze mikstur 0x2d–0x2f: `potionQuickUse` jest tylko w konsoli (`OnPlayerPotionQuickUse 0..2`), bez
     przycisku na ekranie.
   - **[brak]** `IsFrozen` bohatera w bramce okien (port nie ma zamrożenia bohatera), `PS_StopForMenu` bez czekania

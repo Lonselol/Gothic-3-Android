@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1003: Pasek szybki można schować: opcja „Pasek szybki: widoczny/ukryty” w grupie Sterowanie (odpowiednik `GUI2::ToggleQuickSlots` z `OnToggleQuickSlots`, 0x1006ca70); ukryty pasek nie jest rysowany i nie reaguje na dotyk. Zapis w `settings.ini` (`quickbar=`), linia w logu przy zmianie.
 - Fix 1002: `ZS_ObserveSuspect` (0x1001e570): postać siedząca, leżąca albo klęcząca (AniState 6–9), która ma bohatera
   w polu widzenia, zostaje na miejscu (bez `_AI_StandUp`) i nie obraca ciała; po końcu obserwacji wraca do tego, co
   robiła. Wcześniej port zawsze ją podnosił. Pole widzenia = półprzestrzeń przed nią [zgad]; obrót głowy
