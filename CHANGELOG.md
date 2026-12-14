@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 962: Księga zaklęć: zaklęcie niewyuczone ma szary obrazek (`<ikona>_grey` z g3.igl, jak przy zdolnościach), wyuczone kolorowy – na PC
+  niewyuczone zaklęcia w księdze są szare, a port rysował je wszystkie kolorowo (czerwone). Kompiluje się, w grze nie sprawdzone.
 - Fix 961: Rozmowy: `HasImportantInfo`, `HasCommentInfo` i `StartComment` działają według `gCInfoManager_PS` z `Game.dll`
   (wcześniej zawsze „nie”). Postać z otwartą ważną informacją zaczyna rozmowę z bohaterem z percepcji (do 20 m, `ZS_Talk`),
   a postać z komentarzem do 7 m mówi go w świecie bez okna rozmowy (głos, usta, polecenia). Tekst komentarza nie jest

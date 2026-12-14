@@ -3511,7 +3511,7 @@ void Viewer::paintInventory(Painter& p) {
         if(k==0) skillIconKey(t.name);
         HudSprite ic;
         bool tint = false;
-        if(spells && iconOf(t,false,ic,tint)) {
+        if(spells && iconOf(t,!has,ic,tint)) {      // not learned: the grey picture (<icon>_grey), as the PC book shows them (Fix 957)
           sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,Color(0.45f,0.12f,0.10f,1.f));
           sprite(p,hud::frameThin,X(x),Y(y),slot*S,slotH*S,Color(0.80f,0.66f,0.42f,1.f));
           sprite(p,ic,X(x+slot*0.06f),Y(y+slotH*0.06f),slot*0.88f*S,slotH*0.88f*S);
