@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 969: Percepcja: pytania o ważną informację i komentarz osoby są liczone raz na rundę percepcji (co 0,5 s), osoby bez
+  rozmów pomijane od razu (wcześniej dwa pełne przejścia po rozmowach i kontekst strażnika na każde pytanie skryptu).
+- Fix 968: Rysowanie: tekstury przypinane tylko przy zmianie (każde przypięcie w Tempeście wymuszało nowy zestaw deskryptorów
+  przy następnym rysowaniu), widoczne obiekty sortowane według tekstury i siatki, normalna mapa i tryb części liczone raz;
+  w cieniach części bez testu alfy nie zmieniają tekstury. Licznik w logu `profile: draw_binds`.
 - Fix 967: Dokumentacja: bariera magiczna – z listy plików i `Game.dll` (`gCMagicBarrier_PS::OnTouch` 0x100d3460) zapisano, gdzie leży i co jeszcze trzeba ustalić (użycie `Thickness`, zdarzenie zetknięcia). Bez zmian w kodzie.
 - Fix 966: Dokumentacja: z raportu `skan.py` odczytano jedyną encję `gCMagicBarrier_PS` (Shape 0, Thickness 500, skrypty wejścia/wyjścia/dotyku) i zapisano w `DoIT.md`, czego jeszcze brakuje do jej wdrożenia. Bez zmian w kodzie.
 - Fix 965: Teleport: kamień, runa i zwój z czarem przenosiły w złe miejsce, bo szablon czaru po GUID był brany z pierwszego

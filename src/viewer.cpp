@@ -1192,6 +1192,10 @@ void Viewer::render() {
                      " draw=" + ms(profSplit.draw) + " present=" + ms(profSplit.present) + " limit_sleep=" + ms(profSplit.pace) +
                      " collision_tris=" + std::to_string(world->collisionTriangles()));
         world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) + " (Fix 921)");
+        world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
+                     " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
+                     " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
+        infoQueries = infoCached = 0;
         world->onLog("profile: saving shadow_maps drawn=" + std::to_string(shadowDrawn) + " kept=" + std::to_string(shadowKept) +
                      " people_posed=" + std::to_string(world->animPosed) + " passed_over=" + std::to_string(world->animSkipped));
         shadowDrawn = shadowKept = 0;
@@ -8139,20 +8143,11 @@ void Viewer::scriptSelfTest() {
   // gCInfoManager_PS: the infos of the person (the conditions asked for it: its place, guardContext)
   host.hasImportantInfo = [this](size_t n) {
     if(world==nullptr || n>=world->npcCount() || screen!=Screen::Game) return false;
-    const std::string who = world->npcEntity(n);
-    talkState.place = world->cityAt(world->npcPos(n));
-    guardContext(n,who);
-    auto items = [this](const std::string& x) { return itemCount(x); };
-    return world->dialogs().hasImportantInfo(who,talkState,items);
+    return infoOf(n).important;
     };
   host.hasCommentInfo = [this](size_t n) {
     if(world==nullptr || n>=world->npcCount() || screen!=Screen::Game || comment.info!=nullptr) return false;
-    const std::string who = world->npcEntity(n);
-    talkState.place = world->cityAt(world->npcPos(n));
-    guardContext(n,who);
-    auto items = [this](const std::string& x) { return itemCount(x); };
-    const auto& D = world->dialogs();
-    return !D.hasImportantInfo(who,talkState,items) && D.commentInfo(who,talkState,items)!=nullptr;
+    return infoOf(n).comment;
     };
   host.startComment = [this](size_t n) { return commentStart(n); };
   host.npcLeader    = [this](size_t n) { return world ? world->npcLeader(n) : -1L; };
@@ -11039,6 +11034,7 @@ void Viewer::dialogCamera(float dt) {
 
 void Viewer::talkEnd() {
   const g3::ItemTemplate* leeTeleport = nullptr;     // ZS_Lee_Teleport: the cast once the talk is closed
+  infoAsked.clear();                                 // (told infos: asked anew - Fix 969)
   flushQuestLog();
   if(world!=nullptr)
     world->npcSpeak(talk.npc,{});
@@ -11092,6 +11088,22 @@ void Viewer::talkEnd() {
   screen        = Screen::Game;
   focus         = World::Focus{};
   if(leeTeleport!=nullptr) magicTeleport(*leeTeleport,leeTeleport->name,"ZS_Lee_Teleport");
+  }
+
+const Viewer::InfoAsked& Viewer::infoOf(size_t n) {
+  auto& a = infoAsked[n];
+  if(a.round==zonesAt && a.round!=0) { ++infoCached; return a; }
+  ++infoQueries;
+  a.round = zonesAt;
+  const std::string who = world->npcEntity(n);
+  const auto& D = world->dialogs();
+  if(!D.has(who)) { a.important = a.comment = false; return a; }    // (no infos at all: nothing to ask)
+  talkState.place = world->cityAt(world->npcPos(n));
+  guardContext(n,who);
+  auto items = [this](const std::string& x) { return itemCount(x); };
+  a.important = D.hasImportantInfo(who,talkState,items);
+  a.comment = !a.important && D.commentInfo(who,talkState,items)!=nullptr;
+  return a;
   }
 
 bool Viewer::commentStart(size_t npc) {
@@ -11158,6 +11170,7 @@ void Viewer::commentUpdate(float dt) {
     }
   if(world->onLog) world->onLog("comment: " + in.name + (alive ? " told" : " broken off (the person is gone)"));
   if(alive) Dialogs::told(in,talkState);
+  infoAsked.clear();
   c = Comment{};
   }
 

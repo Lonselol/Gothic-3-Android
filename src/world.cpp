@@ -10160,7 +10160,7 @@ const Texture2d* World::texture(const std::string& name) {
       Pixmap    pm(rd);
       tex = std::make_unique<Texture2d>(device.texture(pm));
       if(std::memcmp(img.fourcc,"DXT5",4)==0)
-        dxt5Textures.insert(tex.get());
+        dxt5Textures.insert(tex.get()); ++drawGen;
       if(q!=nullptr) {
         ++texQUsed[q->group];
         if(onLog && ++texQLogged==300) {
@@ -10203,7 +10203,7 @@ const Texture2d* World::texture(const std::string& name) {
       if(!nk.empty()) {
         const Texture2d* n = texture(nk);
         if(n!=&white) {
-          normalMaps[ret] = n;
+          normalMaps[ret] = n; ++drawGen;
           if(normalLogged<3 && onLog) { ++normalLogged; onLog("normal map " + nk + " for " + key); }
           }
         }
@@ -11135,6 +11135,9 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
   Push push;
   enc.setPipeline(pso);
   enc.setBinding(2,scene);
+  // Fix 968: shadow.frag reads the picture only for the alpha test (cutoff > 0): a part without it keeps whatever is
+  // bound; the others rebind only when the picture changes
+  const Texture2d* bound = nullptr;
   auto one = [&](const Instance& in) {
     const float dx = in.center.x-center.x, dz = in.center.z-center.z;
     if(std::sqrt(dx*dx+dz*dz)-in.radius>radius)
@@ -11149,7 +11152,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       push.model[7]  = 1.f;
       push.model[11] = part.uvScale;
       push.model[15] = part.sway ? 2.f+float(part.sway) : 0.f;
-      enc.setBinding(0,*part.tex);
+      if(bound==nullptr || (part.cutoff>0.f && part.tex!=bound)) { enc.setBinding(0,*part.tex); bound = part.tex; }
       enc.setPushData(push);
       enc.draw(in.mesh->vbo,in.mesh->ibo,part.first,part.count);
       }
@@ -11266,6 +11269,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       return true;
     return !seen(in.center,in.radius);
     };
+  // Fix 968: the textures bound last - a binding is set again only when it changes (the parts of one mesh and the
+  // meshes drawn one after another share them)
+  const Texture2d* bound0 = nullptr; const Texture2d* bound1 = nullptr; const Texture2d* bound4 = nullptr;
+  size_t bindsSkipped = 0, bindsSet = 0;
   auto drawOne = [&](const Instance& in, bool isHorizon) {
     Mat4 model = in.model;
     if(isHorizon)
@@ -11273,21 +11280,29 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     Mat4 mvp = model*viewProj;
     std::memcpy(push.mvp,mvp.m,64);
     std::memcpy(push.model,in.model.m,64);
+    push.model[7] = drawDistance;
     for(auto& part:in.mesh->parts) {
       if(part.water!=waterPass || (part.blend==3 ? 1 : part.blend)!=blendPass)
         continue;
       push.model[3]  = part.cutoff;
-      const Texture2d& normal = in.noRelief ? flatNormal :
-                                (reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
-      push.model[15] = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)) :
-                       (part.tex2!=nullptr ? 2.f : (part.sway ? 2.f+float(part.sway) :
-                       (!in.noRelief && reliefOn && part.normal!=nullptr && dxt5Textures.count(&normal)>0 ? -1.f : 0.f)));
+      // the normal map and the mode (kept in the part: two lookups in maps of every part of every frame before)
+      if(part.drawGen!=drawGen) {
+        part.drawNormal = &(reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
+        part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)) :
+                        (part.tex2!=nullptr ? 2.f : (part.sway ? 2.f+float(part.sway) :
+                        (reliefOn && part.normal!=nullptr && dxt5Textures.count(part.drawNormal)>0 ? -1.f : 0.f)));
+        part.drawGen = drawGen;
+        }
+      const Texture2d* normal = in.noRelief ? &flatNormal : part.drawNormal;
+      push.model[15] = in.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
       if(in.ghost>=0.f) push.model[15] += 100.f+std::clamp(in.ghost,0.f,0.99f);   // (mesh.vert: the mode + 100 + the alpha)
-      push.model[7] = drawDistance;
       push.model[11] = part.uvScale;
-      enc.setBinding(0,*part.tex);
-      enc.setBinding(1,part.tex2!=nullptr ? *part.tex2 : *part.tex);
-      if(!waterPass) enc.setBinding(4,normal);   // (the water has no normal map)
+      const Texture2d* t1 = part.tex2!=nullptr ? part.tex2 : part.tex;
+      if(part.tex!=bound0) { enc.setBinding(0,*part.tex); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
+      if(t1!=bound1)       { enc.setBinding(1,*t1);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
+      if(!waterPass) {     // (the water has no normal map)
+        if(normal!=bound4) { enc.setBinding(4,*normal); bound4 = normal; ++bindsSet; } else ++bindsSkipped;
+        }
       enc.setPushData(push);
       enc.draw(in.mesh->vbo,in.mesh->ibo,part.first,part.count);
       }
@@ -11314,6 +11329,14 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           if(!culled(in,false))
             visCache.push_back(&in);
         }
+      // Fix 968: one mesh after another (its texture stays bound, Tempest keeps its buffers bound): the order of the
+      // opaque parts does not change the picture (depth test), the blended ones are drawn in this order as before
+      // within a mesh - [ours] the blended parts of different meshes are not sorted by distance (they were not before)
+      std::sort(visCache.begin(),visCache.end(),[](const Instance* a, const Instance* b) {
+        const auto* ta = a->mesh->parts.empty() ? nullptr : a->mesh->parts[0].tex;
+        const auto* tb = b->mesh->parts.empty() ? nullptr : b->mesh->parts[0].tex;
+        return ta!=tb ? std::less<const void*>()(ta,tb) : std::less<const void*>()(a->mesh,b->mesh);
+        });
       }
     for(const Instance* in:visCache)
       if(passMaskOf(*in->mesh) & want)
@@ -11323,6 +11346,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   for(int pass=(sceneDepth!=nullptr ? 1 : 0); pass<(sceneDepth!=nullptr ? 2 : 1); ++pass) {
     waterPass = pass==1;
     enc.setPipeline(waterPass ? waterPso : pso);
+    bound0 = bound1 = bound4 = nullptr;      // (a new pipeline: its bindings are set anew)
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     if(waterPass)
@@ -11395,6 +11419,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           continue;
         blendPass = b;
         enc.setPipeline(*bp);
+        bound0 = bound1 = bound4 = nullptr;
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
         drawCells();
@@ -11402,6 +11427,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       blendPass = 0;
       }
     }
+  st.bindsSet = bindsSet; st.bindsSkipped = bindsSkipped;
   if(onLog && !blendLogged && !blendParts.empty() && st.drawn>0) {
     blendLogged = true;
     std::string l;

@@ -92,6 +92,7 @@ class World {
       size_t missingTextures = 0, badTextures = 0;    // no .ximg / one not read (shown white)
       size_t lostMeshes = 0;                          // meshes of a cell no entity was found for
       size_t drawn = 0;
+      size_t bindsSet = 0, bindsSkipped = 0;   // Fix 968: texture bindings of World::draw set / not set again (the last frame)
       };
     const Stats& stats() const { return st; }
     // the loading of the world in the log: textures, meshes, what the cells hold that is not drawn
@@ -791,7 +792,7 @@ class World {
 
     // settings: how far grass and small plants are drawn (1 = as the game)
     void setVegetationScale(float s) { vegScale = s; }
-    void setRelief(bool on) { reliefOn = on; }
+    void setRelief(bool on) { if(reliefOn!=on) ++drawGen; reliefOn = on; }
     // The settings of the game's Ini folder (ge3.ini, imagequality.ini). quality: 0 Low, 1 Medium, 2 High - the
     // LOD-Quality.<x> of imagequality.ini for the textures loaded from now on. Logs what it read.
     void readGameIni(const std::string& iniDir, int textureQuality);
@@ -954,6 +955,11 @@ class World {
       uint8_t                  blend   = 0;      // BlendMode of its material: 1 alpha blended, 2 added light,
                                                  // 3 blended by the brightness of a picture without alpha;
                                                  // drawn after the solid world, no depth written, no shadow
+      // Fix 968: what World::draw works out for it each frame, kept (its normal map and the mode of mesh.frag for an
+      // instance with relief), valid while World::drawGen is the same (a normal map read, relief switched)
+      mutable const Tempest::Texture2d* drawNormal = nullptr;
+      mutable float            drawMode = 0;
+      mutable uint32_t         drawGen  = 0;
       };
     struct GpuMesh {
       Tempest::VertexBuffer<g3::Vertex> vbo;
@@ -1942,6 +1948,7 @@ class World {
     std::set<const Tempest::Texture2d*> dxt5Textures;
     std::set<std::string> actorNormalLogged;
     bool reliefOn = true;
+    uint32_t drawGen = 1;     // Fix 968: the kept draw values of the parts are stale when it changes
     // imagequality.ini: for each folder of pictures (g3_level, g3_items ...) the largest mip levels left out and the
     // size they stop at; "" holds RootDir (pictures of no known folder)
     struct TexQ { int skip = 0; uint32_t min = 0; std::string group; };

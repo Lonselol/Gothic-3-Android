@@ -274,6 +274,12 @@ class Viewer final : public Tempest::Window {
     struct Comment { size_t npc = SIZE_MAX; const g3::Info* info = nullptr; size_t line = 0; float t = 0, dur = 0;
                      Tempest::SoundEffect voice; };
     Comment                  comment;
+    // Fix 969: HasImportantInfo / HasCommentInfo of a person worked out once in a round of the perception
+    // (zonesUpdate, every 0.5 s: AssessActivePerception asks both, each walks over its infos and guardContext)
+    struct InfoAsked { uint64_t round = 0; bool important = false, comment = false; };
+    std::unordered_map<size_t,InfoAsked> infoAsked;
+    size_t                   infoQueries = 0, infoCached = 0;
+    const InfoAsked&         infoOf(size_t npc);
     bool                     commentStart(size_t npc);
     void                     commentUpdate(float dt);
     void                     talkBegin(size_t npc, const std::string& title);

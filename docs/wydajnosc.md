@@ -69,3 +69,16 @@ spada do 40. Fix 489 prosi Androida o częstotliwość ekranu równą limitowi
 (`ANativeWindow_setFrameRateWithChangeStrategy`, zgodność `FIXED_SOURCE`, zmiana zawsze). Przy 45 system może
 przełączyć ekran na 90 Hz, jeśli ten tryb istnieje. Wynik: `fps limit: display asked for 45 Hz …: … 0` (0 =
 przyjęte). Czy ekran naprawdę się przełączył, pokaże `fps` w liniach `profile:`.
+
+## Nagrywanie rysowania i percepcja (Fix 968–969, bez pomiaru z telefonu)
+
+- `World::draw`: Tempest przy każdym `setBinding` oznacza zestaw przypięć jako zmieniony i przy następnym `draw`
+  przygotowuje nowy zestaw deskryptorów. Port przypinał 3 tekstury przy każdej części każdego obiektu, także te same co
+  poprzednio. Teraz przypięcie idzie tylko wtedy, gdy tekstura się zmienia (po zmianie potoku od nowa), widoczne obiekty
+  są sortowane według tekstury i siatki, a normalna mapa i tryb części są liczone raz (nieważne po wczytaniu normalnej
+  mapy albo przełączeniu reliefu: `World::drawGen`). Cienie: część bez progu alfy nie zmienia tekstury (shadow.frag
+  czyta ją tylko do testu alfy). Ślad: `profile: draw_binds set=… skipped=… drawn=…` (ostatnia klatka).
+  **[nasze]** części przezroczyste różnych siatek nie są sortowane według odległości – jak wcześniej.
+- Percepcja (Fix 969): `HasImportantInfo` / `HasCommentInfo` liczone raz na osobę w rundzie `zonesUpdate` (0,5 s);
+  osoba bez rozmów pomijana od razu; po rozmowie i komentarzu liczone od nowa. Ślad: `info_queries=… info_cached=…`.
+- Nie zrobione bez logu: wczytywanie komórek w wątku w tle, rzadsza aktualizacja dalekich postaci, kolizja z `.xnvmsh`.
