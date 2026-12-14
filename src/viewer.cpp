@@ -3079,9 +3079,9 @@ void Viewer::wispUpdate(float dt) {
                       heroPos.z+std::cos(yaw)*20.f-std::sin(yaw)*70.f};
   if(!w.shown) {
     w.shown = true; w.pos = follow; w.kind = 0;
-    // (Fix 977) a small dot, not the whole effect of the light spell (it filled the screen)
-    for(int k=0; k<2; ++k)
-      if(const uint32_t id = world->startTinyLight("eff_magic_light_source_01",w.pos,k)) w.fx.push_back(id);
+    // (Fix 994) the effect of the light spell as it is, a fifth of its size and white (the user's choice: the
+    // effect, small; the dot of Fix 977-993 showed as a glow only)
+    w.fx = world->startScaledLight("eff_magic_light_source_01",w.pos,0.2f);
     if(world->onLog) world->onLog("wisp: shown (" + std::to_string(w.fx.size()) + " emitter)");
     }
   // something to take: the nearest item not in an owned room, else a body of an enemy / a creature

@@ -2682,6 +2682,42 @@ void World::shiftSoundsNear(const Float3& from, float radius, const Float3& delt
   for(auto& s:fightSounds)        if(near(s.pos)) s.pos = s.pos+delta;
   for(auto& t:delayedFightSounds) if(near(t.sound.pos)) t.sound.pos = t.sound.pos+delta;
   }
+std::vector<uint32_t> World::startScaledLight(const std::string& effect, const Float3& at, float k) {
+  std::vector<uint32_t> ids;
+  if(scaledLight.empty()) {
+    if(effectMapState==0) startEffect("eff_none_wisp_probe",at,"wisp: the effect map read",false);   // (only the map read)
+    auto it = effectMap.find(g3::lowerName(effect));
+    if(it==effectMap.end()) return ids;
+    std::string names;
+    for(auto& sp:it->second.spawns) {
+      int tex = 0;
+      const g3::ParticleTemplate* t0 = vfxTemplate(sp.templateGuid,tex);
+      if(t0==nullptr || t0->texture.empty()) continue;
+      g3::ParticleTemplate t = *t0;
+      for(auto& v:t.startSize) v *= k;
+      for(auto& v:t.startBox) v *= k;
+      for(auto& v:t.startSphere) v *= k;
+      for(auto& v:t.startOffset) v *= k;
+      for(auto& v:t.startVelocity) v *= k;
+      for(auto& v:t.acceleration) v *= k;
+      for(auto& v:t.maxVelocity) v *= k;
+      // white: the colour keys to 1, the alpha key kept
+      if(t.useColorScale && t.colorScale.dims>=3) {
+        const size_t stride = size_t(t.colorScale.dims)+1;
+        for(size_t q=0; q+stride<=t.colorScale.keys.size(); q+=stride)
+          for(int c=0; c<3; ++c) t.colorScale.keys[q+1+size_t(c)] = 1.f;
+        }
+      t.autoKill = false; t.respawnDead = true;
+      scaledLight.emplace_back(std::move(t),tex);
+      names += " " + t0->name + " (" + t0->texture + ", " + std::to_string(t0->maxParticles) + ")";
+      }
+    if(onLog) onLog("wisp: the effect " + effect + " at " + std::to_string(k).substr(0,4) + " of its size, white:" + names);
+    }
+  for(auto& [t,tex]:scaledLight)
+    if(const uint32_t id = particles.start(t,tex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true)) ids.push_back(id);
+  return ids;
+  }
+
 uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int kind) {
   // (ours) the wisp as in Gothic 2: a white flash with a trail of sparks behind it, from the texture of the effect
   // given, added (brightening). Few particles: the glow 3, the trail 18

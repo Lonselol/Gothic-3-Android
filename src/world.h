@@ -798,6 +798,10 @@ class World {
     // tiny short-lived particles instead of the whole effect ([ours]: the size 8..12 cm, 3 particles); 0: none
     // kind 0: the white glow of the wisp, 1: its trail of sparks (Fix 985)
     uint32_t startTinyLight(const std::string& effect, const Float3& at, int kind = 0);
+    // (Fix 994) the whole effect of the light spell (all its emitters), its sizes, spread and speeds scaled by k and
+    // its colours white (the alpha of its curves kept): the wisp
+    std::vector<uint32_t> startScaledLight(const std::string& effect, const Float3& at, float k);
+    std::vector<std::pair<g3::ParticleTemplate,int>> scaledLight;   // the templates made, their textures
     g3::ParticleTemplate              tinyLight[2];
     int                               tinyLightTex = -1;
     void moveParticles(uint32_t id, const Float3& p);

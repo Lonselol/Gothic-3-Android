@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 994: Ognik znowu jako efekt czaru Światło (`eff_magic_light_source_01`, wszystkie jego emitery), tylko w 1/5
+  rozmiaru (wielkość, rozrzut, prędkości) i biały (kolory krzywych na biel, przezroczystość zostaje) [nasze] – kropka
+  z Fix 977–993 była widoczna tylko jako poświata. W logu `wisp: the effect … white:` z listą emiterów.
 - Fix 993: Ognik przyciemniony: kula i iskry dodawały się na sobie daleko ponad biel, a poświata (Bloom / HDR) rozlewała
   je w świecącą plamę na kilka metrów. Teraz jedna kula i iskry ze stałą jasnością 0,45 / 0,35 (ColorScale) [nasze].
 - Fix 992: Ognik nie wlatuje w kamerę: jego miejsce przy bohaterze liczone było za plecami bohatera (jego kierunek), więc
