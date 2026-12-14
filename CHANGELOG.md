@@ -15,8 +15,8 @@
 - Fix 947: Interpreter: nowe wiązania importów silnika dla `Script_Game.dll`: `GUI2::GetActivePage`, `GUI2::IsAnyPageOpen` (strona HUD
   portu → `gEGamePage`, menu 0x11, brak -1; czytane z `Viewer::gamePage`) i `PSCharacterMovement::GetLastMovementMode` (tryb przed
   ostatnią zmianą bohatera, `Viewer::trackMoveMode`). Bez funkcji hosta importy zostają niedowiązane (żadnych atrap). `x86check`
-  sprawdza wiązania i skrypt `PlayerOpenInventory`. Liczby brakujących importów nie przeliczono: sesja nie miała `Script_Game.dll`
-  (tylko dekompilację), testu z DLL nie uruchomiono. Zgadywane: które ekrany portu są „menu”. Kompiluje się, w grze nie sprawdzone.
+  sprawdza wiązania i skrypt `PlayerOpenInventory`. Dołożone `GUI2::IsMenuOpen`. `x86check` na DLL: bez nieoczekiwanych wyników,
+  brakujących funkcji silnika 142 → 137. Zgadywane: które ekrany portu są „menu”. Kompiluje się, w grze nie sprawdzone.
 - Fix 946: Strona umiejętności i księga czarów dopasowane do zrzutów z PC: kolejność wpisów w grupie według `SortOrder` samej umiejętności
   (podstawowa pierwsza, potem większe; przedmiotu tylko przy remisie), tytuły księgi jasne, puste pola księgi jasne w złotej ramce, zajęte
   na ciemnej czerwieni. **[zgad]**: kolejność (nie wiadomo, czy PC sortuje po umiejętności czy po nazwie). Brak: paska szybkich slotów pod
