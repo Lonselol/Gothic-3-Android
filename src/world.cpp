@@ -3931,6 +3931,31 @@ const Tempest::Texture2d* World::actorTexture(const g3::ActorMesh& m, const std:
   return tex;
   }
 
+// (Fix 1016) Engine.dll: eCColorSrcSampler::OnNotifyPropertyValueChangedExitEx (0x10269b90) makes a sampler whose
+// ImageFilePath ends with "_s1" a switch sampler and loads _S1, _S2... while they exist; SetSwitch (0x1026a150) picks by
+// SwitchRepeat - Repeat: switch % n, Clamp: into 0..n-1, PingPong: back and forth - then clamped, index 0 = _S1. The
+// switch is the MaterialSwitch of the visual (eCVisualMeshBase_PS / eCVisualAnimation_PS), the same for every sampler
+std::string World::switchTexture(const std::string& image, int sw, uint32_t repeat) {
+  std::string base = image;
+  if(const auto dot = base.rfind('.'); dot!=std::string::npos && base.size()-dot<=4) base.resize(dot);
+  if(base.size()<3 || g3::lowerName(base.substr(base.size()-3))!="_s1") return {};
+  const std::string prefix = base.substr(0,base.size()-1);     // ..._S
+  const std::string key = g3::lowerName(prefix);
+  auto it = switchCounts.find(key);
+  if(it==switchCounts.end()) {
+    int n = 0;
+    while(n<256 && vfs.exists(g3::lowerName(prefix + std::to_string(n+1)) + ".ximg")) ++n;
+    it = switchCounts.emplace(key,n).first;
+    }
+  const int n = it->second;
+  if(n<2) return {};
+  int k = sw;
+  if(repeat==0) k = ((k%n)+n)%n;
+  else if(repeat==2 && n>1) { const int q = k/(n-1); k = k%(n-1); if(q&1) k = n-k-1; }
+  k = std::clamp(k,0,n-1);
+  return prefix + std::to_string(k+1);
+  }
+
 const Tempest::Texture2d* World::actorNormal(const g3::ActorMesh& m) {
   if(m.material.empty())
     return nullptr;
@@ -4742,8 +4767,26 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
           }
         }
       // The material's texture supplies the face family; the entity variant supplies only the skin suffix.
-      if(head && !e.headVariant.empty() && !eyes && g3::lowerName(m.material).find("main")!=std::string::npos) {
-        const std::string name = faceTextureVariant(headTex,e.headVariant);
+      // (Fix 1016) the switch of the head (the number of its part Head_<type>_<nr>_S<k>: MaterialSwitch k-1 [zgad: the
+      // name read for the property]) picks the picture of every switch sampler of every material of the head - the
+      // face, the mouth, the eyes - each by its own count and SwitchRepeat, as eCColorSrcSampler::SetSwitch
+      int headSwitch = -1;
+      g3::MaterialInfo headMat;
+      if(head && !e.headVariant.empty()) {
+        const auto at = e.headVariant.rfind("_S");
+        if(at!=std::string::npos && at+2<e.headVariant.size()) {
+          int v = 0; bool num = true;
+          for(size_t c=at+2; c<e.headVariant.size(); ++c) { if(e.headVariant[c]<'0' || e.headVariant[c]>'9') { num = false; break; } v = v*10 + (e.headVariant[c]-'0'); }
+          if(num && v>0) headSwitch = v-1;
+          }
+        if(!m.material.empty()) { const auto md = vfs.read(g3::lowerName(m.material)+".xshmat"); if(!md.empty()) headMat = g3::loadMaterial(md); }
+        }
+      auto repeatOf = [&](const std::string& img) {
+        auto it = headMat.switchRepeat.find(g3::lowerName(img));
+        return it==headMat.switchRepeat.end() ? 0u : it->second;      // the default of the sampler: Repeat (0)
+        };
+      if(headSwitch>=0) {
+        const std::string name = switchTexture(headTex,headSwitch,repeatOf(headTex));
         auto* v = name.empty() ? &white : textureIfAny(name);
         // Fix 906: the alpha of a face picture cuts out the eye openings (cutoff mode of mesh.frag). A skin variant
         // whose alpha is not that mask (holes in the cheeks, the moustache, covered eye openings) is not used: the
@@ -4777,10 +4820,9 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       // (Fix 1015) the normal map of a face goes with its picture: G3_Animation_Head_Main_01_Normal_S1 has the relief of
       // the face of _S1; with the picture of another face (the variant _S18) its nose, brows and mouth were lit beside
       // those of the picture - the doubled faces. The normal map of the same variant when there is one
-      if(head && !eyes && part.normal!=nullptr && !e.headVariant.empty() && part.tex!=&white) {
-        const auto md = vfs.read(g3::lowerName(m.material)+".xshmat");
-        const auto info = md.empty() ? g3::MaterialInfo{} : g3::loadMaterial(md);
-        const std::string nn = info.normal.empty() ? std::string() : faceTextureVariant(info.normal,e.headVariant);
+      if(head && part.normal!=nullptr && headSwitch>=0) {
+        const auto& info = headMat;
+        const std::string nn = info.normal.empty() ? std::string() : switchTexture(info.normal,headSwitch,repeatOf(info.normal));
         if(!nn.empty() && g3::lowerName(nn)!=g3::lowerName(info.normal)) {
           const auto* t = textureIfAny(nn);
           if(t!=&white) part.normal = t;

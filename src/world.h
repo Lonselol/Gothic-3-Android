@@ -1021,6 +1021,10 @@ class World {
     const GpuMesh*            mesh(const std::string& name);
     const Tempest::Texture2d* texture(const std::string& name);
     const Tempest::Texture2d* textureIfAny(const std::string& name);   // white when no such file, not logged
+    // (Fix 1016) eCColorSrcSampler::SetSwitch: the picture a switch value picks from a sampler whose image ends with _S1
+    // (its _S1.._Sn in a row); repeat 0 Repeat, 1 Clamp, 2 PingPong. "" when the image is no switch sampler
+    std::string switchTexture(const std::string& image, int sw, uint32_t repeat);
+    std::map<std::string,int> switchCounts;
     std::unique_ptr<GpuMesh>  makeTree(const std::string& sptName);
     // leaf atlas of SpeedTree: the texture and the rectangles (uv) of its leaf clusters
     struct LeafAtlas { const Tempest::Texture2d* tex = nullptr; std::vector<std::array<float,4>> clusters; };

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <map>
 #include <vector>
 #include <array>
 
@@ -22,6 +23,9 @@ struct MaterialInfo {
   uint32_t    blendMode = 0;    // BlendMode (eEShaderMaterialBlendMode): 0 solid, 1 masked (MaskReference), 2 alpha
                                 // blended (cobwebs, flags), 7 added light (waterfalls, crystals, the magic barrier)
   uint32_t    mask      = 0;    // MaskReference
+  // (Fix 1016) eCColorSrcSampler SwitchRepeat of the sampler of an image (lower-case ImageFilePath without extension):
+  // 0 Repeat, 1 Clamp, 2 PingPong - only the samplers whose block has the property
+  std::map<std::string,uint32_t> switchRepeat;
   };
 MaterialInfo loadMaterial(const std::vector<uint8_t>& data);
 

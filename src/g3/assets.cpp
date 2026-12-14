@@ -105,6 +105,19 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
   uint32_t blend = 0, mask = 0;
   float    scale = 0;
   scanPropertyBlocks(d,S,14,end,[&](size_t, const std::vector<Property>& props){
+    {   // (Fix 1016) the sampler's SwitchRepeat in the same block as its ImageFilePath
+      std::string img; int rep = -1;
+      for(auto& p:props) {
+        uint16_t id = 0;
+        if(p.name=="ImageFilePath" && p.u16(id) && id<S.size()) img = S[id];
+        else if(p.name=="SwitchRepeat" && p.size==6) rep = int(p.enumValue());
+        }
+      if(!img.empty() && rep>=0) {
+        std::string k = lower(img);
+        if(const auto dot = k.rfind('.'); dot!=std::string::npos) k.resize(dot);
+        ret.switchRepeat[k] = uint32_t(rep);
+        }
+    }
     for(auto& p:props) {
       uint16_t id = 0;
       if(p.name=="ImageFilePath" && p.u16(id) && id<S.size())
