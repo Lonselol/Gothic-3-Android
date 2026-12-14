@@ -1443,6 +1443,7 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool
           if(pr.name=="SecurityLevel" && pr.size==6 && pr.type.find("gESecurityLevel")!=std::string_view::npos) {
             sh.aiZone = true; sh.security = int(pr.enumValue());
             }
+          else if(pr.name=="UnlimitedHeight" && pr.type=="bool" && pr.size==1) sh.unlimitedHeight = pr.data[0]!=0;   // Fix 934
           else if(pr.name=="Type" && pr.size==6 && pr.type.find("gEZoneType")!=std::string_view::npos) {
             sh.aiZone = true; sh.zoneType = int(pr.enumValue());
             }

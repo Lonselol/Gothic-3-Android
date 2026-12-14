@@ -4815,7 +4815,7 @@ void World::resolvePlaces(const std::string& city) {
             z.minX = std::min(z.minX,p.x); z.maxX = std::max(z.maxX,p.x); z.minZ = std::min(z.minZ,p.z); z.maxZ = std::max(z.maxZ,p.z);
             }
           z.area = std::fabs(z.area)*0.5f;
-          z.security = sh.security; z.ownerGuid = sh.owner; z.city = city; z.name = sh.name; z.type = sh.zoneType;
+          z.security = sh.security; z.ownerGuid = sh.owner; z.city = city; z.name = sh.name; z.type = sh.zoneType; z.unlimited = sh.unlimitedHeight;
           ownerZones.push_back(std::move(z));
           }
         NavRoom r;
@@ -4880,7 +4880,7 @@ void World::resolvePlaces(const std::string& city) {
         const auto& z = ownerZones[i];
         onLog("zone: " + city + " outdoor zone " + z.name + " (owner " + (z.owner.empty() ? z.ownerGuid.substr(0,8) : z.owner) + ", security " + std::to_string(z.security) +
               ", " + std::to_string(int(z.area/10000.f)) + " m2, x " + std::to_string(int(z.minX)) + ".." + std::to_string(int(z.maxX)) + ", z " +
-              std::to_string(int(z.minZ)) + ".." + std::to_string(int(z.maxZ)) + ", " + std::to_string(z.poly.size()) + " points) (Fix 916)");
+              std::to_string(int(z.minZ)) + ".." + std::to_string(int(z.maxZ)) + ", " + std::to_string(z.poly.size()) + " points, UnlimitedHeight " + (z.unlimited ? "yes" : "no") + ") (Fix 916/934)");
         }
       }
     if(onLog && ownerZones.size()>z0) {
@@ -5025,7 +5025,7 @@ void World::ownerZonesOutside() {
         z.minX = std::min(z.minX,p.x); z.maxX = std::max(z.maxX,p.x); z.minZ = std::min(z.minZ,p.z); z.maxZ = std::max(z.maxZ,p.z);
         }
       z.area = std::fabs(z.area)*0.5f;
-      z.security = sh.security; z.ownerGuid = sh.owner; z.name = sh.name; z.type = sh.zoneType;
+      z.security = sh.security; z.ownerGuid = sh.owner; z.name = sh.name; z.type = sh.zoneType; z.unlimited = sh.unlimitedHeight;
       ownerZones.push_back(std::move(z));
       ++perFile[f];
       }
@@ -5109,7 +5109,7 @@ long World::ownerZoneAt(const Float3& p) const {
   long best = -1;
   for(size_t i=0; i<ownerZones.size(); ++i) {
     const auto& r = ownerZones[i];
-    if(p.x<r.minX || p.x>r.maxX || p.z<r.minZ || p.z>r.maxZ || std::fabs(p.y-r.y)>250.f) continue;
+    if(p.x<r.minX || p.x>r.maxX || p.z<r.minZ || p.z>r.maxZ || (!r.unlimited && std::fabs(p.y-r.y)>250.f)) continue;
     bool in = false;
     for(size_t a=0, b=r.poly.size()-1; a<r.poly.size(); b=a++) {
       const auto& A = r.poly[a]; const auto& B = r.poly[b];
@@ -11395,7 +11395,7 @@ void World::cellOwnerZones(const std::vector<uint8_t>& data, int64_t key) {
       z.minX = std::min(z.minX,p.x); z.maxX = std::max(z.maxX,p.x); z.minZ = std::min(z.minZ,p.z); z.maxZ = std::max(z.maxZ,p.z);
       }
     z.area = std::fabs(z.area)*0.5f;
-    z.security = sh.security; z.ownerGuid = sh.owner; z.name = sh.name; z.type = sh.zoneType;
+    z.security = sh.security; z.ownerGuid = sh.owner; z.name = sh.name; z.type = sh.zoneType; z.unlimited = sh.unlimitedHeight;
     // the owner: a town (the GUIDs of the enclaves) or a person (by its own ID in the files of the people)
     if(auto it = enclaveByGuid_.find(sh.owner); it!=enclaveByGuid_.end()) z.owner = it->second;
     else if(auto c = cellZoneOwners_.find(sh.owner); c!=cellZoneOwners_.end()) z.owner = c->second;

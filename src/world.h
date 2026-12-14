@@ -2074,6 +2074,7 @@ class World {
       std::vector<Float3> poly; float y = 0, area = 0, minX = 0, maxX = 0, minZ = 0, maxZ = 0;
       int security = 0; std::string ownerGuid, owner, city, name;   // name: of the zone's entity
       int type = 1;                                                    // gCAIZone_PS Type (gEZoneType; 1 indoor)
+      bool unlimited = false;                                          // Fix 934: UnlimitedHeight of the zone's entity (no height limit)
       };
     long             indoorOwnerZoneAt(const Float3& p) const;          // -1: none (Type 1 only)
     long             ownerZoneAt(const Float3& p) const;                // -1: none (any Type: GetZone, Fix 622)

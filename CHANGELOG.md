@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 934: Prawdopodobna przyczyna, że orkowie przy Vareku nie reagowali na strefę: `GetZone` (Entity::GetZone, używane przez `AssessPlayerZone` w DLL)
+  w porcie miało twardy limit wysokości ±250 cm od średniej wysokości wielokąta strefy (zgadywany), a miasto leży na zboczu (8056..8814).
+  W plikach stref jest właściwość `UnlimitedHeight`; skan: 717 stref ma ją włączoną, tyle samo co stref z właścicielem. Port czyta ją teraz
+  i dla takich stref nie sprawdza wysokości. Dzięki temu DLL widzi bohatera w strefie miasta wszędzie w jej obrysie i sam uruchamia
+  reakcję (`AssessActivePerception`) u ludzi, którzy ją mają. Log stref pisze `UnlimitedHeight yes/no`. Nie sprawdzone w grze.
 - Fix 933: Log `left out within 30 m` (Fix 931) wypisuje też osoby wyłączone/leżące/martwe i z drużyny (dotąd były pomijane po cichu) i ma limit 40 nazwisk.
   Powód: w teście przy kole w Monterze nie było ani jednej linii `start`, ani `left out`, więc orkowie przy Vareku odpadali przed filtrami. Nie sprawdzone w grze.
 - Fix 932: Log `near:` co sekundę dla każdej osoby w promieniu 2 m od bohatera: zadanie, AIMode, reakcja strefy, wrogość, AttackReason, wyrównanie

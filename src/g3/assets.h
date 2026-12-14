@@ -160,7 +160,7 @@ struct NpcEntry {
 // aiZone false: the entity has none.
 struct NavShape {
   std::vector<std::array<float,3>> pts; bool path = false;
-  bool aiZone = false; int zoneType = 0, security = 0; std::string owner, name;   // name: of its entity
+  bool aiZone = false, unlimitedHeight = false; int zoneType = 0, security = 0; std::string owner, name;   // name: of its entity
   };
 // anyName (Fix 874): every entity with a Point array, not only those named NavZone / Nav_Path (the owned zones kept
 // in the files of the locations, Reddock)
