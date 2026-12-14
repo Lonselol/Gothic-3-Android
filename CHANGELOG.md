@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 935: Przyczyna, że orkowie nie reagowali na strefę ani na nic wokół Vareka: `World::npcPerson` uznawało za osobę tylko tych bez `kind`, a orkowie
+  mają `kind` = `orc`, więc byli pomijani po cichu przez reakcję strefy (intruz), wezwanie obrońców bramy (`rallyGateRaid`), świadków kradzieży,
+  właściciela strefy (Varek jest orkiem) i log `near:`. Teraz osoba = człowiek lub ork; pomijane są tylko zwierzęta i potwory. Nie sprawdzone w grze.
 - Fix 934: Prawdopodobna przyczyna, że orkowie przy Vareku nie reagowali na strefę: `GetZone` (Entity::GetZone, używane przez `AssessPlayerZone` w DLL)
   w porcie miało twardy limit wysokości ±250 cm od średniej wysokości wielokąta strefy (zgadywany), a miasto leży na zboczu (8056..8814).
   W plikach stref jest właściwość `UnlimitedHeight`; skan: 717 stref ma ją włączoną, tyle samo co stref z właścicielem. Port czyta ją teraz

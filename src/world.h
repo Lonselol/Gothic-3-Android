@@ -456,7 +456,9 @@ class World {
     bool           npcGuardPoint(size_t i, Float3& out) const { if(i>=npcs.size() || !npcs[i].hasGuardPt) return false; out = npcs[i].guardPos; return true; }
     bool           npcHasGuardPoint(size_t i) const { return i<npcs.size() && !npcs[i].e.guardPoint.empty(); }
     int            npcGuardStatus(size_t i) const { return i<npcs.size() ? npcs[i].e.guardStatus : 3; }
-    bool           npcPerson(size_t i) const { return i<npcs.size() && npcs[i].e.kind.empty(); }
+    // Fix 935: a person is a human or an orc (kind "orc", like npcCreature): the orcs were left out of the zone reactions, the raids,
+    // the witnesses of theft and the owners of zones (Varek) - only the animals and monsters are no people
+    bool           npcPerson(size_t i) const { return i<npcs.size() && (npcs[i].e.kind.empty() || npcs[i].e.kind=="orc"); }
     bool           npcHostile(size_t i) const { return i<npcs.size() && npcs[i].hostile; }
     int            npcType(size_t i) const { return i<npcs.size() ? (npcs[i].typeSet>=0 ? npcs[i].typeSet : npcs[i].e.npcType) : 0; }
     int            npcAlignment(size_t i) const { return i<npcs.size() ? npcs[i].alignment : -1; }
