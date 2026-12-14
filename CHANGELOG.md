@@ -12,6 +12,9 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 939: Wyjaśnienie do Fix 938 wg użytkownika z PC: postrzelenie orka (łuk, kusza) lub pobicie tylko powala, wtedy reszta dostaje powód powalenia, nie
+  zabójstwa. Powód 12 (wróg) dobija bohatera tylko, gdy świadek zapamiętał morderstwo (`LastPlayerCrime` 4); inaczej tylko powala. Powody 11, 13, 19, 20
+  jak w Fix 938. Magia zabija od razu i idzie inną drogą (zabójstwo). Nie sprawdzone w grze.
 - Fix 938: Bohater znokautowany przez napastnika ginie nie tylko przy powodzie ataku 11 (intruz), ale przy każdym, dla którego `HasAttackReasonToKill`
   z `Script_Game.dll` (0x100103b0) mówi tak: 12 Enemy, 13 Murder, 19 Revolution, 20 Kill. Wyjątek zostaje strażnik bramy (10), który tylko powala, i
   kradzież/pobicie (4, 5, 8), które DLL też nie dobija. Zgodnie z opisem użytkownika z PC: zaatakowany ork w strefie intruza, zabity człowiek lub ork =

@@ -8402,6 +8402,12 @@ void Viewer::scriptSelfTest() {
   // him too (the user: the hero who struck an orc in the intruders' zone, or killed a person, dies; theft and a beating 4/5/8 only knock down)
   world->wouldFinishHero = [this](size_t n) {
     if(const auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==10) return false;
+    // Fix 939: the user (PC): a shot or a blow that only knocks a person down brings the others in only to knock the hero down; the
+    // Enemy reason (12) finishes him after a killing - the witness has memorised a Murder (LastPlayerCrime 4, MemorizePlayerCrime 13)
+    if(const auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==12) {
+      int crime = 0;
+      if(!scriptDll || !scriptDll->callFunction("GetPlayerCrime",ScriptDll::npcHandle(n),ScriptDll::kHero,0,crime) || crime!=4) return false;
+      }
     int kill = 0;
     if(!scriptDll || !scriptDll->callFunction("HasAttackReasonToKill",ScriptDll::npcHandle(n),ScriptDll::kHero,0,kill)) return false;
     return kill!=0;
