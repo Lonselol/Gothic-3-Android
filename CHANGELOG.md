@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 933: Log `left out within 30 m` (Fix 931) wypisuje też osoby wyłączone/leżące/martwe i z drużyny (dotąd były pomijane po cichu) i ma limit 40 nazwisk.
+  Powód: w teście przy kole w Monterze nie było ani jednej linii `start`, ani `left out`, więc orkowie przy Vareku odpadali przed filtrami. Nie sprawdzone w grze.
 - Fix 932: Log `near:` co sekundę dla każdej osoby w promieniu 2 m od bohatera: zadanie, AIMode, reakcja strefy, wrogość, AttackReason, wyrównanie
   polityczne, enklawa, miasto, strefa NPC (`zone`) i odległość od miejsca z pliku. Po to, żeby porównać Marika (reaguje) z orkami przy Vareku
   (nie reagują). Bez zmiany zachowania. Nie sprawdzone w grze.

@@ -9046,16 +9046,19 @@ void Viewer::intruderUpdate() {
     size_t reacted = 0;
     const bool firstTick = intruderSince[town]==now;   // Fix 931: on the first tick log who within 30 m was left out and why
     std::string skipped;
+    int skippedCount = 0;
     auto skip = [&](size_t n, const char* why) {
       if(!firstTick) return;
       const Float3 np = world->npcPos(n);
       const float ex = np.x-heroPos.x, ez = np.z-heroPos.z;
       if(ex*ex+ez*ez>3000.f*3000.f || !world->npcPerson(n)) return;
+      if(++skippedCount>40) return;
       skipped += " " + world->npcEntity(n) + "(" + why + ", align " + std::to_string(world->npcAlignment(n)) + ", town " + gateTown(n) + ")";
       };
     for(size_t n=0; n<world->npcCount(); ++n) {
-      if(!world->npcAlive(n) || world->npcDefeated(n)) continue;
-      if(!world->npcPerson(n) || world->npcPartyMember(n)) continue;
+      if(!world->npcAlive(n) || world->npcDefeated(n)) { skip(n,"off, down or dead"); continue; }
+      if(!world->npcPerson(n)) continue;
+      if(world->npcPartyMember(n)) { skip(n,"party"); continue; }
       if(world->npcHostile(n)) { skip(n,"hostile"); continue; }
       if(gateTown(n)!=town) { skip(n,"other town"); continue; }
       const Float3 np = world->npcPos(n);
