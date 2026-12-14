@@ -8983,7 +8983,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     else if(n.ch && d>std::max(7000.f,near+2000.f))
       n.ch.reset();
-    // (Fix 997, ours) saving the processor: one farther than 30 m from the hero, not fighting, not in a raid or a
+    // (Fix 998, ours) saving the processor: one farther than 30 m from the hero, not fighting, not in a raid or a
     // battle, not of his party and not under his control, is updated every fourth frame with the time of the four
     // (its routine, its walk and its motion go on at the same pace, in bigger steps); it is posed by its own rule below
     if(dt>0.f && d>3000.f && n.fight==0 && !inRaid(n) && n.follow==0 && !n.partyWaiting && !n.controlled) {

@@ -1330,7 +1330,7 @@ void Viewer::render() {
           } while(warmLeft>0 && Application::tickCount()-t0<60);
         }
       if(world->pendingCells(loadAt)==0 && warmLeft==0 && loadShown>=0.99f) {
-        // (Fix 997) the owned zones outside the towns' files (269 files looked through: ~600 ms) behind the loading
+        // (Fix 998) the owned zones outside the towns' files (269 files looked through: ~600 ms) behind the loading
         // screen, not in the first round of the perception in the game (done once; later calls return at once)
         world->ownerZonesOutside();
         screen = loadAfter;
@@ -1441,7 +1441,7 @@ void Viewer::render() {
       const auto tScr = pclk::now();
       // Fix 923: which part of the scripts and guards takes long (a frame of 25 s at the start of the game in the log): every part over 40 ms is written
       auto timed = [this](const char* what, auto&& fn) {
-        // (Fix 997) and where in it: the x86 instructions run and the engine functions of the port that took the most
+        // (Fix 998) and where in it: the x86 instructions run and the engine functions of the port that took the most
         std::vector<uint64_t> host0;
         uint64_t steps0 = 0;
         if(scriptDll) {

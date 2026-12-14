@@ -83,7 +83,7 @@ przyjęte). Czy ekran naprawdę się przełączył, pokaże `fps` w liniach `pro
   osoba bez rozmów pomijana od razu; po rozmowie i komentarzu liczone od nowa. Ślad: `info_queries=… info_cached=…`.
 - Nie zrobione bez logu: wczytywanie komórek w wątku w tle, rzadsza aktualizacja dalekich postaci, kolizja z `.xnvmsh`.
 
-## Dalekie postacie i przycięcia skryptów (Fix 997)
+## Dalekie postacie i przycięcia skryptów (Fix 998)
 
 - Postać dalej niż 30 m od bohatera (nie w walce, nie w napadzie ani bitwie o miasto, nie w drużynie, nie pod
   kontrolą) dostaje aktualizację co czwartą klatkę z czasem tych czterech klatek (najwyżej 0,25 s) – rutyna, chód

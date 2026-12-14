@@ -1379,7 +1379,7 @@ class World {
       int                                   summonOwner = -1;   // the person that cast it (-1 the hero)
       bool                                  summoned = false;   // spawned by a spell: PSParty PartyMemberType 5 (Summoned)
       bool                                  controlled = false; // MagicWordOfControl / MagicTameAnimal: PartyMemberType 4 (Controlled)
-      float                                 lodDt = 0.f;        // (Fix 997) the time not yet given to it (far: every 4th frame)
+      float                                 lodDt = 0.f;        // (Fix 998) the time not yet given to it (far: every 4th frame)
       // dismissed (0x10054770: PartyLeader none, ContinueRoutine) but still PartyMemberType 4 until it is on its
       // destination: HandleControlledReturnHome (0x10042bc0, called by EndGoto) sets it to 0 there
       bool                                  controlledHome = false;
@@ -1936,7 +1936,7 @@ class World {
     bool                      viewPlanesSet = false;
     uint32_t                  animTick = 0;
   public:
-    uint32_t                  lodSkipped = 0;     // (Fix 997) far people's updates put off (profile line)
+    uint32_t                  lodSkipped = 0;     // (Fix 998) far people's updates put off (profile line)
     uint32_t                  animSkipped = 0, animPosed = 0;   // people skinned / passed over (profile line)
   private:
     int                       boulderLogged = 0;
