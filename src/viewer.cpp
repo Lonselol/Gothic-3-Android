@@ -2862,12 +2862,16 @@ void Viewer::menuAction(int a) {
         }
       }
     else if(a==1316) {
-      // (Fix 991) a rune of teleport into the hand (or put away): the magic button casts it
+      // (Fix 991) a rune (Fix 1004: any of useType 15 - magic, summon, transformation) into the hand (or put away): the magic button casts it
       if(invSel>=0 && size_t(invSel)<inventory.size() && world!=nullptr) {
         const auto& e = inventory[size_t(invSel)];
         if(magicSel==e.tmpl.name) {
           magicSel.clear();
           if(world->heroMagicActive() && !world->heroCasting()) world->heroMagicLeave("the rune put away",true);
+          }
+        else if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,nullptr)) {
+          toast = "Nie znasz tego zaklęcia"; toastUntil = Application::tickCount()+1500;
+          if(world->onLog) world->onLog("inventory: " + e.tmpl.name + " not taken into the hand, the spell " + e.tmpl.spell + " not learned");
           }
         else if(!world->heroCasting()) {
           magicSel = e.tmpl.name;
@@ -4302,6 +4306,9 @@ void Viewer::paintInventory(Painter& p) {
       button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
     if(e.tmpl.name=="It_Wisp")          // (ours) the wisp: let out / called back
       button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? "Schowaj" : "Wypuść",1313);
+    else if(e.tmpl.useType==15 && !tpRune)
+      // (ours) every rune (magic, summon, druid's transformation) can be taken into the hand here, as from the quick bar
+      button(vx+147,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
     else if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
       button(vx+147,vy+358,140,weapon==e.tmpl.name ? "Zdejmij" : "Załóż",1311);
     else if(isShield(e.tmpl))
