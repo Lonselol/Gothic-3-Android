@@ -11446,19 +11446,3 @@ std::string World::heroTownZone() const {
   return best<0 ? std::string() : ownerZones[size_t(best)].city;
   }
 
-// Fix 930 (replaces the lane of Fix 928/929, which did not work in the user's test): a circle around a point the user measured on the PC
-// (not from the DLL, which uses the zone polygon) - [nasze]. Montera: centre 16409 8225 20192, radius 1850 cm (the user: "about 18.5 m",
-// out to where the guards stand). The city whose circle the hero is in ("" none); `what` describes it
-std::string World::heroTownLane(float radius, std::string* what) const {
-  (void)radius;
-  struct Circle { const char* city; float x, y, z, r; };
-  static const Circle circles[] = { {"montera", 16409.f, 8225.f, 20192.f, 1850.f} };
-  for(const auto& c:circles) {
-    const float dx = heroAt.x-c.x, dz = heroAt.z-c.z, d = std::sqrt(dx*dx+dz*dz);
-    if(d<=c.r && std::fabs(heroAt.y-c.y)<=1500.f) {
-      if(what) *what = std::string("circle of ") + c.city + " (" + std::to_string(int(d)) + " cm from its centre, radius " + std::to_string(int(c.r)) + ")";
-      return c.city;
-      }
-    }
-  return {};
-  }

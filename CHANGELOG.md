@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 937: Usunięte koło Montery (Fix 930) i pas (Fix 928/929): nie są potrzebne, odkąd orkowie liczą się jako osoby (Fix 935) i strefa z plików gry
+  działa sama. Intruza wyznacza tylko wielokąt strefy miasta. Nie sprawdzone w grze.
 - Fix 936: Po wyjściu bohatera ze strefy miasta napastnicy z powodem 11 kończą atak od razu (`ZS_Attack_End`, powrót do rutyny), zamiast stać w
   `ZS_Attack_WaitForFlee` w zasięgu, dopóki bohater nie oddali się (Fix 919). W teście jeden ork został wtedy czerwono zaznaczony i obserwował bohatera.
   Nie sprawdzone w grze.
