@@ -2823,6 +2823,23 @@ void Viewer::menuAction(int a) {
           equipShield(shield==n ? std::string() : n);
         }
       }
+    else if(a==1316) {
+      // (Fix 991) a rune of teleport into the hand (or put away): the magic button casts it
+      if(invSel>=0 && size_t(invSel)<inventory.size() && world!=nullptr) {
+        const auto& e = inventory[size_t(invSel)];
+        if(magicSel==e.tmpl.name) {
+          magicSel.clear();
+          if(world->heroMagicActive() && !world->heroCasting()) world->heroMagicLeave("the rune put away",true);
+          }
+        else if(!world->heroCasting()) {
+          magicSel = e.tmpl.name;
+          if(world->heroArmed()) world->heroToggleWeapon();
+          world->heroRuneDraw(e.tmpl.name);
+          screen = Screen::Game;      // back to the game: the magic button
+          }
+        if(world->onLog) world->onLog("inventory: " + e.tmpl.name + (magicSel.empty() ? " put away" : " in the hand, cast with the magic button"));
+        }
+      }
     else if(a==1314) {
       if(invSel>=0 && size_t(invSel)<inventory.size())
         wearJewel(inventory[size_t(invSel)].tmpl.name);
@@ -4225,7 +4242,12 @@ void Viewer::paintInventory(Painter& p) {
       centred(fontItem,16,s,X(bx),X(bx+bw),Y(by+23),down ? goldC : light);
       menuItems.push_back({X(bx),Y(by),bw*S,34*S,action});
       };
-    button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
+    // (Fix 991, ours) a rune of teleport: no quick slot - taken into the hand here, cast with the magic button
+    const bool tpRune = e.tmpl.useType==15 && g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos;
+    if(tpRune)
+      button(vx,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
+    else
+      button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
     if(e.tmpl.name=="It_Wisp")          // (ours) the wisp: let out / called back
       button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? "Schowaj" : "Wypuść",1313);
     else if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
@@ -5734,12 +5756,14 @@ void Viewer::useQuick(int i) {
       // (Fix 973, [ours]) chosen here, cast with the magic button: the same slot again puts it away
       if(magicSel==name) {
         magicSel.clear();
+        if(world->heroMagicActive() && !world->heroCasting()) world->heroMagicLeave("the rune put away",true);
         log("-> put away (the magic button hidden)");
         }
       else {
         magicSel = name;
         toast = e.title; toastUntil = Application::tickCount()+1500;
-        log("-> PS_Magic: chosen, cast with the magic button");
+        if(!world->heroArmed() && !world->heroCasting()) world->heroRuneDraw(name);   // (Fix 991) in his hand at once
+        log("-> PS_Magic: chosen, in the hand, cast with the magic button");
         }
       return;
       }
@@ -9411,14 +9435,24 @@ void Viewer::zonesUpdate() {
   startPendingTalks();
   if(world==nullptr || !scriptDll || screen!=Screen::Game) return;
   const uint64_t now = Application::tickCount();
-  if(now<zonesAt) return;
-  zonesAt = now+500;
+  // (Fix 991) a round (every 500 ms) goes over several frames, at most 4 ms of a frame: after a teleport or a load
+  // the first asks of the infos of everyone near took 300-800 ms in one frame
+  if(zonesCursor==0) {
+    if(now<zonesAt) return;
+    zonesAt = now+500;
+    zonesAsked = zonesActed = 0;
+    zonesSteps0 = scriptDll->m.steps;
+    }
+  const auto sliceStart = std::chrono::steady_clock::now();
   world->ownerZonesOutside();                // once (Fix 622)
   const long z = world->heroSecuredZone(1);
   const auto* oz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-  int asked = 0, acted = 0;
-  const uint64_t s0 = scriptDll->m.steps;
-  for(size_t i=0; i<world->npcCount(); ++i) {
+  int& asked = zonesAsked;
+  int& acted = zonesActed;
+  const uint64_t s0 = zonesSteps0;
+  size_t i = zonesCursor;
+  for(; i<world->npcCount(); ++i) {
+    if(i>zonesCursor && std::chrono::steady_clock::now()-sliceStart>std::chrono::milliseconds(4)) break;
     if(!world->npcAlive(i) || world->npcHostile(i) || world->npcFleeing(i) || world->npcZoneReaction(i)!=0 ||
        world->npcPartyMember(i) || int(i)==world->talkNpc || world->npcAiMode(i)!=0) continue;
     const int sp = world->npcSpecies(i);
@@ -9453,6 +9487,8 @@ void Viewer::zonesUpdate() {
                      (scriptDll->missingInCall.empty() ? "" : "; engine functions missing: " + scriptDll->missingInCall));
       }
     }
+  if(i<world->npcCount()) { zonesCursor = i; startPendingTalks(); return; }   // the rest in the next frame
+  zonesCursor = 0;
   sayAttackReasons();
   startPendingTalks();
   // once a minute how much it costs

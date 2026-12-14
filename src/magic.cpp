@@ -367,6 +367,29 @@ void World::heroMagicEnter(const std::string& spell) {
                   "LastWeaponConfig 2, _AI_StandUp, AIMode 3, PS_Magic_Reload -> PS_Magic_Loop 0x1007a590");
   }
 
+// (Fix 991, ours) a rune chosen in the bag or on the bar: PS_Magic with it drawn into the right hand
+// (hero_stand_none_cast_p0_holdright_begin), the cast then by the magic button - as the game's drawing of a rune with its
+// key before the cast (PS_Magic 0x10079e20)
+void World::heroRuneDraw(const std::string& item) {
+  heroMagicEnter(item);
+  if(itemMeshName) {
+    const std::string mn = itemMeshName(item);
+    if(!mn.empty()) heroRuneMesh = mesh(mn);
+    }
+  if(heroRuneShown || heroRuneMesh==nullptr || !heroAnim) return;
+  heroRuneShown = true;
+  heroRuneHideLeft = 0;
+  auto it = heroCastClips.find("holdright");
+  if(it!=heroCastClips.end() && it->second.count("begin")) {
+    const int clip = it->second["begin"];
+    if(clip>=0 && size_t(clip)<heroAnim->motions.size()) {
+      auto& a = *heroAnim;
+      a.fightClip = clip; a.fightRate = 1.f; a.fightLoop = false; ++a.fightSeq; a.fightHold = 0;
+      }
+    }
+  if(onLog) onLog("magic: the rune " + item + " drawn into the right hand (HoldRight_Begin), cast with the magic button");
+  }
+
 void World::heroMagicLeave(const char* why, bool holster) {
   if(!heroMagic) return;
   heroMagic = false;

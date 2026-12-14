@@ -286,6 +286,9 @@ class Viewer final : public Tempest::Window {
     struct InfoAsked { uint64_t round = 0; bool important = false, comment = false; };
     std::unordered_map<size_t,InfoAsked> infoAsked;
     size_t                   infoQueries = 0, infoCached = 0;
+    size_t                   zonesCursor = 0;     // (Fix 991) the next person of the round of zonesUpdate
+    int                      zonesAsked = 0, zonesActed = 0;
+    uint64_t                 zonesSteps0 = 0;
     size_t                   pendingTalk = SIZE_MAX, pendingComment = SIZE_MAX;   // Fix 970: begun after zonesUpdate's round
     const InfoAsked&         infoOf(size_t npc);
     bool                     commentStart(size_t npc);

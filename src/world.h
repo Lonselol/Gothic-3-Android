@@ -357,6 +357,7 @@ class World {
     std::function<int(size_t)> npcAttackReason;
     void           heroMagicLeave(const char* why, bool holster = false);   // holster: play HoldRight_End, the rune goes after it
     bool           heroMagicActive() const { return heroMagic; }
+    void           heroRuneDraw(const std::string& item);   // (Fix 991) chosen: in the hand, cast by the magic button
     std::function<std::string(const std::string&)> itemMeshName;   // the mesh of an item template (the viewer's)
     void           heroMagicEvent(const char* what);   // "jump", "sneak" (PS_Magic_Jump / PS_Magic_Sneak)
     bool           heroStill = true;       // the player stands (OnSleep: footsteps only of one walking)

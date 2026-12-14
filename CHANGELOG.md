@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 991: Runy teleportu [nasze]: w torbie zamiast „Na pasek” przycisk „Do ręki” / „Schowaj” – bohater bierze runę do
+  prawej ręki (HoldRight_Begin, PS_Magic), a przycisk magii ją rzuca; wybór runy z paska też od razu daje ją do ręki.
+  Mniejsze przycięcia po teleporcie: runda `AssessActivePerception` (co 500 ms dla wszystkich w promieniu 20 m) idzie
+  przez kilka klatek, najwyżej 4 ms na klatkę – po teleporcie pierwsze pytania o rozmowy wszystkich naraz zajmowały
+  318–788 ms w jednej klatce.
 - Fix 990: Import z PC: 117 z 759 stosów bohatera (wśród nich umiejętności) nie było rozpoznanych. Szablon znaleziony
   tylko jako plik (jego GUID dalej w nagłówku niż czytają spisy przedmiotów i umiejętności) jest teraz czytany jako
   umiejętność albo przedmiot znany portowi; reszta trafia do logu z nazwą pliku szablonu albo „no template with it”.
