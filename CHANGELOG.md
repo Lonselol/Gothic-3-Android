@@ -12,6 +12,10 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 992: Ognik nie wlatuje w kamerę: jego miejsce przy bohaterze liczone było za plecami bohatera (jego kierunek), więc
+  przy chodzeniu po skosie (bohater odwraca się w stronę marszu, Fix 979) i do tyłu ognik trafiał tuż przed obiektyw
+  i kilkucentymetrowa kropka zasłaniała ekran (migała). Teraz leci przy ramieniu tak, jak widzi go kamera, i nigdy
+  bliżej niż 1,5 m od niej.
 - Fix 991: Runy teleportu [nasze]: w torbie zamiast „Na pasek” przycisk „Do ręki” / „Schowaj” – bohater bierze runę do
   prawej ręki (HoldRight_Begin, PS_Magic), a przycisk magii ją rzuca; wybór runy z paska też od razu daje ją do ręki.
   Mniejsze przycięcia po teleporcie: runda `AssessActivePerception` (co 500 ms dla wszystkich w promieniu 20 m) idzie

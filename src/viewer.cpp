@@ -3073,8 +3073,10 @@ void Viewer::wispUpdate(float dt) {
     if(w.shown) { for(auto id:w.fx) world->stopParticles(id); w = Wisp{}; }
     return;
     }
-  const Float3 follow{heroPos.x-std::sin(heroYaw)*90.f+std::cos(heroYaw)*60.f,heroPos.y+175.f,
-                      heroPos.z-std::cos(heroYaw)*90.f-std::sin(heroYaw)*60.f};
+  // (Fix 992) beside his shoulder as the camera sees him (its yaw, not his): behind his back by his own yaw it flew
+  // into the camera when he turned to the way at an angle or walked back - a dot a few cm from the lens filled the screen
+  const Float3 follow{heroPos.x+std::sin(yaw)*20.f+std::cos(yaw)*70.f,heroPos.y+160.f,
+                      heroPos.z+std::cos(yaw)*20.f-std::sin(yaw)*70.f};
   if(!w.shown) {
     w.shown = true; w.pos = follow; w.kind = 0;
     // (Fix 977) a small dot, not the whole effect of the light spell (it filled the screen)
@@ -3112,7 +3114,14 @@ void Viewer::wispUpdate(float dt) {
   const float speed = w.kind==0 ? 900.f : 2800.f;   // to the loot (Fix 985: 2800, was 700, then 1400)
   if(dist>1.f) w.pos = w.pos+d*(std::min(dist,speed*dt)/dist);
   if(w.kind==0 && dist>3000.f) w.pos = follow;                  // left far behind (a teleport): at his shoulder again
-  for(auto id:w.fx) world->moveParticles(id,w.pos);
+  // never nearer the camera than 1.5 m (on its way to the loot past the camera)
+  Float3 shown = w.pos;
+  {
+    const Float3 c = shown-camPos;
+    const float d = c.length();
+    if(d<150.f) shown = camPos + (d>1.f ? c*(1.f/d) : forward())*150.f;
+  }
+  for(auto id:w.fx) world->moveParticles(id,shown);
   if(w.kind!=0 && dist<40.f) {
     if(w.kind==1) {
       // there: the item again by its place (the lists of the cells change as things are taken)
