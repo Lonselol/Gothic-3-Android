@@ -4613,6 +4613,28 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   // the head with the bones of the face (the same meshes) when it is there: it can talk
   std::string headFile = e.head.empty() ? std::string() : fileOf(e.head);
   std::string headAnim = e.headAnim;
+  // (Fix 1014) the animated head of the record with another number than the head (G3_Head_Hero_Myrtana_05 with
+  // G3_Head_Hero_Myrtana_Animated_01: every common hero head came with _01) gave the face picture of head 05
+  // (Head_Hero_05_S18) on the shape of head 01 - the nose, mouth and brows of the picture beside those of the mesh.
+  // The animated head of the head's own number when there is one
+  auto numberOf = [](const std::string& fxa) {
+    const std::string h = fxa.size()>4 ? fxa.substr(0,fxa.size()-4) : fxa;
+    const auto last = h.rfind('_');
+    return last==std::string::npos ? std::string() : h.substr(last);
+    };
+  if(!e.head.empty() && !headAnim.empty() && numberOf(headAnim)!=numberOf(e.head)) {
+    const std::string h = e.head.substr(0,e.head.size()-4);
+    const auto last = h.rfind('_'), prev = last==std::string::npos ? std::string::npos : h.rfind('_',last-1);
+    if(prev!=std::string::npos) {
+      const std::string own = h.substr(0,prev) + "_Animated" + h.substr(last);
+      if(vfs.exists(g3::lowerName(own) + ".xact")) {
+        if(onLog && headNumberLogged.insert(g3::lowerName(e.headAnim)+"|"+g3::lowerName(own)).second)
+          onLog("head: " + e.head + " with the animated head " + e.headAnim + " of another number - " + own + " used (its face picture " +
+                e.headVariant + ", Fix 1014)");
+        headAnim = own + ".fxa";
+        }
+      }
+    }
   if(!e.head.empty() && (headAnim.empty() || !vfs.exists(fileOf(headAnim)))) {
     // not among the slots: by the name of the head, G3_Head_Fat_Myrtana_02 -> G3_Head_Fat_Animated_02,
     // G3_Head_Hero_Gorn_01 -> G3_Head_Hero_Gorn_Animated_01
