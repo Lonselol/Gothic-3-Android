@@ -103,6 +103,12 @@ class Dialogs {
 
     // an info the person begins by itself (type 1 or 2), or nullptr
     const g3::Info*              important(const std::string& owner, const State& st, const ItemCount& items) const;
+    // gCInfoManager_PS::HasImportantInfo (Game.dll 0x101ce8a0): an open info of gEInfoType 1 Important, unless an open
+    // one of type 0 Refuse (not NothingToSay 50, not of PC_Hero) is there too
+    bool                         hasImportantInfo(const std::string& owner, const State& st, const ItemCount& items) const;
+    // gCInfoManager_PS::StartComment's pick (0x101cdcd0) / HasCommentInfo (0x101ceb20, false when HasImportantInfo): the
+    // first open info of type 5 Comment of the person
+    const g3::Info*              commentInfo(const std::string& owner, const State& st, const ItemCount& items) const;
     // the choices of the player (type 3 and 4) in their order
     std::vector<const g3::Info*> choices(const std::string& owner, const State& st, const ItemCount& items,
                                         bool testTrade = false, const std::function<std::string(const std::string&)>& localize = {}) const;

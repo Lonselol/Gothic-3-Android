@@ -872,14 +872,25 @@ void ScriptDll::bindEngine() {
   // --- PSParty ---
   M.bind("?GetPartyLeader@PSParty@@QBE?AVEntity@@XZ", [this](Machine& c) {
     size_t n;
-    const bool f = isNpc(entityOf(c.self()),n) && host.followsHero && host.followsHero(n);
-    fillEntity(c.arg(0),f ? kHero : kNone);
+    const bool npc = isNpc(entityOf(c.self()),n);
+    const bool f = npc && host.followsHero && host.followsHero(n);
+    // a person led by another person (gCParty_PS of the world file, Npc::leader)
+    const long l = npc && !f && host.npcLeader ? host.npcLeader(n) : -1;
+    fillEntity(c.arg(0),f ? kHero : l>=0 ? npcHandle(size_t(l)) : kNone);
     c.ret(c.arg(0));
     });
   // SetPartyLeader(Entity): the Entity by value on the stack (0xa8 bytes; its first dword the handle)
   M.bind("?SetPartyLeader@PSParty@@QAE_NVEntity@@@Z", [this](Machine& c) {
     size_t n;
     const uint32_t leader = c.arg(0);
+    size_t ln = 0;
+    if(isNpc(entityOf(c.self()),n) && isNpc(leader,ln) && host.setNpcLeader) {
+      // another person as the leader (MagicTameAnimal 0x10054e70, Kill 0x1001bc30: the first member leads the rest)
+      change("SetPartyLeader " + (host.name ? host.name(n) : std::to_string(n)) + " -> " + (host.name ? host.name(ln) : std::to_string(ln)));
+      if(!dry) host.setNpcLeader(n,long(ln));
+      c.ret(1);
+      return;
+      }
     if(!isNpc(entityOf(c.self()),n) || (leader!=kNone && leader!=kHero)) {
       if(host.log) host.log("scriptdll: SetPartyLeader: unsupported member or leader " + hex(leader));
       c.ret(0);
@@ -894,6 +905,7 @@ void ScriptDll::bindEngine() {
     change(std::string(leader==kHero ? "joins the party: " : "leaves the party: ") +
            (host.name ? host.name(n) : std::to_string(n)));
     if(!dry) set(n);
+    if(!dry && leader==kNone && host.setNpcLeader) host.setNpcLeader(n,-1);
     c.ret(1);
     });
   M.bind("??4PropertyPartyMemberType@PSParty@@QAEAAV01@ABW4gEPartyMemberType@@@Z", [](Machine& c) { c.ret(c.self()); });
@@ -1080,8 +1092,11 @@ void ScriptDll::bindEngine() {
     });
   M.bind("?GetMembers@PSParty@@QBE?AV?$bTValArray@PAVeCEntity@@@@_N@Z", [this](Machine& c) {
     std::vector<uint32_t> hs;
+    size_t ln = 0;
     if(entityOf(c.self())==kHero && host.partyMembers)
       for(size_t n:host.partyMembers()) hs.push_back(npcHandle(n));
+    else if(isNpc(entityOf(c.self()),ln) && host.npcLeader && host.npcCount)
+      for(size_t n=0; n<host.npcCount(); ++n) if(n!=ln && host.npcLeader(n)==long(ln)) hs.push_back(npcHandle(n));
     // (a bTValArray of eCEntity*: here the handles themselves, which every wrapper of an Entity takes)
     const uint32_t out = c.arg(0);
     const uint32_t data = hs.empty() ? 0 : m.heapAlloc(uint32_t(hs.size())*4);
@@ -1829,12 +1844,21 @@ void ScriptDll::bindEngine() {
     newStr(c.arg(0),host.currentState ? host.currentState(h) : std::string());
     c.ret(c.arg(0));
     });
-  // the talks: the port starts the important ones and the comments itself (Viewer::guardsUpdate, its talks) - no
-  // important info and no comment here, StartComment only written down
-  M.bind("?HasImportantInfo@Entity@@QBE_NABV1@@Z", [](Machine& c) { c.ret(0); });
-  M.bind("?HasCommentInfo@Entity@@QBE_NABV1@@Z",   [](Machine& c) { c.ret(0); });
+  // the talks (Script.dll Entity:: -> gCInfoManager_PS of Game.dll): the infos of the person towards the player -
+  // HasImportantInfo (0x101ce8a0), HasCommentInfo (0x101ceb20), StartComment (0x101cdcd0); towards another person
+  // (not the player) none: the infos are the player's talks
+  M.bind("?HasImportantInfo@Entity@@QBE_NABV1@@Z", [this,self](Machine& c) {
+    size_t n = 0;
+    c.ret(entityOf(c.arg(0))==kHero && isNpc(self(c),n) && host.hasImportantInfo && host.hasImportantInfo(n) ? 1 : 0);
+    });
+  M.bind("?HasCommentInfo@Entity@@QBE_NABV1@@Z", [this,self](Machine& c) {
+    size_t n = 0;
+    c.ret(entityOf(c.arg(0))==kHero && isNpc(self(c),n) && host.hasCommentInfo && host.hasCommentInfo(n) ? 1 : 0);
+    });
   M.bind("?StartComment@Entity@@QAEXABV1@@Z", [this,self](Machine& c) {
+    size_t n = 0;
     change("StartComment " + who(self(c)) + " " + who(entityOf(c.arg(0))));
+    if(!dry && entityOf(c.arg(0))==kHero && isNpc(self(c),n) && host.startComment) host.startComment(n);
     });
 
   // --- seeing (eCEntity::IsInFOV, IsFreeLOS of Engine.dll) ---

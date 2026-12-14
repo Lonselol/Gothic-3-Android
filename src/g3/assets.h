@@ -120,6 +120,9 @@ struct NpcEntry {
   std::optional<std::string> state, lastTask;
   std::optional<int> aiMode, alignment, species, attitude, lastPlayerCrime;
   std::optional<std::string> enclave, partyLeader;
+  // its own ID (eCEntity::ReadV63: u16 version 0x1f..0x53, u16 1, the GUID; its matrices 24..56 bytes after it, as
+  // findEntities takes the own ID): what PartyLeaderEntity of the others refers to; "" not found
+  std::string guid;
   std::optional<int> partyMemberType;
   std::optional<bool> partyWaiting;
   // gCNavigation_PS RoutineNames: the names of its routines (Start, Reddock, Gotha_Prison ...); the arrays of the

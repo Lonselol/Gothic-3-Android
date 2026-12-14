@@ -118,6 +118,15 @@ class ScriptDll {
       std::function<bool()>                   heroTransformed; // PSNpc::IsTransformed of the hero (an animal form or the ghost)
       std::function<int(size_t)>              npcSpecies;      // gESpecies (-1 not known)
       std::function<bool(const std::string&)> gameEvent;       // SetGameEvent of the infos (the known events)
+      // gCInfoManager_PS (Game.dll): HasImportantInfo 0x101ce8a0, HasCommentInfo 0x101ceb20 of a person towards the
+      // player, StartComment 0x101cdcd0 (true: a comment began)
+      std::function<bool(size_t)>             hasImportantInfo;
+      std::function<bool(size_t)>             hasCommentInfo;
+      std::function<bool(size_t)>             startComment;
+      // gCParty_PS of the people among themselves (Npc::leader): the leader of a person (-1 none), set it (-1 None)
+      std::function<long(size_t)>             npcLeader;
+      std::function<void(size_t, long)>       setNpcLeader;
+      std::function<size_t()>                 npcCount;
       // towns (PSEnclave): where, gEEnclaveStatus (0 Routine, 1 Attack, 2 Flee), gEPoliticalAlignment, Switched
       std::function<bool(const std::string&, V3&)> enclavePos;
       std::function<int(const std::string&)>  enclaveStatus;

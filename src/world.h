@@ -265,6 +265,12 @@ class World {
     // a creature whose callback is not AssessActivePerception: eating a body (OnEatBody_Perception) or lying at its
     // sleeping point (ZS_AnimalSleep: OnAnimalSleep, World::creatureStep)
     bool           npcEating(size_t i) const { return i<npcs.size() && (npcs[i].life==5 || npcs[i].life==6 || npcs[i].life==8); }
+    long           npcLeader(size_t i) const { return i<npcs.size() ? npcs[i].leader : -1; }
+    void           setNpcLeader(size_t i, long l) {
+      if(i>=npcs.size()) return;
+      npcs[i].leader = l>=0 && size_t(l)<npcs.size() ? l : -1; npcs[i].partyStage = 0;
+      if(onLog) onLog("party: " + npcs[i].e.name + " SetPartyLeader " + (npcs[i].leader>=0 ? npcs[size_t(npcs[i].leader)].e.name : std::string("None")));
+      }
     bool           npcCreature(size_t i) const { return i<npcs.size() && !npcs[i].e.kind.empty() && npcs[i].e.kind!="orc"; }
     // ZS_EatBody (set by AssessActivePerception's slot 9): the creature goes to the body and eats
     void           npcEatBody(size_t i, size_t body);
@@ -1332,6 +1338,15 @@ class World {
       int                                   summonOwner = -1;   // the person that cast it (-1 the hero)
       bool                                  summoned = false;   // spawned by a spell: PSParty PartyMemberType 5 (Summoned)
       bool                                  controlled = false; // MagicWordOfControl / MagicTameAnimal: PartyMemberType 4 (Controlled)
+      // dismissed (0x10054770: PartyLeader none, ContinueRoutine) but still PartyMemberType 4 until it is on its
+      // destination: HandleControlledReturnHome (0x10042bc0, called by EndGoto) sets it to 0 there
+      bool                                  controlledHome = false;
+      // gCParty_PS PartyLeaderEntity of the world file resolved to an index of npcs (-1 none; itself: it leads its
+      // party): ZS_TravelToDestination (leader = itself), ZS_FollowNPC (PartyMemberType 4 led by a person, not the
+      // player) - SelectRoutineTask 0x100a9440; partyStage/partyT the state of those
+      long                                  leader = -1;
+      int                                   partyStage = 0;
+      float                                 partyT = 0;
       int                                   cls = -1;           // gEClass of its template (1 Mage)
       int                                   spellFoe = -1;      // MagicBloodlust: the person it must fight (ZS_Attack towards it)
       bool                                  ragdollDead = false; // the task ZS_RagDollDead was set on it (a dismissed summoned creature)
@@ -2035,6 +2050,10 @@ class World {
     // the points of the routines of the creatures (gCNavigation_PS of their world file), read once behind the
     // loading screen (World::warmUp): the towns' resolvePlaces looked up only the people of the towns
     void                              readCreaturePlaces();
+    void                              controlledReturnHome(Npc& n, const char* where);
+    // the parties of the people of the world file (PartyLeaderEntity -> Npc::leader), and their states
+    void                              resolveParties();
+    bool                              partyStep(Npc& n, float dt, bool near);
     bool                              creaturePlacesRead_ = false;
     int                               creatureMotion(const Npc& n, const char* act) const;
     static void                       workTools(const std::string& task, const std::string& sub, const char*& left, const char*& right);

@@ -1222,6 +1222,8 @@ void Viewer::render() {
     updateSounds((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f);
     if(screen==Screen::Dialog)
       talkUpdate(dt);
+    else if(screen==Screen::Game && comment.info!=nullptr)
+      commentUpdate(dt);
     updateBookSpeech(std::clamp(float(frameMs)/1000.f,0.f,0.1f));
     // one hour of the game per real minute (faster with the whole game when fast-forwarded)
     // (PS_DuskToDawn: PSClock::SetFactor; with the time of day stopped in the settings it still runs for that spell)
@@ -5167,6 +5169,22 @@ bool Viewer::castTeleport(size_t at) {
   teleportAt = Application::tickCount();
   auto& e = inventory[at];
   const std::string nm = e.tmpl.name, low = g3::lowerName(nm);
+  const bool scroll = low.find("scroll")!=std::string::npos;
+  const std::string title = e.title;
+  if(!magicTeleport(e.tmpl,title,"rune or scroll"))
+    return true;
+  if(scroll && --e.count<=0) {
+    inventory.erase(inventory.begin()+long(at));
+    for(auto& q:quick) if(q==nm) q.clear();
+    }
+  return true;
+  }
+
+// MagicTeleport (0x100573d0) of the spell of an item template: the place, the party staying, the hero there. False:
+// the place is not in the world files (a message on the screen)
+bool Viewer::magicTeleport(const g3::ItemTemplate& tmpl, const std::string& title, const char* by) {
+  const std::string nm = tmpl.name;
+  struct { const g3::ItemTemplate& tmpl; std::string title; } e{tmpl,title};
   // the spell of the item (gCInteraction_PS Spell -> its template): its name gives the place, as MagicTeleport does
   // (the item's own name does not always: the rune a test called "Ardea" was It_Teleport_AlShedim by its name)
   const std::string spell = world->templateNameByGuid(e.tmpl.spell,"teleport");
@@ -5179,19 +5197,13 @@ bool Viewer::castTeleport(size_t at) {
   bool ok = !place.empty() && world->entityPos(place,key.empty() ? std::string("teleport") : key,p);
   // (also its name in another spelling: TP_<Place>, <Place>_Teleport)
   if(!ok && !key.empty()) ok = world->entityPos(place.substr(place.find('_')+1)+"_Teleport",key,p);
-  if(world->onLog) world->onLog("teleport: " + nm + " (spell " + (spell.empty() ? (e.tmpl.spell.empty() ? std::string("none in the template") :
+  if(world->onLog) world->onLog(std::string("teleport (") + by + "): " + nm + " (spell " + (spell.empty() ? (e.tmpl.spell.empty() ? std::string("none in the template") :
                                 "template " + e.tmpl.spell + " not found") : spell) + ") -> " + place + (ok ? " at " + std::to_string(int(p.x)) + "," + std::to_string(int(p.y)) + "," +
                                 std::to_string(int(p.z)) : std::string(": the place not found in the world files")));
   if(!ok) {
     toast = e.title + ": nie znaleziono celu teleportu";
     toastUntil = Application::tickCount()+2500;
-    return true;
-    }
-  const bool scroll = low.find("scroll")!=std::string::npos;
-  const std::string title = e.title;
-  if(scroll && --e.count<=0) {
-    inventory.erase(inventory.begin()+long(at));
-    for(auto& q:quick) if(q==nm) q.clear();
+    return false;
     }
   toast = title;
   toastUntil = Application::tickCount()+2000;
@@ -8098,8 +8110,41 @@ void Viewer::scriptSelfTest() {
     };
   // SetTask: carried out only while a theft or a murder is judged (the other scripts still only report theirs). ZS_Attack:
   // the person turns against the hero; ZS_Flee: not in the port yet (logged)
+  // gCInfoManager_PS: the infos of the person (the conditions asked for it: its place, guardContext)
+  host.hasImportantInfo = [this](size_t n) {
+    if(world==nullptr || n>=world->npcCount() || screen!=Screen::Game) return false;
+    const std::string who = world->npcEntity(n);
+    talkState.place = world->cityAt(world->npcPos(n));
+    guardContext(n,who);
+    auto items = [this](const std::string& x) { return itemCount(x); };
+    return world->dialogs().hasImportantInfo(who,talkState,items);
+    };
+  host.hasCommentInfo = [this](size_t n) {
+    if(world==nullptr || n>=world->npcCount() || screen!=Screen::Game || comment.info!=nullptr) return false;
+    const std::string who = world->npcEntity(n);
+    talkState.place = world->cityAt(world->npcPos(n));
+    guardContext(n,who);
+    auto items = [this](const std::string& x) { return itemCount(x); };
+    const auto& D = world->dialogs();
+    return !D.hasImportantInfo(who,talkState,items) && D.commentInfo(who,talkState,items)!=nullptr;
+    };
+  host.startComment = [this](size_t n) { return commentStart(n); };
+  host.npcLeader    = [this](size_t n) { return world ? world->npcLeader(n) : -1L; };
+  host.setNpcLeader = [this](size_t n, long l) { if(world) world->setNpcLeader(n,l); };
+  host.npcCount     = [this]() { return world ? world->npcCount() : size_t(0); };
   host.setTask       = [this,log](size_t n, const std::string& task) {
     if(!scriptActs) return;
+    // ZS_Talk (0x10024ff0, set by AssessTalk 0x10030d50 when HasImportantInfo: the person and the player both):
+    // PSInfoManager::Start at once - gCInfoManager_PS::StartInfoManager opens the talk where they stand
+    if(task=="ZS_Talk") {
+      if(screen==Screen::Game && world->npcAlive(n)) {
+        log("scriptdll: " + world->npcEntity(n) + " ZS_Talk (AssessTalk 0x10030d50, HasImportantInfo): StartInfoManager with the player at " +
+            std::to_string(int(std::sqrt(std::pow(world->npcPos(n).x-heroPos.x,2.f)+std::pow(world->npcPos(n).z-heroPos.z,2.f)))) + " cm");
+        comment = Comment{};
+        talkBegin(n,world->npcTitle(n));
+        }
+      return;
+      }
     // ZS_EatBody (AssessActivePerception's slot 9: a body of one it is the predator of, SetCurrentTarget /
     // SetAlternativeTarget = the body): the creature goes there and eats
     if(task=="ZS_EatBody" && scriptDll) {
@@ -10967,6 +11012,7 @@ void Viewer::dialogCamera(float dt) {
   }
 
 void Viewer::talkEnd() {
+  const g3::ItemTemplate* leeTeleport = nullptr;     // ZS_Lee_Teleport: the cast once the talk is closed
   flushQuestLog();
   if(world!=nullptr)
     world->npcSpeak(talk.npc,{});
@@ -10987,6 +11033,26 @@ void Viewer::talkEnd() {
       const int h = (gameDay-1)*24 + int(std::floor(hour));
       talkState.nums["enddialog."+g3::lowerName(talk.owner)] = h;
       if(world->onLog) world->onLog("talk: " + talk.owner + " EndDialogTimestamp = " + std::to_string(h) + " h (ZS_Talk_Loop, CanAttack)");
+      // then (ZS_Talk_Loop, the same branch): Lee with the game event LEE_TELEPORT - it is cleared and Lee goes to
+      // ZS_Lee_Teleport (0x10025c00: _AI_StandUp, _AI_HoldItems It_Teleport_VangardTempel, _AI_Cast of it - its
+      // FuncOnTargetHit MagicTeleport sends the player to the temple of Vengard -, ContinueRoutine); one with a guard
+      // point not Inactive (0x10010e20) or whose last task was ZS_Sleep / ZS_ObserveSuspect -> ZS_ObserveSuspect; the
+      // rest ContinueRoutine
+      std::string ev;
+      for(auto& k:talkState.known) if(g3::lowerName(k)=="lee_teleport") ev = k;
+      const std::string task = world->npcTask(talk.npc);
+      if(g3::lowerName(talk.owner)=="lee" && !ev.empty()) {
+        talkState.known.erase(ev);
+        if(world->onLog) world->onLog("talk: Lee ZS_Talk_Loop: LEE_TELEPORT set - ClearGameEvent, ZS_Lee_Teleport (0x10025c00): _AI_Cast "
+                                      "It_Teleport_VangardTempel, MagicTeleport of the player");
+        if((leeTeleport = world->findItemTemplate("It_Teleport_VangardTempel"))==nullptr && world->onLog) world->onLog("talk: ZS_Lee_Teleport: no template It_Teleport_VangardTempel - not carried out");
+        }
+      else if((world->npcHasGuardPoint(talk.npc) && world->npcGuardStatus(talk.npc)!=3) ||
+              task.rfind("ZS_Sleep",0)==0 || task.rfind("ZS_ObserveSuspect",0)==0) {
+        world->npcZoneReact(talk.npc,1);
+        if(world->onLog) world->onLog("talk: " + talk.owner + " ZS_Talk_Loop: ZS_ObserveSuspect (" +
+                                      (world->npcHasGuardPoint(talk.npc) ? std::string("guard point, not Inactive: 0x10010e20") : "last task " + task) + ")");
+        }
       }
     }
   // the camera goes back behind the hero
@@ -10999,6 +11065,74 @@ void Viewer::talkEnd() {
   talk.svm.clear(); talk.endNow = talk.waitTrade = talk.endAfterTrade = false;
   screen        = Screen::Game;
   focus         = World::Focus{};
+  if(leeTeleport!=nullptr) magicTeleport(*leeTeleport,leeTeleport->name,"ZS_Lee_Teleport");
+  }
+
+bool Viewer::commentStart(size_t npc) {
+  if(world==nullptr || npc>=world->npcCount() || comment.info!=nullptr || screen!=Screen::Game) return false;
+  const std::string who = world->npcEntity(npc);
+  talkState.place = world->cityAt(world->npcPos(npc));
+  guardContext(npc,who);
+  auto items = [this](const std::string& x) { return itemCount(x); };
+  const g3::Info* in = world->dialogs().commentInfo(who,talkState,items);
+  if(in==nullptr) return false;
+  comment = Comment{};
+  comment.npc = npc; comment.info = in;
+  if(world->onLog) world->onLog("comment: " + who + " StartComment (Game.dll 0x101cdcd0): " + in->name + " (gEInfoType 5, condition " +
+                                std::to_string(in->cond) + ", " + std::to_string(in->lines.size()) + " lines)");
+  return true;
+  }
+
+// The lines of the comment one after another: Say - its voice (INFO_..._<language>.ogg) and the mouth of the speaker,
+// as long as the voice (else by the length of its text); other commands as in a talk (scriptCommand). The text is
+// not shown ([ours]: where the game prints a comment was not read). At its end the info is told (OnEndInfo)
+void Viewer::commentUpdate(float dt) {
+  auto& c = comment;
+  if(world==nullptr || c.info==nullptr) return;
+  const bool alive = c.npc<world->npcCount() && world->npcAlive(c.npc);
+  c.t += dt;
+  const bool voiced = !c.voice.isEmpty();
+  if(c.dur>0.f && alive && ((voiced && !(c.voice.isFinished() && c.t>0.4f)) || (!voiced && c.t<c.dur))) return;
+  if(c.npc<world->npcCount()) world->npcSpeak(c.npc,{});
+  c.dur = 0; c.t = 0; c.voice = SoundEffect();
+  const auto& in = *c.info;
+  while(alive && c.line<in.lines.size()) {
+    const auto& l = in.lines[c.line++];
+    const std::string cmd = g3::lowerName(l.command);
+    if(cmd=="say" || cmd=="saysvm") {
+      const std::string txt = l.text.empty() ? std::string() : world->gameText(l.text);
+      if(txt.empty()) continue;
+      c.dur = std::clamp(float(txt.size())*0.065f,1.8f,9.f);
+      if(sound && g3::lowerName(l.text).rfind("info_",0)==0) {
+        const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".ogg";
+        for(auto& f:world->findFiles(want)) {
+          if(!f.ends_with(want)) continue;
+          try {
+            auto data = world->readFile(f);
+            if(!data.empty()) { MemReader rd(data.data(),data.size()); Sound snd(rd); c.voice = sound->load(snd); }
+            }
+          catch(const std::exception& e) { if(world->onLog) world->onLog("voice " + f + ": " + e.what()); }
+          break;
+          }
+        }
+      if(g3::lowerName(l.entity1)!="player") {
+        std::vector<std::pair<float,int>> keys;
+        if(g3::lowerName(l.text).rfind("info_",0)==0) {
+          const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".xlip";
+          for(auto& f:world->findFiles(want)) if(f.ends_with(want)) { keys = g3::loadLipSync(world->readFile(f)); break; }
+          }
+        world->npcSpeak(c.npc,std::move(keys));
+        }
+      if(!c.voice.isEmpty()) c.voice.play();
+      if(world->onLog) world->onLog("comment: " + world->npcEntity(c.npc) + " says " + l.text + (c.voice.isEmpty() ? " (no voice file)" : ""));
+      return;
+      }
+    if(cmd=="description" || cmd=="showsubtitle") continue;
+    scriptCommand(l);
+    }
+  if(world->onLog) world->onLog("comment: " + in.name + (alive ? " told" : " broken off (the person is gone)"));
+  if(alive) Dialogs::told(in,talkState);
+  c = Comment{};
   }
 
 void Viewer::talkUpdate(float dt) {

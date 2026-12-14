@@ -12,6 +12,21 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 961: Rozmowy: `HasImportantInfo`, `HasCommentInfo` i `StartComment` działają według `gCInfoManager_PS` z `Game.dll`
+  (wcześniej zawsze „nie”). Postać z otwartą ważną informacją zaczyna rozmowę z bohaterem z percepcji (do 20 m, `ZS_Talk`),
+  a postać z komentarzem do 7 m mówi go w świecie bez okna rozmowy (głos, usta, polecenia). Tekst komentarza nie jest
+  wyświetlany.
+- Fix 960: Drużyny postaci: port czyta własne ID encji postaci i rozwiązuje `PartyLeaderEntity`. Postać prowadząca samą
+  siebie idzie do celu (`ZS_TravelToDestination`, 5 s czekania, potem rutyna), kontrolowany (typ 4) prowadzony przez
+  postać idzie za nią (`ZS_FollowNPC`, odstęp (miejsce + 3) × 150 cm). Śmierć przywódcy przekazuje drużynę jak `Kill`.
+  Interpreter zna przywódców między postaciami.
+- Fix 959: Odprawiony kontrolowany zostaje typem 4, dopóki nie dojdzie do swojego miejsca (`HandleControlledReturnHome`),
+  i wraca do rutyny (wcześniej typ 0 od razu, stał w miejscu).
+- Fix 958: Koniec rozmowy jak `ZS_Talk_Loop`: Lee z wydarzeniem `LEE_TELEPORT` teleportuje bohatera do świątyni w Vengardzie
+  (`ZS_Lee_Teleport`), strażnik z punktem straży i postać obudzona ze snu przechodzą w `ZS_ObserveSuspect`.
+- Fix 957: `ZS_CarryStones`: kamień w ręce tylko w drodze do punktu 66 (DropStone), do 65 (TakeStone) postać idzie z pustymi
+  rękami, jak w DLL. Sprawdzone też: `CanThreaten`, `CanEatGround`, `ZS_NavEval`, `ZS_Herd`, `ZS_Goblin_*` nie są wołane w
+  grze – bez zmian w porcie.
 - Fix 956: Księga zaklęć: pokazuje wszystkie zaklęcia bohatera (jak na PC), a nie tylko wyuczone – `InventoryAssureStartupItems` daje wszystkie
   stosy zaklęć jako niewyuczone, a księga na PC pokazuje je z ikonami. Wcześniej port filtrował po `G3A_Skill_*`, więc przy nowej grze księga była
   pusta (same ciemne pola bez ikon). Użycie runy nadal wymaga wyuczenia (`HasLearnedSpell`). Kompiluje się, w grze nie sprawdzone.

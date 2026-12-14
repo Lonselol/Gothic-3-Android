@@ -792,6 +792,17 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
       if(s0>=2) std::memcpy(&x,d.data()+s0-2,2);
       if(x<S.size()) e.name = S[x];
     }
+    for(size_t o=s0>=56 ? s0-56 : 4; o+24<=s0 && o>=4; ++o) {
+      uint16_t nv = 0, ev = 0;
+      std::memcpy(&nv,d.data()+o-2,2);
+      std::memcpy(&ev,d.data()+o-4,2);
+      if(nv!=1 || ev<0x1f || ev>0x53) continue;
+      static const char* hx = "0123456789abcdef";
+      std::string g;
+      for(int b=0; b<16; ++b) { const uint8_t v = d[o+size_t(b)]; g += hx[v>>4]; g += hx[v&15]; }
+      if(g!=std::string(32,'0')) e.guid = g;
+      break;
+      }
     // its places of the day: u8 1, u32 count, count GUIDs after the name of the property, its type, u16, u32 size
     {
       static const char* names[3] = {"WorkingPoints","RelaxingPoints","SleepingPoints"};

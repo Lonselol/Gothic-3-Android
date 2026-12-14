@@ -200,6 +200,7 @@ class Viewer final : public Tempest::Window {
     bool                     useItem(size_t at);   // eat, drink (Alchemy: its ModAttrib); one less in the bag
     uint64_t                 teleportAt = 0;
     bool                     castTeleport(size_t at);   // a rune or scroll of teleport (MagicTeleport of Script_Game.dll)
+    bool                     magicTeleport(const g3::ItemTemplate& tmpl, const std::string& title, const char* by);
     // saved games: 5 slots in <app folder>/saves/slot<N>.sav (text)
     static constexpr int     kSlots = 5;
     std::string              slotFile(int i) const;
@@ -267,6 +268,13 @@ class Viewer final : public Tempest::Window {
     int                      guardAttackReason() const;  // GetGuardAttackReason (0x1003d050) from them
     void                     talkAssessTarget(size_t npc, int reason, bool notify, const std::string& why);
     void                     dialogCamera(float dt);
+    // gCInfoManager_PS::StartComment (Game.dll 0x101cdcd0): the person tells its first open Comment info (type 5) to
+    // the player in the world - no window of a talk (its flag +0x1e): its lines (voice and mouth), its commands, told
+    struct Comment { size_t npc = SIZE_MAX; const g3::Info* info = nullptr; size_t line = 0; float t = 0, dur = 0;
+                     Tempest::SoundEffect voice; };
+    Comment                  comment;
+    bool                     commentStart(size_t npc);
+    void                     commentUpdate(float dt);
     void                     talkBegin(size_t npc, const std::string& title);
     void                     talkBegin(size_t npc, const std::string& title, const std::string& objOwner, const Float3& objPos,
                                       const g3::Info* guardWarning = nullptr);

@@ -113,14 +113,11 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   rutyna; akcje parady 20 / 21 według siły ciosu (24 odczytane).
 - **[brak] Rutyny z DLL (reszta po Fix 820–827):**
   - `ZS_Guard_Loop`: broń z szablonu `FUN_1000b120`, akcja 122;
-  - `ZS_FollowNPC`, `ZS_NavEval`, `ZS_Talk_Loop`, `Lee_Teleport`;
-  - Guide i `TravelToDestination_Loop`, `HandleControlledReturnHome`;
-  - `CanThreaten` / `CanEatGround` w rutynach;
-  - `ZS_CarryStones` (65/66);
-  - percepcja między NPC, `HasImportantInfo` / `HasCommentInfo` / `StartComment`.
-
-  Fix 949–949 sprawdzone tylko z opisu w `docs/walka.md`: w tej sesji nie było DLL, więc stanów z listy wyżej (warunki,
-  stałe, kolejność wywołań) nie dało się potwierdzić. Do następnej paczki potrzebne `Script_Game.dll` i `Game.dll`.
+  - percepcja wobec innych postaci (ofiara, wróg, ucieczka) poza czarami – walka portu wiąże wrogość z bohaterem
+    (`docs/walka.md`, „Rutyny, drużyny NPC, komentarze”).
+- **[zgad] Fix 957–961:** tekst komentarza (`StartComment`) nie jest wyświetlany; lista informacji osoby bez informacji
+  PC_Hero; `ZS_Lee_Teleport` bez ruchu rzucania i przedmiotu w ręce (tylko teleport gracza); `ZS_FollowNPC` biegnie
+  ponad 600 cm (argumenty `_AI_Goto_Ext` nieodczytane); `ZS_TravelToDestination` liczy cel jak rutyna dnia.
 - **[zgad] Rutyny dnia (Fix 820–827, `src/routine.cpp`):**
   - punkty interakcji `gCInteraction_PS.AnchorPoint` są czytane i przy kotwicy wybierane z jej grupy;
     bez kotwicy nadal przybliżamy strefę promieniem 1000 cm; `HaveABreak` omija przerwę przy kotwicy;
@@ -326,10 +323,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
 - **[nasze]** `AssessActivePerception` co 0.5 s tylko do 2000 cm od bohatera. Gra woła ją z pętli stanów dnia każdej
   postaci w ROI. Strażnicy bram są pominięci (zostają w `guardsUpdate`).
 - **[brak]** Nieprzeniesione:
-  - `HasImportantInfo` / `HasCommentInfo` / `StartComment` (zwracają 0);
   - stan bohatera `PS_Ranged` (gałąź `Perk_Sneak_2` u stworzeń);
   - efekty statusu 0x40/0x80;
-  - percepcja między NPC (sloty 1–9 liczone tylko wobec gracza i postaci przy nim).
+  - reakcje percepcji wobec innych postaci (sloty liczy DLL, port wykonuje tylko te wobec gracza i przy czarach).
 - **[zgad]** `ZS_RansackBody` (przeszukiwanie ciał, `world.cpp`): kto przeszukuje (przyjaciele bohatera, ludzie Ardei,
   towarzysze), jakie ciała (ludzie i orkowie z drugiej strony), zasięg 15 m, 3 s na kolanach i ruch klęczenia z
   modlitwy (nazwa ruchu `gEAction` 66 nieodczytana) – nasze.
@@ -925,10 +921,6 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   robią, a co robi silnik z członkami daleko – nieodczytane. Od Fix 686 nie dzieje się to w zasięgu wzroku.
 - **[zgad]** Członkowie drużyny dołączeni przez historię portu (bez `partytype`) są traktowani jak typ 1 Party
   (limit jednego w `CanJoinPlayerParty`, czekanie po teleporcie).
-- **[brak]** `DismissPlayerParty` przywołańców i `HandleControlledReturnHome` (0x10042bc0: u celu typ 0) – kontrolowani (typ 4,
-  Fix 705) i przywołani (5) mają typ w `World::npcPartyType`, ale kontrolowany nie wraca sam do domu, gdy odejdzie daleko.
-- **[brak]** `ZS_FollowNPC` (postać idzie za inną postacią) i `ZS_TravelToDestination` (`AIMode` 0, `_AI_Goto_Ext` do
-  celu) – port ich nie woła.
 - **[zgad]** Wiadomość `WaitPlayerParty` to `GO_SlaveDismiss` – taki klucz podaje DLL, choć nazwa sugeruje niewolnika.
 - **[brak]** Fix 884: w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
   `Perk_ResistCold`) – port daje wtedy +10. Odnawianie życia (0x100b0360) i many (0x100b0790) z `OnTick` też jeszcze

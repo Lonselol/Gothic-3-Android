@@ -415,6 +415,30 @@ const g3::Info* Dialogs::important(const std::string& owner, const State& st, co
   return last;
   }
 
+// gEInfoType (Game.dll's names in order): 0 Refuse, 1 Important, 2 News, 3 Info, 4 Parent, 5 Comment. Open: not told
+// (or End 51) and AreConditionsFulfilled - Dialogs::open
+bool Dialogs::hasImportantInfo(const std::string& owner, const State& st, const ItemCount& items) const {
+  auto it = byOwner.find(lower(owner));
+  if(it==byOwner.end())
+    return false;
+  bool imp = false;
+  for(auto i:it->second) {
+    const auto& in = infos[i];
+    if(in.type==1 && open(in,st,items)) imp = true;
+    else if(in.type==0 && in.cond!=50 && lower(in.owner)!="pc_hero" && open(in,st,items)) return false;
+    }
+  return imp;
+  }
+
+const g3::Info* Dialogs::commentInfo(const std::string& owner, const State& st, const ItemCount& items) const {
+  auto it = byOwner.find(lower(owner));
+  if(it==byOwner.end())
+    return nullptr;
+  for(auto i:it->second)
+    if(infos[i].type==5 && open(infos[i],st,items)) return &infos[i];
+  return nullptr;
+  }
+
 std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const State& st, const ItemCount& items,
                                               bool testTrade, const std::function<std::string(const std::string&)>& localize) const {
   std::vector<const g3::Info*> out;

@@ -3950,8 +3950,9 @@ void World::loadNpcs() {
     onLog("NPC properties: " + std::to_string(npcs.size()) + " entities, alignment " +
           std::to_string(alignment) + ", species " + std::to_string(species) + ", AI mode " +
           std::to_string(routines) + ", party " + std::to_string(parties) +
-          ", leader references " + std::to_string(leaders) + " (not yet resolved)");
+          ", leader references " + std::to_string(leaders));
     }
+  resolveParties();
   // the towns held by the orcs: each a battle of its orcs (Ardea has its raid, played on its own)
   {
     std::map<std::string,int> byTown;
@@ -5241,6 +5242,118 @@ void World::npcEatBody(size_t i, size_t body) {
                   std::to_string(int(std::hypot(npcs[body].pos.x-n.pos.x,npcs[body].pos.z-n.pos.z))) + " cm");
   }
 
+// The parties of the world file: gCParty_PS PartyLeaderEntity (a GUID) of each person -> the person whose own ID it is
+void World::resolveParties() {
+  std::unordered_map<std::string,size_t> byGuid;
+  size_t ids = 0;
+  for(size_t i=0; i<npcs.size(); ++i) if(!npcs[i].e.guid.empty()) { byGuid.emplace(npcs[i].e.guid,i); ++ids; }
+  size_t refs = 0, found = 0, self = 0, follow = 0;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    n.leader = -1;
+    if(!n.e.partyLeader || n.e.partyLeader->empty()) continue;
+    ++refs;
+    auto it = byGuid.find(*n.e.partyLeader);
+    if(it==byGuid.end()) continue;
+    ++found;
+    n.leader = long(it->second);
+    if(it->second==i) ++self;
+    else if(n.e.partyMemberType.value_or(0)==4) ++follow;
+    if(onLog && found<=20)
+      onLog("party: " + n.e.name + " PartyLeaderEntity " + npcs[it->second].e.name + ", PartyMemberType " +
+            std::to_string(n.e.partyMemberType.value_or(-1)) + (it->second==i ? " (itself: ZS_TravelToDestination)" :
+            n.e.partyMemberType.value_or(0)==4 ? " (ZS_FollowNPC)" : ""));
+    }
+  if(onLog) onLog("parties: " + std::to_string(ids) + " own IDs read, " + std::to_string(refs) + " leader references, " + std::to_string(found) +
+                  " resolved, " + std::to_string(self) + " leading themselves (ZS_TravelToDestination), " + std::to_string(follow) +
+                  " of PartyMemberType 4 led by a person (ZS_FollowNPC)");
+  }
+
+// SelectRoutineTask (0x100a9440) before the points: the leader of its party is itself -> ZS_TravelToDestination
+// (0x10012140: AIMode 0, _AI_Goto_Ext to GetCurrentDestinationPoint; _Loop 0x10012380: sAIWaitInstr 5000 ms, then
+// SetPartyLeader(None)); PartyMemberType 4 with a person (not None) as its leader -> ZS_FollowNPC (0x10013450:
+// _AI_StandUp, _AI_HoldInventoryItems(-1, -1), callback OnFollowNPC; _Loop 0x10013880: every second (StateTime > 1)
+// farther from the leader than FUN_10012d40 gives - (its place among the members that follow + 3) x 150 cm
+// (DAT_10107560) - _AI_Goto_Ext to it; OnFollowNPC 0x10013790: within that, StopAIGoto). True: it runs one of them
+bool World::partyStep(Npc& n, float dt, bool near) {
+  if(n.leader<0 || size_t(n.leader)>=npcs.size() || n.follow!=0 || n.down() || n.controlled) return false;
+  const size_t self = size_t(&n-npcs.data());
+  const bool creature = !n.e.kind.empty() && n.e.kind!="orc";
+  if(size_t(n.leader)==self) {
+    // its destination: the point of its routine by GetRoutineTime (SelectRoutineDestination), else where it is
+    const int rt = routineTime(n.species<0 ? (creature ? -1 : (n.e.kind=="orc" ? 5 : 0)) : n.species,hourNow);
+    int k = rt==0 ? 2 : (rt==2 ? 1 : 0);
+    if(!n.place[k].ok) k = 0;
+    if(!n.place[k].ok) {
+      n.leader = -1;
+      if(onLog) onLog("party: " + n.e.name + " ZS_TravelToDestination: no destination point - SetPartyLeader(None)");
+      return false;
+      }
+    if(!near) { n.leader = -1; return false; }
+    if(n.partyStage==0) {
+      n.task = "ZS_TravelToDestination"; n.taskSub.clear();
+      const int r = creatureGoto(n,n.place[k].pos,dt,creature && g3::rules::travellingWalkMode(n.species)==2);
+      if(r==0) return true;
+      n.walk = 2; n.action = 0;
+      if(r<0) {
+        n.leader = -1; n.partyStage = 0;
+        if(onLog) onLog("party: " + n.e.name + " ZS_TravelToDestination: no way to " + n.place[k].name + " - SetPartyLeader(None)");
+        return false;
+        }
+      n.partyStage = 1; n.partyT = 0;
+      if(onLog) onLog("party: " + n.e.name + " ZS_TravelToDestination at " + n.place[k].name + ": ZS_TravelToDestination_Loop, waits 5000 ms");
+      return true;
+      }
+    n.partyT += dt;
+    if(n.partyT<5.f) return true;
+    n.leader = -1; n.partyStage = 0; n.task.clear(); n.phase = -1;
+    if(creature) { n.life = 0; n.lifeRt = -1; }
+    if(onLog) onLog("party: " + n.e.name + " ZS_TravelToDestination_Loop: SetPartyLeader(None), its routine");
+    return false;
+    }
+  if(n.e.partyMemberType.value_or(0)!=4) return false;
+  const auto& ld = npcs[size_t(n.leader)];
+  if(!near) return true;
+  if(n.task!="ZS_FollowNPC") {
+    n.task = "ZS_FollowNPC"; n.taskSub.clear(); n.action = 0; n.partyT = 0; n.partyStage = 0;
+    leaveSeat(n);
+    if(onLog) onLog("party: " + n.e.name + " ZS_FollowNPC (0x10013450): follows " + ld.e.name + " (PartyMemberType 4)");
+    }
+  // FUN_10012d40: its place among the members of that leader that follow (not Waiting, not in ZS_WaitForPlayer)
+  int rank = 0;
+  for(size_t j=0; j<self; ++j) {
+    const auto& o = npcs[j];
+    if(o.leader==n.leader && j!=size_t(n.leader) && !o.down() && !o.e.partyWaiting.value_or(false) && o.task!="ZS_WaitForPlayer") ++rank;
+    }
+  const float gap = float(rank+3)*150.f;
+  const float d = std::hypot(ld.pos.x-n.pos.x,ld.pos.z-n.pos.z);
+  n.partyT += dt;
+  if(n.partyStage==0 && n.partyT>1.f) {
+    n.partyT = 0;
+    if(d>gap) { n.partyStage = 1; n.dayStuck = 0; n.dayStuckN = 0; }
+    }
+  if(n.partyStage==1) {
+    if(d<=gap) {                                  // OnFollowNPC: StopAIGoto
+      n.partyStage = 0; n.walk = 2; n.action = 0;
+      n.yawTarget = std::atan2(ld.pos.x-n.pos.x,ld.pos.z-n.pos.z); n.turning = true;
+      return true;
+      }
+    if(creatureGoto(n,ld.pos,dt,d>600.f)<0) {
+      n.partyStage = 0; n.walk = 2;
+      if(onLog) onLog("party: " + n.e.name + " ZS_FollowNPC: no way to " + ld.e.name + " (" + std::to_string(int(d)) + " cm), waits");
+      }
+    }
+  return true;
+  }
+
+// HandleControlledReturnHome (Script_Game.dll 0x10042bc0, called by EndGoto): a controlled one (PartyMemberType 4)
+// whose leader is not the player, on its destination - PartyMemberType 0 (the dismissed creature has walked home)
+void World::controlledReturnHome(Npc& n, const char* where) {
+  if(!n.controlledHome) return;
+  n.controlledHome = false;
+  if(onLog) onLog("party: " + n.e.name + " HandleControlledReturnHome (0x10042bc0): on its destination (" + where + "), PartyMemberType 4 -> 0");
+  }
+
 // Fix 949: the points of the routines of the creatures (gCNavigation_PS WorkingPoints / RelaxingPoints / SleepingPoints of
 // their world file, the routine of index World::Npc::routine): the GUIDs of all creatures are looked up once in the
 // static (_shyb.node) and dynamic (.lrentdat) world files; the points found go to place[] as the people's
@@ -5353,6 +5466,7 @@ int World::creatureGoto(Npc& n, const Float3& goal, float dt, bool run) {
 // interpreter (Viewer::zonesUpdate). Far from the hero (not near): it stays as it is
 void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(!near) return;
+  if(partyStep(n,dt,near)) return;
   static std::mt19937 rng(0x6733u);
   auto random = [&](int m) { return m>0 ? int(rng()%uint32_t(m)) : 0; };     // Entity::GetRandomNumber(m)
   const int sp = n.species;
@@ -5428,6 +5542,7 @@ void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
         return;
         }
       n.walk = 2; n.yawTarget = pl.yaw; n.turning = true; n.lifeT = 0;
+      controlledReturnHome(n,pl.name.c_str());
       if(n.task=="ZS_AnimalSleep") {
         // _AI_AniStateAction 84 SleepGround, the callback OnAnimalSleep (0x10089f20)
         n.life = 8; n.lifePerceiveT = 0;
@@ -5490,6 +5605,7 @@ void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
         return;
         }
       n.walk = 2; n.yawTarget = n.yaw;
+      controlledReturnHome(n,"its StartPosition");
       if(routineTime(sp,hourNow)==0) {
         // ZS_Ambient_Sleep: _AI_AniStateAction 84 SleepGround
         n.life = 4; n.lifeT = 0;
@@ -5584,6 +5700,7 @@ bool World::routineSpotOccupied(const Npc& n, const Float3& at) const {
 // each at its place (else the working point, else home); only people with two of the three points walk.
 // Near: it walks there and then sits, sleeps or stands; far: it is there at once.
 void World::planDay(Npc& n, float dt, bool near) {
+  if(partyStep(n,dt,near)) return;
   if(!n.placesLooked && !n.sector.empty()) {
     const auto a = n.sector.find("_01_"), b = n.sector.find("_npc");
     if(a!=std::string::npos && b!=std::string::npos && b>a+4) {
@@ -5690,6 +5807,7 @@ void World::planDay(Npc& n, float dt, bool near) {
       n.pos = n.target; n.yaw = n.yawTarget = n.targetYaw; n.walk = 2; n.turning = false; n.dayStuckN = 0;
       n.arrivedHour = h;
       placeNpc(n);
+      controlledReturnHome(n,"its routine destination");
       return;
       }
     if(!last && d<35.f) {
@@ -5908,7 +6026,7 @@ void World::workTools(const std::string& task, const std::string& sub, const cha
   else if(task=="ZS_Woodwork")                          right = sub=="Repair" ? "It_Hammer" : "It_Saw";
   else if(task=="ZS_Lumberjack")                        right = "It_2H_Axe_Lumberjack";
   else if(task=="ZS_Bard")                              left = "It_Lute";
-  else if(task=="ZS_CarryStones")                       left = "It_CarryFront_Stone";
+  else if(task=="ZS_CarryStones" && sub!="TakeStone")   left = "It_CarryFront_Stone";   // (0x1008e8c0: only to DropStone 66)
   else if(task=="ZS_SlaveBabe") {
     if(sub=="CleanFloor")                               right = "It_Brush";
     else if(sub=="SweepFloor")                          left = "It_Broom";
@@ -5989,7 +6107,11 @@ std::string World::routineTask(const std::string& kind, int use, std::string& su
     case 62:  sub = "Alchemy";     act = "alchemy";          return "ZS_Alchemy";
     case 63:  sub = "Bookshelf";   act = "bookstand";        return "ZS_Study";      // (no motion of a shelf: the stand's)
     case 64:  sub = "Bookstand";   act = "bookstand";        return "ZS_Study";
-    case 65: case 66:                                        return "ZS_CarryStones";
+    // ZS_CarryStones (0x1008e8c0): to its destination (_AI_Goto_Ext), then ContinueRoutine; at a DropStone point (66)
+    // it carries the stone there (_AI_HoldItems It_CarryFront_Stone, callback OnWork), to a TakeStone point (65) it
+    // goes with empty hands (_AI_HoldInventoryItems, OnGoto); no destination: ZS_Idiot
+    case 65:  sub = "TakeStone";                             return "ZS_CarryStones";
+    case 66:  sub = "DropStone";                             return "ZS_CarryStones";
     case 67:  sub = "PickOre";     act = "pickore";          return "ZS_Digger";
     case 68:  sub = "PickGround";  act = "pickground";       return "ZS_Digger";
     case 69:  sub = "DigGround";   act = "digground";        return "ZS_Digger";
@@ -9930,6 +10052,18 @@ std::vector<std::string> World::cityNames() const {
 void World::killNpc(size_t i) {
   if(i>=npcs.size() || npcs[i].down()) return;
   auto& n = npcs[i];
+  // Kill (Script_Game.dll 0x1001bc30): its own leader None; of its party (the members led by it) one alone gets None,
+  // more: all but the first get the first as their leader (the first keeps the dead one)
+  {
+    n.leader = -1;
+    std::vector<size_t> members;
+    for(size_t j=0; j<npcs.size(); ++j) if(j!=i && npcs[j].leader==long(i)) members.push_back(j);
+    if(members.size()==1) npcs[members[0]].leader = -1;
+    else for(size_t k=1; k<members.size(); ++k) npcs[members[k]].leader = long(members[0]);
+    if(onLog && !members.empty())
+      onLog("party: " + n.e.name + " killed (Kill 0x1001bc30): " + std::to_string(members.size()) + " members" +
+            (members.size()==1 ? std::string(" - SetPartyLeader(None)") : " - led by " + npcs[members[0]].e.name + " now"));
+  }
   n.knocked = n.knockedInCombat = false; n.knockPhase = 0; n.knockTimer = 0;
   n.walk = n.action = 0;
   n.hp = 0;

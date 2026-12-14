@@ -601,6 +601,9 @@ void World::dismissSummons(std::string& res, int owner) {
     if(owner>=0 && !n.summoned) continue;
     if(n.controlled && !n.down()) {
       n.controlled = false; n.follow = 0; n.ally = false;
+      n.controlledHome = true;                     // PartyMemberType stays 4 on its way home (0x10042bc0)
+      if(!n.e.kind.empty() && n.e.kind!="orc") { n.life = 1; n.lifeT = 0; n.lifeRt = -1; n.task = "ZS_Ambient"; n.taskSub.clear(); }
+      else n.phase = -1;                           // ContinueRoutine: its destination again
       freed += (freed.empty() ? "" : ", ") + n.e.name;
       if(onLog) onLog("summon: GO_ControlDismiss for " + n.e.name + " (0x10054770, PartyMemberType 4): PartyLeader none, ContinueRoutine");
       continue;
@@ -1065,7 +1068,7 @@ int World::npcPartyType(size_t i) const {
   if(i>=npcs.size()) return 0;
   const auto& n = npcs[i];
   if(n.summoned) return 5;
-  if(n.controlled) return 4;
+  if(n.controlled || n.controlledHome) return 4;
   // the type the story scripts set (JoinPlayerParty 1, JoinPlayerMob 2, JoinPlayerSlavery 3: partyScript); a member the
   // port has follow the hero without such a record counts as 1 (Party) - the one value still not read
   if(partyTypeOf) { const int t = partyTypeOf(g3::lowerName(n.e.name)); if(t>0) return t; }

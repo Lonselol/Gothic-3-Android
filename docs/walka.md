@@ -4755,3 +4755,61 @@ Port: `World::magicSummonFunc(..., caster)`, wywoływane z `npcCast`. `AttackRea
 - `ZS_Misted` (0x1005d1e0): AIMode 1, `_AI_StandUp`, `SetAlignmentTarget(self, rzucający)`; `ZS_Misted_Loop` (0x1005d410) wraca do rutyny, gdy status 0x40 zniknie.
 - `FUN_10052a10`: gatunek 6 przy bajcie 0x1ea == 1 daje 0x2c (zwykły `Cast`), nigdy `PowerCast`. W `AssessHit` bajt 0x1ea nie dotyczy parady magii.
 - `MagicHealOther` (0x10056b20) leczy cel i zdejmuje statusy 1, 2, 4, 8; w skryptach SI nie ma wyboru sojusznika przez NPC.
+## Rutyny, drużyny NPC, komentarze (Fix 957–961, dekompilacja `Script_Game.dll` i `Game.dll`)
+
+Sprawdzone w DLL (adresy wersji z gry użytkownika):
+
+- **`SelectRoutineTask`** (0x100a9440), kolejność gałęzi (napisy z `.rdata`): arena → `ZS_Arena`; przywódcą drużyny
+  gracza jest postać → `ZS_GuidePlayer`; przywódcą postaci jest gracz → `ZS_FollowPlayer` / `ZS_WaitForPlayer`
+  (`Waiting`); **przywódcą postaci jest ona sama → `ZS_TravelToDestination`**; **`PartyMemberType` 4 i przywódca nie
+  None → `ZS_FollowNPC`**; dalej typ punktu celu. Gałąź stworzeń: cel ≠ None i `UseType` 0x4b → `ZS_AnimalSleep`,
+  0x67 / 0x6d → `ZS_Monster`, inaczej `ZS_Ambient` (potwierdza Fix 949).
+- **`ZS_TravelToDestination`** (0x10012140): `AIMode` 0, `_AI_Goto_Ext` do `GetCurrentDestinationPoint`, potem
+  `_Loop` (0x10012380): `sAIWaitInstr` 5000 ms i `SetPartyLeader(None)`.
+- **`ZS_FollowNPC`** (0x10013450): `_AI_StandUp`, `_AI_HoldInventoryItems(-1, -1)`, callback `OnFollowNPC`
+  (0x10013790: `AssessActivePerception`, twarzą do przywódcy, w odstępie `StopAIGoto`), `_Loop` (0x10013880): co
+  sekundę (`StateTime` > 1) dalej od przywódcy niż odstęp → `_AI_Goto_Ext`. Odstęp jak u `ZS_FollowPlayer`
+  (0x10012d40): (miejsce wśród idących członków + 3) × 150 cm.
+- **`Kill`** (0x1001bc30): przywódca zabitego → None; jego członkowie: jeden → None, więcej → wszyscy oprócz pierwszego
+  dostają pierwszego za przywódcę (pierwszy zostaje przy zabitym). `MagicTameAnimal` (0x10054e70) – to samo z resztą
+  stada oswojonego zwierzęcia.
+- **`HandleControlledReturnHome`** (0x10042bc0, woła `EndGoto`): `PartyMemberType` 4, przywódca nie gracz, u celu
+  (`IsOnDestination`) → typ 0. `DismissPlayerParty` kontrolowanych (0x10054770) daje tylko `GO_ControlDismiss`,
+  przywódcę None i `ContinueRoutine` – typ 4 zostaje aż do dojścia.
+- **`ZS_CarryStones`** (0x1008e8c0): `_AI_StandUp`; bez celu `ZS_Idiot`; cel 66 DropStone: callback `OnWork`,
+  `_AI_HoldItems` z `It_CarryFront_Stone`; inaczej (65 TakeStone) `OnGoto` i puste ręce; `_AI_Goto_Ext` do celu, u celu
+  `ContinueRoutine`.
+- **`ZS_Talk_Loop`** (0x10025870), koniec rozmowy z graczem (menedżer rozmów już nie działa): `CanAttack` (0x10057ce0)
+  = 0 → `ContinueRoutine`; inaczej `EndDialogTimestamp`, potem: `Lee` z wydarzeniem `LEE_TELEPORT` → `ClearGameEvent`,
+  `ZS_Lee_Teleport` (0x10025c00: `_AI_StandUp`, `_AI_HoldItems It_Teleport_VangardTempel`, `_AI_Cast`, czar
+  `MagicTeleport` przenosi gracza, `ContinueRoutine`); punkt straży i `GuardStatus` ≠ 3 (0x10010e20) albo ostatnie
+  zadanie `ZS_Sleep` / `ZS_ObserveSuspect` → `ZS_ObserveSuspect`; reszta `ContinueRoutine`.
+- **`gCInfoManager_PS`** (`Game.dll`): `gEInfoType` 0 Refuse, 1 Important, 2 News, 3 Info, 4 Parent, 5 Comment.
+  `HasImportantInfo` (0x101ce8a0): otwarta (nie powiedziana albo `End` 51, warunki spełnione) Important → tak, chyba
+  że jest otwarta Refuse (nie 50 NothingToSay, nie PC_Hero) → nie. `HasCommentInfo` (0x101ceb20): nie, gdy
+  `HasImportantInfo`; inaczej otwarta Comment. `StartComment` (0x101cdcd0): pierwsza otwarta Comment osoby jest
+  wykonywana bez okna rozmowy (flaga +0x1e). `StartInfoManager` (0x101cd830) otwiera rozmowę od razu, tam gdzie stoją.
+  `AssessActivePerception`: gracz do 2000 cm i `HasImportantInfo` → `AssessTalk` (0x10030d50) → `ZS_Talk` obu; do 700 cm
+  `HasCommentInfo` → `StartComment`.
+- **Nic do zrobienia:** `CanThreaten` (0x1000e180: gatunki 6–23, 39, 41, 51, 52) i `CanEatGround` – w `Script_Game.dll`
+  tylko rejestracja, `Game.dll` ich nie woła; `ZS_NavEval` (0x100bd580: `FullStop`, po 5 s bez celu `ContinueRoutine`)
+  ustawia tylko edytor (`gCSessionEditor::OnNavigateMode`); `ZS_Herd`, `ZS_Goblin_*` – nikt ich nie woła.
+
+Port:
+
+- Fix 957 `ZS_CarryStones`: `routineTask` daje część `TakeStone` / `DropStone`, kamień w ręce tylko w drodze do 66.
+- Fix 958 koniec rozmowy (`Viewer::talkEnd`): teleport Lee (`Viewer::magicTeleport`, wydzielony z `castTeleport`) i
+  `ZS_ObserveSuspect` (`npcZoneReact` 1). Log `talk: … ZS_Talk_Loop: …`.
+- Fix 959 `Npc::controlledHome`: odprawiony kontrolowany ma typ 4, aż dojdzie do punktu startu albo celu rutyny. Log
+  `party: … HandleControlledReturnHome …`.
+- Fix 960 drużyny NPC: własne ID encji postaci (`NpcEntry::guid`), `PartyLeaderEntity` → `Npc::leader`
+  (`World::resolveParties`, log `parties: …`), `World::partyStep` (`ZS_TravelToDestination`, `ZS_FollowNPC`), `Kill` w
+  `killNpc`, interpreter: `GetPartyLeader` / `SetPartyLeader` / `GetMembers` także między postaciami. Ile postaci ma
+  przywódcę w danych – pokaże log.
+- Fix 961 informacje: `Dialogs::hasImportantInfo` / `commentInfo`, wiązania interpretera, `ZS_Talk` z percepcji otwiera
+  rozmowę (`talkBegin`), komentarz gra `Viewer::commentUpdate` (głos, usta, polecenia, na końcu powiedziana).
+  **[nasze]** tekstu komentarza nie wyświetlamy (gdzie gra go pisze – nieodczytane). **[zgad]** lista informacji osoby
+  bez informacji PC_Hero (gra bierze ją z mapy według nazwy, `FUN_101d0e90` dwa razy).
+- **Nie przeniesione:** reakcje percepcji wobec innych postaci (atak na ofiarę, ucieczka od innego NPC) poza czarami.
+  Walka portu wiąże wrogość z bohaterem (`Npc::hostile`); bez osobnego wroga-postaci łowca po polowaniu zaatakowałby
+  gracza.
