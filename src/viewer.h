@@ -802,6 +802,7 @@ class Viewer final : public Tempest::Window {
     struct MenuItem { float x, y, w, h; int action; };
     std::vector<MenuItem>    menuItems;
     int                      menuPressed = -1;
+    int                      skillHover = -1;     // the skill / spell under the pointer (index in the list shown): its description without a tap
     Tempest::TextureAtlas    atlas;
     Tempest::VectorImage     surface;
     std::array<Tempest::VectorImage::Mesh,MaxFramesInFlight> surfaceMesh;

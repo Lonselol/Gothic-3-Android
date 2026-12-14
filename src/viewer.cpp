@@ -1713,6 +1713,13 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
   }
 
 void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
+  // the skills page and the spell book: the description of the one under the pointer shows without a tap (Fix 962)
+  if(screen==Screen::Inventory && (invPage==1 || invPage==2)) {
+    skillHover = -1;
+    if(!up)
+      for(const auto& m:menuItems)
+        if(m.action>=1600 && m.action<1800 && float(e.x)>=m.x && float(e.x)<=m.x+m.w && float(e.y)>=m.y && float(e.y)<=m.y+m.h) { skillHover = m.action-1600; break; }
+    }
   const size_t id = size_t(std::clamp(e.mouseID,0,int(touches.size())-1));
   auto& t = touches[id];
   if(up && int(id)==castTouch) { castTouch = -1; if(world) world->heroCastHold(false); }
@@ -3536,11 +3543,12 @@ void Viewer::paintInventory(Painter& p) {
         }
       }
     if(sel>=int(flat.size())) sel = -1;
+    const int shown = skillHover>=0 && skillHover<int(flat.size()) ? skillHover : sel;
     // the description of the one selected: its name, the description of its item, what it needs (HUD_Req_<attribute
     // tag>, HUD_Req_Skill, HUD_Req_MP - the rows of the item view of Game.dll)
-    if(sel>=0 && world!=nullptr) {
-      const auto& t = *flat[size_t(sel)];
-      if(spells) spellSelItem = "It_"+t.name;
+    if(shown>=0 && world!=nullptr) {
+      const auto& t = *flat[size_t(shown)];
+      if(spells && shown==sel) spellSelItem = "It_"+t.name;
       const float dx0 = spells ? PX(0.552f) : PX(331), dx1 = spells ? PX(0.911f) : PX(590);
       const float dy  = spells ? PY(0.504f) : PY(470);
       const Color tc = spells ? ink : head, bc = spells ? ink : light;
