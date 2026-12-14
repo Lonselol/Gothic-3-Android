@@ -91,3 +91,10 @@ przyjęte). Czy ekran naprawdę się przełączył, pokaże `fps` w liniach `pro
 - Strefy właścicieli spoza plików miast (`ownerZonesOutside`, 269 plików, ok. 600 ms) czytane za ekranem wczytywania.
 - `profile: slow part …` podaje teraz liczbę instrukcji x86 i trzy funkcje silnika portu, które zajęły najwięcej
   czasu w tej części – żeby następną poprawkę zrobić w tym miejscu, które naprawdę kosztuje.
+
+## Przebiegi rysowania (Fix 999)
+
+- Cienie wyłączone: mapa cieni czyszczona raz, potem zostawiana (była czyszczona co klatkę – w profilu
+  `shadow_maps drawn=3165 kept=0` przy `shadows_setting=0`).
+- Woda ma osobny przebieg (czyta głębię świata), a na kafelkowym GPU telefonu każdy osobny przebieg zapisuje i wczytuje
+  cały obraz. Gdy w kadrze nie ma wody, przebieg jest pomijany (`water_passes_left_out` w profilu).

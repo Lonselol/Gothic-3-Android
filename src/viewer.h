@@ -138,6 +138,7 @@ class Viewer final : public Tempest::Window {
     const Tempest::UniformBuffer<SceneUbo>* shadowUbo = nullptr;   // the buffer of the frame being recorded
     // the shadow map is drawn every second frame (the one between keeps it and its matrix): less work for the phone
     uint32_t                 shadowTick = 0, shadowDrawn = 0, shadowKept = 0;
+    bool                     shadowClearedOff = false;   // (Fix 999) with shadows off: the map already cleared
     bool                     shadowValid = false;
     float                    shadowLvp[16] = {};
 

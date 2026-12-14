@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 999: Wydajność, krok 2 [nasze]: przy wyłączonych cieniach mapa cieni nie jest już czyszczona w każdej klatce
+  (tylko raz), a przebieg wody (osobny przebieg rysowania, który na kafelkowym GPU telefonu zapisuje i wczytuje cały
+  obraz) jest pomijany, gdy w kadrze nie ma wody. W profilu `water_passes_left_out`. Opis w `docs/wydajnosc.md`.
 - Fix 998: Wydajność, krok 1 [nasze]: postacie dalej niż 30 m od bohatera (poza walką, napadem, drużyną i kontrolą)
   liczone co czwartą klatkę z czasem czterech klatek; strefy właścicieli spoza plików miast (ok. 600 ms przy pierwszej
   rundzie postrzegania) czytane za ekranem wczytywania; wpis `profile: slow part` podaje liczbę instrukcji skryptów

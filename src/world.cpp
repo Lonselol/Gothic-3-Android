@@ -11584,6 +11584,16 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       enc.setBinding(4,*sceneDepth,shadowSampler);
     drawCells();
     drawList(horizon,true);
+    if(!waterPass) {
+      // (Fix 999) is there water to draw this frame: else the viewer leaves out the water pass (a render pass of its
+      // own: the whole picture stored and loaded again on the phone's tiled GPU for nothing)
+      waterSeen = false;
+      for(const Instance* in:visCache)
+        if(passMaskOf(*in->mesh) & 8) { waterSeen = true; break; }
+      if(!waterSeen)
+        for(auto& in:horizon)
+          if((passMaskOf(*in.mesh) & 8) && !culled(in,true)) { waterSeen = true; break; }
+      }
     if(!waterPass && heroVisible && !form.active && heroMesh) {
       Instance h;
       h.mesh   = heroDraw();

@@ -1936,6 +1936,8 @@ class World {
     bool                      viewPlanesSet = false;
     uint32_t                  animTick = 0;
   public:
+    bool                      waterSeen = true;   // (Fix 999) water among the drawn this frame (the viewer's water pass)
+    uint32_t                  waterPassesLeftOut = 0;
     uint32_t                  lodSkipped = 0;     // (Fix 998) far people's updates put off (profile line)
     uint32_t                  animSkipped = 0, animPosed = 0;   // people skinned / passed over (profile line)
   private:

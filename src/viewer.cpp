@@ -1200,6 +1200,13 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
   s.camera[3] = 20.f;                 // near plane
   if(!redraw)
     return;
+  // (Fix 999) shadows off: the map cleared once (to "lit") and then left - it was cleared every frame (a depth target of
+  // kShadowRes^2 written each frame for nothing: shadow_maps drawn=3165 kept=0 with shadows_setting=0)
+  if(world==nullptr || settings.shadows<=0) {
+    if(shadowClearedOff) return;
+    shadowClearedOff = true;
+    }
+  else shadowClearedOff = false;
   enc.setFramebuffer({},{shadowMap,1.f,Tempest::Preserve});
   if(world!=nullptr && settings.shadows>0)
     world->drawShadow(enc,psoShadow,lvp,c,kShadowHalf*1.5f,*shadowUbo);
@@ -1242,9 +1249,9 @@ void Viewer::render() {
         infoQueries = infoCached = 0;
         world->onLog("profile: saving shadow_maps drawn=" + std::to_string(shadowDrawn) + " kept=" + std::to_string(shadowKept) +
                      " people_posed=" + std::to_string(world->animPosed) + " passed_over=" + std::to_string(world->animSkipped) +
-                     " far_updates_put_off=" + std::to_string(world->lodSkipped));
+                     " far_updates_put_off=" + std::to_string(world->lodSkipped) + " water_passes_left_out=" + std::to_string(world->waterPassesLeftOut));
         shadowDrawn = shadowKept = 0;
-        world->animPosed = world->animSkipped = world->lodSkipped = 0;
+        world->animPosed = world->animSkipped = world->lodSkipped = world->waterPassesLeftOut = 0;
         }
       profSplit = {};
       world->onLog(performance::deviceReport());
@@ -1553,11 +1560,15 @@ void Viewer::render() {
       world->drawFires(enc,psoFire,vp,camPos,normalize(cross(Float3{0,1,0},fw)),clock);
       world->drawParticles(enc,psoParticle,vp,camPos,frame);
       }
-    // the water reads the depth of the solid world: how deep it is, where the shore is
-    enc.setFramebuffer({{swapchain[swapchain.currentImage()],Tempest::Preserve,Tempest::Preserve}},
-                       {zbufferWater,0.f,Tempest::Discard});
-    if(world!=nullptr && !film)
+    // the water reads the depth of the solid world: how deep it is, where the shore is (Fix 999: only with water in
+    // sight - its own render pass stores and loads the whole picture)
+    if(world!=nullptr && !film && world->waterSeen) {
+      enc.setFramebuffer({{swapchain[swapchain.currentImage()],Tempest::Preserve,Tempest::Preserve}},
+                         {zbufferWater,0.f,Tempest::Discard});
       world->draw(enc,pso,psoWater,vp,camPos,drawDistance(),sceneUbo[frame],shadowMap,&zbuffer);
+      }
+    else if(world!=nullptr && !film)
+      ++world->waterPassesLeftOut;
     // the controls and the menus over everything
     enc.setFramebuffer({{swapchain[swapchain.currentImage()],Tempest::Preserve,Tempest::Preserve}});
     if(screen==Screen::Game)
@@ -2556,6 +2567,7 @@ void Viewer::applySettings() {
   device.waitIdle();
   const uint32_t res = settings.shadows==2 ? 2048 : (settings.shadows==1 ? 1024 : 16);
   shadowMap = device.zbuffer(TextureFormat::Depth32F,res,res);
+  shadowClearedOff = false;
   shadowValid = false;
   }
 
