@@ -3455,6 +3455,14 @@ void Viewer::paintInventory(Painter& p) {
       if(withItem*2>int(all.size()))
         all.erase(std::remove_if(all.begin(),all.end(),[&](auto* t) { return itemTemplateCached("It_"+t->name)==nullptr; }),all.end());
       }
+    // an entry whose icon g3.igl does not hold (seen in the port as a text tile: 1h1h_se, orchunt) is not an entry of
+    // the PC view either [zgad]: dropped when most of the entries have an icon
+    {
+      int withIcon = 0;
+      for(auto* t:all) { HudSprite ic; bool tn = false; if(iconOf(*t,false,ic,tn)) ++withIcon; }
+      if(withIcon*2>int(all.size()))
+        all.erase(std::remove_if(all.begin(),all.end(),[&](auto* t) { HudSprite ic; bool tn = false; return !iconOf(*t,false,ic,tn); }),all.end());
+      }
     auto orderOf = [&](const g3::SkillTemplate* t) {
       const auto* it = itemTemplateCached("It_"+t->name);
       return it!=nullptr && it->hasSortOrder ? it->sortOrder : t->sortOrder;

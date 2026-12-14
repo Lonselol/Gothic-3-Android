@@ -12,6 +12,8 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 945: Strona umiejętności i księga czarów nie pokazują wpisów bez ikony w `g3.igl` (kafelki z tekstem `1h1h_se`, `orchunt` na zrzucie z portu).
+  **[zgad]**: że PC ich nie pokazuje. Nie sprawdzone w grze.
 - Fix 944: Krwawy ekran przy niskim życiu bohatera (`Viewer::paintBloodScreen`): czerwone krawędzie ekranu pulsują, gdy życie spada poniżej 30%.
   **[zgad]**: w `Script_Game.dll`, `Game.dll` i `Engine.dll` nie znaleziono ani progu, ani obrazka tego efektu, więc próg, siła i tempo
   pulsu są zgadnięte, a pierścienie rysowane ręcznie. Nie sprawdzone w grze.
