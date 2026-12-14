@@ -782,6 +782,14 @@ class World {
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
     // Fix 976: an effect started with startEffect(persistent ids): moved along (the wisp) / taken away
+    // Fix 977: the sounds of effects not played yet near from move by delta (a teleport: its cast sound was left at the
+    // old place, out of hearing once the hero was gone)
+    void shiftSoundsNear(const Float3& from, float radius, const Float3& delta);
+    // Fix 977: the wisp's look - one small emitter made from the first textured spawn of an effect (its picture), a few
+    // tiny short-lived particles instead of the whole effect ([ours]: the size 8..12 cm, 3 particles); 0: none
+    uint32_t startTinyLight(const std::string& effect, const Float3& at);
+    g3::ParticleTemplate              tinyLight;
+    int                               tinyLightTex = -1;
     void moveParticles(uint32_t id, const Float3& p);
     void stopParticles(uint32_t id);
     bool heroInWaterLogged = false;
@@ -2304,6 +2312,9 @@ class World {
     // Fix 972: lower case template name -> item (built after loadItems): a world item by the name of its entity
     std::unordered_map<std::string, const g3::ItemTemplate*> itemsByNameIdx;
     std::unordered_set<std::string> itemNameLogged;
+    // Fix 977 (ours): the wisp as an item (It_Wisp, "Ognik", 5000 gold): a copy of a light rune / scroll of the game
+    // for its picture, without its spell; registered after the items so that saves and trades find it by name
+    void registerWispItem();
     g3::StringTable                   strings;
     std::string                       language = "Polish";
     Dialogs                           talks;

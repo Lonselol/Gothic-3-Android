@@ -2249,6 +2249,7 @@ void World::loadItems() {
       }
     ++n;
     }
+  registerWispItem();
   if(onLog) {
     onLog("items: " + std::to_string(itemsWithRequiredSkill) + " templates with RequiredSkill1..2 (trophies of hunting)");
     std::sort(weaponLines.begin(),weaponLines.end());
@@ -2397,7 +2398,31 @@ std::string World::templateNameByGuid(const std::string& guid, const std::string
   return base;
   }
 
+void World::registerWispItem() {
+  if(itemByName("It_Wisp")!=nullptr) return;
+  const g3::ItemTemplate* base = nullptr;
+  int best = -1;
+  for(auto* m:{&itemsByGuid,&itemsByMesh})
+    for(auto& [k,t]:*m) {
+      const std::string l = g3::lowerName(t.name);
+      if(l.find("light")==std::string::npos || l.find("deleted")!=std::string::npos) continue;
+      const int r = l.find("rune")!=std::string::npos ? 2 : l.find("scroll")!=std::string::npos ? 1 : 0;
+      if(r>best) { best = r; base = &t; }
+      }
+  if(base==nullptr) { if(onLog) onLog("wisp item: no light rune or scroll for its picture - It_Wisp not made"); return; }
+  g3::ItemTemplate w = *base;
+  w.name = "It_Wisp";
+  w.spell.clear();
+  w.gold = 5000;
+  w.amount = 1;
+  w.guids.clear();
+  itemsByGuid.emplace("port_it_wisp",w);
+  itemsByNameIdx.clear();          // (built anew with it)
+  if(onLog) onLog("wisp item: It_Wisp (\"Ognik\", 5000 gold), the picture of " + base->name);
+  }
+
 std::string World::itemTitle(const g3::ItemTemplate& t) const {
+  if(t.name=="It_Wisp") return "Ognik";            // (Fix 977, ours: no text of the game)
   auto s = strings.get("FO_"+t.name);
   return s.empty() ? t.name : s;
   }
@@ -2615,6 +2640,38 @@ std::string World::gameText(const std::string& key) const {
 
 std::string World::itemDescription(const g3::ItemTemplate& t) const {
   return strings.get("ITEMDESC_"+t.name);
+  }
+
+void World::shiftSoundsNear(const Float3& from, float radius, const Float3& delta) {
+  auto near = [&](const Float3& p) { const float dx = p.x-from.x, dz = p.z-from.z; return dx*dx+dz*dz<radius*radius; };
+  for(auto& s:fightSounds)        if(near(s.pos)) s.pos = s.pos+delta;
+  for(auto& t:delayedFightSounds) if(near(t.sound.pos)) t.sound.pos = t.sound.pos+delta;
+  }
+uint32_t World::startTinyLight(const std::string& effect, const Float3& at) {
+  if(tinyLightTex<0) {
+    if(effectMapState==0) startEffect("eff_none_wisp_probe",at,"tiny light: the effect map read",false);   // (no such effect: only the map read)
+    auto it = effectMap.find(g3::lowerName(effect));
+    if(it==effectMap.end()) return 0;
+    for(auto& sp:it->second.spawns) {
+      int tex = 0;
+      const g3::ParticleTemplate* t = vfxTemplate(sp.templateGuid,tex);
+      if(t==nullptr || t->texture.empty()) continue;
+      tinyLight = *t;
+      tinyLightTex = tex;
+      break;
+      }
+    if(tinyLightTex<0) return 0;
+    auto& t = tinyLight;
+    t.maxParticles = 3; t.particlesPerSecond = 8.f; t.automaticSpawning = true; t.respawnDead = true;
+    t.lifetime[0] = 0.3f; t.lifetime[1] = 0.4f;
+    for(auto& v:t.startVelocity) v = 0; for(auto& v:t.acceleration) v = 0;
+    for(auto& v:t.startBox) v = 0; t.startSphere[0] = t.startSphere[1] = 0; for(auto& v:t.startOffset) v = 0;
+    t.uniformSize = true; t.useSizeScale = false; t.useVelocityScale = false; t.useCollision = false;
+    t.startSize[0] = 8.f; t.startSize[1] = 12.f; for(int k=2; k<6; ++k) t.startSize[k] = t.startSize[k&1];
+    t.facing = 0; t.drawStyle = 6; t.autoKill = false;
+    if(onLog) onLog("wisp: tiny light from " + t.name + " (texture " + t.texture + "), 3 particles of 8..12 cm");
+    }
+  return particles.start(tinyLight,tinyLightTex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,true);
   }
 
 void World::moveParticles(uint32_t id, const Float3& p) { particles.moveTo(id,fx::V3{p.x,p.y,p.z},true); }

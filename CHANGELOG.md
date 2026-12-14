@@ -12,6 +12,11 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 977: Ognik: zamiast całego efektu czaru Światło (zasłaniał widok) mała kropka – jeden emiter z obrazkiem tego efektu,
+  3 cząsteczki po 8–12 cm. Ognik jest przedmiotem `It_Wisp` („Ognik”, obrazek runy lub zwoju światła z gry, bez czaru): przy
+  włączonej opcji „Ognik (u Sebastiana w Reddock)” sprzedaje go Sebastian za 5000 złota; po kupnie leci od razu, użycie z
+  torby go chowa i wypuszcza (zapisywane z grą). Dźwięk teleportu: `sfx_magic_teleport_cast_01` był odtwarzany w starym
+  miejscu i milkł, gdy bohater znikał – teraz dźwięki efektów z miejsca rzutu przenoszą się razem z bohaterem.
 - Fix 976: Ognik (nasz dodatek wzorowany na Gothic 2 New Balance; Opcje → Inne, domyślnie wyłączony): małe światło (efekt czaru
   Światło `eff_magic_light_source_01`) leci za bohaterem na wysokości ramienia, co pół sekundy szuka w promieniu 12 m przedmiotu
   na ziemi albo nieprzeszukanego ciała wroga lub stworzenia, leci tam i zabiera do torby. Nie bierze cudzego: przedmiotów w

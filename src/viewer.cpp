@@ -2953,7 +2953,9 @@ void Viewer::addTaken(const g3::ItemTemplate& it, const char* by) {
 void Viewer::wispUpdate(float dt) {
   auto& w = wisp;
   if(world==nullptr) return;
-  const bool want = settings.wisp!=0 && screen==Screen::Game && walk && started;
+  // (Fix 977) the option makes Sebastian of Reddock sell it; it flies when the hero has It_Wisp and let it out
+  const bool want = settings.wisp!=0 && screen==Screen::Game && walk && started && itemCount("It_Wisp")>0 &&
+                    (!talkState.nums.count("wisp.on") || talkState.nums.at("wisp.on")!=0);   // (out once bought)
   if(!want) {
     if(w.shown) { for(auto id:w.fx) world->stopParticles(id); w = Wisp{}; }
     return;
@@ -2962,8 +2964,9 @@ void Viewer::wispUpdate(float dt) {
                       heroPos.z-std::cos(heroYaw)*90.f-std::sin(heroYaw)*60.f};
   if(!w.shown) {
     w.shown = true; w.pos = follow; w.kind = 0;
-    world->startEffect("eff_magic_light_source_01",w.pos,"wisp",false,&w.fx);
-    if(world->onLog) world->onLog("wisp: shown (eff_magic_light_source_01, " + std::to_string(w.fx.size()) + " emitters)");
+    // (Fix 977) a small dot, not the whole effect of the light spell (it filled the screen)
+    if(const uint32_t id = world->startTinyLight("eff_magic_light_source_01",w.pos)) w.fx.push_back(id);
+    if(world->onLog) world->onLog("wisp: shown (" + std::to_string(w.fx.size()) + " emitter)");
     }
   // something to take: the nearest item not in an owned room, else a body of an enemy / a creature
   w.lookT -= dt;
@@ -5116,6 +5119,15 @@ bool Viewer::useItem(size_t at) {
   if(at>=inventory.size())
     return false;
   auto& e = inventory[at];
+  if(e.tmpl.name=="It_Wisp") {
+    // (Fix 977) the wisp: let out / called back (kept with the game: wisp.on)
+    auto& on = talkState.nums.try_emplace("wisp.on",1).first->second;
+    on = on ? 0 : 1;
+    toast = on ? "Ognik leci z tobą" : "Ognik schowany";
+    toastUntil = Application::tickCount()+2000;
+    if(world && world->onLog) world->onLog(std::string("wisp: It_Wisp used - ") + (on ? "out" : "called back"));
+    return true;
+    }
   // a teleport stone, rune or scroll: its spell is cast as any other (PS_Magic: the motion, the effects of the spell,
   // its mana), and its FuncOnTargetHit MagicTeleport moves the hero (spellScript below). Without a spell: at once
   if(g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos && (e.tmpl.spell.empty() || e.tmpl.category==4 || world==nullptr))
@@ -5374,6 +5386,9 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   // (Fix 974) as on the PC: no loading screen - Entity::Teleport puts the player there at once; the port streams the
   // cells round the place first (teleportArrive, several a frame) and builds the collision once they are there, the hero
   // held where he arrives until it is ready
+  // Fix 977: the cast sound of the teleport (eff_magic_teleport_cast_01: sfx_magic_teleport_cast_01) goes along - it
+  // was queued at the old place and fell silent with the hero gone
+  world->shiftSoundsNear(heroPos,1500.f,Float3{p.x,p.y+100.f,p.z}-heroPos);
   heroPos   = Float3{p.x,p.y+100.f,p.z};
   placed    = false;
   fallSpeed = 0;
@@ -11977,7 +11992,7 @@ void Viewer::paintMenu(Painter& p) {
             item(std::string("Wskazówki: ")+(settings.hints ? "włączone" : "wyłączone"),y,ActHints); y += dy;
             item(std::string("Alternatywny balans: ")+(settings.altBalance ? "włączony" : "wyłączony"),y,ActAltBalance); y += dy;
             item(std::string("Drużyna przy teleporcie: ")+(settings.partyTeleport ? "idzie z bohaterem" : "zostaje (jak w grze)"),y,ActPartyTeleport); y += dy;
-            item(std::string("Ognik (zbiera przedmioty): ")+(settings.wisp ? "włączony" : "wyłączony"),y,ActWisp); y += dy;
+            item(std::string("Ognik (u Sebastiana w Reddock): ")+(settings.wisp ? "włączony" : "wyłączony"),y,ActWisp); y += dy;
             {
               // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
               static const char* diffKey[] = {"HUD_Difficulty_Easy","HUD_Difficulty_Medium","HUD_Difficulty_Hard"};
@@ -13183,6 +13198,7 @@ std::vector<std::string> Viewer::tradeSellable() const {
 // (constants 0x101073e8 1.0, 0x10107438 0.3, 0x101074e8 0.6, 0x1010752c 1.1, 0x10107528 0.9, 0x10107430 0.1,
 // 0x10107520 0.05)
 int Viewer::tradePrice(const std::string& item, bool heroBuys) const {
+  if(item=="It_Wisp") return heroBuys ? 5000 : 1500;   // (Fix 977, ours) the wisp: 5000 whatever the perks
   const auto* t = world!=nullptr ? world->itemByName(item) : nullptr;
   if(t==nullptr) return 1;
   const bool barter = itemCount("Perk_Barter")>0;
@@ -13223,7 +13239,15 @@ void Viewer::openTrade() {
   tradeGold = 0;
   tradeSelected.clear();
   tradeSelectedFromHero = false;
-  world->tradeGoods(tradeNpc);
+  auto& goods = world->tradeGoods(tradeNpc);
+  // (Fix 977, ours) the wisp: Sebastian of Reddock has one while the hero has none (the option on)
+  if(settings.wisp!=0 && g3::lowerName(world->npcEntity(tradeNpc))=="sebastian" && itemCount("It_Wisp")==0 &&
+     world->itemByName("It_Wisp")!=nullptr) {
+    bool has = false;
+    for(auto& g:goods) if(g.first=="It_Wisp") { g.second = 1; has = true; }
+    if(!has) goods.emplace_back("It_Wisp",1);
+    if(world->onLog) world->onLog("trade: Sebastian offers It_Wisp (the wisp, 5000 gold - ours)");
+    }
   screen = Screen::Trade;
   }
 

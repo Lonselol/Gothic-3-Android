@@ -941,3 +941,4 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[zgad]** Fix 965: właściciel GUID-u szablonu wybierany regułą (miejsce własnego GUID-u w nagłówku, potem najmniej GUID-ów);
   przy teleporcie nie przenosimy `Smn_Light`, nie gasimy `Smn_Mist`, nie zdejmujemy `Smn_Timebubble`.
 - **[nasze]** Fix 976: ognik (opcja) – cały dodatek nasz; prędkości 900/700 cm/s i zasięg 12 m zgadnięte (porównać z New Balance).
+- **[nasze]** Fix 977: ognik jako przedmiot u Sebastiana (5000 złota, sprzedaż 1500), kropka 8–12 cm z obrazka czaru Światło.
