@@ -739,6 +739,8 @@ void ScriptDll::bindEngine() {
   if(host.activePage) {
     M.bind("?GetActivePage@GUI2@@QAE?AW4gEGamePage@@XZ", [this](Machine& c) { c.ret(uint32_t(host.activePage())); });
     M.bind("?IsAnyPageOpen@GUI2@@QAE_NXZ", [this](Machine& c) { c.ret(host.activePage()!=-1 ? 1u : 0u); });
+    // GUI2::IsMenuOpen (0x1001bdd0 -> gCGUIManager 0x1007c2c0): the menu has a page open = GetActivePage gives 0x11
+    M.bind("?IsMenuOpen@GUI2@@QAE_NXZ", [this](Machine& c) { c.ret(host.activePage()==0x11 ? 1u : 0u); });
     }
   // the stacks a person carries: their count, the template of one (a handle of the stack) and IsMissionItem
   // (gCItem_PS MissionItem: Script.dll 0x100081a0 reads the byte +0x20 of the item's property set)

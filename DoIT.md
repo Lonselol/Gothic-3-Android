@@ -267,9 +267,9 @@ i dostępnymi źródłami gry. Nie wolno implementować pozycji, która jest ju�
   `ZS_*` w interpreterze), `gCScriptAdmin::RunScriptFunction`, `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner`
   (przywołania liczy port sam), `PSPlayerMemory IsConsumingItem`, `PSNpc DefeatedByPlayer`, `PSItem::IsRobe`.
 - **[zrobione, nie sprawdzone z DLL] Fix 947:** wiązania `GUI2::GetActivePage` / `IsAnyPageOpen` (strona z `Viewer::gamePage`) i
-  `PSCharacterMovement::GetLastMovementMode` (tryb przed ostatnią zmianą, tylko bohater; ludzie 0). Liczba brakujących importów
-  (142 w Fix 868) **nie została przeliczona**: w tej sesji nie było `Script_Game.dll`, tylko jego dekompilacja; `x86check <DLL>`
-  sprawdzi oba wiązania i skrypt `PlayerOpenInventory`. **[zgad]** które ekrany portu to „menu” gry (strona 0x11) i że zakładka
+  `PSCharacterMovement::GetLastMovementMode` (tryb przed ostatnią zmianą, tylko bohater; ludzie 0). Brakujących funkcji silnika
+  (`x86check`, 874 skrypty na sucho): 142 → 137 (`GUI2::IsMenuOpen` dołożone); sprawdzone na DLL: wiązania i skrypt `PlayerOpenInventory`
+  czytają stronę (`X86_PAGE`). **[zgad]** które ekrany portu to „menu” gry (strona 0x11) i że zakładka
   dokumentów to strona Map/Book/Letter ostatnio otwarta. Dalej brakuje m.in. `PSRoutine::GetStateTime` / `StatePosition`
   (port nie prowadzi stanów `ZS_*` w interpreterze), `Entity::Spawn` / `FindSpawnPose` / `PSInteraction::SetOwner`.
 - **[zgad] Tryb ruchu (Fix 867):** port zna tylko tryby bohatera: spadanie 13, pływanie 7, brodzenie 10, skradanie 2;
