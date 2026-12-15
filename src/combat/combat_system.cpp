@@ -420,7 +420,7 @@ void CombatSystem::advance(Fighter& f, float dt) {
     }
   // (Fix 1030) lying (knocked down, not the sitting that gets up on his command): the keys pressed meanwhile are not
   // kept - getting up he struck at once with an attack pressed while down
-  if(f.id==player_ && f.state==State::KnockDown && !(f.sitByBlow && !f.unconscious && f.knockDownPhase==1)) {
+  if(f.id==player_ && f.state==State::KnockDown && f.knockDownPhase!=1) {
     f.in.clear(); f.comboInput.clear(); f.pressT = -1.f;
     }
   switch(f.state) {
@@ -518,11 +518,20 @@ void CombatSystem::advance(Fighter& f, float dt) {
         }
       if(f.knockDownPhase==1) {
         f.knockDownTimer = std::max(0.f,f.knockDownTimer-dt);
-        if(f.sitByBlow && !f.unconscious && f.id==player_ &&
+        // (Fix 1031) the player down - sitting after a blow, lying, or out cold (the user, PC: he gets up by himself
+        // after a while, and the attack key makes him get up with a blow at once; the orcs the same): his attack key
+        // gets him up with GetUpAttack (its motions, the blow), the parade with GetUpParade
+        if(f.id==player_ && f.playerGetUp==0 &&
            (!f.comboInput.empty() || f.in.blockHeld() || f.in.peekAttack(now(),tuning_.inputBuffer))) {
           const bool parade = f.in.blockHeld();
           f.comboInput.clear(); f.in.clear();
           f.knockDownTimer = 0.f;
+          f.playerGetUp = parade ? 2 : 1;
+          if(f.unconscious) {
+            f.unconscious = false;
+            log("fight: the hero comes to on his key after " + std::to_string(int(f.unconsciousT)) + " s (the user: as on PC)");
+            events_.onWokeUp(f.id,f.lastAttacker);
+            }
           log(std::string("fight: the hero gets up (ZS_SitKnockDown_") + (parade ? "GetUpParade" : "GetUpAttack") + ")");
           }
         if(f.unconscious) {
@@ -540,11 +549,14 @@ void CombatSystem::advance(Fighter& f, float dt) {
             events_.onWokeUp(f.id,f.lastAttacker);
             }
           }
-        if(f.knockDownTimer<=0.f && f.sitByBlow && !f.unconscious && f.id!=player_ && f.data.kind.empty()) {
+        if(f.knockDownTimer<=0.f && !f.unconscious && f.data.kind.empty() &&
+           (f.id==player_ ? f.playerGetUp!=0 : f.sitByBlow)) {
           // ZS_SitKnockDown_GetUpAttack / _GetUpParade (0x10023af0, 0x10023e50): getting up with a blow (_AI_GetUpAttack
           // 0x10041bd0, action 0x1e) or a parade (_AI_GetUpParade 0x100420e0); the parade after a Power, Pierce or Hack blow.
           // Ours: the motions play, the Hit motion strikes once (getUpBlow, GUESSED)
-          const bool parade = f.sitBlow==Action::PowerAttack || f.sitBlow==Action::PierceAttack || f.sitBlow==Action::HackAttack;
+          const bool parade = f.id==player_ ? f.playerGetUp==2 :
+                              (f.sitBlow==Action::PowerAttack || f.sitBlow==Action::PierceAttack || f.sitBlow==Action::HackAttack);
+          f.playerGetUp = 0;
           f.getUpLen = 0;
           if(parade) {
             if(f.moves.getUpParade[0].valid && f.moves.getUpParade[1].valid) { f.getUpSeq[0] = &f.moves.getUpParade[0]; f.getUpSeq[1] = &f.moves.getUpParade[1]; f.getUpLen = 2; }
