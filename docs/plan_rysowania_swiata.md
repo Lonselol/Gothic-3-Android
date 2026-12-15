@@ -1,0 +1,136 @@
+# Plan: nowy sposób rysowania świata (wydajność)
+
+Stan na 15.12.2026, po Fix 1052. Dokument dla kolejnej sesji pracy nad portem.
+Zasady repo (CLAUDE.md) obowiązują dalej: wartości gry tylko z plików gry, nasze dodatki `[nasze]`,
+zgadywane `[zgad]`, wpisy w DoIT.md, każda poprawka z własnym numerem w CHANGELOG.md (sprawdzić numer
+na `origin/dev` przy wypychaniu).
+
+## 1. Co już wiemy (pomiary z telefonu)
+
+Telefon: Snapdragon 8 Elite Gen 5, Adreno 840, ekran 2608x1200, 120 Hz.
+
+Test „sam świat” (Fix 1051: bez postaci, logiki, skryptów i walki) i liczniki z Fix 1052
+(`profile: draw_binds ... world_calls= world_tris= world_objects= too_small=`):
+
+| Widok | world_calls | world_tris | FPS |
+|---|---|---|---|
+| w dół / na morze | 150–300 | 0,2 mln | 103–107 |
+| na ląd | 1800–3700 | 1,0–2,2 mln | 58–81 |
+
+Wnioski:
+- FPS zależy prawie wyłącznie od tego, ile świata jest w kadrze. Postacie i logika to mniejsza część.
+- Rozdzielczość 3D (55–100%), cienie i limit nic nie zmieniają: karta nie jest ograniczona pikselami.
+- Procesor: `draw_split_ms world=` 4–6 ms przy ~3000 wywołań, czyli ~2 µs na wywołanie (Tempest: push
+  constants + rekord rysowania na każdą część każdego obiektu).
+- Karta: ~2 mln trójkątów na klatkę, `gpu_wait` + `present` ~4–6 ms niezależnie od rozdzielczości.
+- Dodatkowo `logic_split_ms rest=` 2–3 ms nawet w teście „sam świat” (do zbadania osobno, pkt 6).
+
+Cel: na lądzie < 500 wywołań i < 0,7 mln trójkątów; wtedy 100+ fps poza miastem.
+
+## 2. Gdzie jest kod rysowania
+
+- `src/world.cpp`, `World::draw(...)` (szukaj `void World::draw(`):
+  - lambda `culled` – zasięg, `maxDist*vegScale` roślin, `sizeCull` (Fix 1052), frustum `seen`;
+  - lambda `drawOne` – na każdą część (`mesh->parts`) osobne `enc.setPushData(push)` + `enc.draw(vbo,ibo,first,count)`;
+    w `push.model` czwarta kolumna niesie parametry: `[3]` cutoff, `[7]` odległość mgły, `[11]` skala UV,
+    `[15]` tryb (wiatr 3/4, teren 2, woda 1, mieszane 5–7, duch +100);
+  - lambda `drawCells` – w przejściu pełnym zbiera `visCache` (wskaźniki na `Instance` ze wszystkich komórek)
+    i **sortuje je co klatkę** po teksturze i siatce; przejścia mieszane i wodne używają tej samej listy;
+  - dalej: `horizon` (świat niskiej szczegółowości), bohater, pociski, przedmioty, postacie (lista `people`).
+- `World::drawShadow(...)` – to samo dla mapy cieni (każda część osobno).
+- `src/world.h`: `struct Part` (first, count, tex, tex2, normal, cutoff, uvScale, sway, water, blend, drawGen...),
+  `struct GpuMesh` (vbo, ibo, parts, center, radius, passMask), `struct Instance` (mesh, model, center, radius,
+  maxDist, noRelief, ghost), `struct Cell` (instances), `struct Push` (mvp, model – 2 x mat4), `struct SceneUbo`.
+- `shader/mesh.vert` / `mesh.frag` – `layout(push_constant) Push { mat4 mvp; mat4 model; }`,
+  `binding 2` Scene UBO; `gl_Position = push.mvp * vec4(p,1)`; świat: `push.model * vec4(p,1)`.
+  Macierze gry są wierszowe i wysyłane bez zmian: w GLSL czytane kolumnowo dają poprawne `M * v`.
+- `src/viewer.cpp`: potoki `pso` (~linia 112), `psoWater` (~120), `psoShadow` (~205);
+  ramka w `Viewer::render()` – `world->draw(...)` dwa razy (pełny świat, potem woda), `MaxFramesInFlight = 2`
+  (`viewer.h`), bufory na ramkę indeksowane `frame` (wzór: `sceneUbo[frame]`).
+- Liczniki: `World::Stats` (`calls, tris, instances, sizeCulled`), linia profilu w `Viewer::render()`
+  (szukaj `profile: draw_binds`).
+
+## 3. Krok 1 (największy zysk): instancing
+
+Ten sam model (drzewo, kamień, kępa trawy, płot) występuje setki razy. Rysować go jednym wywołaniem.
+
+Tempest (`Engine/graphics/encoder.h` w Try/Tempest) już to umie:
+- `enc.draw(vbo, ibo, offset, count, firstInstance, instanceCount)`;
+- `StorageBuffer` (`device.ssbo(...)`) i `enc.setBinding(id, storageBuffer, offset)`;
+- w shaderze `gl_InstanceIndex` (w Vulkanie zawiera już `firstInstance`).
+
+Plan:
+1. **Dane instancji**: na ramkę jeden `StorageBuffer` (po jednym na `MaxFramesInFlight`, rosnący
+   z zapasem, np. x1,5) z tablicą `struct InstData { mat4 model; vec4 extra; }` – `model` z czwartą kolumną
+   wyzerowaną do (0,0,0,1), `extra.x` duch (alpha lub -1), `extra.y` noRelief. Wypełniać na CPU w `drawCells`
+   i wysyłać raz na ramkę (`update`). Uwaga: Tempest `StorageBuffer::update` kopiuje pod mutexem strony –
+   jedna duża kopia na ramkę, nie wiele małych.
+2. **Grupowanie**: zamiast sortować `visCache` co klatkę, zbudować grupy `mesh -> lista instancji`
+   (np. `std::unordered_map<const GpuMesh*, std::vector<uint32_t>>` czyszczony bez zwalniania pamięci,
+   albo sort po `mesh` jak teraz, ale wtedy kolejne instancje tej samej siatki leżą obok siebie).
+   Dla każdej grupy: zapisać instancje kolejno do bufora, zapamiętać `first` i `n`.
+3. **Rysowanie**: na grupę i część: jedno `setPushData` (parametry części: cutoff, mgła, UV, tryb – w
+   `push.model` jak teraz, ale `push.mvp` niepotrzebne) i jedno
+   `enc.draw(mesh->vbo, mesh->ibo, part.first, part.count, first, n)`.
+4. **Shader**: nowy `shader/mesh_inst.vert` (kopia `mesh.vert`): `layout(binding = 5, std430) readonly buffer
+   Inst { InstData inst[]; };` (numer wiązania sprawdzić z `mesh.frag` – wolne miejsce); `mat4 M = inst[gl_InstanceIndex].model;`
+   świat `M * vec4(p,1)`, `gl_Position = scene.viewProj * world`. Do `SceneUbo` (C++ w `world.h` i GLSL)
+   dodać na końcu `float viewProj[16]` (std140, mat4 – wyrównanie 16 B, uważać na kolejność pól po obu
+   stronach) i wypełniać w `Viewer::render()` (`lastVp`). Parametry części dalej z `push.model[..][3]`.
+   Wiatr (`mode 3/4`) liczy `wp` z `M` instancji – działa bez zmian. Dodać shader do `shader/CMakeLists.txt`
+   / `link_shaders.cmake` jak pozostałe.
+5. **Nowy potok** `psoInst` w `viewer.cpp` (ten sam `RenderState` co `pso`, wierzchołek `mesh_inst.vert`,
+   fragment `mesh.frag`). Woda i przejścia mieszane mogą na początku zostać po staremu (jest ich mało).
+6. **Co zostaje po staremu**: postacie (skinning, ich siatki są per postać), bohater, pociski, przedmioty
+   na ziemi, horyzont, części mieszane (kolejność rysowania), woda. Najpierw instancing tylko dla
+   `drawCells` w przejściu pełnym.
+7. **Cienie**: `drawShadow` tak samo (osobny `shadow_inst.vert` albo ten sam z flagą) – zysk mniejszy, bo
+   mapa cieni rysowana co drugą klatkę, ale przy cieniach „wysokie” warto.
+8. **Kontrola**: linia `profile: draw_binds` – `world_calls` powinno spaść z ~3000 do kilkuset przy tym
+   samym `world_objects`. Obraz musi wyglądać identycznie (porównać zrzuty przed/po w tym samym miejscu:
+   Ardea, start gry; wybrzeże ok. 86134,14216).
+
+Ryzyka: limit rozmiaru SSBO (kilka tysięcy instancji x 80 B = setki KB – w porządku), wyrównanie std430
+dla `mat4`+`vec4` (80 B, OK), zgodność `gl_InstanceIndex` z `firstInstance` na Adreno (Vulkan: wlicza
+`firstInstance` – OK; gdyby nie, dodać `firstInstance` do push).
+
+## 4. Krok 2: mniej trójkątów – drzewa na odległość
+
+- Drzewa SpeedTree (`.spt`, w logu `tree ...: N levels, T triangles, L leaf cards`) mają 400–21 800
+  trójkątów i są rysowane zawsze w pełnej postaci.
+- Sprawdzić w plikach gry, czy `.spt` / `eCSpeedTree_PS` mają poziomy LOD lub odległości LOD
+  (SpeedTree RT 4.x ma `LodLevels`, `LodRange` – jeśli są w pliku, użyć ich; to wartości gry).
+- Jeśli nie ma: `[nasze]` – dalej niż ~60–80 m rysować tylko pień i co drugą/trzecią kartę liści
+  (osobny zakres indeksów zbudowany przy wczytaniu: `Part` z mniejszym `count`), a dalej niż ~200 m
+  sam pień albo nic dla małych drzew (`sizeCull` już część usuwa).
+- Kontrola: `world_tris` z ~2 mln do < 0,8 mln na lądzie.
+
+## 5. Krok 3: trawa i małe rośliny
+
+- `Instance.maxDist` (rośliny) x `vegScale` (opcja „Trawa”: 0,55 / 1 / 1,6). Przy instancingu trawa
+  będzie tania w wywołaniach, ale nadal droga w trójkątach i nakładaniu się (przezroczystość z alpha-test).
+- `[nasze]` rzedzenie z odległością: dalej niż połowa `maxDist` rysować co drugą kępę (stały wybór po
+  indeksie, żeby nie migało), opcjonalnie skrócić `maxDist` na „niskich”.
+
+## 6. Pozostałe koszty (po krokach 1–3)
+
+- `logic_split_ms rest=` 2–3 ms nawet w teście „sam świat”: w `Viewer::render()` między `fence.wait()` a
+  `profSplit.logic` są: `updateWeather`, `updatePrecipitation`, `updateChest`, `updateDoors`,
+  `interactUpdate`, `storyUpdate`, `engineEventsTick`, `sleepUpdate`, `takeShouts`, strumieniowanie
+  komórek. Zmierzyć dopisując pola do istniejącej linii `logic_split_ms` (nie dodawać nowych loggerów).
+- `visCache` – przejście przez wszystkie instancje wszystkich komórek (60–80 tys.) co klatkę. Po
+  instancingu: trzymać listy per komórka już pogrupowane po siatce (budowane raz przy wczytaniu komórki).
+- `present` 2–4 ms: swapchain FIFO; sprawdzić liczbę obrazów swapchaina (3 zamiast 2 pozwala CPU nie
+  czekać na vsync).
+- Postacie w mieście: `pose_skin` 4–5 ms – dalsze postacie pozować rzadziej (Fix 1046 już robi część).
+
+## 7. Zrobione w tej serii (Fix 1036–1052) – w skrócie
+
+- 1039 / łatka Java (EngineActivity) – 120 Hz działa (pomiary 103–107 fps).
+- 1040 szybkie zapytania o podłoże; 1041 pula wątków do pozowania postaci; 1046 LOD animacji.
+- 1047 rozdzielczość 3D; 1048 `APerformanceHint` (sesja przyjęta na telefonie).
+- 1049 dalekie postacie co 16. klatkę, dane walki bohatera z pamięci; 1050 walka tylko dla wczytanych postaci.
+- 1051 opcja „Test - sam świat”; 1052 pomijanie obiektów za małych + liczniki wywołań/trójkątów.
+
+Wszystkie poza 1039/1047/1048/1051/1052 (sprawdzone pomiarami) – „kompiluje się, w grze nie sprawdzone”
+w sensie szczegółów działania; ogólnie gra po nich działa (logi z 15.12).
