@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1027: Log ostrych twarzy: linia `texture quality: face picture … WxH (options cut … face keeps …)` dla każdego obrazu twarzy, którego jakość podniósł wyjątek z Fix 1025 (do 40 linii, z rzeczywistym rozmiarem obrazu), zamiast trzech linii przed wczytaniem. Zachowanie bez zmian: wszystkie profile jakości (niski, średni, wysoki) działają jak dotąd, wyjątek tylko podnosi odcięte twarze. Kompiluje się, w grze nie sprawdzone.
 - Fix 1026: Kobiety (np. Reb_Babe_Peasant) nie mają już męskiej twarzy: rekord NPC dawał im animowaną głowę mężczyzn (G3_Head_Hero_Myrtana_Animated_01) do głowy G3_Head_Hero_Babe_01. Głowa grupy Babe bierze animowaną głowę tej grupy, gdy gra ją ma (`G3_Head_Hero_Babe_Animated_01` z `_LipSync.xmot` jest w plikach gry, potwierdzone listą nazw), a gdy nie – własną głowę (bez ruchu ust). Linia w logu: `head: … (a woman) …`. Kompiluje się, w grze nie sprawdzone.
 - Fix 1025: Twarze zostają ostre przy niskiej jakości tekstur: obrazy twarzy, głów, brody i oczu (`_face_`, `_head_`, `_beard_`, `_eye`) tracą najwyżej 1 poziom mipów i nie schodzą poniżej 256 px, zamiast -3 / 64 px z `imagequality.ini` (animation). Nasz dodatek, opis w DoIT.md. Kompiluje się, w grze nie sprawdzone.
 - Fix 1024: Log walki przy wejściu bohatera do walki mówi, czy `CanBeKilled` jest prawdą (Script_Game.dll 0x1002da00: ochrona początkującego tylko na Easy/Medium poniżej poziomu 3, bez przemiany). Reguła śmierci bez zmian, bo port stosuje ją jak DLL. Kompiluje się, w grze nie sprawdzone.

@@ -10580,11 +10580,9 @@ const Texture2d* World::texture(const std::string& name) {
     uint32_t minQ  = q ? q->min : 0;
     const bool facePicture = key.find("_face_")!=std::string::npos || key.find("_head_")!=std::string::npos ||
                              key.find("_beard_")!=std::string::npos || key.find("_eye")!=std::string::npos;
+    const int      cutWas = skipQ;
+    const uint32_t minWas = minQ;
     if(facePicture && (skipQ>1 || minQ<256)) {
-      if(texFaceLogged++<3 && onLog)
-        onLog("texture quality: face picture " + key + " keeps detail (skip " + std::to_string(skipQ) + " -> " +
-              std::to_string(std::min(skipQ,1)) + ", min " + std::to_string(minQ) + " -> " +
-              std::to_string(std::max<uint32_t>(minQ,256)) + ") [nasze]");
       skipQ = std::min(skipQ,1);
       minQ  = std::max<uint32_t>(minQ,256);
       }
@@ -10608,6 +10606,10 @@ const Texture2d* World::texture(const std::string& name) {
       MemReader rd(img.dds.data(),img.dds.size());
       Pixmap    pm(rd);
       tex = std::make_unique<Texture2d>(device.texture(pm));
+      if(facePicture && (cutWas!=skipQ || minWas!=minQ) && texFaceLogged++<40 && onLog)
+        onLog("texture quality: face picture " + key + " " + std::to_string(img.width) + "x" + std::to_string(img.height) +
+              " (options cut " + std::to_string(cutWas) + " levels / min " + std::to_string(minWas) + ", face keeps " +
+              std::to_string(skipQ) + " / " + std::to_string(minQ) + ") [nasze]");
       if(std::memcmp(img.fourcc,"DXT5",4)==0)
         dxt5Textures.insert(tex.get()); ++drawGen;
       if(q!=nullptr) {
