@@ -1983,6 +1983,7 @@ class World {
     std::set<std::string> headNormalLogged;   // (Fix 1015)   // (Fix 1001)
     bool                      waterSeen = true;   // (Fix 999) water among the drawn this frame (the viewer's water pass)
     uint32_t                  waterPassesLeftOut = 0;
+    bool                      hideNpcs = false;   // (Fix 1051) the test "sam świat": the people are not drawn
     uint32_t                  lodSkipped = 0;     // (Fix 998) far people's updates put off (profile line)
     uint32_t                  animSkipped = 0, animPosed = 0;   // people skinned / passed over (profile line)
   private:

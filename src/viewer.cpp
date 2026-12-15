@@ -1486,7 +1486,9 @@ void Viewer::render() {
       world->altBalance = settings.altBalance!=0;
       world->difficulty = settings.difficulty;
       const auto tNpc = pclk::now();
-      world->updateNpcs(walk ? heroPos : camPos,(screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,frame);
+      // (Fix 1051) the test "sam świat": the people stand still (no day, no poses), not drawn
+      if(settings.worldOnly==0)
+        world->updateNpcs(walk ? heroPos : camPos,(screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,frame);
       profSplit.npcs += usSince(tNpc);
       profSplit.pose += world->takePoseUs();
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
@@ -1555,7 +1557,7 @@ void Viewer::render() {
           world->onLog(std::string("profile: slow part ") + what + " took " + std::to_string(us/1000) + " ms (Fix 923)" + top);
           }
         };
-      if(walk) {
+      if(walk && settings.worldOnly==0) {
         timed("crimesUpdate",[&]{ crimesUpdate(); }); timed("guardsUpdate",[&]{ guardsUpdate(); }); timed("zonesUpdate",[&]{ zonesUpdate(); });
         timed("arenaUpdate",[&]{ arenaUpdate(); }); timed("scriptSelfTest",[&]{ scriptSelfTest(); }); timed("scriptTick",[&]{ scriptTick(); });
         }
@@ -1581,7 +1583,8 @@ void Viewer::render() {
         }
       else if(!shouts.empty() && world->onLog)
         world->onLog("shouts: discarded " + std::to_string(shouts.size()) + " while the world is paused");
-      if(walk && worldRunning) { const auto tF = pclk::now(); fightTick(dt); profSplit.fight += usSince(tF); }
+      if(walk && worldRunning && settings.worldOnly==0) { const auto tF = pclk::now(); fightTick(dt); profSplit.fight += usSince(tF); }
+      else if(walk && worldRunning) world->setHero(true,heroPos,heroYaw);   // (Fix 1051) without the fight: the hero still where he is
       // the sounds of effects started outside the walk (a level reached in a talk): played at once
       else if(world!=nullptr)
         for(auto& fs:world->takeFightSounds()) {
@@ -2724,6 +2727,7 @@ void Viewer::applySettings() {
       if(world->onLog) world->onLog("threads: " + std::to_string(cores) + " cores, " + std::to_string(want) +
                                     " worker threads for posing and skinning the people (Fix 1041)");
       }
+    world->hideNpcs = settings.worldOnly!=0;   // (Fix 1051)
     world->animDetail = settings.distance;   // (Fix 1046) the view distance also sets how often far people are posed
     world->setFarZone(settings.farZone);
     if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +
@@ -2855,7 +2859,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale,
+  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3218,6 +3222,9 @@ void Viewer::menuAction(int a) {
     case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
+    case ActWorldOnly: settings.worldOnly = 1-settings.worldOnly; if(world) world->hideNpcs = settings.worldOnly!=0;
+      if(world && world->onLog) world->onLog(std::string("test: the world alone ") + (settings.worldOnly ? "on (no people drawn, no logic of people, scripts, fight)" : "off") + " (Fix 1051)");
+      break;
     case ActRenderScale: settings.renderScale = (settings.renderScale+1)%4; device.waitIdle(); resizeBuffers(); saveSettings(); break;
     case ActFarZone:  settings.farZone = (settings.farZone+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActTextures: settings.textures = (settings.textures+1)%3; settings.quality = -1; saveSettings(); break;
@@ -12775,7 +12782,7 @@ void Viewer::paintMenu(Painter& p) {
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
         // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {7,9,2,4,5,6,3,11};   // (Fix 1047: Wydajność +2)   // the groups (0: the list of them)
+        static const int rows[] = {7,9,2,5,5,6,3,11};   // (Fix 1047: Wydajność +2, Fix 1051 +1)   // the groups (0: the list of them)
         const int   n     = rows[std::clamp(optionsPage,0,7)];
         const float avail = H*0.97f - y;
         dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
@@ -12827,6 +12834,7 @@ void Viewer::paintMenu(Painter& p) {
               static const char* rs[] = {"100%","85%","70%","55%"};
               item(std::string("Rozdzielczość 3D: ")+rs[std::clamp(settings.renderScale,0,3)],y,ActRenderScale); y += dy;
             }
+            item(std::string("Test - sam świat: ")+(settings.worldOnly ? "włączony" : "wyłączony"),y,ActWorldOnly); y += dy;
             break;
           case 4:
             item(std::string("Czułość kamery: ")+look[settings.look],y,ActLook); y += dy;

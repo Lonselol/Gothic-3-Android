@@ -11800,7 +11800,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     if(Instance in; droppedInstance(d,in))
       one(in);
   for(auto& n:npcs)
-    if(n.ch && n.ch->drawFrame>=0) {
+    if(n.ch && n.ch->drawFrame>=0 && !hideNpcs) {
       Instance in;
       in.mesh   = n.ch->frames[size_t(n.ch->drawFrame)].get();
       in.model  = n.model;
@@ -12007,7 +12007,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     if(!waterPass) {
       std::vector<Instance> people;
       for(auto& n:npcs)
-        if(n.ch && n.ch->drawFrame>=0) {
+        if(n.ch && n.ch->drawFrame>=0 && !hideNpcs) {
           Instance in;
           in.mesh   = n.ch->frames[size_t(n.ch->drawFrame)].get();
           in.model  = n.model;

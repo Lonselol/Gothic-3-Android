@@ -728,6 +728,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
+- **[nasze]** (Fix 1051) Opcja testowa „Test - sam świat” (Wydajność): postacie nierysowane, bez logiki postaci, skryptów, straży i walki. Nie zapisywana; tylko do pomiaru, ile kosztuje sam świat.
 - **[nasze]** (Fix 1049) Postacie dalej niż 80 m (2× Entity.ROI) aktualizowane co 16. klatkę zamiast co 4. Poza zasięgiem
   i tak są stawiane od razu u celu, a stworzenia nic nie robią. Dane bohatera do walki (ochrona, perki) liczone
   ponownie tylko przy zmianie ekwipunku, torby lub wiedzy, i co sekundę.
