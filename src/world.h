@@ -1162,6 +1162,11 @@ class World {
       uint32_t                              grabs = 0;
       uint32_t                              uses = 0;
       std::vector<int>                      idles;
+      // (Fix 1022) the gestures of talks of the hero (hero_stand_none_none_p0_say_*: Say_Ambient, _Approve, _Proud...)
+      // played while his line is heard, standing unarmed - as the people's
+      std::vector<int>                      sayGestures;
+      std::vector<std::string>              sayKinds;
+      float                                 sayWait = 0;
       // talking: as the people (the animated head of the hero and its lip motion)
       std::unique_ptr<g3::Motion>           lip;
       g3::Skeleton::Bound                   lipBound;

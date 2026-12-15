@@ -681,6 +681,16 @@ void World::loadHeroMotions() {
   const std::string base = "hero_stand_none_none_p0_";
   const std::string sword = "hero_stand_none_1h_p0_";      // a one-handed weapon in the right hand
   loadSet(base,a.sets[0]);
+  // (Fix 1022) the Say motions (the gestures of talks) for the hero's lines; the lip sync ones are not gestures
+  for(auto& f:vfs.findPrefix(base+"say_"))
+    if(f.starts_with(base+"say_") && f.ends_with(".xmot") && f.find("lipsync")==std::string::npos) {
+      const int i = add(f,0,true);
+      if(i<0) continue;
+      const size_t k = (base+"say_").size(), e = f.find('_',k);
+      a.sayGestures.push_back(i);
+      a.sayKinds.push_back(f.substr(k,e==std::string::npos ? std::string::npos : e-k));
+      }
+  heroLog += "hero talk gestures: " + std::to_string(a.sayGestures.size()) + "\n";
   loadSet(sword,a.sets[1]);
   // a missing motion of the weapon set: the unarmed one
   {
@@ -1629,6 +1639,23 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     else if(a.cur>=0 && a.once[size_t(a.cur)] && a.cur!=a.jump && !done())
       want = a.cur;           // the landing or an idle motion plays to its end
+    else if(a.speaking && a.stance==0 && a.taking==0 && a.drawing==0 && !a.inHand && !a.sayGestures.empty() &&
+            st.turn==0 && (a.sayWait-=dt)<=0.f) {
+      // (Fix 1022) his line: a gesture of talks after another, as the people (world.cpp, their Say motions) - mostly the
+      // calm Say_Ambient, now and then Approve (both hands out), Proud (a hand on the hip), Point, Thoughtful. Which one
+      // the game takes for a line is not read [nasze]
+      std::vector<int> calm, more;
+      for(size_t g=0; g<a.sayGestures.size(); ++g) {
+        const std::string& k = a.sayKinds[g];
+        if(k=="ambient") calm.push_back(a.sayGestures[g]);
+        else if(k=="approve" || k=="proud" || k=="point" || k=="thoughtful" || k=="preach") more.push_back(a.sayGestures[g]);
+        }
+      if(calm.empty()) calm = a.sayGestures;
+      want    = (!more.empty() && rnd()<0.4f) ? more[size_t(rnd()*float(more.size()))%more.size()]
+                                              : calm[size_t(rnd()*float(calm.size()))%calm.size()];
+      restart = true;
+      a.sayWait = 0.2f + rnd()*0.6f;
+      }
     else if(st.turn!=0 && a.turn[st.turn>0 ? 1 : 0]>=0)
       want = a.turn[st.turn>0 ? 1 : 0];
     else {
@@ -2093,6 +2120,17 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
       std::string log;
       if(g3::loadEffectMap(vfs.read(f),effectMap,log)) effectMapState = 1;
       if(onLog) onLog("fx: effect map " + f + ": " + log);
+      // (Fix 1022) the effects that speak with the voice of a person (gCEffectCommandPlayVoice) and those of the
+      // motions (eff_ani_*): which of them the hero should have (his pains, blows, death) is read from these names
+      if(onLog && effectMapState==1) {
+        std::string v, a;
+        for(auto& [k,e]:effectMap) {
+          if(!e.voices.empty() && v.size()<6000) { v += " " + k + "["; for(auto& x:e.voices) v += x.sample + ","; v += "]"; }
+          if(k.rfind("eff_ani_",0)==0 && a.size()<6000) a += " " + k;
+          }
+        onLog("fx: effects with a voice:" + v);
+        onLog("fx: effects of motions:" + a);
+        }
       break;
       }
     if(effectMapState<0 && onLog) onLog("fx: no effect map (Library/g3.efm) - no effects");
