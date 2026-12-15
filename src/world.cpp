@@ -681,7 +681,7 @@ void World::loadHeroMotions() {
   const std::string base = "hero_stand_none_none_p0_";
   const std::string sword = "hero_stand_none_1h_p0_";      // a one-handed weapon in the right hand
   loadSet(base,a.sets[0]);
-  // (Fix 1022) the Say motions (the gestures of talks) for the hero's lines; the lip sync ones are not gestures
+  // (Fix 1029) the Say motions (the gestures of talks) for the hero's lines; the lip sync ones are not gestures
   for(auto& f:vfs.findPrefix(base+"say_"))
     if(f.starts_with(base+"say_") && f.ends_with(".xmot") && f.find("lipsync")==std::string::npos) {
       const int i = add(f,0,true);
@@ -1641,7 +1641,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       want = a.cur;           // the landing or an idle motion plays to its end
     else if(a.speaking && a.stance==0 && a.taking==0 && a.drawing==0 && !a.inHand && !a.sayGestures.empty() &&
             st.turn==0 && (a.sayWait-=dt)<=0.f) {
-      // (Fix 1022) his line: a gesture of talks after another, as the people (world.cpp, their Say motions) - mostly the
+      // (Fix 1029) his line: a gesture of talks after another, as the people (world.cpp, their Say motions) - mostly the
       // calm Say_Ambient, now and then Approve (both hands out), Proud (a hand on the hip), Point, Thoughtful. Which one
       // the game takes for a line is not read [nasze]
       std::vector<int> calm, more;
@@ -2120,7 +2120,7 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
       std::string log;
       if(g3::loadEffectMap(vfs.read(f),effectMap,log)) effectMapState = 1;
       if(onLog) onLog("fx: effect map " + f + ": " + log);
-      // (Fix 1022) the effects that speak with the voice of a person (gCEffectCommandPlayVoice) and those of the
+      // (Fix 1029) the effects that speak with the voice of a person (gCEffectCommandPlayVoice) and those of the
       // motions (eff_ani_*): which of them the hero should have (his pains, blows, death) is read from these names
       if(onLog && effectMapState==1) {
         std::string v, a;
