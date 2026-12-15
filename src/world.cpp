@@ -4688,8 +4688,8 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
     }
   // (Fix 1026) the women: the record of Reb_Babe_Peasant_01 names G3_Head_Hero_Babe_01 as the head but the animated head
   // G3_Head_Hero_Myrtana_Animated_01 of the men - the rebel women came with a man's face and a woman's hair. A woman's
-  // head (group Babe) takes an animated head of that group when the game has one (G3_Head_Hero_Babe_Animated_01 [zgad:
-  // the name by the pattern of the other heads]); with none she keeps her own head (it does not move its mouth) - never
+  // head (group Babe) takes an animated head of that group when the game has one (G3_Head_Hero_Babe_Animated_01, with
+  // its _LipSync.xmot: both are in the game's files); with none she keeps her own head (it does not move its mouth) - never
   // the animated head of another group
   if(!e.head.empty() && !headAnim.empty() && g3::lowerName(e.head).find("_babe_")!=std::string::npos &&
      g3::lowerName(headAnim).find("_babe_")==std::string::npos) {
