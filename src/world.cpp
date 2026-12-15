@@ -4493,6 +4493,7 @@ void World::addHeadPart(NpcChar& ch, const std::string& name, uint16_t headBone,
       vbo.push_back(v);
       g3::Influence in;
       in.bone[0] = headBone;
+      in.count   = 1;
       ch.influences.push_back(in);
       }
     for(auto i:sm.indices) ibo.push_back(base+i);
@@ -9541,7 +9542,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       bool inView = true;
       for(int k=0; k<4 && inView; ++k)
         inView = viewPlanes[k][0]*mid.x+viewPlanes[k][1]*mid.y+viewPlanes[k][2]*mid.z+viewPlanes[k][3] > -700.f;
-      const bool skipFar = d>2000.f && ((animTick+uint32_t(&n-npcs.data()))&1u)!=0;
+      // (Fix 1038, ours) the pose, the skinning on the processor and the upload of the mesh: one in view farther than
+      // 12 m every second frame, farther than 20 m every third (before: past 20 m every second). Up close every frame
+      const uint32_t slot = animTick+uint32_t(&n-npcs.data());
+      const bool skipFar = d>2000.f ? (slot%3u)!=0 : d>1200.f ? (slot&1u)!=0 : false;
       if(!inView || skipFar) {
         ++animSkipped;
         continue;

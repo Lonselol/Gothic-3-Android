@@ -125,6 +125,7 @@ std::vector<g3::ActorMesh> g3::loadActor(const std::vector<uint8_t>& d) {
           for(int s2=0; s2<Influence::kMax; ++s2) in.weight[s2] /= sum;
         else
           in = Influence{};
+        in.pack();
         orig[v] = in;
         }
       }

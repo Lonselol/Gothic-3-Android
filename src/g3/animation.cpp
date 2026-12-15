@@ -438,7 +438,8 @@ void g3::skin(const std::vector<Vertex>& bind, const std::vector<Influence>& inf
     if(i>=infl.size())
       continue;
     float p[3] = {0,0,0}, n[3] = {0,0,0};
-    for(int k=0; k<Influence::kMax; ++k) {
+    const int cnt = std::min<int>(infl[i].count,Influence::kMax);
+    for(int k=0; k<cnt; ++k) {
       const float w = infl[i].weight[k];
       if(w<=0 || infl[i].bone[k]>=m.size())
         continue;

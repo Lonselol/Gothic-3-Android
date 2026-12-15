@@ -121,6 +121,16 @@ struct Influence {
   static constexpr int kMax = 17;   // the actors have up to 17 bone influences per original vertex
   uint16_t bone[kMax]   = {};
   float    weight[kMax] = {1};
+  uint8_t  count        = kMax;   // (Fix 1038) the used slots, from the first (pack()); kMax: not packed, all looked at
+  // (Fix 1038) the influences with a weight to the front, count = how many: skin() then looks at only those
+  // (most vertices have 1-4 of the 17 slots)
+  void pack() {
+    int k = 0;
+    for(int s=0; s<kMax; ++s)
+      if(weight[s]>0.f) { bone[k] = bone[s]; weight[k] = weight[s]; ++k; }
+    for(int s=k; s<kMax; ++s) { bone[s] = 0; weight[s] = 0.f; }
+    count = uint8_t(k);
+    }
   };
 void skin(const std::vector<Vertex>& bind, const std::vector<Influence>& infl, const std::vector<Affine>& m,
           std::vector<Vertex>& out);
