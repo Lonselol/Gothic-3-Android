@@ -729,6 +729,11 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
 
+- **[brak]** (Fix 1056) Zanikanie roślin: gra losuje `FadeOutStart` = zasięg × 0,65–0,75 (0x1005a260, stałe 0x10488730,
+  0x105ef9ac) i rozpuszcza je alfą (`XFX_VEGETATION_ALPHADISOLVE…` w `ge_vegetation.fx`) – port ucina na granicy zasięgu.
+  **[zgad]** Kolejność kęp przy przerzedzaniu: gra sortuje wpisy węzła siatki 1000 cm (`SortCompareEntry`), port numeruje
+  w kolejności wczytania w komórce.
+
 - **[nasze]** (Fix 1053) Instancing komórek świata: obraz powinien być identyczny jak wcześniej – do porównania
   zrzutami przed/po (Ardea, start gry; wybrzeże ok. 86134,14216). Pozycja wierzchołka liczona `viewProj · (model · p)`
   na karcie zamiast `(model·viewProj)` z CPU – możliwe drobne różnice głębi (migotanie nakładających się części);

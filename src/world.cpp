@@ -11208,6 +11208,7 @@ void World::addObject(Cell& cell, const std::string& name, const float* m, float
   in.center = in.model.transformPoint(gm->center);
   in.radius  = gm->radius*in.model.maxScale();
   in.maxDist = maxDist;
+  if(maxDist>0.f) in.vegIndex = cell.vegCount++;
   in.material = int8_t(std::clamp(material,0,127));
   in.shaped   = material>=0;
   cell.instances.push_back(in);
@@ -11989,8 +11990,15 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     const float reach = drawDistance+in.radius;
     if(dist2>reach*reach)
       return true;
-    if(in.maxDist>0 && dist2>(in.maxDist*vegScale)*(in.maxDist*vegScale))
-      return true;
+    if(in.maxDist>0) {
+      // (Fix 1056) the plants as the game: every vegStride-th (CacheInGeometry), within the range of the options
+      if(vegRange>0.f) {
+        if(vegStride==0 || in.vegIndex%vegStride!=0) return true;
+        if(dist2>vegRange*vegRange) return true;
+        }
+      else if(dist2>(in.maxDist*vegScale)*(in.maxDist*vegScale))
+        return true;
+      }
     // the low detail world only where the detailed cells are not loaded
     if(isHorizon && dist2<loadRadius*loadRadius)
       return true;

@@ -838,6 +838,14 @@ class World {
 
     // settings: how far grass and small plants are drawn (1 = as the game)
     void setVegetationScale(float s) { vegScale = s; }
+    // (Fix 1056) the options of the game (ge3.ini [Options.*]): VegetationQuality 0 Off, 1 Low, 2 Medium, 3 High -
+    // every 4th, 2nd or every plant (eCVegetation_GridNode::CacheInGeometry, Engine.dll 0x1027d830: the table
+    // 0x105fda34 {4, 2, 1} by eEVegetationQuality); the view range of VegetationViewRange (fViewDistance_Low 4000,
+    // _Medium 5000, _High 6500, _VeryHigh 7500 cm - eCVegetation_PS UseDefaultViewRange true in the game's data)
+    void setVegetation(int quality, float range) {
+      vegStride = quality<=0 ? 0u : quality==1 ? 4u : quality==2 ? 2u : 1u;
+      vegRange = range;
+      }
     void setRelief(bool on) { if(reliefOn!=on) ++drawGen; reliefOn = on; }
     // Distance zones (ours, mesh.frag): mode 0 off, 1 on, 2 on and the far zone tinted. Up to `dist` (world units = cm, 4000 =
     // 40 m) the pictures as the options set them; beyond it +`bias` mip levels and no relief / shadow lookups / point lights,
@@ -1050,6 +1058,7 @@ class World {
       int8_t         material = 0;  // eEShapeMaterial of its entity's collision shape (0 None)
       bool           shaped = false; // its entity has an eCCollisionShape_PS: its masked parts are solid too
       float          ghost = -1.f;   // >= 0: seen through a screen pattern with that alpha (the ghost of a soul travel)
+      uint32_t       vegIndex = 0;   // (Fix 1056) a plant of eCVegetation_PS: its number in its cell (the density)
       };
 
     const GpuMesh*            mesh(const std::string& name);
@@ -2135,6 +2144,7 @@ class World {
       std::string                      file;       // _CStat.node, may be empty
       std::vector<g3::PlacedObject>    locations;  // objects of the locations (cities, camps) in this cell
       std::vector<Instance>            instances;
+      uint32_t                         vegCount = 0;   // (Fix 1056) plants numbered so far
       // flame: height (cm), 0 none; intensity, read: Intensity / Range of its eCPointLight_PS (else guessed)
       struct Fire { Float3 pos; float color[3]; float radius; float flame; float intensity = 1.f; bool read = false, hasIntensity = false; };
       std::vector<Fire>                fires;      // fires, torches, candles and other lights
@@ -2503,6 +2513,8 @@ class World {
     void                              loadItems();
     float                             loadRadius = 20000.f;
     float                             vegScale   = 1.f;
+    uint32_t                          vegStride  = 1;        // (Fix 1056) every n-th plant; 0: none
+    float                             vegRange   = 0.f;      // (Fix 1056) > 0: the view range of the plants (cm)
   public:
     // (Fix 1052, ours) an object whose radius is below this share of its distance is not drawn (smaller than a few
     // pixels): 0 = all drawn. Set by the view distance option

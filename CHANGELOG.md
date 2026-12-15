@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1056: trawa i małe rośliny jak w opcjach gry (krok 3 planu). `Engine.dll`: `eCVegetation_GridNode::CacheInGeometry`
+  (0x1027d830) bierze co n-tą kępę według jakości roślinności (tablica 0x105fda34: 4, 2, 1), a `eCVegetation_PS::OnRender`
+  (0x1027e8a0) przy `UseDefaultViewRange` (prawda w danych gry) bierze zasięg z opcji. `ge3.ini`: profile Low / Medium /
+  High / VeryHigh – `VegetationQuality` 0 / 1 / 3 / 3 i `VegetationViewRange` 4000 / 5000 / 6500 / 7500 cm. Opcja „Trawa”
+  ma teraz te cztery poziomy („brak”, „rzadka, 50 m” – co czwarta kępa, „pełna, 65 m”, „pełna, 75 m”) zamiast naszych
+  mnożników 0,55 / 1 / 1,6 × 60 m; wybór kęp stały (numer w komórce), bez migotania. Domyślnie „pełna, 65 m”, dawne
+  ustawienia przeniesione o jeden w górę. Ślad: `vegetation (ge3.ini Options): VegetationQuality N (every K), view range R cm`.
 - Fix 1055: drzewa na odległość (krok 2 planu). Przejście między poziomami szczegółów liczone jak w grze:
   `CSpeedTreeRT::ComputeLodLevel` z `Engine.dll` (0x102c5b80) – LoD = 1 − (odległość − bliska) / (daleka − bliska),
   przycięte do 0..1. Granice brane z bloku LoD pliku `.spt` (tokeny 9000–9009, parser 0x102b7c60: 9002 i 9003), gdy

@@ -2641,7 +2641,9 @@ void Viewer::setSettingsFile(const std::string& file) {
     const std::string k = line.substr(0,eq);
     const int v = std::atoi(line.c_str()+eq+1);
     if(k=="layout") { layout2 = v>=2; layout3 = v>=3; }
-    if(k=="grass")   settings.grass   = std::clamp(v,0,2);
+    // (Fix 1056) the four levels of the game's options; the three of before (0 near, 1 as the game, 2 far) as 1, 2, 3
+    if(k=="grass")   settings.grass   = std::clamp(v,0,2)+1;
+    if(k=="vegetation") settings.grass = std::clamp(v,0,3);
     if(k=="shadows") settings.shadows = std::clamp(v,0,2);
     if(k=="distance") settings.distance = std::clamp(v,0,2);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
@@ -2697,7 +2699,7 @@ void Viewer::saveSettings() const {
   if(settingsFile.empty())
     return;
   std::ofstream out(settingsFile,std::ios::trunc);
-  out << "grass="   << settings.grass   << "\n"
+  out << "vegetation=" << settings.grass << "\n"
       << "shadows=" << settings.shadows << "\n"
       << "distance=" << settings.distance << "\n"
       << "relief="  << settings.relief  << "\n"
@@ -2739,7 +2741,17 @@ void Viewer::saveSettings() const {
 
 void Viewer::applySettings() {
   if(world!=nullptr)
-    world->setVegetationScale(settings.grass==0 ? 0.55f : (settings.grass==1 ? 1.f : 1.6f));
+    {
+    // (Fix 1056) the profiles of ge3.ini: Low (VegetationQuality 0, VegetationViewRange 1), Medium (1, 2), High (3, 3),
+    // VeryHigh (3, 4); the ranges fViewDistance_Low/_Medium/_High/_VeryHigh
+    static const int   vq[4] = {0,1,3,3};
+    static const float vr[4] = {4000.f,5000.f,6500.f,7500.f};
+    const int g = std::clamp(settings.grass,0,3);
+    world->setVegetation(vq[g],vr[g]);
+    if(world->onLog) world->onLog("vegetation (ge3.ini Options): VegetationQuality " + std::to_string(vq[g]) + " (every " +
+                                  (vq[g]==0 ? std::string("none") : std::to_string(vq[g]==1 ? 4 : vq[g]==2 ? 2 : 1)) + "), view range " +
+                                  std::to_string(int(vr[g])) + " cm");
+    }
   if(world!=nullptr)
     world->setRelief(settings.relief!=0);
   if(world!=nullptr) {
@@ -3246,7 +3258,7 @@ void Viewer::menuAction(int a) {
                                                                                                         : Screen::Main;
       break;
     case ActExit:     SystemApi::exit(); break;
-    case ActGrass:    settings.grass   = (settings.grass+1)%3; settings.quality = -1;   applySettings(); saveSettings(); break;
+    case ActGrass:    settings.grass   = (settings.grass+1)%4; settings.quality = -1;   applySettings(); saveSettings(); break;
     case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
@@ -3261,7 +3273,7 @@ void Viewer::menuAction(int a) {
       // the profiles of ge3.ini: Low (DistanceHigh 1, TextureQuality 1, VegetationQuality 0, ShadowQuality 0), Medium
       // (2, 2, 1, 1), High (3, 2, 3, 3), VeryHigh (3, 3, 3, 4) - on ours: distance, textures, grass, shadows, relief
       settings.quality = (settings.quality+1)%4;
-      static const int dist[] = {0,1,2,2}, tex[] = {0,1,1,2}, grass[] = {0,1,2,2}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
+      static const int dist[] = {0,1,2,2}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
       settings.distance = dist[settings.quality]; settings.textures = tex[settings.quality];
       settings.grass = grass[settings.quality]; settings.shadows = shad[settings.quality]; settings.relief = rel[settings.quality];
       // (Fix 1047, ours) the resolution of the 3D picture with the profile: low 70%, medium 85%, high and very high 100%
@@ -12796,7 +12808,8 @@ void Viewer::paintMenu(Painter& p) {
       item("Menu główne",y,ActMainMenu);
       break;
     case Screen::Options: {
-      const char* grass[]   = {"bliski","jak w grze","daleki"};
+      // (Fix 1056) the profiles of the game: Low no plants, Medium every 4th to 50 m, High all to 65 m, VeryHigh to 75 m
+      const char* grass[]   = {"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"};
       const char* shadows[] = {"wyłączone","średnie","wysokie"};
       const char* dist[]    = {"mała","średnia","duża"};
       const char* day[]     = {"1 godz. / min","1 godz. / 2 min","zatrzymana"};

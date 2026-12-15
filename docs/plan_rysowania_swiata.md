@@ -120,6 +120,10 @@ Pozostało: sprawdzić w logu `tree LoD …`, czy 9002/9003 to odległości; ewe
 
 ## 5. Krok 3: trawa i małe rośliny
 
+**Stan (Fix 1056):** zamiast `[nasze]` rzedzenia – wartości gry: co n-ta kępa według `VegetationQuality` (0x1027d830,
+tablica {4, 2, 1}) i zasięg `VegetationViewRange` z `ge3.ini` (4000 / 5000 / 6500 / 7500); opcja „Trawa” = profile gry.
+Zanikanie alfą (FadeOutStart 65–75 % zasięgu) – jeszcze nie.
+
 - `Instance.maxDist` (rośliny) x `vegScale` (opcja „Trawa”: 0,55 / 1 / 1,6). Przy instancingu trawa
   będzie tania w wywołaniach, ale nadal droga w trójkątach i nakładaniu się (przezroczystość z alpha-test).
 - `[nasze]` rzedzenie z odległością: dalej niż połowa `maxDist` rysować co drugą kępę (stały wybór po
