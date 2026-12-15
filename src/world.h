@@ -826,6 +826,10 @@ class World {
     // settings: how far grass and small plants are drawn (1 = as the game)
     void setVegetationScale(float s) { vegScale = s; }
     void setRelief(bool on) { if(reliefOn!=on) ++drawGen; reliefOn = on; }
+    // Distance zones (ours, mesh.frag): mode 0 off, 1 on, 2 on and the far zone tinted. Up to `dist` (world units = cm, 4000 =
+    // 40 m) the pictures as the options set them; beyond it +`bias` mip levels and no relief / shadow lookups / point lights,
+    // over +-`fade` around the border (smoothstep: no popping)
+    void setFarZone(int mode, float dist = 4000.f, float fade = 400.f, float bias = 3.f) { farMode = mode; farDist = dist; farFade = fade; farBias = bias; }
     // The settings of the game's Ini folder (ge3.ini, imagequality.ini). quality: 0 Low, 1 Medium, 2 High - the
     // LOD-Quality.<x> of imagequality.ini for the textures loaded from now on. Logs what it read.
     void readGameIni(const std::string& iniDir, int textureQuality);
@@ -2000,6 +2004,8 @@ class World {
     std::set<const Tempest::Texture2d*> dxt5Textures;
     std::set<std::string> actorNormalLogged;
     bool reliefOn = true;
+    int   farMode = 1;
+    float farDist = 4000.f, farFade = 400.f, farBias = 3.f;
     uint32_t drawGen = 1;     // Fix 968: the kept draw values of the parts are stale when it changes
     // imagequality.ini: for each folder of pictures (g3_level, g3_items ...) the largest mip levels left out and the
     // size they stop at; "" holds RootDir (pictures of no known folder)

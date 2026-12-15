@@ -25,11 +25,18 @@ void main() {
     if(gd > inGhost)
       discard;
     }
+  // Distance zones of the picture (ours): up to the near distance (scene.lightInfo.y, world units = cm, 40 m = 4000) the pictures as
+  // set by the options; beyond it a coarser mip level (the bias lightInfo.w) and no relief / shadow / point lights. farK
+  // rises 0 -> 1 over +-lightInfo.z around the distance (smoothstep), so nothing jumps at the border. lightInfo.y = 0: off
+  float camDist = length(inWorld - scene.camera.xyz);
+  float farDist = scene.lightInfo.y;
+  float farK    = farDist > 0.0 ? smoothstep(farDist - scene.lightInfo.z, farDist + scene.lightInfo.z, camDist) : 0.0;
+  float farBias = farK * abs(scene.lightInfo.w);
   // the eyes (cutoff -1): three mip levels sharper. The iris is a few dozen texels of a large picture; from a few
   // metres on the smaller levels melt it into the white of the eye and the picture around it
-  vec4 tex = inCutoff < 0.0 ? texture(diffuse, inUV, -3.0) : texture(diffuse, inUV);
+  vec4 tex = inCutoff < 0.0 ? texture(diffuse, inUV, -3.0) : texture(diffuse, inUV, farBias);
   if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
-    tex.rgb = mix(tex.rgb, texture(diffuse2, inUV).rgb, clamp(inBlend, 0.0, 1.0));
+    tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
   if(inWater > 6.5)
     tex.a = max(tex.r, max(tex.g, tex.b));   // blended by brightness (a picture without alpha: cobwebs)
   else if(inWater > 5.5) {
@@ -56,7 +63,6 @@ void main() {
     // leaves, fences and other cut-out cards right before the camera (it has no collision with them: plants are
     // not solid) thin out in a pattern of the screen and are gone under 60 cm, so a bush between the camera and the
     // hero does not fill the picture - ours, how the game handles it is not read
-    float camDist = length(inWorld - scene.camera.xyz);
     if(camDist < 170.0) {
       float fade = 1.0 - smoothstep(60.0, 170.0, camDist);
       float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -66,7 +72,7 @@ void main() {
     // smaller mip levels average the alpha away: leaves and fences would thin out in the distance
     float lod = textureQueryLod(diffuse, inUV).x;
     // (a mild lift only: too much turns the dark fringes of grass blades into black strokes)
-    if(tex.a * (1.0 + clamp(lod, 0.0, 4.0) * 0.12) < inCutoff)
+    if(tex.a * (1.0 + clamp(lod + farBias, 0.0, 4.0) * 0.12) < inCutoff)
       discard;
     // the transparent texels of these textures are black: at the edges filtering mixes black into the colour,
     // which gave dark strokes along grass blades; undo that mix
@@ -77,22 +83,27 @@ void main() {
   // the normal map of the game (no tangents in our vertices: the frame comes from the derivatives of the position
   // and of the texture coordinates). DXT5 normal maps keep x in the alpha; DirectX y points down the picture
   if(inCutoff >= 0.0 && inWater < 2.5) {
-    vec4  nm = texture(normalMap, inUV);
-    // Explicit DXT5 actor maps carry X in alpha even where that channel is close to 1.
-    vec2  xy = (inWater < -0.5 || nm.a < 0.98 ? vec2(nm.a, nm.g) : nm.rg) * 2.0 - 1.0;
-    xy.y = -xy.y;
-    vec3  tn = vec3(xy * 1.6, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+    // the derivatives before the branch on farK (they are not defined in a branch the quad does not take together),
+    // the normal map by textureGrad for the same reason
     vec3  dp1 = dFdx(inWorld), dp2 = dFdy(inWorld);
     vec2  du1 = dFdx(inUV),    du2 = dFdy(inUV);
-    vec3  p2  = cross(dp2, n), p1 = cross(n, dp1);
-    vec3  T   = p2 * du1.x + p1 * du2.x;
-    vec3  B   = p2 * du1.y + p1 * du2.y;
-    float m   = max(dot(T, T), dot(B, B));
-    if(m > 1e-12) {
-      vec3 ng = n;
-      n = normalize(mat3(T * inversesqrt(m), B * inversesqrt(m), n) * tn);
-      float c = clamp(dot(n, ng), 0.0, 1.0);
-      cavity = mix(1.0, c * c, 0.7);
+    if(farK < 1.0) {       // the far zone: no relief (neither the fetch nor the frame of the surface)
+      vec4  nm = textureGrad(normalMap, inUV, du1, du2);
+      // Explicit DXT5 actor maps carry X in alpha even where that channel is close to 1.
+      vec2  xy = (inWater < -0.5 || nm.a < 0.98 ? vec2(nm.a, nm.g) : nm.rg) * 2.0 - 1.0;
+      xy.y = -xy.y;
+      vec3  tn = vec3(xy * 1.6, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+      vec3  p2  = cross(dp2, n), p1 = cross(n, dp1);
+      vec3  T   = p2 * du1.x + p1 * du2.x;
+      vec3  B   = p2 * du1.y + p1 * du2.y;
+      float m   = max(dot(T, T), dot(B, B));
+      if(m > 1e-12) {
+        vec3 ng = n;
+        vec3 nr = normalize(mat3(T * inversesqrt(m), B * inversesqrt(m), n) * tn);
+        n = normalize(mix(nr, ng, farK));
+        float c = clamp(dot(nr, ng), 0.0, 1.0);
+        cavity = mix(1.0, mix(1.0, c * c, 0.7), 1.0 - farK);
+        }
       }
     }
   // ge_default.fx PS: the hemisphere (SH) x the vertex AO x VDAScale(N.E) = 0.75 + 0.25 N.E; the sun x N.L x the
@@ -100,13 +111,15 @@ void main() {
   // HDR picture of IP_HDRI.fx
   float nl     = max(dot(n, sunDir), 0.0);
   float ne     = max(dot(n, normalize(scene.camera.xyz - inWorld)), 0.0);
-  float shadow = sunShadow(inWorld, n);
+  float shadow = farK < 1.0 ? mix(sunShadow(inWorld, n), 1.0, farK) : 1.0;   // beyond the zone: no shadow lookups
   float dens   = clamp(scene.backLight.w, 0.0, 1.0);
   float lit    = max(0.0, shadow * dens + (1.0 - dens));
-  vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + pointLights(inWorld, n);
+  vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n) * (1.0 - farK) : vec3(0.0));
   vec3  color  = mix(tex.rgb * light, skyColor, inFog);
   color = toneMapFrag(color);
   color = gammaRamp(color);   // the options Jasność / Kontrast
+  if(scene.lightInfo.w < 0.0)   // the option Podgląd: the far zone tinted (magenta), the border band half
+    color = mix(color, vec3(1.0, 0.0, 1.0), 0.45 * farK);
   // alpha blended (BlendMode 2 of the material: cobwebs, flags): the alpha of the picture
   outColor = vec4(color, (inWater > 4.5 && inWater < 5.5) || inWater > 6.5 ? tex.a : 1.0);
   }

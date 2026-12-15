@@ -1889,6 +1889,10 @@ void World::nearLights(const Float3& p, float night, SceneUbo& ubo) const {
     ubo.lightCol[i][3] = f.pos.x*0.013f + f.pos.z*0.007f;   // seed of the flicker
     }
   ubo.lightInfo[0] = float(n);
+  // distance zones (shader/mesh.frag): y the border (0 = off), z half of the band of the transition, w the mip bias (negative: tint the far zone)
+  ubo.lightInfo[1] = farMode>0 ? farDist : 0.f;
+  ubo.lightInfo[2] = farFade;
+  ubo.lightInfo[3] = farMode==2 ? -farBias : farBias;
   }
 
 bool World::nearestFire(const Float3& p, Float3& at, float& dist, float minFlame, bool noTorch) const {

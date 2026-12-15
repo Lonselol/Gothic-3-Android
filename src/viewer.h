@@ -598,6 +598,7 @@ class Viewer final : public Tempest::Window {
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)
       int difficulty = 1;  // the difficulty of the game's options: 0 Easy, 1 Medium, 2 Hard (GetCurrentDifficulty)
       int distance = 2;    // how far the world is drawn: 0 300 m, 1 450 m, 2 600 m (Odległość widzenia)
+      int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off
       int textures = 2;    // texture quality 0 low, 1 medium, 2 high: imagequality.ini of the game, from the next start
       int hints    = 1;    // the hints of the game (its tutorial windows, TUT_*); off with "Nie pokazuj wskazówek"

@@ -77,7 +77,7 @@ float sunShadow(vec3 world, vec3 n) {
   float lit  = 0.0;
   for(int y = 0; y < 2; ++y)
     for(int x = 0; x < 2; ++x)
-      lit += (lc.z - bias <= texture(shadowMap, uv + (vec2(x, y) - 0.5) * ts).r) ? 1.0 : 0.0;
+      lit += (lc.z - bias <= textureLod(shadowMap, uv + (vec2(x, y) - 0.5) * ts, 0.0).r) ? 1.0 : 0.0;
   lit *= 0.25;
   vec2  e    = min(uv, 1.0 - uv);
   float edge = clamp(min(e.x, e.y) * 12.0, 0.0, 1.0);

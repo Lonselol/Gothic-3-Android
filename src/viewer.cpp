@@ -2493,6 +2493,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="shadows") settings.shadows = std::clamp(v,0,2);
     if(k=="distance") settings.distance = std::clamp(v,0,2);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
+    if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     if(k=="textures") settings.textures = std::clamp(v,0,2);
     if(k=="day")     settings.day     = std::clamp(v,0,2);
     if(k=="fps")     settings.fps     = std::clamp(v,0,1);
@@ -2545,6 +2546,7 @@ void Viewer::saveSettings() const {
       << "shadows=" << settings.shadows << "\n"
       << "distance=" << settings.distance << "\n"
       << "relief="  << settings.relief  << "\n"
+      << "farzone=" << settings.farZone << "\n"
       << "textures=" << settings.textures << "\n"
       << "day="     << settings.day     << "\n"
       << "fps="     << settings.fps     << "\n"
@@ -2583,6 +2585,11 @@ void Viewer::applySettings() {
     world->setVegetationScale(settings.grass==0 ? 0.55f : (settings.grass==1 ? 1.f : 1.6f));
   if(world!=nullptr)
     world->setRelief(settings.relief!=0);
+  if(world!=nullptr) {
+    world->setFarZone(settings.farZone);
+    if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +
+                                  " (border 4000 cm = 40 m, band +-400 cm, +3 mip levels; no relief / shadow lookups / point lights beyond it)");
+    }
   device.waitIdle();
   const uint32_t res = settings.shadows==2 ? 2048 : (settings.shadows==1 ? 1024 : 16);
   shadowMap = device.zbuffer(TextureFormat::Depth32F,res,res);
@@ -2655,7 +2662,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar,
+  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3017,6 +3024,7 @@ void Viewer::menuAction(int a) {
     case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
+    case ActFarZone:  settings.farZone = (settings.farZone+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActTextures: settings.textures = (settings.textures+1)%3; settings.quality = -1; saveSettings(); break;
     case ActQuality: {
       // the profiles of ge3.ini: Low (DistanceHigh 1, TextureQuality 1, VegetationQuality 0, ShadowQuality 0), Medium
@@ -12522,6 +12530,10 @@ void Viewer::paintMenu(Painter& p) {
             item(std::string("Cienie: ")+shadows[settings.shadows],y,ActShadows); y += dy;
             item(std::string("Odległość widzenia: ")+dist[settings.distance],y,ActDistance); y += dy;
             item(std::string("Relief tekstur: ")+(settings.relief ? "włączony" : "wyłączony"),y,ActRelief); y += dy;
+            {
+              static const char* fz[] = {"wył.","włączona (40 m)","podgląd (kolor)"};
+              item(std::string("Strefa daleka: ")+fz[settings.farZone],y,ActFarZone); y += dy;
+            }
             {
               static const char* tq[] = {"niska","średnia","wysoka"};
               item(std::string("Jakość tekstur: ")+tq[settings.textures]+" (po restarcie)",y,ActTextures); y += dy;
