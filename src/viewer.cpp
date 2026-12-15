@@ -11743,9 +11743,9 @@ void Viewer::talkNext() {
           keys.emplace_back(talk.dur-0.2f,1);
           }
         if(byHero)
-          world->heroSpeak(std::move(keys));
+          world->heroSpeak(std::move(keys),true,true);     // (Fix 1045) a line of the talk: with gestures
         else
-          world->npcSpeak(talk.npc,std::move(keys));
+          world->npcSpeak(talk.npc,std::move(keys),true,true);
         }
       // the voice and the mouth begin at the same moment (the voice began before the movement of its mouth was read)
       if(!talk.voice.isEmpty())
@@ -12065,7 +12065,7 @@ void Viewer::commentUpdate(float dt) {
           const std::string want = "_" + g3::lowerName(l.text.substr(5)) + "_" + g3::lowerName(world->gameLanguage()) + ".xlip";
           for(auto& f:world->findFiles(want)) if(f.ends_with(want)) { keys = g3::loadLipSync(world->readFile(f)); break; }
           }
-        world->npcSpeak(c.npc,std::move(keys));
+        world->npcSpeak(c.npc,std::move(keys),true,true);   // (Fix 1045) a line of a talk the scripts play
         }
       if(!c.voice.isEmpty()) c.voice.play();
       if(world->onLog) world->onLog("comment: " + world->npcEntity(c.npc) + " says " + l.text + (c.voice.isEmpty() ? " (no voice file)" : ""));

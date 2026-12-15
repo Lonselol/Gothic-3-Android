@@ -1617,7 +1617,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
     else if(a.cur>=0 && a.once[size_t(a.cur)] && a.cur!=a.jump && !done())
       want = a.cur;           // the landing or an idle motion plays to its end
-    else if(a.speaking && a.stance==0 && a.taking==0 && a.drawing==0 && !a.inHand && !a.sayGestures.empty() &&
+    else if(a.speaking && a.talkGesture && a.stance==0 && a.taking==0 && a.drawing==0 && !a.inHand && !a.sayGestures.empty() &&
             st.turn==0 && (a.sayWait-=dt)<=0.f) {
       // (Fix 1029) his line: a gesture of talks after another, as the people (world.cpp, their Say motions) - mostly the
       // calm Say_Ambient, now and then Approve (both hands out), Proud (a hand on the hip), Point, Thoughtful. Which one
@@ -2660,7 +2660,7 @@ Float3 World::npcPos(size_t i) const {
   return i<npcs.size() ? npcs[i].pos : Float3{};
   }
 
-void World::npcSpeak(size_t i, std::vector<std::pair<float,int>> keys, bool log) {
+void World::npcSpeak(size_t i, std::vector<std::pair<float,int>> keys, bool log, bool gesture) {
   if(i>=npcs.size() || !npcs[i].ch)
     return;
   auto& c = *npcs[i].ch;
@@ -2669,12 +2669,13 @@ void World::npcSpeak(size_t i, std::vector<std::pair<float,int>> keys, bool log)
   c.lipStart = speechClock();
   c.speaking = !c.lipKeys.empty() && c.lip!=nullptr;
   c.talkLeft = c.lipKeys.empty() ? 0.f : c.lipKeys.back().first;
+  c.gestureLeft = gesture ? c.talkLeft : 0.f;
   if(log && onLog && !c.lipKeys.empty())
     onLog("mouth of " + npcs[i].e.name + ": " + std::to_string(c.lipKeys.size()) + " poses" +
           (c.lip ? std::string() : " (its head has no bones of the face)"));
   }
 
-void World::heroSpeak(std::vector<std::pair<float,int>> keys, bool log) {
+void World::heroSpeak(std::vector<std::pair<float,int>> keys, bool log, bool gesture) {
   if(!heroAnim)
     return;
   auto& a = *heroAnim;
@@ -2682,6 +2683,7 @@ void World::heroSpeak(std::vector<std::pair<float,int>> keys, bool log) {
   a.lipT     = 0;
   a.lipStart = speechClock();
   a.speaking = !a.lipKeys.empty() && a.lip!=nullptr;
+  a.talkGesture = gesture && a.speaking;
   if(log && onLog && !a.lipKeys.empty())
     onLog("mouth of the hero: " + std::to_string(a.lipKeys.size()) + " poses" +
           (a.lip ? std::string() : " (no animated head)"));
@@ -6373,6 +6375,7 @@ void World::idleLife(Npc& n, float dt, bool near) {
       n.ch->talkLeft = 2.f+lifeRnd()*1.5f;
       n.chatTurnT = n.ch->talkLeft+3.f+0.088f*float(int(lifeRnd()*9.f));
       if(near && !n.voice.empty()) {
+        n.ch->gestureLeft = n.ch->talkLeft;      // (Fix 1045) its line heard: the hands with it
         if((n.smalltalkUsed&0x3ff)==0x3ff) n.smalltalkUsed = 0;
         int pick = int(lifeRnd()*10.f)%10;
         while(n.smalltalkUsed&(1u<<pick)) pick = (pick+1)%10;
@@ -9310,6 +9313,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     const auto& motions = *c.motions;
     c.t += dt;
     c.talkLeft = std::max(0.f,c.talkLeft-dt);
+    c.gestureLeft = std::max(0.f,c.gestureLeft-dt);
     // how fast it really gets on (walls, the bodies of others): the legs move only when it does (it ran on the
     // spot against a crowd or a crate)
     if(dt>0) {
@@ -9456,9 +9460,9 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       c.t = std::fmod(c.t,std::max(dur,0.05f));
       c.wait -= dt;
       const size_t gestures = c.person && c.motions==&npcMotions ? npcGestureEnd-c.idleEnd : 0;
-      if(c.talkLeft>0.8f && gestures>0 && c.wait>0.3f)
+      if(c.gestureLeft>0.8f && gestures>0 && c.wait>0.3f)
         c.wait = 0.1f+rnd()*0.2f;     // speaking: the hands soon, one gesture after another while it speaks
-      if(c.wait<=0 && c.talkLeft>0.8f && gestures>0) {
+      if(c.wait<=0 && c.gestureLeft>0.8f && gestures>0) {
         // speaking: a gesture of talks. Which one the game takes for a line is not read (the lines of the infos
         // carry no gesture); ours: mostly the calm Say_Ambient, now and then one of the two the person is given
         // by its name (Approve, Point, Preach, Proud, Nervous) - never the angry, sad or begging ones, which with
@@ -9487,7 +9491,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         c.wait = 6.f+rnd()*12.f;
         }
       }
-    else if(c.person && c.motions==&npcMotions && size_t(c.cur)>=c.idleEnd && size_t(c.cur)<npcGestureEnd && c.talkLeft<=0.f && dur-c.t>0.6f) {
+    else if(c.person && c.motions==&npcMotions && size_t(c.cur)>=c.idleEnd && size_t(c.cur)<npcGestureEnd && c.gestureLeft<=0.f && dur-c.t>0.6f) {
       c.cur = 0;      // the line is over: the hands down (not the rest of the gesture after it went quiet)
       c.t   = 0;
       }
@@ -9595,6 +9599,11 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   auto stageC = [&](size_t i) {
     auto& c = *npcs[poseJobs[i].npc].ch;
     g3::skin(c.bind,c.influences,c.mats,c.out);
+    // (Fix 1044) the upload of the mesh on the same thread: Tempest's VBuffer::update of a host-visible buffer maps,
+    // copies and unmaps under the lock of its memory page (VAllocator::update, mmapSync), so the copies of different
+    // people go side by side. The log: pose_skin 3.5 ms on 4 threads - the copies were the most of it, on this thread
+    auto& fr = c.frames[frame%c.frames.size()];
+    fr->vbo.update(c.out);
     };
   const auto poseStart = std::chrono::steady_clock::now();
   const bool pool = jobs.workers()>0 && poseJobs.size()>1;
@@ -9652,9 +9661,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       };
     if(n.toolR && c.handSlot>=0) n.toolRLocal = slotPose(c.handSlot);
     if(n.toolL && c.leftSlot>=0) n.toolLLocal = slotPose(c.leftSlot);
-    auto& fr = c.frames[frame%c.frames.size()];
-    fr->vbo.update(c.out);
-    c.drawFrame = int(frame%c.frames.size());
+    c.drawFrame = int(frame%c.frames.size());     // (the mesh was uploaded in stage C)
     }
   }
 

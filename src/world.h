@@ -237,8 +237,11 @@ class World {
     // the hands of the person move as in a talk for a while (a line of its voice without a talk)
     void           npcGesture(size_t i, float seconds) { if(i<npcs.size() && npcs[i].ch) npcs[i].ch->talkLeft = seconds; }
     // the person moves its mouth: (time, pose of the mouth) from the .xlip of the line; empty keys: silent
-    void           npcSpeak(size_t i, std::vector<std::pair<float,int>> keys, bool log = true);
-    void           heroSpeak(std::vector<std::pair<float,int>> keys, bool log = true);
+    // (Fix 1045) gesture: a line of a talk (a dialogue with the hero, a talk the scripts play, a smalltalk or a sermon
+    // heard) - the hands move while it lasts; the shouts of the voices (SVM: pain, warnings, the cries of the fight) and
+    // the reading of a book move the mouth only
+    void           npcSpeak(size_t i, std::vector<std::pair<float,int>> keys, bool log = true, bool gesture = false);
+    void           heroSpeak(std::vector<std::pair<float,int>> keys, bool log = true, bool gesture = false);
     // the city a point is in (ardea, geldern, braga...): the nearest middle of its people, up to 60 m; else empty
     std::string    cityAt(const Float3& p) const;
     // the land a point is in (myrtana, varant, nordmar): the sector of the nearest person or creature, up to 400 m
@@ -1176,6 +1179,7 @@ class World {
       std::vector<std::pair<float,int>>     lipKeys;
       float                                 lipT = 0;
       double                                lipStart = 0;   // when the line began (s, real time: as its voice)
+      bool                                  talkGesture = false;   // (Fix 1045) his line is of a talk: gestures
       bool                                  speaking = false;
       int                                   cur = -1, prev = -1;
       float                                 t = 0, tPrev = 0, fade = 1;
@@ -1230,7 +1234,8 @@ class World {
       float                                 lipT = 0;
       double                                lipStart = 0;   // when the line began (s, real time: as its voice)
       bool                                  speaking = false;
-      float                                 talkLeft = 0;   // seconds of its line left: gestures meanwhile
+      float                                 talkLeft = 0;   // seconds of its line left
+      float                                 gestureLeft = 0;   // (Fix 1045) seconds of a talk's line left: gestures meanwhile
       int                                   handSlot = -1;  // Slot_RightHand_Weapon
       int                                   leftSlot = -1;  // Slot_LeftHand_Weapon (the tools held in the left hand)
       int                                   backSlot = -1;  // the weapon put away: the slot on the back of the hero

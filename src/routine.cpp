@@ -753,7 +753,7 @@ bool World::routineStep(Npc& n, float dt, bool near) {
       }
     if(n.rtnStep==0 || n.rtnStep==5 || n.rtnStep==8) routinePreach(n,true,near);
     if(near && !n.voice.empty()) shouts.push_back({n.voice,"speech_0" + std::to_string(n.rtnStep),n.pos,long(&n-npcs.data())});
-    if(n.ch) n.ch->talkLeft = 4.f;
+    if(n.ch) { n.ch->talkLeft = 4.f; if(near && !n.voice.empty()) n.ch->gestureLeft = 4.f; }   // (Fix 1045) a sermon heard
     n.rtnT = 0.5f;
     ++n.rtnStep;
     return true;
