@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1026: Kobiety (np. Reb_Babe_Peasant) nie mają już męskiej twarzy: rekord NPC dawał im animowaną głowę mężczyzn (G3_Head_Hero_Myrtana_Animated_01) do głowy G3_Head_Hero_Babe_01. Głowa grupy Babe bierze animowaną głowę tej grupy, gdy gra ją ma (nazwa zgadywana wg wzoru innych głów), a gdy nie – własną głowę (bez ruchu ust). Linia w logu: `head: … (a woman) …`. Kompiluje się, w grze nie sprawdzone.
 - Fix 1025: Twarze zostają ostre przy niskiej jakości tekstur: obrazy twarzy, głów, brody i oczu (`_face_`, `_head_`, `_beard_`, `_eye`) tracą najwyżej 1 poziom mipów i nie schodzą poniżej 256 px, zamiast -3 / 64 px z `imagequality.ini` (animation). Nasz dodatek, opis w DoIT.md. Kompiluje się, w grze nie sprawdzone.
 - Fix 1024: Log walki przy wejściu bohatera do walki mówi, czy `CanBeKilled` jest prawdą (Script_Game.dll 0x1002da00: ochrona początkującego tylko na Easy/Medium poniżej poziomu 3, bez przemiany). Reguła śmierci bez zmian, bo port stosuje ją jak DLL. Kompiluje się, w grze nie sprawdzone.
 - Fix 1023: Log profilu mówi, co jest wąskim gardłem: nowa linia `profile: bottleneck=CPU/GPU/mixed` z czasem CPU (logika + rysowanie + present), czasem oczekiwania na GPU, bezczynnością limitera FPS, największym składnikiem i szacunkiem FPS bez limitera (CPU + oczekiwanie na GPU; bez znaczników czasu GPU, więc to oszacowanie). Kompiluje się, w grze nie sprawdzone.
