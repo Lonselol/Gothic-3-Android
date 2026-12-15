@@ -4306,6 +4306,48 @@ void Viewer::paintInventory(Painter& p) {
       stat(text("ATTRIB_"+t,t.c_str()) + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(v),
            hv<v ? Color(0.86f,0.32f,0.26f,1.f) : light);
       }
+    // (Fix 1019) the skills it needs (gCItem_PS RequiredSkill1..2, HUD_Req_Skill): red while not learned
+    for(auto& g:e.tmpl.requiredSkills)
+      if(world!=nullptr)
+        if(const auto* rq = world->skillByGuid(g)) {
+          const bool has = itemCount(rq->name)>0 || itemCount("It_"+rq->name)>0;
+          stat(text("HUD_Req_Skill","Wymaga"),text("FO_It_"+rq->name,rq->name.c_str()),has ? light : Color(0.86f,0.32f,0.26f,1.f));
+          }
+    // (Fix 1019) a spell's item (scroll, rune, transformation, summoning): what CanCast (0x100798d0) and the cast ask -
+    // MinManaCost (HUD_Req_MP; a potion of category 4 pays no mana), MaxManaCost for the PowerCast (CastType 1), the
+    // learned spell of a rune (OnPlayerAssignStackKey 0x1006b900: HasLearnedSpell), a target (SpellTarget 1 when not
+    // CastType 1), Spl_AnimalForm an animal of species 8..0x14/0x16/0x17/0x1a/0x27, Spl_DuskToDawn only at night,
+    // Spl_DestroyEvil an evil target; the deity (GetPlayerSkillDamageBonus: its perk)
+    if(world!=nullptr && !e.tmpl.spell.empty())
+      if(const auto* si = world->spellInfo(e.tmpl.spell)) {
+        const Color red(0.86f,0.32f,0.26f,1.f);
+        const bool mana = e.tmpl.category!=4;
+        const int now = int(stats.mana);
+        if(mana && si->t.minMana>0)
+          stat(text("HUD_Req_MP","Mana") + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(si->t.minMana),now<si->t.minMana ? red : light);
+        if(mana && si->t.castType==1 && si->t.maxMana>si->t.minMana)
+          stat("Mana na pełną moc",std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
+        if(e.tmpl.category==9) {
+          const bool learned = spellOfItemLearned(e);
+          stat("Znajomość czaru",learned ? "tak" : "nie",learned ? green : red);
+          }
+        const std::string sn = g3::lowerName(si->t.name);
+        if(sn=="spl_animalform") stat("Cel","zwierzę",light);
+        else if(sn=="spl_destroyevil") stat("Cel","istota zła",light);
+        else if(si->t.spellTarget==1 && si->t.castType!=1) stat("Cel","wymagany",light);
+        if(sn=="spl_dusktodawn") stat("Działa","tylko w nocy",light);
+        if(si->t.deity<3) {
+          static const char* dn[3] = {"Adanos","Beliar","Innos"};
+          static const char* pk[3] = {"Perk_Watermage","Perk_Darkmage","Perk_Firemage"};
+          const bool perk = itemCount(pk[si->t.deity])>0;
+          stat("Bóstwo",std::string(dn[si->t.deity]) + (perk ? " (atut)" : ""),perk ? green : light);
+          }
+        if(si->damage>0) {
+          // gEDamageType 4 Fire, 5 Ice (as CanBurn / CanFreeze compare); the others not named here
+          const std::string t = si->damageType==4 ? " (ogień)" : si->damageType==5 ? " (lód)" : "";
+          stat("Obrażenia",std::to_string(si->damage) + t,light);
+          }
+        }
     if(e.tmpl.armor) {
       static const char* pn[3] = {"Ochrona przed ostrzem","Ochrona przed obuchem","Ochrona przed pociskami"};
       for(int k=0; k<3; ++k) if(e.tmpl.prot[k]>0) stat(pn[k],std::to_string(e.tmpl.prot[k]),light);
