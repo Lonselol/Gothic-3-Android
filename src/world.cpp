@@ -778,16 +778,22 @@ void World::loadHeroMotions() {
     heroLog += "hero orc boulder motions (" + std::to_string(files.size()) + " files): tilt " + std::to_string(a.boulder[0].size()) +
                ", hold " + std::to_string(a.boulder[1].size()) + ", lift " + std::to_string(a.boulder[2].size()) + ":" + names + "\n";
   }
-  // the hard landing (ZS_HeavyLand): a falling motion of the hero with Heavy or Hard in its name; all are logged
+  // the hard landing (ZS_HeavyLand 0x100ae9b0): GetAni(gEAction 0x3c Fall, phase 3) - Fall_Hit (ZS_Fall phase 5
+  // Fall_Loop, ZS_Land phase 6 Fall_End, the same calls). (Fix 1037) before, a name with Heavy or Hard was looked
+  // for and none is: the hero has fall_end, fall_hit, fall_loop, fall_recover. After the hit he gets up with
+  // Fall_Recover [zgad: the phase of it in ZS_HeavyLand not read; the PC video shows him rising from the hand]
   {
     std::string names;
     for(auto& f:vfs.findPrefix(base+"fall_")) {
       if(!f.ends_with(".xmot")) continue;
       names += " " + f;
-      if(a.heavyLand<0 && (f.find("heavy")!=std::string::npos || f.find("hard")!=std::string::npos))
+      if(a.heavyLand<0 && f.find("_fall_hit_")!=std::string::npos)
         a.heavyLand = add(f,0,true);
+      else if(a.heavyRecover<0 && f.find("_fall_recover_")!=std::string::npos)
+        a.heavyRecover = add(f,0,true);
       }
-    heroLog += "hero fall motions:" + names + "; heavy landing " + std::to_string(a.heavyLand) + "\n";
+    heroLog += "hero fall motions:" + names + "; heavy landing " + std::to_string(a.heavyLand) +
+               ", recover " + std::to_string(a.heavyRecover) + "\n";
   }
   // sliding (ZS_Slide, gEAction 59): the motions of the hero with Slide in the name, looped; one with Front in it
   // for the slide begun facing up the slope (the names are not read from the game: all are logged)
@@ -1305,6 +1311,7 @@ std::vector<World::WaterSoundZone> World::loadedWaterSoundZones() const {
 bool World::startHeroHeavyLand() {
   if(!heroAnim || heroAnim->heavyLand<0 || !heroAnim->seq.empty()) return false;
   heroAnim->seq   = {heroAnim->heavyLand};
+  if(heroAnim->heavyRecover>=0) heroAnim->seq.push_back(heroAnim->heavyRecover);
   heroAnim->seqAt = 0;
   heroAnim->airTime = 0;
   return true;

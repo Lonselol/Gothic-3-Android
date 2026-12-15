@@ -408,6 +408,10 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   grawitacji `kGravity` = 2200 cm/s² (grawitacja gry jest w `Engine.dll`/PhysX, nieodczytana). Od której wysokości
   boli – sprawdzić na PC. `ZS_Acrobat` bez ruchu (akcja 0x3c ruchu walki, nazwa nieodczytana); efekt stanu 0x80 i
   gatunek 0x17 pominięte.
+  - (Fix 1037) **[zgad]** Spadanie bez skoku: grawitacja 981 cm/s² (skok dalej 2200, aż zejdzie 50 cm poniżej
+    miejsca wybicia). **[zgad]** Grunt bardziej stromy niż 70° to urwisko: bohater spada, zamiast się zsuwać, a
+    upadek liczy się od początku spadania (silnik gry: PhysX, nieodczytany). `ZS_HeavyLand`: `Fall_Hit` z DLL
+    (GetAni akcja 0x3c, faza 3); **[zgad]** po nim `Fall_Recover`.
 - **[zgad]** Pływanie (Fix 522, 637): bohater trzyma się tak, że węzeł głowy w pozie pływania jest na powierzchni;
   wynurzanie/zanurzanie 300 cm/s – nasze. Na co działa `SlowModifier` przy brodzeniu – port mnoży prędkość lądową.
   Kamera nad wodą – nasza. Broń chowana przy wejściu (`HoldStacks(-1,-1)`); że nie da się jej wyciągnąć w wodzie –

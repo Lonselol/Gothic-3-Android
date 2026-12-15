@@ -912,6 +912,8 @@ class Viewer final : public Tempest::Window {
     // ZS_Fall: how long he has been falling (s, mode 13: from the moment he goes down)
     float    fallTime   = 0;
     float fallTop = 0;   // (Fix 1030) where the fall began (the height that sets ZS_Fall's time)
+    bool  jumpArc = false;  // (Fix 1037) in the flight of a jump (our stronger gravity) until below where it began
+    float jumpY   = 0;
     void     heroLanded(float t);
     void     useBoulder(const World::Focus& f);
     // the other things to use (World::Focus::use): PS_Interact_Barbecue, _PickOre, _SawLog, _DrinkWaterBarrel,
@@ -938,6 +940,7 @@ class Viewer final : public Tempest::Window {
     void     readHeroMove();
     // gCCharacterMovement_PS::CanSlide (Game.dll 0x100ea700) on the ground under him and the slide itself (mode 12);
     // dir/len: where the stick pushes him
+    float    groundSlope() const;
     void     slideUpdate(float dt, const Float3& dir, float len, bool hasGround);
     // ZS_Slide (Script_Game.dll 0x100aee00, movement mode 12): sliding down a slope too steep, how fast (cm/s along
     // the slope), how long (the state time: PS_Slide_Jump after 0.6 s), down which way (x, z)

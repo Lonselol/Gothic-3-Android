@@ -1146,6 +1146,7 @@ class World {
       size_t                                seqAt = 0;
       std::vector<int>                      boulder[3];      // TiltOrcBoulder, HoldOrcBoulder, LiftOrcBoulder
       int                                   heavyLand = -1;
+      int                                   heavyRecover = -1;   // (Fix 1037) Fall_Recover after Fall_Hit
       int                                   slide[2] = {-1,-1};   // ZS_Slide (gEAction 59): the loop, back / front
       float                                 kneelTime = 0;   // in the middle step (s)
       int                                   bookBegin = -1, bookLoop = -1, bookEnd = -1;

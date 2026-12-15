@@ -50,6 +50,12 @@ constexpr float kSwimDepth    = 200.f;   // gCCharacterMovement_PS SwimDepth of 
 constexpr float kWadeDepth    = 65.f;    // gCCharacterMovement_PS StepHeight of the templates: from it on he wades
 constexpr float kSlowModifier = 0.375f;  // gCCharacterMovement_PS SlowModifier: GetSpeedByMode(10), wading
 constexpr float kGravity      = 2200.f;
+// (Fix 1037) a fall that is not a jump: the gravity of the world, 981 cm/s^2 [zgad: the game's own is in Engine.dll,
+// not read]. With 2200 a fall was so short that ZS_Fall's loop (Fall_Loop) hardly showed
+constexpr float kFallGravity  = 981.f;
+// (Fix 1037) ground steeper than this is not slid down but fallen from [zgad: PhysX in Engine.dll not read; the
+// hero's SteepGroundAngleMax is 49, SlideSpeedMax 800 - on a cliff he slid down it without a fall]
+constexpr float kCliffAngle   = 70.f;
 constexpr float kJumpSpeed    = 776.f;   // (Fix 1006, ours by the player's account of the game) the top of the jump ~137 cm (v^2/2g); was 620: ~87 cm
 constexpr float kRadius       = 35.f;
 constexpr int   kThumb        = 128;     // size of the picture of an item (pixels)
@@ -998,6 +1004,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       fallSpeed  = -kJumpSpeed;
       onGround   = false;
       heroJumped = true;
+      jumpArc    = true;
+      jumpY      = heroPos.y;
       world->heroMagicEvent("jump");
       // the ghost (PS_Ghost_Loop 0x10067900 sees the jump action 0x39): SetState PS_Ghost_Jump (0x10067a70) = _AI_Jump, then
       // back to PS_Ghost_Loop; it is the same take-off as PS_Jump here
@@ -1022,12 +1030,15 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       }
     else if(heroWater==2) {
       }
-    else if(onGround && hasGround && g>=heroPos.y-(heroJumped ? 40.f : 65.f)) {
+    else if(onGround && hasGround && g>=heroPos.y-(heroJumped ? 40.f : 65.f) &&
+            groundSlope()<=kCliffAngle) {
       heroPos.y = g;
       fallSpeed = 0;
       fallTime  = 0;
+      jumpArc   = false;
       } else {
-      fallSpeed += kGravity*dt;
+      if(jumpArc && heroPos.y<jumpY-50.f) jumpArc = false;
+      fallSpeed += (jumpArc ? kGravity : kFallGravity)*dt;
       if(fallSpeed>0) {
         if(fallTime<=0.f) fallTop = heroPos.y;
         fallTime += dt;         // ZS_Fall: the time going down (mode 13)
@@ -1060,7 +1071,12 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
         y = g;
         fallSpeed = 0;
         onGround  = true;
+        jumpArc   = false;
         heroPos.y = y;
+        // (Fix 1037) down a cliff: touching ground steeper than kCliffAngle he falls on (the next frame), the fall
+        // still counted from where it began - before, every touch of the rock ended it, a short fall without damage
+        const bool cliff = groundSlope()>kCliffAngle;
+        if(!cliff)
         // (Fix 1030) the time of ZS_Fall as the game's fall from that height would take: with our gravity (2200,
         // stronger than the world's, for the jumps) a fall was too short - 9 m before any damage. The game's own
         // gravity is in Engine.dll, not read: 981 cm/s^2 [zgad: the world's] - damage from ~4 m, 10 m about 44
@@ -1069,7 +1085,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
           const float tGame = std::sqrt(2.f*h/981.f);
           heroLanded(std::max(fallTime,tGame));
         }
-        fallTime  = 0;
+        if(!cliff)
+          fallTime = 0;
         }
       heroPos.y = y;
       if(!hasGround)
@@ -1570,7 +1587,7 @@ void Viewer::render() {
       st.speed  = screen!=Screen::Game ? 0.f : heroSpeed;
       st.dir    = heroDir;
       st.sprint = heroSprint;
-      st.air    = !onGround;
+      st.air    = !onGround || fallTime>0.f;   // (Fix 1037) a touch of a cliff on the way down is still the fall
       st.jumped = heroJumped;
       st.water  = heroWater;
       st.turn   = heroTurn;
@@ -6820,6 +6837,15 @@ void Viewer::readHeroMove() {
   if(world->onLog)
     world->onLog("hero movement (gCCharacterMovement_PS of " + file + "):" + got +
                  (heroMove.steepMax>0.f ? "" : "; no sliding (the angles are missing)"));
+  }
+
+float Viewer::groundSlope() const {
+  // (Fix 1037) the angle of the ground under the hero to the horizontal, in degrees (0 when none is found)
+  float  t = 0;
+  Float3 nn;
+  if(world==nullptr || !world->raycast(heroPos+Float3{0,40.f,0},Float3{0,-1,0},120.f,t,&nn) || nn.y<=0.f)
+    return 0.f;
+  return std::acos(std::clamp(nn.y,-1.f,1.f))*57.29578f;
   }
 
 void Viewer::slideUpdate(float dt, const Float3& dir, float len, bool hasGround) {
