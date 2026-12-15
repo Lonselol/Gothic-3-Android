@@ -177,3 +177,19 @@ szczegółowości do 250–1000 m. Port ma szczegółowe komórki do 300–600 m
 się od `fFarClippingPlane`, a nie od 200 m (łaty horyzontu mają ~340 m, `Render.PrefetchGridCellSizeLowPoly` 34000,
 więc odcinanie po środku łaty zostawiłoby dziury) – osobny krok.
 
+## 9. Dalej: uproszczone modele i odcinanie małych obiektów jak w silniku (odczytane częściowo)
+
+- Fix 1058: `visCache` po kwadratach komórek (`Cell::chunks`, 1250 cm, rośliny osobno) – pkt 6 planu.
+- `.xlmsh` (`eCResourceMeshLoD_PS`): port bierze tylko pierwszy poziom. Wybór poziomu w silniku:
+  `eCRenderContextMesh::CalculateLoDStage` (`Engine.dll` 0x101d9080) – wartość `eSEntityLoDInfoDesc[0]` (pole LoD)
+  porównana z tablicą 0x104263d8 {0,25; 0,04125; 0,007812; 0,003407; 0,00095}: > 0,04125 → poziom 0, do 0,0078 → 1,
+  do 0,0034 → 2, do 0,00095 → 3, mniej → ostatni (ograniczone liczbą poziomów). Pole LoD
+  (`eCFrustumElementItem::CalculateLoDArea` 0x101a2f00) = [baza kadru +0x1a4] × [pole obiektu na ekranie, pole 0
+  elementu] × [encja +0x128] × [siatka +0x48 – `LoDScale`?].
+- Odcinanie małych obiektów: `eCFrustumFilter::CullSmallObjects` (0x101ac6d0): próg = [encja +300] × [filtr +0x34 –
+  `ScreenObjectDistanceCulling`?] × [siatka +0x4c]; pole ≥ próg – widoczny, w paśmie `DAT_10488760` poniżej – zanika,
+  niżej – odcięty.
+- Brakuje: jak silnik liczy „pole obiektu na ekranie” (pole 0 `eCFrustumElementItem`, wypełniane w bazie kadru) i co
+  leży w polach encji +0x128 / +300 – bez tego progi gry nie dają się przenieść. Potem: wczytać poziomy `.xlmsh` jako
+  osobne `GpuMesh`, wybierać według tablicy, odcinać według `ObjectDetails` (zamiast `sizeCull`).
+

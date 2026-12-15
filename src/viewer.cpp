@@ -1346,6 +1346,7 @@ void Viewer::render() {
                      " shadow_calls=" + std::to_string(world->stats().shadowCalls) + " shadow_tris=" + std::to_string(world->stats().shadowTris/1000) + "k" +
                      " trees_lod=" + std::to_string(world->stats().treeLod[0]) + "/" + std::to_string(world->stats().treeLod[1]) + "/" +
                      std::to_string(world->stats().treeLod[2]) +
+                     " chunks=" + std::to_string(world->stats().chunksSeen) + "/" + std::to_string(world->stats().chunks) +
                      " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
                      " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
         infoQueries = infoCached = 0;

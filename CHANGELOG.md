@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1058: komórki świata podzielone na kwadraty 12,5 m (rośliny osobno), każdy z granicami: kwadrat poza zasięgiem,
+  poza kadrem, z samymi za małymi obiektami albo z roślinami dalej niż zasięg trawy jest pomijany jednym testem. Wcześniej
+  w każdej klatce sprawdzany był każdy obiekt wszystkich wczytanych komórek (dziesiątki tysięcy, głównie trawa); to samo
+  w cieniach. Cel: mniej `draw_split_ms world=` na CPU (punkt 6 planu). Ślad: w linii `profile: draw_binds` –
+  `chunks=sprawdzone/wszystkie`.
 - Fix 1057: profile jakości jak w `ge3.ini` (`Game.dll` `gCGameApp::OnInitializeEngine` 0x1000c980): profil ustawia teraz
   też „Efekty” (Bloom 0 / 1 / 1 / 2 – wył., Bloom, Bloom, HDR) i nową opcję „Filtrowanie tekstur” (`TextureFilter`
   0 / 1 / 2 / 4: liniowe na niskim, anizotropowe wyżej – Tempest nie ma poziomów anizotropii). Porównanie wszystkich

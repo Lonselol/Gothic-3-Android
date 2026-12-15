@@ -103,6 +103,7 @@ class World {
       size_t instGroups = 0, instCalls = 0;    // (Fix 1053) meshes drawn instanced, their draws
       size_t shadowCalls = 0, shadowTris = 0;  // (Fix 1054) the last shadow map drawn
       size_t treeLod[3] = {0,0,0};             // (Fix 1055) trees drawn at each level of detail
+      size_t chunks = 0, chunksSeen = 0;       // (Fix 1058) squares of the cells looked at / gone into
       };
     const Stats& stats() const { return st; }
     // the loading of the world in the log: textures, meshes, what the cells hold that is not drawn
@@ -2148,6 +2149,11 @@ class World {
       std::vector<g3::PlacedObject>    locations;  // objects of the locations (cities, camps) in this cell
       std::vector<Instance>            instances;
       uint32_t                         vegCount = 0;   // (Fix 1056) plants numbered so far
+      // (Fix 1058, ours) the instances in squares of 1250 cm (plants apart from the rest), each with a sphere round
+      // the centres (rc), the largest radius (rMax), the largest maxDist: a whole square out of reach, out of sight or
+      // too small is passed over with one test (before: every instance of every loaded cell each frame)
+      struct Chunk { Float3 c; float rc = 0, rMax = 0, maxDist = 0; bool veg = false; std::vector<uint32_t> idx; };
+      std::vector<Chunk>               chunks;
       // flame: height (cm), 0 none; intensity, read: Intensity / Range of its eCPointLight_PS (else guessed)
       struct Fire { Float3 pos; float color[3]; float radius; float flame; float intensity = 1.f; bool read = false, hasIntensity = false; };
       std::vector<Fire>                fires;      // fires, torches, candles and other lights

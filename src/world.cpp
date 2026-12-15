@@ -11786,6 +11786,31 @@ void World::cellBounds(Cell& c) {
     }
   c.boundC = (lo+hi)*0.5f;
   c.boundR = (hi-lo).length()*0.5f + rMax;
+  // (Fix 1058) the squares
+  c.chunks.clear();
+  constexpr float kChunk = 1250.f;
+  std::unordered_map<int64_t,size_t> at;
+  for(uint32_t i=0; i<uint32_t(c.instances.size()); ++i) {
+    const auto& in = c.instances[i];
+    const int64_t gx = int64_t(std::floor((in.center.x-lo.x)/kChunk)), gz = int64_t(std::floor((in.center.z-lo.z)/kChunk));
+    const bool veg = in.maxDist>0.f;
+    const int64_t key = (gx*4096+gz)*2+(veg ? 1 : 0);
+    auto it = at.find(key);
+    if(it==at.end()) { it = at.emplace(key,c.chunks.size()).first; c.chunks.emplace_back(); c.chunks.back().veg = veg; }
+    c.chunks[it->second].idx.push_back(i);
+    }
+  for(auto& ch:c.chunks) {
+    Float3 a = c.instances[ch.idx[0]].center, b = a;
+    for(uint32_t i:ch.idx) {
+      const auto& in = c.instances[i];
+      a.x = std::min(a.x,in.center.x); a.y = std::min(a.y,in.center.y); a.z = std::min(a.z,in.center.z);
+      b.x = std::max(b.x,in.center.x); b.y = std::max(b.y,in.center.y); b.z = std::max(b.z,in.center.z);
+      ch.rMax = std::max(ch.rMax,in.radius);
+      ch.maxDist = std::max(ch.maxDist,in.maxDist);
+      }
+    ch.c  = (a+b)*0.5f;
+    ch.rc = (b-a).length()*0.5f;
+    }
   }
 
 void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const Mat4& lvp,
@@ -11829,7 +11854,13 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     const float dx = c.boundC.x-center.x, dz = c.boundC.z-center.z;
     if(c.instances.empty() || std::sqrt(dx*dx+dz*dz)-c.boundR>radius)
       continue;            // the whole cell out of the reach of the shadows
-    for(auto& in:c.instances) {
+    for(auto& ch:c.chunks) {
+     // (Fix 1058) the plants cast no shadow; a square out of the reach of the shadows passed over whole
+     if(ch.veg) continue;
+     const float cx = ch.c.x-center.x, cz = ch.c.z-center.z;
+     if(std::sqrt(cx*cx+cz*cz)-ch.rc-ch.rMax>radius) continue;
+     for(uint32_t ci:ch.idx) {
+      const auto& in = c.instances[ci];
       if(in.maxDist>0)     // grass and small plants: no shadow (too many, too small)
         continue;
       if(!inst) { one(in); continue; }
@@ -11837,6 +11868,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       if(id-in.radius>radius) continue;
       shadowList.emplace_back(&in,in.mesh->lodFar>0.f ? in.mesh->lodAt(id) : uint8_t(0));
       }
+     }
     }
   if(inst && !shadowList.empty()) {
     std::sort(shadowList.begin(),shadowList.end(),[](const auto& a, const auto& b) {
@@ -11962,6 +11994,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   if(sceneDepth==nullptr) {
     st.calls = st.tris = st.instances = st.sizeCulled = st.instGroups = st.instCalls = 0;
     st.treeLod[0] = st.treeLod[1] = st.treeLod[2] = 0;
+    st.chunks = st.chunksSeen = 0;
     }   // (Fix 1052) from the solid pass on
   bool    waterPass = false;
   uint8_t blendPass = 0;      // 0 solid, 1 alpha blended, 2 added light
@@ -12110,9 +12143,26 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         const Float3 d = c.boundC-camPos;
         const float reach = drawDistance+c.boundR;
         if(d.x*d.x+d.y*d.y+d.z*d.z>reach*reach || !seen(c.boundC,c.boundR)) continue;
-        for(auto& in:c.instances)
-          if(!culled(in,false))
-            visCache.push_back(&in);
+        // (Fix 1058) square by square: out of reach (the nearest centre farther than the view + the largest radius;
+        // plants beyond their range), too small all of them, out of sight - passed over whole
+        for(auto& ch:c.chunks) {
+          const Float3 dc = ch.c-camPos;
+          const float near = std::max(0.f,std::sqrt(dc.x*dc.x+dc.y*dc.y+dc.z*dc.z)-ch.rc);
+          ++st.chunks;
+          if(near>drawDistance+ch.rMax) continue;
+          if(ch.veg) {
+            if(vegRange>0.f) { if(vegStride==0 || near>vegRange) continue; }
+            else if(near>ch.maxDist*vegScale) continue;
+            }
+          if(sizeCull>0.f && ch.rMax<sizeCull*near) { st.sizeCulled += ch.idx.size(); continue; }
+          if(!seen(ch.c,ch.rc+ch.rMax)) continue;
+          ++st.chunksSeen;
+          for(uint32_t i:ch.idx) {
+            const auto& in = c.instances[i];
+            if(!culled(in,false))
+              visCache.push_back(&in);
+            }
+          }
         }
       // Fix 968: one mesh after another (its texture stays bound, Tempest keeps its buffers bound): the order of the
       // opaque parts does not change the picture (depth test), the blended ones are drawn in this order as before
