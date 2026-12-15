@@ -1569,7 +1569,7 @@ w `Script_Game.dll` / `Game.dll`.
   - Od Fix 427 także lekkie trafienie w fazie uderzenia przerywa cios. Wcześniejszy wyjątek portu można przywrócić
     przez `poiseInStrike`, lecz nie wynika on z odczytanej logiki gry.
 - **Żetony ataku (`attack_tokens.h/.cpp`)**:
-  - Na jeden cel uderza naraz najwyżej 2 NPC (`attackTokens`).
+  - Na jeden cel uderza naraz dowolnie wielu NPC (`attackTokens` = 1000, Fix 1034: skrypty gry nie mają takiego limitu, nagranie PC z Ardei pokazuje kilku orków bijących bohatera naraz; wcześniej 2 – nasze). Żetony zostają tylko dla zasięgu pościgu za bramą (`tokenApproachRange`).
   - Pierwszeństwo: kto jest w trakcie ciosu, potem ci, którzy najdawniej atakowali; przy równej kolejności
     dotychczasowi posiadacze i najbliżsi. To przybliżenie portu, bez ustalonego odpowiednika w grze (Fix 436).
   - Bez żetonu NPC nie zadaje ciosu, a blok i unik nadal może. Trzyma się `circleGap` 140 cm dalej niż zasięg i obchodzi cel bokiem (150 cm/s, przy przeszkodzie zmienia kierunek).

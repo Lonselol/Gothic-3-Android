@@ -256,8 +256,12 @@ struct Tuning {
   float regenIdleFactor = 1.f;        // (Fix 884: no faster standing in the game's OnTick)
   // optional port approximation: a light hit does not interrupt an ongoing strike
   bool  poiseInStrike = false;
-  // the tokens of attacking: how many go for one target at a time (the rest keep distance and circle)
-  int   attackTokens  = 2;
+  // the tokens of attacking: how many go for one target at a time (the rest keep distance and circle).
+  // (Fix 1034) no limit: the scripts have none (ZS_Attack, no count of the attackers in Script_Game.dll / Game.dll), and
+  // the user's recording of the PC (Ardea) shows two, three orcs striking the hero at once; with 2 the port had a
+  // dozen orcs circling round the few slaves (log: "waits its turn" 216 times). The tokens stay only for the reach of
+  // the gate pursuit (tokenApproachRange)
+  int   attackTokens  = 1000;
   float circleGap     = 140.f;        // those waiting stand this much farther than the reach (cm)
   // hitstop: both stand still a moment when a blow lands (0: off)
   float hitstopHit    = 0.06f;

@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1034: Bez limitu atakujących jeden cel (żetony ataku: było 2 – nasz dodatek; `Script_Game.dll` nie liczy atakujących). W logu Ardei tuzin orków krążył wokół kilku niewolników („waits its turn” 216 razy), a na nagraniu z PC dwóch–trzech orków bije bohatera naraz.
 - Fix 1033: Czerwone krawędzie ekranu przy niskim życiu od ok. 25% życia (było 30%) – odczytane z nagrania PC użytkownika (Ardea), nie z plików gry. Rozmycie krawędzi z PC (`eCIPImageFilterEdgeBlur`, `IP_EdgeBlur.fx` w `Engine.dll`) jeszcze nie zrobione.
 - Fix 1032: Przycisk pchnięcia (nasz, ikona `pierce`, nad przyciskiem ciosu; widoczny z dobytą bronią białą): od razu PierceAttack z bronią jednoręczną, HackAttack z innymi – to samo, co na PC daje klawisz ataku przytrzymany z paradą (`OnPlayerAction` 0x10062480, broń jednoręczna wg `FUN_10004260`: UseType 2). Kombinacja parada + przytrzymany atak działa dalej.
 - Fix 1031: Bohater powalony (siedzący po ciosie, leżący albo nieprzytomny) wstaje na klawisz ataku od razu z ciosem (ruchy GetUpAttack z uderzeniem), na paradę – z GetUpParade; bez klawisza wstaje sam po czasie jak dotąd. Wg użytkownika tak jest na PC (orkowie tak samo). Zastępuje część (4) Fix 1030 – naciśnięcia w czasie padania i wstawania dalej nie są zapamiętywane.
