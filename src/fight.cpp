@@ -2390,12 +2390,19 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
            (n.hostile && gateFightLethal && gateFightLethal(i));
     };
   // the companions near: the orcs are their enemies (Fix 406), so the orcs near take part too
+  // (Fix 1049) the people in the world (~10000) gone through once for the loaded ones: the checks below asked each of
+  // them every frame (the companion, the gate fight - lookups in maps) before looking whether it was loaded at all
+  std::vector<size_t> loaded;
   bool companionNear = false;
-  for(auto& n:npcs)
-    if(F.companion(n) && !n.off && !n.down()) {
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const auto& n = npcs[i];
+    if(n.off) continue;
+    if(n.ch) loaded.push_back(i);
+    if(!companionNear && !n.down()) {
       const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
-      if(dx*dx+dz*dz<2500.f*2500.f) { companionNear = true; break; }
+      if(dx*dx+dz*dz<2500.f*2500.f && F.companion(n)) companionNear = true;
       }
+    }
   for(auto& n:npcs)
     if(n.hitReq==2 && !n.down()) {
       if(n.fid!=combat::kNone) {
@@ -2411,7 +2418,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       }
   // Only loaded creatures inside the normal combat simulation can interrupt a companion's story movement.
   std::vector<size_t> monsters;
-  for(size_t i=0; i<npcs.size(); ++i) {
+  for(size_t i:loaded) {
     const auto& n = npcs[i];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
     if(n.hostile && !n.ally && !n.militia && !F.companion(n) &&
@@ -2420,7 +2427,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       monsters.push_back(i);
     }
   std::vector<bool> monsterNear(npcs.size(),false);
-  for(size_t i=0; i<npcs.size(); ++i) {
+  for(size_t i:loaded) {
     const auto& n = npcs[i];
     if(!F.companion(n) || n.off || !n.ch || n.down() || n.knocked || n.hitReq==2) continue;
     for(size_t m:monsters)
@@ -2433,7 +2440,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const auto& n = npcs[i];
     return n.follow>=2 && n.follow<=4 && !n.hostile && !(raid && F.raidDefender(n)) && !monsterNear[i];
     };
-  for(size_t i=0; i<npcs.size(); ++i) {
+  for(size_t i:loaded) {      // (only the loaded may join: want needs n.ch)
     auto& n = npcs[i];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z, d2 = dx*dx+dz*dz;
     const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n));
@@ -2458,10 +2465,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     }
 
   if(!raid) {
-    for(auto& n:npcs) {
-      n.raidTarget = -1;
-      n.raidBlockedT = 0.f;
-      }
+    for(auto& n:npcs)
+      if(n.raidTarget!=-1 || n.raidBlockedT!=0.f) {
+        n.raidTarget = -1;
+        n.raidBlockedT = 0.f;
+        }
     }
   else {
     std::unordered_map<int,int> assigned;
