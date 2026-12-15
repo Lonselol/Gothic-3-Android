@@ -2571,6 +2571,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="distance") settings.distance = std::clamp(v,0,2);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
+    if(k=="threads") settings.threads = std::clamp(v,0,1);
     if(k=="textures") settings.textures = std::clamp(v,0,2);
     if(k=="day")     settings.day     = std::clamp(v,0,2);
     if(k=="fps")     settings.fps     = std::clamp(v,0,1);
@@ -2624,6 +2625,7 @@ void Viewer::saveSettings() const {
       << "distance=" << settings.distance << "\n"
       << "relief="  << settings.relief  << "\n"
       << "farzone=" << settings.farZone << "\n"
+      << "threads=" << settings.threads << "\n"
       << "textures=" << settings.textures << "\n"
       << "day="     << settings.day     << "\n"
       << "fps="     << settings.fps     << "\n"
@@ -2663,6 +2665,16 @@ void Viewer::applySettings() {
   if(world!=nullptr)
     world->setRelief(settings.relief!=0);
   if(world!=nullptr) {
+    // (Fix 1041, ours) the worker threads: the cores but two (this thread draws and runs the game, the system keeps
+    // one), at most 3 - the people are posed and skinned side by side. Not pinned to cores: Android puts busy
+    // threads on the fast ones itself, a pinned thread cannot move off a core that is hot or busy
+    const int cores = int(std::thread::hardware_concurrency());
+    const int want  = settings.threads==0 ? 0 : std::clamp(cores-2,1,3);
+    if(world->workerThreads()!=want) {
+      world->setWorkerThreads(want);
+      if(world->onLog) world->onLog("threads: " + std::to_string(cores) + " cores, " + std::to_string(want) +
+                                    " worker threads for posing and skinning the people (Fix 1041)");
+      }
     world->setFarZone(settings.farZone);
     if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +
                                   " (border 4000 cm = 40 m, band +-400 cm, +3 mip levels; no relief / shadow lookups / point lights beyond it)");
@@ -2744,7 +2756,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar,
+  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3106,6 +3118,7 @@ void Viewer::menuAction(int a) {
     case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
+    case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
     case ActFarZone:  settings.farZone = (settings.farZone+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActTextures: settings.textures = (settings.textures+1)%3; settings.quality = -1; saveSettings(); break;
     case ActQuality: {
@@ -12627,6 +12640,7 @@ void Viewer::paintMenu(Painter& p) {
               static const char* fz[] = {"wył.","włączona (40 m)","podgląd (kolor)"};
               item(std::string("Strefa daleka: ")+fz[settings.farZone],y,ActFarZone); y += dy;
             }
+            item(std::string("Wielowątkowość postaci: ")+(settings.threads ? "włączona" : "wyłączona"),y,ActThreads); y += dy;
             {
               static const char* tq[] = {"niska","średnia","wysoka"};
               item(std::string("Jakość tekstur: ")+tq[settings.textures]+" (po restarcie)",y,ActTextures); y += dy;

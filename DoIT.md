@@ -728,6 +728,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
+- **[nasze]** (Fix 1041) Wątki robocze (rdzenie − 2, najwyżej 3) liczą pozę i skórowanie postaci; zderzenia, ragdoll,
+  drgnięcia, broń w rękach, wysyłka siatek i cała logika SI zostają na głównym wątku. Wątki nie są przypięte do rdzeni.
+  Wyłącznik: Opcje → Grafika → „Wielowątkowość postaci”. Rysowanie świata (Vulkan, Tempest) dalej na jednym wątku.
 - **[nasze]** (Fix 1040) Testy podłoża: promień pionowy liczony osobną drogą (kwadrat trójkąta z góry, potem wysokość
   płaszczyzny – ten sam wynik co Möller–Trumbore, sprawdzony na 200 tys. losowych trójkątów). `groundHeight` pamięta
   1024 ostatnie odpowiedzi po dokładnym (x, z, yMax), czyszczone przy każdej przebudowie siatki zderzeń.

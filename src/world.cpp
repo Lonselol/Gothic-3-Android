@@ -9120,6 +9120,7 @@ void World::ragdoll(Npc& n, float dt) {
 
 void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   frameDt = std::max(dt,0.f);
+  poseJobs.clear();
   ++animTick;
   updateEffectAudio(frameDt);
   updateDroppedItems(dt);
@@ -9552,12 +9553,22 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         }
       }
     ++animPosed;
+    // (Fix 1041) the pose and the skinning go after the loop, spread over the worker threads (stages below)
+    poseJobs.push_back(PoseJob{size_t(&n-npcs.data()),dt,fightHeld,fs,dur});
+    }
+  // (Fix 1041, ours) the people posed this frame, in four stages: A (pose, the parade and the mouth overlays) and C
+  // (skinning) touch only the person's own skeleton and mesh - on the pool; B (flinch, hit capsules, ragdoll: these
+  // look into the collision and the world) and D (weapon and tools in the hands, the upload of the mesh, the hands
+  // dropping their things) stay on this thread, in the order of the people as before
+  auto stageA = [&](size_t i) {
+    const PoseJob& j = poseJobs[i];
+    Npc& n = npcs[j.npc];
+    auto& c = *n.ch;
     if(c.prev>=0 && c.fade<1.f && size_t(c.prev)<c.bound.size())
       c.skeleton.pose(c.bound[size_t(c.cur)],c.tShown,&c.bound[size_t(c.prev)],c.tPrev,1.f-c.fade,c.mats);
     else
       c.skeleton.pose(c.bound[size_t(c.cur)],c.tShown,nullptr,0,0,c.mats);
-    // walking holding the parade with no motion of it: the arms of the parade over the legs (fightNpcMotion)
-    c.paradeUpperW = std::clamp(c.paradeUpperW+((n.fight==1 && c.paradeUpper) ? dt : -dt)/0.15f,0.f,1.f);
+    c.paradeUpperW = std::clamp(c.paradeUpperW+((n.fight==1 && c.paradeUpper) ? j.dt : -j.dt)/0.15f,0.f,1.f);
     if(c.paradeUpperW>0.f) {
       const MotionSet* pfs = c.person ? &personFight : setOf(c);
       const int hold = pfs && pfs->moves.paradeHold.valid ? pfs->moves.paradeHold.clip : -1;
@@ -9567,28 +9578,43 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         }
       }
     if(c.speaking) {
-      // the mouth: the poses of the line one after another (frames of the lip motion, 25 a second), blended
       c.lipT = float(speechClock()-c.lipStart);
       const auto& k = c.lipKeys;
-      size_t i = 0;
-      while(i+1<k.size() && k[i+1].first<=c.lipT) ++i;
+      size_t i2 = 0;
+      while(i2+1<k.size() && k[i2+1].first<=c.lipT) ++i2;
       if(c.lipT>k.back().first+0.15f)
         c.speaking = false;
       else {
-        const size_t j = std::min(i+1,k.size()-1);
-        const float span = k[j].first-k[i].first;
-        const float w    = span>1e-4f ? std::clamp((c.lipT-k[i].first)/span,0.f,1.f) : 0.f;
-        c.skeleton.overlay(c.lipBound,float(k[i].second)*0.04f,float(k[j].second)*0.04f,w,c.mats);
+        const size_t j2 = std::min(i2+1,k.size()-1);
+        const float span = k[j2].first-k[i2].first;
+        const float w    = span>1e-4f ? std::clamp((c.lipT-k[i2].first)/span,0.f,1.f) : 0.f;
+        c.skeleton.overlay(c.lipBound,float(k[i2].second)*0.04f,float(k[j2].second)*0.04f,w,c.mats);
         }
       }
-    // the bend of the bones the blade struck, over the motion; then where its bone capsules are now (in a fight)
-    if(c.flinch.active()) applyFlinch(n,c,fightHeld ? 0.f : dt);
+    };
+  auto stageC = [&](size_t i) {
+    auto& c = *npcs[poseJobs[i].npc].ch;
+    g3::skin(c.bind,c.influences,c.mats,c.out);
+    };
+  const bool pool = jobs.workers()>0 && poseJobs.size()>1;
+  if(pool) jobs.run(poseJobs.size(),stageA); else for(size_t i=0; i<poseJobs.size(); ++i) stageA(i);
+  for(auto& j:poseJobs) {
+    if(j.npc>=npcs.size() || !npcs[j.npc].ch) continue;
+    Npc& n = npcs[j.npc];
+    auto& c = *n.ch;
+    if(c.flinch.active()) applyFlinch(n,c,j.fightHeld ? 0.f : j.dt);
     if(n.fight==1) poseHitCapsules(n,c); else n.hitCaps.clear();
     if(n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried)))
-      ragdoll(n,dt);
-    g3::skin(c.bind,c.influences,c.mats,c.out);
-    // DropHandItems (Script_Game.dll 0x10024d10, src/dropitems.cpp): what was in the hand falls when it dies
-    if(!n.down()) { n.handHeld = n.weapon && n.weaponInHand(); npcFetchWeapon(n,dt); }
+      ragdoll(n,j.dt);
+    }
+  if(pool) jobs.run(poseJobs.size(),stageC); else for(size_t i=0; i<poseJobs.size(); ++i) stageC(i);
+  for(auto& j:poseJobs) {
+    if(j.npc>=npcs.size() || !npcs[j.npc].ch) continue;
+    Npc& n = npcs[j.npc];
+    auto& c = *n.ch;
+    const MotionSet* fs = j.fs;
+    const float dur = j.dur;
+    if(!n.down()) { n.handHeld = n.weapon && n.weaponInHand(); npcFetchWeapon(n,j.dt); }
     else if(n.handHeld && n.weapon && !n.weaponDropped)
       dropNpcHandsNow(size_t(&n-npcs.data()),n.fight==5 ? "Kill, falling" : "Kill");
     // the weapon: in the hand while fighting, else on the back (the friends of the hero walk with it there)

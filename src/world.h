@@ -1,5 +1,6 @@
 #pragma once
 
+#include "jobs.h"
 #include <Tempest/Device>
 #include <Tempest/Encoder>
 #include <Tempest/IndexBuffer>
@@ -2314,6 +2315,14 @@ class World {
     void                              fitHitCapsules(Npc& n, NpcChar& c);
     void                              applyFlinch(Npc& n, NpcChar& c, float dt);
     void                              poseHitCapsules(Npc& n, NpcChar& c);
+    // (Fix 1041) the people to pose this frame (updateNpcs) and the worker threads that pose and skin them
+    struct PoseJob { size_t npc = 0; float dt = 0; bool fightHeld = false; const MotionSet* fs = nullptr; float dur = 0; };
+    std::vector<PoseJob>              poseJobs;
+    JobPool                           jobs;
+  public:
+    void                              setWorkerThreads(int n) { jobs.setWorkers(std::clamp(n,0,6)); }
+    int                               workerThreads() const { return jobs.workers(); }
+  private:
   public:
     // the hero stepping from 'from' to 'to': a body in the way he would come nearer to (out of one he may walk);
     // away: the side of it facing him, to slide along; who: its name (for the log)
