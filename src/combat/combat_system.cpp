@@ -1342,7 +1342,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   else {
     vic.sitByBlow = r==Reel::SitDown;
     vic.sitBlow = att.action;
-    stagger(vic,r,e.dir,att.move ? att.move->side : 0);
+    stagger(vic,r,e.dir,att.move ? att.move->side : 0,false,att.action==Action::PierceAttack);
     }
   return e.outcome;
   }
@@ -1395,7 +1395,7 @@ void CombatSystem::knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, c
       "; ordinary blows pass over it now (only FinishingAttack kills one lying)");
   }
 
-void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool requiredKnockdown) {
+void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool requiredKnockdown, bool pierced) {
   if(r==Reel::None || f.state==State::Dead || f.state==State::KnockDown) return;
   const MoveData* m = nullptr;
   State s = State::Stagger;
@@ -1418,6 +1418,12 @@ void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool 
         }
       break;
     default: break;
+    }
+  // (Fix 1035) AssessHit (0x1002b580): a PierceAttack (gEAction 11) on a humanoid that reels gets ZS_PierceStumble
+  // (0x100241b0, _AI_PierceStumble: gEAction 34) in place of the stumble of the side of the blow - the hero, people, orcs
+  if(pierced && (r==Reel::Quick || r==Reel::Stumble) && (f.data.species==0 || f.data.species==5) && f.moves.pierceStumble.valid) {   // humanoid: people and orcs (species 0 / 5, as AssessHit)
+    m = &f.moves.pierceStumble;
+    log("fight: " + f.data.name + " ZS_PierceStumble (_AI_PierceStumble, gEAction 34) after a PierceAttack");
     }
   if(m && !m->valid && r==Reel::Stumble) m = side=='L' ? &f.moves.stumbleR : &f.moves.stumbleL;
   if(m && !m->valid) m = f.moves.stumbleR.valid ? &f.moves.stumbleR : &f.moves.quickStumble;

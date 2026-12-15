@@ -205,6 +205,12 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   ms.quickStumble  = data(first(stand("quickstumble_hit_n_fwd_")));
   ms.stumbleL      = data(first(stand("stumblel_hit_n_fwd_")));
   ms.stumbleR      = data(first(stand("stumbler_hit_n_fwd_")));
+  // (Fix 1035) the reaction to a thrust (ZS_PierceStumble, gEAction 34 PierceStumble): <kind>_Stand_*_PierceStumble_*
+  // by its name, as the other reactions (the exact phase word not read: the first file of that action)
+  ms.pierceStumble = data(first(stand("piercestumble_hit_n_fwd_")));
+  if(!ms.pierceStumble.valid)
+    for(auto& f:vfs.findPrefix(k+"_stand_"))
+      if(f.find("_piercestumble_")!=std::string::npos && f.ends_with(".xmot")) { const int i = load(f); if(i>=0) { ms.pierceStumble = data(i); break; } }
   // the jump back: by a word in the name (which motion the game plays for it is not read - GUESSED)
   std::string dodgeName = "-";
   // (the files of this kind once, by the beginning of their names: no pass over every file of the game per word)
@@ -327,6 +333,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   chain("power",ms.blows[1][0]);
   log += " weapon " + ws[0] + ", poses:" + posedLog + " (attack" + poseChain + "), recovers " + std::to_string(ms.recovers.size()) + ", blows " + std::to_string(blows) + "/3, power " + has(ms.blows[1][0].hit) +
          ", quick " + has(ms.blows[2][0].hit) + has(ms.blows[2][1].hit) + ", recover " + has(ms.blows[0][0].recover) +
+         ", pierce stumble " + has(ms.pierceStumble) +
          ", parade " + has(ms.paradeBegin) + has(ms.paradeHold) + has(ms.paradeStumble) +
          ", parade walk " + has(ms.paradeWalk[0]) + has(ms.paradeWalk[1]) + has(ms.paradeWalk[2]) + has(ms.paradeWalk[3]) +
          ", stance walk " + has(ms.stanceWalk[0]) + has(ms.stanceWalk[1]) + has(ms.stanceWalk[2]) + has(ms.stanceWalk[3]) +

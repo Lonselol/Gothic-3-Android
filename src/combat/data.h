@@ -138,6 +138,7 @@ struct MoveSet {
   std::array<MoveData,4> paradeWalk, stanceWalk;
   MoveData dodge;                              // the jump back
   MoveData quickStumble, stumbleL, stumbleR, sitDown, sitHold, sitUp;
+  MoveData pierceStumble;   // (Fix 1035) _AI_PierceStumble (gEAction 34): the reaction of a humanoid to a PierceAttack
   // ZS_SitKnockDown_GetUpAttack (0x10023af0): <Kind>_SitKnockDown_<W>_<W>_P0_GetUpAttack_Raise / _Hit, P1 _Recover; GetUpParade (0x10023e50): _Hit, _Recover
   MoveData getUpAttack[3], getUpParade[2];
   MoveData drinkBegin, drinkEnd;   // ZS_Attack_DrinkPotion (_AI_UseItem): <Kind>_Stand_None_Potion_P0_Use_Begin / _End

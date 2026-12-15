@@ -211,7 +211,7 @@ class CombatSystem {
     // the blade of f this frame against the bones (or the parade) of v: the contact, or none
     bool  boneContact(const Fighter& f, const Fighter& v, HitContactResult& c) const;
     bool  paradeMoveOk(const Fighter& att, const Fighter& vic) const;
-    void  stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool requiredKnockdown = false);
+    void      stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool requiredKnockdown = false, bool pierced = false);
     void  die(Fighter& f, FighterId killer);
     int   attitude(const Fighter& self, const Fighter& other) const;
     bool  deadlyDamage(const Fighter& att, const Fighter& vic, std::string& why) const;
