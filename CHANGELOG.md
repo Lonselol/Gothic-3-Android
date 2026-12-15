@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1046: niższe ustawienia odciążają też procesor. Gra jest ograniczona przez procesor (log: `bottleneck=CPU`, karta graficzna czeka ~5 ms), a ustawienia zmieniały tylko pracę karty, więc fps się nie zmieniały. (1) „Odległość widzenia” ustala też, jak często pozowane są dalsze postacie: niska od 6 / 12 / 20 m co 2. / 3. / 4. klatkę, średnia od 8 / 15 / 25 m, wysoka jak dotąd [nasze]. (2) Poza i skórowanie postaci w jednym przebiegu na wątkach roboczych zamiast dwóch (jedno budzenie wątków na klatkę); osobno liczone są tylko walczące, drgające i z ragdollem.
 - Fix 1045: gesty rozmowy tylko przy rozmowie. Bohater i postacie machają rękami tylko w trakcie kwestii dialogu z bohaterem, rozmowy odgrywanej przez skrypty oraz słyszanej pogawędki (Smalltalk) lub kazania. Okrzyki głosów (SVM: ból, ostrzeżenia, „intruz”, okrzyki walki) i czytanie księgi poruszają tylko ustami. Wcześniej każda kwestia z ruchem ust włączała gesty, także daleka pogawędka bez głosu.
 - Fix 1044: wysyłanie siatek postaci do karty graficznej idzie na wątkach roboczych razem ze skórowaniem. Log pokazał `pose_skin` ~3,5 ms mimo 4 wątków: większość tego czasu to kopiowanie siatek na głównym wątku. `VBuffer::update` Tempesta kopiuje pod blokadą swojej strony pamięci, więc kopie różnych postaci mogą iść równolegle.
 - Fix 1043: linia profilu `logic_split_ms` pokazuje też czas pozy i skórowania postaci (`pose_skin`) oraz liczbę wątków, na których je liczono.

@@ -728,6 +728,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
+- **[nasze]** (Fix 1046) „Odległość widzenia” ustala też, jak często pozowane są dalsze postacie w polu widzenia:
+  wysoka – od 12 / 20 m co 2. / 3. klatkę; średnia – od 8 / 15 / 25 m co 2. / 3. / 4.; niska – od 6 / 12 / 20 m.
 - **[nasze]** (Fix 1041) Wątki robocze (rdzenie − 2, najwyżej 3) liczą pozę i skórowanie postaci; zderzenia, ragdoll,
   drgnięcia, broń w rękach, wysyłka siatek i cała logika SI zostają na głównym wątku. Wątki nie są przypięte do rdzeni.
   Wyłącznik: Opcje → Grafika → „Wielowątkowość postaci”. Rysowanie świata (Vulkan, Tempest) dalej na jednym wątku.

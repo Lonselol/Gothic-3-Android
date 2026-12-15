@@ -9550,7 +9550,11 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       // (Fix 1038, ours) the pose, the skinning on the processor and the upload of the mesh: one in view farther than
       // 12 m every second frame, farther than 20 m every third (before: past 20 m every second). Up close every frame
       const uint32_t slot = animTick+uint32_t(&n-npcs.data());
-      const bool skipFar = d>2000.f ? (slot%3u)!=0 : d>1200.f ? (slot&1u)!=0 : false;
+      // (Fix 1046, ours) by the view distance of the options: medium from 8 / 15 / 25 m every 2nd / 3rd / 4th frame,
+      // low from 6 / 12 / 20 m - the low settings lower the work of the processor too, not only of the graphics
+      static const float steps[3][3] = {{600.f,1200.f,2000.f},{800.f,1500.f,2500.f},{1200.f,2000.f,1e9f}};
+      const float* st = steps[std::clamp(animDetail,0,2)];
+      const bool skipFar = d>st[2] ? (slot&3u)!=0 : d>st[1] ? (slot%3u)!=0 : d>st[0] ? (slot&1u)!=0 : false;
       if(!inView || skipFar) {
         ++animSkipped;
         continue;
@@ -9606,18 +9610,35 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     fr->vbo.update(c.out);
     };
   const auto poseStart = std::chrono::steady_clock::now();
+  // (Fix 1046) one pass on the pool for most: A and C at once for those that need nothing of stage B (no flinch, not
+  // fighting, no ragdoll) - before, two passes for everyone, two wake-ups of the workers a frame; the few that need B
+  // get A in the pass, B here, then C in a second, small pass
+  auto needsB = [&](const PoseJob& j) {
+    const Npc& n = npcs[j.npc];
+    const auto& c = *n.ch;
+    return c.flinch.active() || n.fight==1 || (n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried)));
+    };
+  for(auto& j:poseJobs) j.needB = needsB(j);
+  auto stageAC = [&](size_t i) {
+    stageA(i);
+    if(!poseJobs[i].needB) { npcs[poseJobs[i].npc].hitCaps.clear(); stageC(i); }
+    };
   const bool pool = jobs.workers()>0 && poseJobs.size()>1;
-  if(pool) jobs.run(poseJobs.size(),stageA); else for(size_t i=0; i<poseJobs.size(); ++i) stageA(i);
-  for(auto& j:poseJobs) {
-    if(j.npc>=npcs.size() || !npcs[j.npc].ch) continue;
+  if(pool) jobs.run(poseJobs.size(),stageAC); else for(size_t i=0; i<poseJobs.size(); ++i) stageAC(i);
+  poseLater.clear();
+  for(size_t i=0; i<poseJobs.size(); ++i) {
+    const auto& j = poseJobs[i];
+    if(!j.needB) continue;
     Npc& n = npcs[j.npc];
     auto& c = *n.ch;
     if(c.flinch.active()) applyFlinch(n,c,j.fightHeld ? 0.f : j.dt);
     if(n.fight==1) poseHitCapsules(n,c); else n.hitCaps.clear();
     if(n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried)))
       ragdoll(n,j.dt);
+    poseLater.push_back(i);
     }
-  if(pool) jobs.run(poseJobs.size(),stageC); else for(size_t i=0; i<poseJobs.size(); ++i) stageC(i);
+  auto stageCLater = [&](size_t k) { stageC(poseLater[k]); };
+  if(pool && poseLater.size()>1) jobs.run(poseLater.size(),stageCLater); else for(size_t k=0; k<poseLater.size(); ++k) stageCLater(k);
   poseUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-poseStart).count());
   for(auto& j:poseJobs) {
     if(j.npc>=npcs.size() || !npcs[j.npc].ch) continue;

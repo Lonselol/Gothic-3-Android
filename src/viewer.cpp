@@ -2677,6 +2677,7 @@ void Viewer::applySettings() {
       if(world->onLog) world->onLog("threads: " + std::to_string(cores) + " cores, " + std::to_string(want) +
                                     " worker threads for posing and skinning the people (Fix 1041)");
       }
+    world->animDetail = settings.distance;   // (Fix 1046) the view distance also sets how often far people are posed
     world->setFarZone(settings.farZone);
     if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +
                                   " (border 4000 cm = 40 m, band +-400 cm, +3 mip levels; no relief / shadow lookups / point lights beyond it)");

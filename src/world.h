@@ -2321,12 +2321,14 @@ class World {
     void                              applyFlinch(Npc& n, NpcChar& c, float dt);
     void                              poseHitCapsules(Npc& n, NpcChar& c);
     // (Fix 1041) the people to pose this frame (updateNpcs) and the worker threads that pose and skin them
-    struct PoseJob { size_t npc = 0; float dt = 0; bool fightHeld = false; const MotionSet* fs = nullptr; float dur = 0; };
+    struct PoseJob { size_t npc = 0; float dt = 0; bool fightHeld = false; const MotionSet* fs = nullptr; float dur = 0; bool needB = false; };
     std::vector<PoseJob>              poseJobs;
+    std::vector<size_t>               poseLater;   // (Fix 1046) of poseJobs: those skinned after stage B
     JobPool                           jobs;
   public:
     void                              setWorkerThreads(int n) { jobs.setWorkers(std::clamp(n,0,6)); }
     int                               workerThreads() const { return jobs.workers(); }
+    int                               animDetail = 2;   // (Fix 1046) 0 low, 1 medium, 2 high: how often far people are posed
     uint64_t                          takePoseUs() { const uint64_t v = poseUs; poseUs = 0; return v; }   // (Fix 1042) the staged pose time
   private:
     uint64_t                          poseUs = 0;
