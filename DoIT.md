@@ -728,11 +728,13 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
+- **[nasze]** (Fix 1047) „Rozdzielczość 3D” (Opcje → Wydajność; 100 / 85 / 70 / 55%): obraz 3D rysowany w mniejszej
+  rozdzielczości i rozciągany na ekran, HUD w pełnej. Profile jakości: niska 70%, średnia 85%, wysoka i bardzo wysoka 100%.
 - **[nasze]** (Fix 1046) „Odległość widzenia” ustala też, jak często pozowane są dalsze postacie w polu widzenia:
   wysoka – od 12 / 20 m co 2. / 3. klatkę; średnia – od 8 / 15 / 25 m co 2. / 3. / 4.; niska – od 6 / 12 / 20 m.
 - **[nasze]** (Fix 1041) Wątki robocze (rdzenie − 2, najwyżej 3) liczą pozę i skórowanie postaci; zderzenia, ragdoll,
   drgnięcia, broń w rękach, wysyłka siatek i cała logika SI zostają na głównym wątku. Wątki nie są przypięte do rdzeni.
-  Wyłącznik: Opcje → Grafika → „Wielowątkowość postaci”. Rysowanie świata (Vulkan, Tempest) dalej na jednym wątku.
+  Wyłącznik: Opcje → Wydajność → „Wielowątkowość postaci” (Fix 1047: przeniesione z Grafiki). Rysowanie świata (Vulkan, Tempest) dalej na jednym wątku.
 - **[nasze]** (Fix 1040) Testy podłoża: promień pionowy liczony osobną drogą (kwadrat trójkąta z góry, potem wysokość
   płaszczyzny – ten sam wynik co Möller–Trumbore, sprawdzony na 200 tys. losowych trójkątów). `groundHeight` pamięta
   1024 ostatnie odpowiedzi po dokładnym (x, z, yMax), czyszczone przy każdej przebudowie siatki zderzeń.

@@ -1240,7 +1240,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
     s.hdr[0] = world->hdrExposure; s.hdr[1] = world->hdrGamma; s.hdr[2] = world->hdrVignette;
     s.hdr[3] = world->hdrBSThreshold; s.hdr2[0] = world->hdrBSIntensity; s.hdr2[3] = 1.f;
     }
-  s.hdr2[1] = 1.f/float(std::max(1,w())); s.hdr2[2] = 1.f/float(std::max(1,h()));
+  s.hdr2[1] = 1.f/float(sceneW); s.hdr2[2] = 1.f/float(sceneH);   // (Fix 1047) of the 3D picture
   s.horizon[3] = L.day;
   s.camera[0] = camPos.x; s.camera[1] = camPos.y; s.camera[2] = camPos.z;
   s.params[0] = clock;
@@ -1623,7 +1623,10 @@ void Viewer::render() {
     // red screen: the game data was not found or could not be read (see log.txt)
     const Light Lc = lighting();
     const Vec4 clear = world!=nullptr ? Vec4(Lc.horizon[0],Lc.horizon[1],Lc.horizon[2],1) : Vec4(0.6f,0.1f,0.1f,1);
-    enc.setFramebuffer({{swapchain[swapchain.currentImage()],clear,Tempest::Preserve}},
+    // (Fix 1047) the 3D picture: into sceneRT at the lower resolution, else straight into the screen
+    const bool toRT = sceneScaled && !film && !sceneRT.isEmpty();
+    Tempest::Attachment& target = toRT ? sceneRT : swapchain[swapchain.currentImage()];
+    enc.setFramebuffer({{target,clear,Tempest::Preserve}},
                        {zbuffer,0.f,Tempest::Preserve});
     if(!film)
       drawSky(enc,aspect);
@@ -1637,14 +1640,28 @@ void Viewer::render() {
     // the water reads the depth of the solid world: how deep it is, where the shore is (Fix 999: only with water in
     // sight - its own render pass stores and loads the whole picture)
     if(world!=nullptr && !film && world->waterSeen) {
-      enc.setFramebuffer({{swapchain[swapchain.currentImage()],Tempest::Preserve,Tempest::Preserve}},
+      enc.setFramebuffer({{target,Tempest::Preserve,Tempest::Preserve}},
                          {zbufferWater,0.f,Tempest::Discard});
       world->draw(enc,pso,psoWater,vp,camPos,drawDistance(),sceneUbo[frame],shadowMap,&zbuffer);
       }
     else if(world!=nullptr && !film)
       ++world->waterPassesLeftOut;
     // the controls and the menus over everything
-    enc.setFramebuffer({{swapchain[swapchain.currentImage()],Tempest::Preserve,Tempest::Preserve}});
+    if(toRT) {
+      // (Fix 1047) the 3D picture stretched over the whole screen (linear filtering), the HUD drawn over it sharp
+      enc.setFramebuffer({{swapchain[swapchain.currentImage()],Vec4(0,0,0,1),Tempest::Preserve}});
+      sceneBlit.clear();
+      {
+        PaintEvent ev(sceneBlit,atlas,w(),h());
+        Painter    p(ev);
+        p.setBrush(Brush(textureCast<const Texture2d&>(sceneRT),PaintDevice::NoBlend,ClampMode::ClampToEdge));
+        p.drawRect(0,0,w(),h(),0.f,0.f,float(sceneW),float(sceneH));
+      }
+      sceneBlitMesh[frame].update(device,sceneBlit);
+      sceneBlitMesh[frame].draw(enc);
+      }
+    else
+      enc.setFramebuffer({{swapchain[swapchain.currentImage()],Tempest::Preserve,Tempest::Preserve}});
     if(screen==Screen::Game)
       drawControls(enc);
     {
@@ -1705,8 +1722,18 @@ void Viewer::screenshot(const std::string& file, int width, int height, const Fl
   }
 
 void Viewer::resizeBuffers() {
-  zbuffer      = device.zbuffer(TextureFormat::Depth32F,uint32_t(std::max(1,w())),uint32_t(std::max(1,h())));
-  zbufferWater = device.zbuffer(TextureFormat::Depth32F,uint32_t(std::max(1,w())),uint32_t(std::max(1,h())));
+  // (Fix 1047) the 3D picture at the chosen part of the screen's resolution; the HUD stays sharp
+  static const float scale[4] = {1.f,0.85f,0.70f,0.55f};
+  const float s = scale[std::clamp(settings.renderScale,0,3)];
+  sceneW = uint32_t(std::max(1,int(float(std::max(1,w()))*s+0.5f)));
+  sceneH = uint32_t(std::max(1,int(float(std::max(1,h()))*s+0.5f)));
+  sceneScaled = s<0.999f;
+  zbuffer      = device.zbuffer(TextureFormat::Depth32F,sceneW,sceneH);
+  zbufferWater = device.zbuffer(TextureFormat::Depth32F,sceneW,sceneH);
+  sceneRT      = sceneScaled ? device.attachment(TextureFormat::RGBA8,sceneW,sceneH) : Tempest::Attachment();
+  if(world!=nullptr && world->onLog)
+    world->onLog("render: 3D picture " + std::to_string(sceneW) + "x" + std::to_string(sceneH) + " of the screen " +
+                 std::to_string(w()) + "x" + std::to_string(h()) + " (" + std::to_string(int(s*100.f+0.5f)) + "%, Fix 1047)");
   }
 
 void Viewer::resizeEvent(SizeEvent& e) {
@@ -2574,6 +2601,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     if(k=="threads") settings.threads = std::clamp(v,0,1);
+    if(k=="renderscale") settings.renderScale = std::clamp(v,0,3);
     if(k=="textures") settings.textures = std::clamp(v,0,2);
     if(k=="day")     settings.day     = std::clamp(v,0,2);
     if(k=="fps")     settings.fps     = std::clamp(v,0,1);
@@ -2615,6 +2643,7 @@ void Viewer::setSettingsFile(const std::string& file) {
         quick[size_t(i)] = line.substr(eq+1);
       }
     }
+  if(settings.renderScale!=0) { device.waitIdle(); resizeBuffers(); }   // (Fix 1047) the 3D picture's size
   applySettings();
   }
 
@@ -2628,6 +2657,7 @@ void Viewer::saveSettings() const {
       << "relief="  << settings.relief  << "\n"
       << "farzone=" << settings.farZone << "\n"
       << "threads=" << settings.threads << "\n"
+      << "renderscale=" << settings.renderScale << "\n"
       << "textures=" << settings.textures << "\n"
       << "day="     << settings.day     << "\n"
       << "fps="     << settings.fps     << "\n"
@@ -2759,7 +2789,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads,
+  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3122,6 +3152,7 @@ void Viewer::menuAction(int a) {
     case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
+    case ActRenderScale: settings.renderScale = (settings.renderScale+1)%4; device.waitIdle(); resizeBuffers(); saveSettings(); break;
     case ActFarZone:  settings.farZone = (settings.farZone+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActTextures: settings.textures = (settings.textures+1)%3; settings.quality = -1; saveSettings(); break;
     case ActQuality: {
@@ -3131,6 +3162,10 @@ void Viewer::menuAction(int a) {
       static const int dist[] = {0,1,2,2}, tex[] = {0,1,1,2}, grass[] = {0,1,2,2}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
       settings.distance = dist[settings.quality]; settings.textures = tex[settings.quality];
       settings.grass = grass[settings.quality]; settings.shadows = shad[settings.quality]; settings.relief = rel[settings.quality];
+      // (Fix 1047, ours) the resolution of the 3D picture with the profile: low 70%, medium 85%, high and very high 100%
+      static const int rscale[] = {2,1,0,0};
+      settings.renderScale = rscale[settings.quality];
+      device.waitIdle(); resizeBuffers();
       applySettings(); saveSettings(); break;
       }
     case ActBright:   settings.bright   = (settings.bright+1)%5;   saveSettings(); logGammaRamp(); break;
@@ -12656,7 +12691,7 @@ void Viewer::paintMenu(Painter& p) {
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
         // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {7,9,2,2,5,6,3,11};   // the groups (0: the list of them)
+        static const int rows[] = {7,9,2,4,5,6,3,11};   // (Fix 1047: Wydajność +2)   // the groups (0: the list of them)
         const int   n     = rows[std::clamp(optionsPage,0,7)];
         const float avail = H*0.97f - y;
         dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
@@ -12688,7 +12723,6 @@ void Viewer::paintMenu(Painter& p) {
               static const char* fz[] = {"wył.","włączona (40 m)","podgląd (kolor)"};
               item(std::string("Strefa daleka: ")+fz[settings.farZone],y,ActFarZone); y += dy;
             }
-            item(std::string("Wielowątkowość postaci: ")+(settings.threads ? "włączona" : "wyłączona"),y,ActThreads); y += dy;
             {
               static const char* tq[] = {"niska","średnia","wysoka"};
               item(std::string("Jakość tekstur: ")+tq[settings.textures]+" (po restarcie)",y,ActTextures); y += dy;
@@ -12703,6 +12737,11 @@ void Viewer::paintMenu(Painter& p) {
             {
               static const char* lim[] = {"bez limitu","30","45","60"};
               item(std::string("Limit klatek: ")+lim[settings.fpsLimit],y,ActFpsLimit); y += dy;
+            }
+            item(std::string("Wielowątkowość postaci: ")+(settings.threads ? "włączona" : "wyłączona"),y,ActThreads); y += dy;
+            {
+              static const char* rs[] = {"100%","85%","70%","55%"};
+              item(std::string("Rozdzielczość 3D: ")+rs[std::clamp(settings.renderScale,0,3)],y,ActRenderScale); y += dy;
             }
             break;
           case 4:

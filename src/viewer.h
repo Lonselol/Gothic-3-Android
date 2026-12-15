@@ -80,6 +80,13 @@ class Viewer final : public Tempest::Window {
     Tempest::Swapchain       swapchain;
     Tempest::ZBuffer         zbuffer;
     Tempest::ZBuffer         zbufferWater;   // depth of the water surfaces only (the solid depth is read)
+    // (Fix 1047) the 3D picture at a lower resolution (the option "Rozdzielczość 3D"): drawn into sceneRT, then
+    // stretched over the screen under the HUD (as Winlator renders the game at its own, lower resolution)
+    Tempest::Attachment      sceneRT;
+    uint32_t                 sceneW = 1, sceneH = 1;
+    bool                     sceneScaled = false;
+    Tempest::VectorImage     sceneBlit;
+    std::array<Tempest::VectorImage::Mesh,MaxFramesInFlight> sceneBlitMesh;
     void                     resizeBuffers();
     Tempest::RenderPipeline  pso;
     Tempest::RenderPipeline  psoWater;
@@ -599,6 +606,7 @@ class Viewer final : public Tempest::Window {
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)
       int difficulty = 1;  // the difficulty of the game's options: 0 Easy, 1 Medium, 2 Hard (GetCurrentDifficulty)
       int distance = 2;    // how far the world is drawn: 0 300 m, 1 450 m, 2 600 m (Odległość widzenia)
+      int renderScale = 0; // (Fix 1047) the resolution of the 3D picture: 0 100%, 1 85%, 2 70%, 3 55%
       int threads  = 1;    // (Fix 1041) the worker threads for posing and skinning the people: 0 off, 1 on (auto count)
       int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off
