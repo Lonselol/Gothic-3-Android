@@ -2328,6 +2328,7 @@ class World {
   public:
     void                              setWorkerThreads(int n) { jobs.setWorkers(std::clamp(n,0,6)); }
     int                               workerThreads() const { return jobs.workers(); }
+    std::vector<int>                  workerTids() { return jobs.tids(); }
     int                               animDetail = 2;   // (Fix 1046) 0 low, 1 medium, 2 high: how often far people are posed
     uint64_t                          takePoseUs() { const uint64_t v = poseUs; poseUs = 0; return v; }   // (Fix 1042) the staged pose time
   private:

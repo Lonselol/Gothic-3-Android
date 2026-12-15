@@ -728,6 +728,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
+- **[nasze]** (Fix 1048) Wskazówki wydajności Androida (`APerformanceHint`, Android 13+): sesja z głównym wątkiem
+  i wątkami roboczymi, cel = czas klatki z limitu (bez limitu 120 Hz), co klatkę zgłaszany czas pracy. System podnosi
+  taktowanie rdzeni, gdy klatka nie mieści się w celu. Wpływu na grzanie jeszcze nie mierzono.
 - **[nasze]** (Fix 1047) „Rozdzielczość 3D” (Opcje → Wydajność; 100 / 85 / 70 / 55%): obraz 3D rysowany w mniejszej
   rozdzielczości i rozciągany na ekran, HUD w pełnej. Profile jakości: niska 70%, średnia 85%, wysoka i bardzo wysoka 100%.
 - **[nasze]** (Fix 1046) „Odległość widzenia” ustala też, jak często pozowane są dalsze postacie w polu widzenia:

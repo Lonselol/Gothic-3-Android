@@ -875,6 +875,12 @@ class Viewer final : public Tempest::Window {
     // the frame limit of the options (30/45/60): waits until the frame's time has come before it is shown
     void                     paceFrame();
     void                     requestFrameRate();   // Android: the refresh rate the game wants (the limit)
+    // (Fix 1048) Android's performance hints (APerformanceHint, API 33): the threads of the game and how long each
+    // frame's work took, against the frame time wanted - the system raises the clocks of the cores to meet it
+    void                     performanceHint(uint64_t workNs);
+    void*                    hintSession = nullptr;
+    int64_t                  hintTarget  = 0;
+    size_t                   hintThreads = 0;
     uint64_t                 frameRateGen = ~0ull;
     int                      frameRateAsked = -1;
     static int               fpsLimitOf(int setting) { static const int l[] = {0,30,45,60}; return l[std::clamp(setting,0,3)]; }

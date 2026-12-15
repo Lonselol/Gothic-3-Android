@@ -12,6 +12,9 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#if defined(__linux__) || defined(__ANDROID__)
+#include <unistd.h>
+#endif
 
 class JobPool {
   public:
@@ -35,10 +38,21 @@ class JobPool {
         std::lock_guard<std::mutex> g(mtx);
         quit = false;
       }
+      {
+        std::lock_guard<std::mutex> g(mtx);
+        tidList.clear();
+      }
       for(int i=0; i<n; ++i)
-        threads.emplace_back([this]{ loop(); });
+        threads.emplace_back([this]{
+#if defined(__linux__) || defined(__ANDROID__)
+          { std::lock_guard<std::mutex> g(mtx); tidList.push_back(int(gettid())); }
+#endif
+          loop();
+          });
       }
     int workers() const { return int(threads.size()); }
+    // (Fix 1048) the kernel ids of the workers (for the performance hints of Android); may lag just after setWorkers
+    std::vector<int> tids() { std::lock_guard<std::mutex> g(mtx); return tidList; }
 
     void run(size_t count, const std::function<void(size_t)>& fn) {
       if(count==0)
@@ -104,6 +118,7 @@ class JobPool {
       }
 
     std::vector<std::thread>  threads;
+    std::vector<int>          tidList;
     std::mutex                mtx;
     std::condition_variable   cv, doneCv;
     Batch*                    batch = nullptr;

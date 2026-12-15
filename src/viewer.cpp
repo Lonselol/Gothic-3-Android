@@ -33,6 +33,7 @@
 #if defined(__ANDROID__)
 #include <Tempest/AndroidApi>
 #include <dlfcn.h>
+#include <unistd.h>
 #endif
 
 #include "appicons.h"
@@ -1468,6 +1469,7 @@ void Viewer::render() {
     auto usSince = [](pclk::time_point t) { return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t).count()); };
     auto tPhase = pclk::now();
     fence.wait();
+    const auto workStart = pclk::now();   // (Fix 1048) the work of this frame, for the performance hint
     profSplit.wait += usSince(tPhase); tPhase = pclk::now();
     // the people near the hero (or the camera): built, standing, breathing
     if(world!=nullptr && screen!=Screen::Loading) {
@@ -1678,6 +1680,7 @@ void Viewer::render() {
     profSplit.pace += usSince(tPhase); tPhase = pclk::now();
     fence = device.submit(cmd);
     device.present(swapchain);
+    performanceHint(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(pclk::now()-workStart).count()));
     profSplit.present += usSince(tPhase);
     ++profSplit.n;
     if(screen==Screen::Video && (!video || !video->playing()))
@@ -2748,6 +2751,55 @@ void Viewer::requestFrameRate() {
   if(world && world->onLog)
     world->onLog("fps limit: " + std::to_string(limit) + " (0 = none), display asked for " + std::to_string(int(rate)) + " Hz: " +
                  how + " (0 = accepted)");
+#endif
+  }
+
+// (Fix 1048, ours) Android lowers the clocks of the cores while a game does not keep them busy, and the frame then
+// takes longer: the log showed the same frame time at 55% and 100% of the resolution and with the settings low or
+// high. The performance hint session (the main thread and the workers, the frame time wanted: the limit or 120 Hz)
+// gets each frame's real work time; the system raises the clocks to meet the target. Without API 33: nothing
+void Viewer::performanceHint(uint64_t workNs) {
+#if defined(__ANDROID__)
+  using GetManager = void*(*)();
+  using Create     = void*(*)(void*, const int32_t*, size_t, int64_t);
+  using Report     = int(*)(void*, int64_t);
+  using Update     = int(*)(void*, int64_t);
+  using Close      = void(*)(void*);
+  static void* lib = dlopen("libandroid.so",RTLD_NOW);
+  static auto getManager = lib ? reinterpret_cast<GetManager>(dlsym(lib,"APerformanceHint_getManager")) : nullptr;
+  static auto create     = lib ? reinterpret_cast<Create>(dlsym(lib,"APerformanceHint_createSession")) : nullptr;
+  static auto report     = lib ? reinterpret_cast<Report>(dlsym(lib,"APerformanceHint_reportActualWorkDuration")) : nullptr;
+  static auto update     = lib ? reinterpret_cast<Update>(dlsym(lib,"APerformanceHint_updateTargetWorkDuration")) : nullptr;
+  static auto closeS     = lib ? reinterpret_cast<Close>(dlsym(lib,"APerformanceHint_closeSession")) : nullptr;
+  static bool logged = false;
+  if(getManager==nullptr || create==nullptr || report==nullptr || world==nullptr) {
+    if(!logged && world && world->onLog) { logged = true; world->onLog("performance hint: not available (Android older than 13)"); }
+    return;
+    }
+  const int limit = fpsLimitOf(settings.fpsLimit);
+  const int64_t target = int64_t(1000000000.0/double(limit>0 ? limit : 120));
+  std::vector<int32_t> tids = {int32_t(gettid())};
+  for(int t:world->workerTids()) tids.push_back(int32_t(t));
+  static size_t refusedFor = 0;           // the thread count a session was refused for: not asked again
+  if(hintSession==nullptr && refusedFor==tids.size())
+    return;
+  if(hintSession!=nullptr && tids.size()!=hintThreads) {   // the workers changed (the option): a new session
+    if(closeS) closeS(hintSession);
+    hintSession = nullptr;
+    }
+  if(hintSession==nullptr) {
+    void* mgr = getManager();
+    hintSession = mgr ? create(mgr,tids.data(),tids.size(),target) : nullptr;
+    hintThreads = tids.size(); hintTarget = target;
+    if(world->onLog)
+      world->onLog("performance hint: " + std::string(hintSession ? "session" : "no session (refused)") + " for " +
+                   std::to_string(tids.size()) + " threads, target " + std::to_string(target/1000) + " us (Fix 1048)");
+    if(hintSession==nullptr) { refusedFor = tids.size(); return; }
+    }
+  if(target!=hintTarget && update) { update(hintSession,target); hintTarget = target; }
+  report(hintSession,int64_t(std::max<uint64_t>(workNs,1)));
+#else
+  (void)workNs;
 #endif
   }
 
