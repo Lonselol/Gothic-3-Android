@@ -95,6 +95,7 @@ class World {
       size_t lostMeshes = 0;                          // meshes of a cell no entity was found for
       size_t drawn = 0;
       size_t bindsSet = 0, bindsSkipped = 0;   // Fix 968: texture bindings of World::draw set / not set again (the last frame)
+      size_t calls = 0, tris = 0, instances = 0, sizeCulled = 0;   // (Fix 1052) the last frame: draws, triangles, objects drawn, too small to draw
       };
     const Stats& stats() const { return st; }
     // the loading of the world in the log: textures, meshes, what the cells hold that is not drawn
@@ -2450,5 +2451,10 @@ class World {
     void                              loadItems();
     float                             loadRadius = 20000.f;
     float                             vegScale   = 1.f;
+  public:
+    // (Fix 1052, ours) an object whose radius is below this share of its distance is not drawn (smaller than a few
+    // pixels): 0 = all drawn. Set by the view distance option
+    float                             sizeCull   = 0.f;
+  private:
     Stats                 st;
   };

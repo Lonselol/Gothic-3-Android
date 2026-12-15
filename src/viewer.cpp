@@ -1324,6 +1324,8 @@ void Viewer::render() {
                        " hud_menu=" + ms(profSplit.ui) + " (Fix 921, 1042, 1049)");
         }
         world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
+                     " world_calls=" + std::to_string(world->stats().calls) + " world_tris=" + std::to_string(world->stats().tris/1000) + "k" +
+                     " world_objects=" + std::to_string(world->stats().instances) + " too_small=" + std::to_string(world->stats().sizeCulled) +
                      " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
                      " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
         infoQueries = infoCached = 0;
@@ -2728,6 +2730,9 @@ void Viewer::applySettings() {
                                     " worker threads for posing and skinning the people (Fix 1041)");
       }
     world->hideNpcs = settings.worldOnly!=0;   // (Fix 1051)
+    // (Fix 1052, ours) what is too small to draw: radius under this share of the distance (a radius of about 3 / 2 / 1.3 px on the
+    // phone's 1200 lines at FOV 60) - low, medium, high view distance
+    world->sizeCull = settings.distance==0 ? 0.003f : settings.distance==1 ? 0.002f : 0.0012f;
     world->animDetail = settings.distance;   // (Fix 1046) the view distance also sets how often far people are posed
     world->setFarZone(settings.farZone);
     if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +

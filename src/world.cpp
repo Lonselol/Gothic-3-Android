@@ -11846,6 +11846,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
 
   Push push;
   st.drawn = 0;
+  if(sceneDepth==nullptr) { st.calls = st.tris = st.instances = st.sizeCulled = 0; }   // (Fix 1052) from the solid pass on
   bool    waterPass = false;
   uint8_t blendPass = 0;      // 0 solid, 1 alpha blended, 2 added light
   if(sceneDepth==nullptr) {
@@ -11878,6 +11879,11 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     // the low detail world only where the detailed cells are not loaded
     if(isHorizon && dist2<loadRadius*loadRadius)
       return true;
+    // (Fix 1052, ours) too small to be seen from here (a few pixels): not drawn (the low detail world is not)
+    if(!isHorizon && sizeCull>0.f && in.radius*in.radius<sizeCull*sizeCull*dist2) {
+      ++st.sizeCulled;
+      return true;
+      }
     return !seen(in.center,in.radius);
     };
   // Fix 968: the textures bound last - a binding is set again only when it changes (the parts of one mesh and the
@@ -11916,8 +11922,9 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         }
       enc.setPushData(push);
       enc.draw(in.mesh->vbo,in.mesh->ibo,part.first,part.count);
+      ++st.calls; st.tris += part.count/3;
       }
-    ++st.drawn;
+    ++st.drawn; ++st.instances;
     };
   auto drawList = [&](const std::vector<Instance>& list, bool isHorizon) {
     for(auto& in:list)
