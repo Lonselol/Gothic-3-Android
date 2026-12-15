@@ -1,0 +1,85 @@
+#version 450
+
+// (Fix 1053) The world drawn instanced: the same as mesh.vert, but the model matrix of each instance comes from the
+// instance buffer (binding 5, one entry per instance, gl_InstanceIndex includes firstInstance) and the clip space
+// from the scene (Scene.viewProj). The push constants keep the parameters of the part in the 4th column of 'model'
+// (cutoff, fog distance, uv scale, mode); the rest of push.model is not used. Matrices are the game's row-major ones
+// uploaded unchanged (see src/mat.h).
+layout(push_constant, std140) uniform Push {
+  mat4 mvp;     // (not used here)
+  mat4 model;   // model[0][3] = alpha cutoff, model[1][3] = fog distance, model[2][3] = uv scale, model[3][3] = mode
+  } push;
+
+// (the same layout as shader/common.glsl and SceneUbo in src/world.h)
+layout(binding = 2, std140) uniform Scene {
+  mat4 shadowVP;
+  vec4 camera;
+  vec4 sun;
+  vec4 params;     // x: time (s)
+  vec4 sunColor;
+  vec4 ambient;
+  vec4 horizon;
+  vec4 zenith;
+  vec4 backLight;
+  vec4 sunLight;
+  vec4 hdr;
+  vec4 hdr2;
+  vec4 lightPos[16];
+  vec4 lightCol[16];
+  vec4 lightInfo;
+  mat4 viewProj;
+  } scene;
+
+struct InstData {
+  mat4 model;   // the model matrix of the instance, its 4th column (0,0,0,1)
+  vec4 extra;   // (spare)
+  };
+layout(binding = 5, std430) readonly buffer Inst {
+  InstData inst[];
+  };
+
+layout(location = 0) in vec3 inPos;
+layout(location = 1) in vec3 inNormal;
+layout(location = 2) in vec2 inUV;
+layout(location = 3) in float inAO;
+layout(location = 4) in float inBlend;
+
+layout(location = 0) out vec3  outNormal;
+layout(location = 1) out vec2  outUV;
+layout(location = 2) out float outCutoff;
+layout(location = 3) out float outFog;
+layout(location = 4) out float outAO;
+layout(location = 5) out float outWater;
+layout(location = 6) out float outBlend;
+layout(location = 7) out vec3  outWorld;
+layout(location = 8) out float outGhost;
+
+void main() {
+  mat4  M    = inst[gl_InstanceIndex].model;
+  vec3  p    = inPos;
+  float mode = push.model[3][3];     // -1: actor material normal map in DXT5nm
+  float ghost = -1.0;
+  if(mode > 50.0) { float raw = mode - 100.0; mode = floor(raw); ghost = raw - mode; }
+  if(mode > 2.5 && mode < 4.5) {     // the wind, as in mesh.vert
+    bool  tree = mode > 3.5;
+    vec3  wp   = (M * vec4(inPos, 1.0)).xyz;
+    float ph   = dot(wp.xz, vec2(0.0011, 0.0007));
+    float t    = scene.params.x;
+    float s    = sin(t * (tree ? 0.9 : 1.7) + ph) * 0.7 + sin(t * (tree ? 1.7 : 3.1) + ph * 2.3) * 0.3;
+    float k    = tree ? 0.006 : 0.09;
+    float hgt  = clamp(inPos.y, 0.0, tree ? 2500.0 : 250.0);
+    p.xz += vec2(s, s * 0.55) * k * hgt;
+    }
+  vec4 world  = M * vec4(p, 1.0);
+  gl_Position = scene.viewProj * vec4(world.xyz, 1.0);
+  outNormal   = mat3(M) * inNormal;
+  outUV       = inUV * push.model[2][3];
+  outAO       = inAO;
+  outWater    = mode;
+  outGhost    = ghost;
+  outBlend    = inBlend;
+  outWorld    = world.xyz;
+  outCutoff   = push.model[0][3];
+  float fogDist = max(push.model[1][3], 1.0);
+  outFog      = clamp((gl_Position.w - fogDist*0.6) / (fogDist*0.4), 0.0, 1.0);
+  }

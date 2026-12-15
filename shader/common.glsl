@@ -16,6 +16,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 lightPos[16];  // xyz position, w radius
   vec4 lightCol[16];  // rgb colour, w seed of the flicker
   vec4 lightInfo;    // x: count
+  mat4 viewProj;     // (Fix 1053) world -> clip space, for the instanced world (shader/mesh_inst.vert)
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 

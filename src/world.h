@@ -5,6 +5,7 @@
 #include <Tempest/Encoder>
 #include <Tempest/IndexBuffer>
 #include <Tempest/RenderPipeline>
+#include <Tempest/StorageBuffer>
 #include <Tempest/Texture2d>
 #include <Tempest/UniformBuffer>
 #include <Tempest/ZBuffer>
@@ -58,6 +59,9 @@ struct SceneUbo {
   float lightPos[16][4];  // the nearest fires and lights: xyz position, w radius (cm)
   float lightCol[16][4];  // rgb colour (strength included), w: a seed for the flicker
   float lightInfo[4];    // x: how many
+  // (Fix 1053) the view and projection of the frame (row vectors, uploaded raw): shader/mesh_inst.vert takes the
+  // model of each instance from the instance buffer and needs it apart from the push constants
+  float viewProj[16];
   };
 
 // GPU side of the loaded part of the world: unique meshes, their textures and the placed instances.
@@ -96,6 +100,7 @@ class World {
       size_t drawn = 0;
       size_t bindsSet = 0, bindsSkipped = 0;   // Fix 968: texture bindings of World::draw set / not set again (the last frame)
       size_t calls = 0, tris = 0, instances = 0, sizeCulled = 0;   // (Fix 1052) the last frame: draws, triangles, objects drawn, too small to draw
+      size_t instGroups = 0, instCalls = 0;    // (Fix 1053) meshes drawn instanced, their draws
       };
     const Stats& stats() const { return st; }
     // the loading of the world in the log: textures, meshes, what the cells hold that is not drawn
@@ -2069,8 +2074,30 @@ class World {
     std::set<std::string>           blendNoAlpha;  // blended pictures without alpha (log)
     const Tempest::RenderPipeline*  blendPso = nullptr;   // alpha blended parts
     const Tempest::RenderPipeline*  addPso   = nullptr;   // parts adding light
+    // (Fix 1053) instancing of the cells: the pipelines, the model of every instance in sight for the frame (filled in
+    // the solid pass, one copy into instBuf[instSlot]), the groups of the same mesh in a row in it, the instances left
+    // to the one by one way (a ghost)
+    const Tempest::RenderPipeline*  instPso = nullptr;
+    const Tempest::RenderPipeline*  instBlendPso = nullptr;
+    const Tempest::RenderPipeline*  instAddPso = nullptr;
+    struct InstData { float model[16]; float extra[4]; };     // (mesh_inst.vert InstData, std430: 80 bytes)
+    struct InstGroup { const GpuMesh* mesh; bool noRelief; uint32_t first, n; };
+    std::vector<InstData>           instData;
+    std::vector<InstGroup>          instGroups;
+    std::vector<const Instance*>    instOneByOne;
+    std::array<Tempest::StorageBuffer,3> instBuf;
+    std::array<size_t,3>            instCap{};
+    bool                            instReady = false;     // the groups of this frame are in instBuf[instSlot]
+    bool                            instLogged = false;
   public:
     void setBlendPipelines(const Tempest::RenderPipeline* alpha, const Tempest::RenderPipeline* add) { blendPso = alpha; addPso = add; }
+    // (Fix 1053) the instanced pipelines of the cells (solid, blended, added light); none: drawn one by one as before
+    void setInstPipelines(const Tempest::RenderPipeline* solid, const Tempest::RenderPipeline* alpha,
+                          const Tempest::RenderPipeline* add) { instPso = solid; instBlendPso = alpha; instAddPso = add; }
+    // the instance buffer the next draw fills: the frame in flight (0, 1), or kInstSlotOffline for the pictures drawn
+    // and waited for at once (a screenshot, the picture of a saved game) - not the buffer a frame may still read
+    static constexpr uint8_t kInstSlotOffline = 2;
+    uint8_t instSlot = 0;
   private:
     // the world is a grid of 10000 x 10000 cells, named by their centre (G3_World_01_x-55000y0z45000_CStat.node)
     struct Cell {

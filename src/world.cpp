@@ -11846,7 +11846,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
 
   Push push;
   st.drawn = 0;
-  if(sceneDepth==nullptr) { st.calls = st.tris = st.instances = st.sizeCulled = 0; }   // (Fix 1052) from the solid pass on
+  if(sceneDepth==nullptr) { st.calls = st.tris = st.instances = st.sizeCulled = st.instGroups = st.instCalls = 0; }   // (Fix 1052) from the solid pass on
   bool    waterPass = false;
   uint8_t blendPass = 0;      // 0 solid, 1 alpha blended, 2 added light
   if(sceneDepth==nullptr) {
@@ -11890,6 +11890,16 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   // meshes drawn one after another share them)
   const Texture2d* bound0 = nullptr; const Texture2d* bound1 = nullptr; const Texture2d* bound4 = nullptr;
   size_t bindsSkipped = 0, bindsSet = 0;
+  // the normal map and the mode of a part (kept in the part: two lookups in maps of every part of every frame before)
+  auto partLook = [&](const Part& part) {
+    if(part.drawGen!=drawGen) {
+      part.drawNormal = &(reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
+      part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)) :
+                      (part.tex2!=nullptr ? 2.f : (part.sway ? 2.f+float(part.sway) :
+                      (reliefOn && part.normal!=nullptr && dxt5Textures.count(part.drawNormal)>0 ? -1.f : 0.f)));
+      part.drawGen = drawGen;
+      }
+    };
   auto drawOne = [&](const Instance& in, bool isHorizon) {
     Mat4 model = in.model;
     if(isHorizon)
@@ -11902,14 +11912,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(part.water!=waterPass || (part.blend==3 ? 1 : part.blend)!=blendPass)
         continue;
       push.model[3]  = part.cutoff;
-      // the normal map and the mode (kept in the part: two lookups in maps of every part of every frame before)
-      if(part.drawGen!=drawGen) {
-        part.drawNormal = &(reliefOn && part.normal!=nullptr ? *part.normal : normalOf(part.tex));
-        part.drawMode = part.water ? 1.f : part.blend ? (part.blend==3 ? 7.f : 4.f+float(part.blend)) :
-                        (part.tex2!=nullptr ? 2.f : (part.sway ? 2.f+float(part.sway) :
-                        (reliefOn && part.normal!=nullptr && dxt5Textures.count(part.drawNormal)>0 ? -1.f : 0.f)));
-        part.drawGen = drawGen;
-        }
+      partLook(part);
       const Texture2d* normal = in.noRelief ? &flatNormal : part.drawNormal;
       push.model[15] = in.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
       if(in.ghost>=0.f) push.model[15] += 100.f+std::clamp(in.ghost,0.f,0.99f);   // (mesh.vert: the mode + 100 + the alpha)
@@ -11932,7 +11935,46 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         drawOne(in,isHorizon);
     };
   // the cells: once in the solid pass (whole cells out of reach or sight passed over), remembered for the others
-  auto drawCells = [&]() {
+  // (Fix 1053) the cells instanced: every mesh in sight once per part, all its instances at once (their models in
+  // instBuf[instSlot], filled in the solid pass); then back to the pipeline of the pass (restore) for what follows
+  auto drawInstanced = [&](uint8_t want, const RenderPipeline& restore) {
+    const RenderPipeline* ip = blendPass==0 ? instPso : blendPass==1 ? instBlendPso : instAddPso;
+    enc.setPipeline(*ip);
+    bound0 = bound1 = bound4 = nullptr;
+    enc.setBinding(2,scene);
+    enc.setBinding(3,shadowMap,shadowSampler);
+    enc.setBinding(5,instBuf[instSlot]);
+    push.model[7] = drawDistance;
+    for(const auto& g:instGroups) {
+      if(!(passMaskOf(*g.mesh) & want)) continue;
+      for(auto& part:g.mesh->parts) {
+        if(part.water || (part.blend==3 ? 1 : part.blend)!=blendPass)
+          continue;
+        partLook(part);
+        push.model[3]  = part.cutoff;
+        push.model[11] = part.uvScale;
+        push.model[15] = g.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
+        const Texture2d* normal = g.noRelief ? &flatNormal : part.drawNormal;
+        const Texture2d* t1 = part.tex2!=nullptr ? part.tex2 : part.tex;
+        if(part.tex!=bound0) { enc.setBinding(0,*part.tex); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
+        if(t1!=bound1)       { enc.setBinding(1,*t1);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
+        if(normal!=bound4)   { enc.setBinding(4,*normal);   bound4 = normal;   ++bindsSet; } else ++bindsSkipped;
+        enc.setPushData(push);
+        enc.draw(g.mesh->vbo,g.mesh->ibo,part.first,part.count,g.first,g.n);
+        ++st.calls; ++st.instCalls; st.tris += size_t(part.count/3)*g.n;
+        }
+      st.drawn += g.n; st.instances += g.n;
+      if(blendPass==0) ++st.instGroups;
+      }
+    enc.setPipeline(restore);
+    bound0 = bound1 = bound4 = nullptr;
+    enc.setBinding(2,scene);
+    enc.setBinding(3,shadowMap,shadowSampler);
+    for(const Instance* in:instOneByOne)
+      if(passMaskOf(*in->mesh) & want)
+        drawOne(*in,false);
+    };
+  auto drawCells = [&](const RenderPipeline& restore) {
     const uint8_t want = waterPass ? 8 : blendPass==0 ? 1 : blendPass==1 ? 2 : 4;
     if(!waterPass && blendPass==0) {
       visCache.clear();
@@ -11953,8 +11995,51 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       std::sort(visCache.begin(),visCache.end(),[](const Instance* a, const Instance* b) {
         const auto* ta = a->mesh->parts.empty() ? nullptr : a->mesh->parts[0].tex;
         const auto* tb = b->mesh->parts.empty() ? nullptr : b->mesh->parts[0].tex;
-        return ta!=tb ? std::less<const void*>()(ta,tb) : std::less<const void*>()(a->mesh,b->mesh);
+        if(ta!=tb) return std::less<const void*>()(ta,tb);
+        if(a->mesh!=b->mesh) return std::less<const void*>()(a->mesh,b->mesh);
+        return a->noRelief<b->noRelief;
         });
+      // (Fix 1053) the instances of one mesh lie in a row now: a group each, their models into the instance buffer
+      // of this frame - one copy (a ghost keeps the one by one way: its alpha goes with the mode of the part)
+      instReady = false;
+      if(instPso!=nullptr && instBlendPso!=nullptr && instAddPso!=nullptr && instSlot<instBuf.size()) {
+        instData.clear(); instGroups.clear(); instOneByOne.clear();
+        for(const Instance* in:visCache) {
+          if(in->ghost>=0.f) { instOneByOne.push_back(in); continue; }
+          if(instGroups.empty() || instGroups.back().mesh!=in->mesh || instGroups.back().noRelief!=in->noRelief)
+            instGroups.push_back(InstGroup{in->mesh,in->noRelief,uint32_t(instData.size()),0});
+          InstData d;
+          std::memcpy(d.model,in->model.m,sizeof(d.model));
+          d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;
+          d.extra[0] = d.extra[1] = d.extra[2] = d.extra[3] = 0.f;
+          instData.push_back(d);
+          ++instGroups.back().n;
+          }
+        const size_t bytes = instData.size()*sizeof(InstData);
+        if(bytes>0) {
+          auto& buf = instBuf[instSlot];
+          if(bytes>instCap[instSlot]) {
+            // grown with room (x 1.5): a new buffer only now and then; the old one of this slot is no longer read
+            // (its frame was waited for; the offline slot is drawn and waited for at once)
+            const size_t cap = std::max<size_t>(bytes+bytes/2,size_t(64*1024));
+            buf = device.ssbo(BufferHeap::Upload,Tempest::Uninitialized,cap);
+            instCap[instSlot] = cap;
+            if(onLog) onLog("instancing: instance buffer " + std::to_string(int(instSlot)) + " grown to " + std::to_string(cap/1024) +
+                            " KB (" + std::to_string(instData.size()) + " instances, " + std::to_string(instGroups.size()) + " meshes)");
+            }
+          buf.update(instData.data(),0,bytes);
+          instReady = true;
+          if(onLog && !instLogged) {
+            instLogged = true;
+            onLog("instancing: the cells drawn instanced (mesh_inst.vert, Fix 1053): " + std::to_string(visCache.size()) + " objects in sight in " +
+                  std::to_string(instGroups.size()) + " meshes, " + std::to_string(instOneByOne.size()) + " one by one");
+            }
+          }
+        }
+      }
+    if(!waterPass && instReady) {
+      drawInstanced(want,restore);
+      return;
       }
     for(const Instance* in:visCache)
       if(passMaskOf(*in->mesh) & want)
@@ -11969,7 +12054,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setBinding(3,shadowMap,shadowSampler);
     if(waterPass)
       enc.setBinding(4,*sceneDepth,shadowSampler);
-    drawCells();
+    drawCells(waterPass ? waterPso : pso);
     drawList(horizon,true);
     if(!waterPass) {
       // (Fix 999) is there water to draw this frame: else the viewer leaves out the water pass (a render pass of its
@@ -12050,7 +12135,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         bound0 = bound1 = bound4 = nullptr;
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
-        drawCells();
+        drawCells(*bp);
         }
       blendPass = 0;
       }

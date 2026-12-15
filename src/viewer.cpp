@@ -131,6 +131,16 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
   psoAdd = device.pipeline(Topology::Triangles,sad,vs,fs);
   if(world!=nullptr)
     world->setBlendPipelines(&psoBlend,&psoAdd);
+  // (Fix 1053) the cells of the world drawn instanced: one draw for all the instances of a mesh in sight (a part at a
+  // time), the model of each from a storage buffer - the same states and the same fragment shader
+  {
+    auto ivs = device.shader(AppShader::mesh_inst_vert_sprv.data,AppShader::mesh_inst_vert_sprv.len);
+    psoInst      = device.pipeline(Topology::Triangles,st,ivs,fs);
+    psoBlendInst = device.pipeline(Topology::Triangles,sbl,ivs,fs);
+    psoAddInst   = device.pipeline(Topology::Triangles,sad,ivs,fs);
+    if(world!=nullptr)
+      world->setInstPipelines(&psoInst,&psoBlendInst,&psoAddInst);
+  }
   // Fix 832: the doors the player opened (or unlocked) are kept in the saved game: door.<id> = flags (1 open,
   // 2 closed, 4 unlocked)
   if(world!=nullptr) {
@@ -1326,6 +1336,7 @@ void Viewer::render() {
         world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
                      " world_calls=" + std::to_string(world->stats().calls) + " world_tris=" + std::to_string(world->stats().tris/1000) + "k" +
                      " world_objects=" + std::to_string(world->stats().instances) + " too_small=" + std::to_string(world->stats().sizeCulled) +
+                     " inst_meshes=" + std::to_string(world->stats().instGroups) + " inst_calls=" + std::to_string(world->stats().instCalls) +
                      " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
                      " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
         infoQueries = infoCached = 0;
@@ -1636,6 +1647,8 @@ void Viewer::render() {
     profSplit.shadows += usSince(tD); tD = pclk::now();
     if(world!=nullptr)
       world->nearLights(walk ? heroPos : camPos,1.f-lighting().day,scene);
+    std::memcpy(scene.viewProj,vp.m,sizeof(scene.viewProj));     // (Fix 1053) for the instanced world
+    if(world!=nullptr) world->instSlot = uint8_t(frame);
     sceneUbo[frame].update(&scene);
     // red screen: the game data was not found or could not be read (see log.txt)
     const Light Lc = lighting();
@@ -1730,6 +1743,8 @@ void Viewer::screenshot(const std::string& file, int width, int height, const Fl
   shadowUbo = &sceneUbo[0];
   drawShadows(enc,scene);
   scene.hdr2[1] = 1.f/float(width); scene.hdr2[2] = 1.f/float(height);
+  std::memcpy(scene.viewProj,vp.m,sizeof(scene.viewProj));
+  if(world!=nullptr) world->instSlot = World::kInstSlotOffline;   // (a buffer of its own: a frame may still use its)
   sceneUbo[0].update(&scene);
   enc.setFramebuffer({{color,Vec4(0.62f,0.72f,0.85f,1),Tempest::Preserve}},{depth,0.f,Tempest::Preserve});
   drawSky(enc,aspect);
@@ -12455,6 +12470,8 @@ void Viewer::saveThumbnail(int i) {
     drawShadows(enc,scene);
     scene.hdr2[1] = 1.f/float(tw); scene.hdr2[2] = 1.f/float(th);
     world->nearLights(heroPos,1.f-lighting().day,scene);
+    std::memcpy(scene.viewProj,vp.m,sizeof(scene.viewProj));
+    world->instSlot = World::kInstSlotOffline;
     sceneUbo[frame].update(&scene);
     const Light L = lighting();
     enc.setFramebuffer({{color,Vec4(L.horizon[0],L.horizon[1],L.horizon[2],1),Tempest::Preserve}},{depth,0.f,Tempest::Preserve});

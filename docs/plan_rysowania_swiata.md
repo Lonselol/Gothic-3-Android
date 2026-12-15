@@ -52,6 +52,13 @@ Cel: na lądzie < 500 wywołań i < 0,7 mln trójkątów; wtedy 100+ fps poza mi
 
 ## 3. Krok 1 (największy zysk): instancing
 
+**Stan (Fix 1053): zrobione punkty 1–6** – `World::draw` → `drawCells` grupuje `visCache` po (siatka, `noRelief`),
+modele do `instBuf[instSlot]` (Upload-heap SSBO, sloty 0/1 = klatki w locie, 2 = zrzuty/miniatury zapisu),
+`drawInstanced` rysuje część × wszystkie instancje (`psoInst`, `psoBlendInst`, `psoAddInst`; duch po staremu).
+`SceneUbo.viewProj` (C++ i `common.glsl`) wypełniane w trzech miejscach `Viewer`. Do zrobienia: pkt 7 (cienie),
+pkt 8 – pomiar na telefonie (`world_calls`, `inst_calls`, `inst_meshes` w linii `profile: draw_binds`) i porównanie
+zrzutów.
+
 Ten sam model (drzewo, kamień, kępa trawy, płot) występuje setki razy. Rysować go jednym wywołaniem.
 
 Tempest (`Engine/graphics/encoder.h` w Try/Tempest) już to umie:

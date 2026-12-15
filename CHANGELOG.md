@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1053: świat rysowany instancyjnie (krok 1 planu `docs/plan_rysowania_swiata.md`). Obiekty komórek widoczne w
+  klatce są grupowane po siatce; model każdej instancji trafia do bufora (`StorageBuffer`, jeden na klatkę w locie i
+  osobny dla zrzutów, kopiowany raz na klatkę), a każda część siatki jest rysowana jednym wywołaniem dla wszystkich
+  jej instancji (`shader/mesh_inst.vert`, macierz widoku w `Scene.viewProj`). Dotyczy przejścia bryłowego i obu
+  przejść mieszanych komórek; woda, horyzont, bohater, postacie, pociski, przedmioty i cienie po staremu. Cel: z ~3000
+  do kilkuset wywołań na lądzie. Ślad: `instancing: the cells drawn instanced …`, w linii `profile: draw_binds` nowe
+  `inst_meshes=` i `inst_calls=` obok `world_calls=`.
 - Fix 1052: świat nie rysuje obiektów za małych, by je było widać (kilka pikseli: drobne kamienie, gałązki, przedmioty daleko). Próg zależy od zasięgu widzenia. Test „sam świat” pokazał, że postacie nie są głównym kosztem: sam świat daje 50–70 fps. Linia `profile: draw_binds` pokazuje teraz liczbę wywołań rysowania, trójkątów i obiektów w klatce oraz ile pominięto jako za małe. [nasze]
 - Fix 1051: opcja testowa „Test - sam świat” w Opcje → Wydajność. Wyłącza rysowanie postaci oraz logikę postaci, skryptów, straży i walki; zostaje świat i bohater. Służy do sprawdzenia, ile klatek daje sam świat. Nie zapisuje się (po uruchomieniu zawsze wyłączona). Log: `test: the world alone on`. [nasze]
 - Fix 1050: walka (w logu 1,2–4,5 ms na klatkę) przechodziła co klatkę kilka razy przez wszystkie ~10 000 postaci świata, dla każdej sprawdzając towarzysza i walkę przy bramie (wyszukiwania w mapach). Teraz raz zbiera wczytane postacie (te w pobliżu) i tylko je sprawdza; wynik taki sam. [nasze]
