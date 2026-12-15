@@ -1242,6 +1242,27 @@ void Viewer::render() {
         world->onLog("profile: split_ms gpu_wait=" + ms(profSplit.wait) + " logic=" + ms(profSplit.logic) +
                      " draw=" + ms(profSplit.draw) + " present=" + ms(profSplit.present) + " limit_sleep=" + ms(profSplit.pace) +
                      " collision_tris=" + std::to_string(world->collisionTriangles()));
+        // [nasze] where the frame time goes (our own diagnostics, not a game value): the CPU works on logic + draw +
+        // present, "gpu_wait" is the time spent waiting for the GPU to finish the previous frame, "limit_sleep" is idle time
+        // the frame limiter adds. Without the limiter the frame would take about cpu + wait.
+        {
+          const double n   = double(profSplit.n);
+          const double cpu = double(profSplit.logic+profSplit.draw+profSplit.present)/1000.0/n;
+          const double gpu = double(profSplit.wait)/1000.0/n;
+          const double idle = double(profSplit.pace)/1000.0/n;
+          const double busy = cpu+gpu;
+          const char*  biggest = "logic";
+          double       big = double(profSplit.logic);
+          if(double(profSplit.draw)>big)    { big = double(profSplit.draw);    biggest = "draw"; }
+          if(double(profSplit.present)>big) { big = double(profSplit.present); biggest = "present"; }
+          if(double(profSplit.wait)>big)    {                                  biggest = "gpu_wait"; }
+          const char* verdict = gpu>cpu ? "GPU" : (gpu*2.0>cpu ? "mixed, CPU a little more" : "CPU");
+          char b[320];
+          std::snprintf(b,sizeof(b),"profile: bottleneck=%s cpu_ms=%.1f gpu_wait_ms=%.1f limiter_idle_ms=%.1f biggest=%s "
+                        "uncapped_estimate_fps=%.0f (frame without the limiter ~ cpu + gpu_wait; estimate, no GPU timestamps)",
+                        verdict,cpu,gpu,idle,biggest,busy>0.0 ? 1000.0/busy : 0.0);
+          world->onLog(b);
+        }
         world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) + " (Fix 921)");
         world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
                      " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
