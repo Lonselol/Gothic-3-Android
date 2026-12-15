@@ -3153,7 +3153,7 @@ void Viewer::wispUpdate(float dt) {
   // (Fix 1020) as the wisp of Union_Ognik.vdf (UNION_WISP_H.DLL, its G2A part): every 250 ms the nearest thing within
   // 20 m of the wisp that its options allow - an item lying (not in an owned room unless TakeRooms), else a dead body
   // with something in it (TakeDead); taken within 2 m; more than 35 m from the hero or 2 s without coming nearer: put
-  // 2 m behind the hero and the thing dropped. (Its speed stays ours, Fix 985: the user's choice)
+  // 2 m behind the hero and the thing dropped. Its speed as the mod's too (Fix 1021)
   constexpr float kSearch = 2000.f, kTake = 200.f, kLeash = 3500.f, kStuck = 2.f;
   w.lookT -= dt;
   if(w.kind==0 && w.lookT<=0.f) {
@@ -3185,7 +3185,9 @@ void Viewer::wispUpdate(float dt) {
   const Float3 goal = w.kind==0 ? follow : w.goal;
   Float3 d = goal-w.pos;
   const float dist = d.length();
-  const float speed = w.kind==0 ? 900.f : 2800.f;   // to the loot (Fix 985: 2800, was 700, then 1400)
+  // (Fix 1021) the speed of the wisp of Union_Ognik: its step is the frame time in ms x 0.9036144 (a float of
+  // UNION_WISP_H.DLL, 0x100171a0) - 903.6 cm/s, following and to the loot alike (was ours: 900 / 2800, Fix 985)
+  const float speed = 903.6144f;
   if(dist>1.f) w.pos = w.pos+d*(std::min(dist,speed*dt)/dist);
   // back at the hero: 35 m from him, or 2 s on the way without coming nearer (the plugin: 200 cm behind him)
   {
