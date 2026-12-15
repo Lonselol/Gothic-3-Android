@@ -2692,12 +2692,17 @@ void Viewer::requestFrameRate() {
   static void* lib = dlopen("libandroid.so",RTLD_NOW);
   static auto  set2 = lib ? reinterpret_cast<SetRate2>(dlsym(lib,"ANativeWindow_setFrameRateWithChangeStrategy")) : nullptr;
   static auto  set1 = lib ? reinterpret_cast<SetRate>(dlsym(lib,"ANativeWindow_setFrameRate")) : nullptr;
-  // compatibility FIXED_SOURCE (1): the game's own rate; 0 Hz: no preference (no limit)
+  // compatibility FIXED_SOURCE (1): the game's own rate. (Fix 1039, ours) without a limit the display is asked for
+  // 120 Hz with compatibility DEFAULT (0): Android takes the fastest mode it has up to that (90 or 120 Hz). Before,
+  // 0 Hz (no preference) left most phones at their 60 Hz for apps - and the swapchain waits for the refresh (FIFO),
+  // so the game never went past 60
+  const float rate = limit>0 ? float(limit) : 120.f;
   std::string how = "not available (Android older than 11)";
-  if(set2)      { const int32_t r = set2(win,float(limit),int8_t(limit>0 ? 1 : 0),int8_t(1)); how = "setFrameRateWithChangeStrategy " + std::to_string(r); }
-  else if(set1) { const int32_t r = set1(win,float(limit),int8_t(limit>0 ? 1 : 0));           how = "setFrameRate " + std::to_string(r); }
+  if(set2)      { const int32_t r = set2(win,rate,int8_t(limit>0 ? 1 : 0),int8_t(1)); how = "setFrameRateWithChangeStrategy " + std::to_string(r); }
+  else if(set1) { const int32_t r = set1(win,rate,int8_t(limit>0 ? 1 : 0));           how = "setFrameRate " + std::to_string(r); }
   if(world && world->onLog)
-    world->onLog("fps limit: display asked for " + std::to_string(limit) + " Hz (0 = no preference): " + how + " (0 = accepted)");
+    world->onLog("fps limit: " + std::to_string(limit) + " (0 = none), display asked for " + std::to_string(int(rate)) + " Hz: " +
+                 how + " (0 = accepted)");
 #endif
   }
 
