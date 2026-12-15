@@ -1314,7 +1314,8 @@ void Viewer::render() {
                         verdict,cpu,gpu,idle,biggest,busy>0.0 ? 1000.0/busy : 0.0);
           world->onLog(b);
         }
-        world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) + " (Fix 921)");
+        world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " (of it pose_skin=" + ms(profSplit.pose) + " on " +
+                     std::to_string(world->workerThreads()+1) + " threads) scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) + " (Fix 921, 1042)");
         world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
                      " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
                      " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
@@ -1479,6 +1480,7 @@ void Viewer::render() {
       const auto tNpc = pclk::now();
       world->updateNpcs(walk ? heroPos : camPos,(screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,frame);
       profSplit.npcs += usSince(tNpc);
+      profSplit.pose += world->takePoseUs();
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
       world->updateChest(dt,frame,(screen==Screen::Loot && lootChest && heroUse.type==0) || chestPending!=0);
       world->updateDoors(dt,frame);
@@ -4726,7 +4728,7 @@ void Viewer::resetGame() {
   gameDay = 1;
   attr = Attributes{};
   gateFightReinforcements.clear();
-  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear();   // Fix 1010: a loaded game starts with no intruder
+  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   talkState = Dialogs::State{};
   crimeSeen.clear();
   gathered = false;
@@ -5287,7 +5289,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     return false;   // cut short: not used
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
   gateFightReinforcements.clear();
-  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear();   // Fix 1010: a loaded game starts with no intruder
+  intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
   heroUse = HeroUse{};
   lootFry = false;
@@ -9440,7 +9442,45 @@ void Viewer::scriptSelfTest() {
       }
     int kill = 0;
     if(!scriptDll || !scriptDll->callFunction("HasAttackReasonToKill",ScriptDll::npcHandle(n),ScriptDll::kHero,0,kill)) return false;
-    return kill!=0;
+    if(kill!=0) return true;
+    // (Fix 1042) Intruder (11): HasAttackReasonToKill asks GetZoneAttitudeToPlayer (0x1000f410) of the hero's zone - the
+    // PSEnclave of the zone's owner: security 3 the political fame of its side, 2 the PlayerFame of the town, below 75
+    // (0x4b) -> 3; security 1 -> 2; no owner with an enclave -> 1 (and only 1 spares him). The owners of the towns'
+    // outdoor zones in the files are their bosses (Montera: Varek, Faring: Orc_Warrior_01): a person, no PSEnclave of
+    // its own, so the script gave 1 and the intruder was only knocked down. [zgad] the owner stands for its town (its
+    // enclave) - Entity::GetAIZoneOwner of Script.dll is not decompiled; the user (PC): the intruders are killed
+    if(auto r = attackReasons.find(n); r!=attackReasons.end() && r->second==11) {
+      const long z = world->ownerZoneAt(heroPos);
+      const auto* oz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+      if(oz==nullptr || oz->owner.empty()) return false;
+      const long boss = world->npcByEntity(oz->owner);
+      const std::string town = boss>=0 ? world->npcEnclave(size_t(boss)) : std::string();
+      if(town.empty()) return false;
+      int attitude = 1;
+      if(oz->security==3) {
+        // PSPlayerMemory::GetPoliticalFame of the town's PoliticalAlignment (as host.enclaveAlignment / politicalFame)
+        int align = 1;
+        if(auto it = enclaveAlign.find(g3::lowerName(town)); it!=enclaveAlign.end()) align = it->second;
+        else if(const auto* d = world->enclaveData(town); d && d->alignment>=0) align = d->alignment;
+        static const char* key[7] = {"","orc","nrd","reb","mid","ass","nom"};
+        long fame = 0;
+        if(align>=1 && align<=6) if(auto it = talkState.reput.find(key[align]); it!=talkState.reput.end()) fame = long(it->second);
+        attitude = fame<75 ? 3 : 1;
+        }
+      else if(oz->security==2) {
+        // PSEnclave PlayerFame (as host.enclaveFame: the reputation of the town)
+        long fame = 0;
+        if(auto it = talkState.reput.find(g3::lowerName(town)); it!=talkState.reput.end()) fame = long(it->second);
+        attitude = fame<75 ? 3 : 1;
+        }
+      else if(oz->security==1) attitude = 2;
+      if(world->onLog)
+        world->onLog("fight: " + world->npcEntity(n) + ": Intruder (11), the zone " + oz->name + " of " + oz->owner + " (" + town +
+                     ", security " + std::to_string(oz->security) + "): GetZoneAttitudeToPlayer " + std::to_string(attitude) +
+                     (attitude!=1 ? " - HasAttackReasonToKill: finishes the hero (Fix 1042)" : " - spares him (Fix 1042)"));
+      return attitude!=1;
+      }
+    return false;
     };
   world->onAttackEndHeroDown = [this](size_t n) {
     attackReasons[n] = 0;
@@ -10136,6 +10176,10 @@ void Viewer::intruderUpdate() {
     const auto es = talkState.nums.find("enclavestatus."+town);
     // Fix 1010: past a gate guard the hero stays an intruder until he is out of the town's zone, on the outer side of the
     // guard post (farther from the town's middle than it) and kLeaveGate away from it [zgad: 15 m, "some metres" of the user]
+    // (Fix 1042) once he has stood in the town's zone, leaving it anywhere is leaving (out of the zone and kLeaveGate
+    // from the post he passed): before, the outer side of the post was asked for too - by the distance to the town's
+    // middle, so the way out through another side of Montera never counted and the orcs kept on after him
+    if(inTown==town) intruderWasIn.insert(town);
     bool left = inTown!=town;
     if(left) {
       if(const auto g = intruderGate.find(town); g!=intruderGate.end()) {
@@ -10143,9 +10187,11 @@ void Viewer::intruderUpdate() {
         const Float3 gp = g->second;
         const float dx = heroPos.x-gp.x, dz = heroPos.z-gp.z;
         bool inside = false;
-        if(Float3 c; world->townCentre(town,c)) {
-          const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
-          inside = hx*hx+hz*hz < gx*gx+gz*gz;
+        if(!intruderWasIn.count(town)) {
+          if(Float3 c; world->townCentre(town,c)) {
+            const float hx = heroPos.x-c.x, hz = heroPos.z-c.z, gx = gp.x-c.x, gz = gp.z-c.z;
+            inside = hx*hx+hz*hz < gx*gx+gz*gz;
+            }
           }
         left = !inside && dx*dx+dz*dz > kLeaveGate*kLeaveGate;
         }
@@ -10154,6 +10200,7 @@ void Viewer::intruderUpdate() {
       if(world->onLog) world->onLog("intruder: " + town + ": " + (left ? "the hero left the town's zone" : "no longer an intruder (reputation, raid or the hero down)") + " (Fix 915)");
       intruderSince.erase(town);
       intruderGate.erase(town);
+      intruderWasIn.erase(town);
       it = intruderTowns.erase(it);
       continue;
       }

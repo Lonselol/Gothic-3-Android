@@ -9596,6 +9596,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     auto& c = *npcs[poseJobs[i].npc].ch;
     g3::skin(c.bind,c.influences,c.mats,c.out);
     };
+  const auto poseStart = std::chrono::steady_clock::now();
   const bool pool = jobs.workers()>0 && poseJobs.size()>1;
   if(pool) jobs.run(poseJobs.size(),stageA); else for(size_t i=0; i<poseJobs.size(); ++i) stageA(i);
   for(auto& j:poseJobs) {
@@ -9608,6 +9609,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       ragdoll(n,j.dt);
     }
   if(pool) jobs.run(poseJobs.size(),stageC); else for(size_t i=0; i<poseJobs.size(); ++i) stageC(i);
+  poseUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-poseStart).count());
   for(auto& j:poseJobs) {
     if(j.npc>=npcs.size() || !npcs[j.npc].ch) continue;
     Npc& n = npcs[j.npc];

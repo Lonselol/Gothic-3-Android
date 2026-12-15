@@ -2322,6 +2322,10 @@ class World {
   public:
     void                              setWorkerThreads(int n) { jobs.setWorkers(std::clamp(n,0,6)); }
     int                               workerThreads() const { return jobs.workers(); }
+    uint64_t                          takePoseUs() { const uint64_t v = poseUs; poseUs = 0; return v; }   // (Fix 1042) the staged pose time
+  private:
+    uint64_t                          poseUs = 0;
+  public:
   private:
   public:
     // the hero stepping from 'from' to 'to': a body in the way he would come nearer to (out of one he may walk);
