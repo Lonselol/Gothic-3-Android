@@ -213,6 +213,12 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
   sd.setZWriteEnabled(true);
   auto shfs = device.shader(AppShader::shadow_frag_sprv.data,AppShader::shadow_frag_sprv.len);
   psoShadow = device.pipeline(Topology::Triangles,sd,vs,shfs);
+  // (Fix 1054) the shadow map of the cells drawn instanced (shader/shadow_inst.vert, the matrix Scene.shadowVP)
+  {
+    auto sivs = device.shader(AppShader::shadow_inst_vert_sprv.data,AppShader::shadow_inst_vert_sprv.len);
+    psoShadowInst = device.pipeline(Topology::Triangles,sd,sivs,shfs);
+    if(world!=nullptr) world->setShadowInstPipeline(&psoShadowInst);
+  }
   shadowMap = device.zbuffer(TextureFormat::Depth32F,kShadowRes,kShadowRes);
   for(auto& u:sceneUbo)
     u = device.ubo(SceneUbo{});
@@ -1337,6 +1343,9 @@ void Viewer::render() {
                      " world_calls=" + std::to_string(world->stats().calls) + " world_tris=" + std::to_string(world->stats().tris/1000) + "k" +
                      " world_objects=" + std::to_string(world->stats().instances) + " too_small=" + std::to_string(world->stats().sizeCulled) +
                      " inst_meshes=" + std::to_string(world->stats().instGroups) + " inst_calls=" + std::to_string(world->stats().instCalls) +
+                     " shadow_calls=" + std::to_string(world->stats().shadowCalls) + " shadow_tris=" + std::to_string(world->stats().shadowTris/1000) + "k" +
+                     " trees_lod=" + std::to_string(world->stats().treeLod[0]) + "/" + std::to_string(world->stats().treeLod[1]) + "/" +
+                     std::to_string(world->stats().treeLod[2]) +
                      " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
                      " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
         infoQueries = infoCached = 0;
@@ -1637,6 +1646,7 @@ void Viewer::render() {
     auto enc = cmd.startEncoding(device);
     SceneUbo scene = {};
     shadowUbo = &sceneUbo[frame];
+    if(world!=nullptr) world->instSlot = uint8_t(frame);   // (Fix 1053/1054) the instance buffers of this frame, shadows too
     const bool film = screen==Screen::Video && video;
     if(film)
       video->update(enc,frame,psoBink);
@@ -1648,7 +1658,6 @@ void Viewer::render() {
     if(world!=nullptr)
       world->nearLights(walk ? heroPos : camPos,1.f-lighting().day,scene);
     std::memcpy(scene.viewProj,vp.m,sizeof(scene.viewProj));     // (Fix 1053) for the instanced world
-    if(world!=nullptr) world->instSlot = uint8_t(frame);
     sceneUbo[frame].update(&scene);
     // red screen: the game data was not found or could not be read (see log.txt)
     const Light Lc = lighting();
@@ -1741,10 +1750,10 @@ void Viewer::screenshot(const std::string& file, int width, int height, const Fl
   auto enc = cmd.startEncoding(device);
   SceneUbo scene = {};
   shadowUbo = &sceneUbo[0];
+  if(world!=nullptr) world->instSlot = World::kInstSlotOffline;   // (buffers of their own: a frame may still use its)
   drawShadows(enc,scene);
   scene.hdr2[1] = 1.f/float(width); scene.hdr2[2] = 1.f/float(height);
   std::memcpy(scene.viewProj,vp.m,sizeof(scene.viewProj));
-  if(world!=nullptr) world->instSlot = World::kInstSlotOffline;   // (a buffer of its own: a frame may still use its)
   sceneUbo[0].update(&scene);
   enc.setFramebuffer({{color,Vec4(0.62f,0.72f,0.85f,1),Tempest::Preserve}},{depth,0.f,Tempest::Preserve});
   drawSky(enc,aspect);
@@ -12467,11 +12476,11 @@ void Viewer::saveThumbnail(int i) {
     auto enc = cmd.startEncoding(device);
     SceneUbo scene = {};
     shadowUbo = &sceneUbo[frame];
+    world->instSlot = World::kInstSlotOffline;
     drawShadows(enc,scene);
     scene.hdr2[1] = 1.f/float(tw); scene.hdr2[2] = 1.f/float(th);
     world->nearLights(heroPos,1.f-lighting().day,scene);
     std::memcpy(scene.viewProj,vp.m,sizeof(scene.viewProj));
-    world->instSlot = World::kInstSlotOffline;
     sceneUbo[frame].update(&scene);
     const Light L = lighting();
     enc.setFramebuffer({{color,Vec4(L.horizon[0],L.horizon[1],L.horizon[2],1),Tempest::Preserve}},{depth,0.f,Tempest::Preserve});

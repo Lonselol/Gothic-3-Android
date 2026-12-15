@@ -10352,6 +10352,10 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
     struct Level { Range length, radius, angle; int radial = 6, segs = 4; float first = 0, last = 1, freq = 0; };
     std::vector<Level> lv;
     float size = 0, leafSize = 0;
+    // (Fix 1055) the LoD block of the file (CSpeedTreeRT, Engine.dll: 9000 its beginning, 9001 its end; 9002, 9003,
+    // 9004 and 9009 four bytes each into the tree, 9005 the "engine lod" block 0x102c6e50 with 9007..9014): kept as
+    // they are (float), for the log and the limits of the LoD
+    std::map<int,float> lodTok;
     auto d = vfs.read(n);
     auto i32 = [&](size_t p) { int32_t v = 0; if(p+4<=d.size()) std::memcpy(&v,d.data()+p,4); return v; };
     auto f32 = [&](size_t p) { float v = 0; if(p+4<=d.size()) std::memcpy(&v,d.data()+p,4); return v; };
@@ -10386,6 +10390,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       // the value is 4, 1 or 0 bytes: whatever ends right before the next token
       size_t sz = tokenAt(p+4) ? 4 : (tokenAt(p+1) ? 1 : (tokenAt(p) ? 0 : 4));
       if(sz==4) {
+        if(t>=9002 && t<=9014 && t!=9005) lodTok[t] = f32(p);
         if(t==2001) size = f32(p);
         if(t==3000) leafSize = f32(p);
         if(!lv.empty()) {
@@ -10407,6 +10412,10 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       std::vector<Card> cards;
       std::vector<g3::Vertex> bv;
       std::vector<uint32_t>   bi;
+      // (Fix 1055) the wood by the level of its branches: the trunk first, then the limbs ... - the lower details
+      // draw a prefix of it
+      std::vector<std::vector<uint32_t>> wl(lv.size());
+      size_t woodTris = 0;
       auto vtx = [&](const Float3& p, const Float3& nn, float u, float v) {
         g3::Vertex o{};
         o.pos[0]=p.x; o.pos[1]=p.y; o.pos[2]=p.z; o.nrm[0]=nn.x; o.nrm[1]=nn.y; o.nrm[2]=nn.z; o.uv[0]=u; o.uv[1]=v; o.ao=1;
@@ -10427,7 +10436,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           if(level>0) p.y -= gravity*length*t*t*(1.f-std::fabs(dir.y));
           return p;
           };
-        if(bi.size()/3 < budget) {
+        if(woodTris < budget) {
           const uint32_t b0 = uint32_t(bv.size());
           for(int s=0; s<=segs; ++s) {
             const float t = float(s)/float(segs);
@@ -10442,7 +10451,8 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           for(int s=0; s<segs; ++s)
             for(int k=0; k<rad; ++k) {
               uint32_t a = b0+uint32_t(s*(rad+1)+k), c = a+uint32_t(rad+1);
-              bi.insert(bi.end(),{a,c,a+1, a+1,c,c+1});
+              wl[level].insert(wl[level].end(),{a,c,a+1, a+1,c,c+1});
+              woodTris += 2;
               }
           }
         const Level& C = lv[std::min(level+1,lv.size()-1)];
@@ -10479,9 +10489,13 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       const float trunkLen = std::max(lv[0].length.mx,0.1f)*size;
       Float3 lean = normalize(Float3{(rnd()-0.5f)*0.08f,1.f,(rnd()-0.5f)*0.08f});
       grow(0, Float3{0,0,0}, lean, trunkLen, std::max(lv[0].radius.mx*size,4.f));
+      for(auto& w:wl) bi.insert(bi.end(),w.begin(),w.end());
 
       Part wood;
       wood.first = 0; wood.count = uint32_t(bi.size()); wood.tex = barkTex;
+      // (Fix 1055, ours) the lower details: [1] the trunk and the limbs, [2] the trunk alone
+      wood.lodCount[1] = uint32_t(wl[0].size()+(wl.size()>1 ? wl[1].size() : 0));
+      wood.lodCount[2] = uint32_t(wl[0].size());
       gm->parts.push_back(wood);
 
       // leaf cards: two crossed quads with a cluster of the atlas, at random turns
@@ -10498,6 +10512,18 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           kept.push_back(cards[size_t(f)]);
         cards.swap(kept);
         }
+      // (Fix 1055, ours) the cards in the order 0, 4, 8 ... then 2, 6, 10 ... then the odd ones: a quarter and a half of
+      // the crown, spread over it, are prefixes of its indices (the lower details)
+      size_t quarter = 0, half = 0;
+      {
+        std::vector<Card> order;
+        for(int pass=0; pass<3; ++pass)
+          for(size_t k=0; k<cards.size(); ++k)
+            if((pass==0 && k%4==0) || (pass==1 && k%4==2) || (pass==2 && k%2==1)) order.push_back(cards[k]);
+        quarter = (cards.size()+3)/4;
+        half    = (cards.size()+1)/2;
+        cards.swap(order);
+      }
       const uint32_t leafFirst = uint32_t(bi.size());
       float top = 0;
       for(auto& c:cards) {
@@ -10526,8 +10552,28 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
         leavesPart.tex    = leafTex;
         leavesPart.cutoff = 0.5f;
         leavesPart.sway   = 2;
+        leavesPart.lodCount[1] = uint32_t(half*12);      // (2 crossed quads, 12 indices a card)
+        leavesPart.lodCount[2] = uint32_t(quarter*12);
         gm->parts.push_back(leavesPart);
         }
+      // (Fix 1055) the limits of the LoD: the two distances of the LoD block of the file when they look like ones (cm),
+      // else ours: 6000 and 20000 cm (docs/plan_rysowania_swiata.md)
+      {
+        float a = lodTok.count(9002) ? lodTok[9002] : 0.f, b = lodTok.count(9003) ? lodTok[9003] : 0.f;
+        const bool fromFile = std::isfinite(a) && std::isfinite(b) && std::min(a,b)>=100.f && std::max(a,b)<1e6f && a!=b;
+        gm->lodNear = fromFile ? std::min(a,b) : 6000.f;
+        gm->lodFar  = fromFile ? std::max(a,b) : 20000.f;
+        if(onLog && treeLodSeen.size()<12 && !treeLodSeen.count(n)) {
+          std::string l;
+          for(auto& [k,v]:lodTok) { char b2[48]; std::snprintf(b2,sizeof(b2)," %d=%g",k,double(v)); l += b2; }
+          treeLodSeen[n] = l;
+          onLog("tree LoD " + n + ": the LoD block of the file" + (l.empty() ? std::string(" none") : l) + "; limits " +
+                std::to_string(int(gm->lodNear)) + ".." + std::to_string(int(gm->lodFar)) + " cm " +
+                (fromFile ? "(9002/9003 of the file)" : "(ours: not found in the file)") + ", wood " + std::to_string(wood.count/3) + "/" +
+                std::to_string(wood.lodCount[1]/3) + "/" + std::to_string(wood.lodCount[2]/3) + " triangles, cards " +
+                std::to_string(cards.size()) + "/" + std::to_string(half) + "/" + std::to_string(quarter));
+          }
+      }
       // bounds from the vertices
       Float3 mn{1e9f,1e9f,1e9f}, mx{-1e9f,-1e9f,-1e9f};
       for(auto& v:bv) {
@@ -11766,8 +11812,15 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       if(bound==nullptr || (part.cutoff>0.f && part.tex!=bound)) { enc.setBinding(0,*part.tex); bound = part.tex; }
       enc.setPushData(push);
       enc.draw(in.mesh->vbo,in.mesh->ibo,part.first,part.count);
+      ++st.shadowCalls; st.shadowTris += part.count/3;
       }
     };
+  st.shadowCalls = st.shadowTris = 0;
+  // (Fix 1054) the cells instanced like the world (shader/shadow_inst.vert): every mesh once per part for all its
+  // instances in reach, their models in shadowInstBuf[instSlot]; (Fix 1055) the trees at their level of detail by
+  // the distance from the middle of the map
+  const bool inst = shadowInstPso!=nullptr && instSlot<shadowInstBuf.size();
+  shadowList.clear();
   for(auto& [k,c]:cells) {
     if(!c.loaded)
       continue;
@@ -11775,9 +11828,68 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     const float dx = c.boundC.x-center.x, dz = c.boundC.z-center.z;
     if(c.instances.empty() || std::sqrt(dx*dx+dz*dz)-c.boundR>radius)
       continue;            // the whole cell out of the reach of the shadows
-    for(auto& in:c.instances)
-      if(in.maxDist<=0)    // grass and small plants: no shadow (too many, too small)
-        one(in);
+    for(auto& in:c.instances) {
+      if(in.maxDist>0)     // grass and small plants: no shadow (too many, too small)
+        continue;
+      if(!inst) { one(in); continue; }
+      const float ix = in.center.x-center.x, iz = in.center.z-center.z, id = std::sqrt(ix*ix+iz*iz);
+      if(id-in.radius>radius) continue;
+      shadowList.emplace_back(&in,in.mesh->lodFar>0.f ? in.mesh->lodAt(id) : uint8_t(0));
+      }
+    }
+  if(inst && !shadowList.empty()) {
+    std::sort(shadowList.begin(),shadowList.end(),[](const auto& a, const auto& b) {
+      return a.first->mesh!=b.first->mesh ? std::less<const void*>()(a.first->mesh,b.first->mesh) : a.second<b.second;
+      });
+    shadowData.clear(); shadowGroups.clear();
+    for(auto& [in,lod]:shadowList) {
+      if(shadowGroups.empty() || shadowGroups.back().mesh!=in->mesh || shadowGroups.back().lod!=lod)
+        shadowGroups.push_back(InstGroup{in->mesh,false,lod,uint32_t(shadowData.size()),0});
+      InstData d;
+      std::memcpy(d.model,in->model.m,sizeof(d.model));
+      d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;
+      d.extra[0] = d.extra[1] = d.extra[2] = d.extra[3] = 0.f;
+      shadowData.push_back(d);
+      ++shadowGroups.back().n;
+      }
+    const size_t bytes = shadowData.size()*sizeof(InstData);
+    auto& buf = shadowInstBuf[instSlot];
+    if(bytes>shadowInstCap[instSlot]) {
+      const size_t cap = std::max<size_t>(bytes+bytes/2,size_t(64*1024));
+      buf = device.ssbo(BufferHeap::Upload,Tempest::Uninitialized,cap);
+      shadowInstCap[instSlot] = cap;
+      if(onLog) onLog("instancing: shadow instance buffer " + std::to_string(int(instSlot)) + " grown to " + std::to_string(cap/1024) +
+                      " KB (" + std::to_string(shadowData.size()) + " instances, " + std::to_string(shadowGroups.size()) + " meshes)");
+      }
+    buf.update(shadowData.data(),0,bytes);
+    enc.setPipeline(*shadowInstPso);
+    enc.setBinding(2,scene);
+    enc.setBinding(5,buf);
+    bound = nullptr;
+    for(const auto& g:shadowGroups)
+      for(auto& part:g.mesh->parts) {
+        if(part.water || part.blend)
+          continue;
+        const uint32_t cnt = part.countAt(g.lod);
+        if(cnt==0) continue;
+        push.model[3]  = part.cutoff;
+        push.model[7]  = 1.f;
+        push.model[11] = part.uvScale;
+        push.model[15] = part.sway ? 2.f+float(part.sway) : 0.f;
+        if(bound==nullptr || (part.cutoff>0.f && part.tex!=bound)) { enc.setBinding(0,*part.tex); bound = part.tex; }
+        enc.setPushData(push);
+        enc.draw(g.mesh->vbo,g.mesh->ibo,part.first,cnt,g.first,g.n);
+        ++st.shadowCalls; st.shadowTris += size_t(cnt/3)*g.n;
+        }
+    if(onLog && !shadowInstLogged) {
+      shadowInstLogged = true;
+      onLog("instancing: the shadow map drawn instanced (shadow_inst.vert, Fix 1054): " + std::to_string(shadowList.size()) + " objects in " +
+            std::to_string(shadowGroups.size()) + " meshes, " + std::to_string(st.shadowCalls) + " draws");
+      }
+    // back to the pipeline of the rest (the hero, the people, the items: one by one)
+    enc.setPipeline(pso);
+    enc.setBinding(2,scene);
+    bound = nullptr;
     }
   if(heroVisible && !form.active && heroMesh) {
     Instance h;
@@ -11846,7 +11958,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
 
   Push push;
   st.drawn = 0;
-  if(sceneDepth==nullptr) { st.calls = st.tris = st.instances = st.sizeCulled = st.instGroups = st.instCalls = 0; }   // (Fix 1052) from the solid pass on
+  if(sceneDepth==nullptr) {
+    st.calls = st.tris = st.instances = st.sizeCulled = st.instGroups = st.instCalls = 0;
+    st.treeLod[0] = st.treeLod[1] = st.treeLod[2] = 0;
+    }   // (Fix 1052) from the solid pass on
   bool    waterPass = false;
   uint8_t blendPass = 0;      // 0 solid, 1 alpha blended, 2 added light
   if(sceneDepth==nullptr) {
@@ -11960,8 +12075,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         if(t1!=bound1)       { enc.setBinding(1,*t1);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
         if(normal!=bound4)   { enc.setBinding(4,*normal);   bound4 = normal;   ++bindsSet; } else ++bindsSkipped;
         enc.setPushData(push);
-        enc.draw(g.mesh->vbo,g.mesh->ibo,part.first,part.count,g.first,g.n);
-        ++st.calls; ++st.instCalls; st.tris += size_t(part.count/3)*g.n;
+        const uint32_t cnt = part.countAt(g.lod);      // (Fix 1055) a prefix at a lower detail
+        if(cnt==0) continue;
+        enc.draw(g.mesh->vbo,g.mesh->ibo,part.first,cnt,g.first,g.n);
+        ++st.calls; ++st.instCalls; st.tris += size_t(cnt/3)*g.n;
         }
       st.drawn += g.n; st.instances += g.n;
       if(blendPass==0) ++st.instGroups;
@@ -11992,22 +12109,42 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       // Fix 968: one mesh after another (its texture stays bound, Tempest keeps its buffers bound): the order of the
       // opaque parts does not change the picture (depth test), the blended ones are drawn in this order as before
       // within a mesh - [ours] the blended parts of different meshes are not sorted by distance (they were not before)
-      std::sort(visCache.begin(),visCache.end(),[](const Instance* a, const Instance* b) {
-        const auto* ta = a->mesh->parts.empty() ? nullptr : a->mesh->parts[0].tex;
-        const auto* tb = b->mesh->parts.empty() ? nullptr : b->mesh->parts[0].tex;
-        if(ta!=tb) return std::less<const void*>()(ta,tb);
-        if(a->mesh!=b->mesh) return std::less<const void*>()(a->mesh,b->mesh);
-        return a->noRelief<b->noRelief;
-        });
+      // (Fix 1055) the level of detail of each (trees: by the distance, CSpeedTreeRT::ComputeLodLevel), sorted along
+      {
+        static thread_local std::vector<std::pair<const Instance*,uint8_t>> tmp;
+        tmp.clear();
+        for(const Instance* in:visCache) {
+          uint8_t lod = 0;
+          if(in->mesh->lodFar>0.f) {
+            const Float3 d = in->center-camPos;
+            lod = in->mesh->lodAt(std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));
+            ++st.treeLod[lod];
+            }
+          tmp.emplace_back(in,lod);
+          }
+        std::sort(tmp.begin(),tmp.end(),[](const auto& pa, const auto& pb) {
+          const Instance* a = pa.first; const Instance* b = pb.first;
+          const auto* ta = a->mesh->parts.empty() ? nullptr : a->mesh->parts[0].tex;
+          const auto* tb = b->mesh->parts.empty() ? nullptr : b->mesh->parts[0].tex;
+          if(ta!=tb) return std::less<const void*>()(ta,tb);
+          if(a->mesh!=b->mesh) return std::less<const void*>()(a->mesh,b->mesh);
+          if(pa.second!=pb.second) return pa.second<pb.second;
+          return a->noRelief<b->noRelief;
+          });
+        visLod.resize(tmp.size());
+        for(size_t k=0; k<tmp.size(); ++k) { visCache[k] = tmp[k].first; visLod[k] = tmp[k].second; }
+      }
       // (Fix 1053) the instances of one mesh lie in a row now: a group each, their models into the instance buffer
       // of this frame - one copy (a ghost keeps the one by one way: its alpha goes with the mode of the part)
       instReady = false;
       if(instPso!=nullptr && instBlendPso!=nullptr && instAddPso!=nullptr && instSlot<instBuf.size()) {
         instData.clear(); instGroups.clear(); instOneByOne.clear();
-        for(const Instance* in:visCache) {
+        for(size_t vk=0; vk<visCache.size(); ++vk) {
+          const Instance* in = visCache[vk];
+          const uint8_t lod = visLod[vk];
           if(in->ghost>=0.f) { instOneByOne.push_back(in); continue; }
-          if(instGroups.empty() || instGroups.back().mesh!=in->mesh || instGroups.back().noRelief!=in->noRelief)
-            instGroups.push_back(InstGroup{in->mesh,in->noRelief,uint32_t(instData.size()),0});
+          if(instGroups.empty() || instGroups.back().mesh!=in->mesh || instGroups.back().noRelief!=in->noRelief || instGroups.back().lod!=lod)
+            instGroups.push_back(InstGroup{in->mesh,in->noRelief,lod,uint32_t(instData.size()),0});
           InstData d;
           std::memcpy(d.model,in->model.m,sizeof(d.model));
           d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;

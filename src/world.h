@@ -101,6 +101,8 @@ class World {
       size_t bindsSet = 0, bindsSkipped = 0;   // Fix 968: texture bindings of World::draw set / not set again (the last frame)
       size_t calls = 0, tris = 0, instances = 0, sizeCulled = 0;   // (Fix 1052) the last frame: draws, triangles, objects drawn, too small to draw
       size_t instGroups = 0, instCalls = 0;    // (Fix 1053) meshes drawn instanced, their draws
+      size_t shadowCalls = 0, shadowTris = 0;  // (Fix 1054) the last shadow map drawn
+      size_t treeLod[3] = {0,0,0};             // (Fix 1055) trees drawn at each level of detail
       };
     const Stats& stats() const { return st; }
     // the loading of the world in the log: textures, meshes, what the cells hold that is not drawn
@@ -1009,6 +1011,10 @@ class World {
       mutable const Tempest::Texture2d* drawNormal = nullptr;
       mutable float            drawMode = 0;
       mutable uint32_t         drawGen  = 0;
+      // (Fix 1055) the triangles of its lower details (a tree: [1] the trunk and the limbs with half the leaves, [2]
+      // the trunk with a quarter): a prefix of first..count; 0: the whole part
+      uint32_t                 lodCount[3] = {0,0,0};
+      uint32_t countAt(uint8_t lod) const { return lod>0 && lod<3 && lodCount[lod]>0 ? lodCount[lod] : count; }
       };
     struct GpuMesh {
       Tempest::VertexBuffer<g3::Vertex> vbo;
@@ -1025,6 +1031,14 @@ class World {
       std::vector<uint32_t>             waterIdx;   // the water surfaces (how deep the hero stands in it)
       // which passes of World::draw it has parts in (1 solid, 2 blended, 4 adding light, 8 water); 0xff not known yet
       mutable uint8_t                   passMask = 0xff;
+      // (Fix 1055) a SpeedTree: the LoD of CSpeedTreeRT::ComputeLodLevel (Engine.dll 0x102c5b80) from the distance,
+      // 1 - (d - lodNear) / (lodFar - lodNear); lodFar 0: no levels
+      float                             lodNear = 0, lodFar = 0;
+      uint8_t lodAt(float dist) const {
+        if(lodFar<=lodNear) return 0;
+        const float l = 1.f-(dist-lodNear)/(lodFar-lodNear);
+        return l>=1.f ? 0 : l>0.f ? 1 : 2;
+        }
       };
     struct Instance {
       const GpuMesh* mesh = nullptr;
@@ -2081,7 +2095,17 @@ class World {
     const Tempest::RenderPipeline*  instBlendPso = nullptr;
     const Tempest::RenderPipeline*  instAddPso = nullptr;
     struct InstData { float model[16]; float extra[4]; };     // (mesh_inst.vert InstData, std430: 80 bytes)
-    struct InstGroup { const GpuMesh* mesh; bool noRelief; uint32_t first, n; };
+    struct InstGroup { const GpuMesh* mesh; bool noRelief; uint8_t lod; uint32_t first, n; };
+    std::vector<uint8_t>            visLod;          // (Fix 1055) the level of detail of each of visCache
+    // (Fix 1054) the shadow map instanced: its pipeline, buffers, groups
+    const Tempest::RenderPipeline*  shadowInstPso = nullptr;
+    std::array<Tempest::StorageBuffer,3> shadowInstBuf;
+    std::array<size_t,3>            shadowInstCap{};
+    std::vector<std::pair<const Instance*,uint8_t>> shadowList;
+    std::vector<InstData>           shadowData;
+    std::vector<InstGroup>          shadowGroups;
+    bool                            shadowInstLogged = false;
+    std::map<std::string,std::string> treeLodSeen;   // (Fix 1055) the LoD block of the .spt files read (log)
     std::vector<InstData>           instData;
     std::vector<InstGroup>          instGroups;
     std::vector<const Instance*>    instOneByOne;
@@ -2097,6 +2121,7 @@ class World {
     // the instance buffer the next draw fills: the frame in flight (0, 1), or kInstSlotOffline for the pictures drawn
     // and waited for at once (a screenshot, the picture of a saved game) - not the buffer a frame may still read
     static constexpr uint8_t kInstSlotOffline = 2;
+    void setShadowInstPipeline(const Tempest::RenderPipeline* p) { shadowInstPso = p; }
     uint8_t instSlot = 0;
   private:
     // the world is a grid of 10000 x 10000 cells, named by their centre (G3_World_01_x-55000y0z45000_CStat.node)

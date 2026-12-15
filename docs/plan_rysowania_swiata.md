@@ -55,9 +55,9 @@ Cel: na lądzie < 500 wywołań i < 0,7 mln trójkątów; wtedy 100+ fps poza mi
 **Stan (Fix 1053): zrobione punkty 1–6** – `World::draw` → `drawCells` grupuje `visCache` po (siatka, `noRelief`),
 modele do `instBuf[instSlot]` (Upload-heap SSBO, sloty 0/1 = klatki w locie, 2 = zrzuty/miniatury zapisu),
 `drawInstanced` rysuje część × wszystkie instancje (`psoInst`, `psoBlendInst`, `psoAddInst`; duch po staremu).
-`SceneUbo.viewProj` (C++ i `common.glsl`) wypełniane w trzech miejscach `Viewer`. Do zrobienia: pkt 7 (cienie),
-pkt 8 – pomiar na telefonie (`world_calls`, `inst_calls`, `inst_meshes` w linii `profile: draw_binds`) i porównanie
-zrzutów.
+`SceneUbo.viewProj` (C++ i `common.glsl`) wypełniane w trzech miejscach `Viewer`. Pomiar (15.12): na lądzie
+`world_calls` 340–770 zamiast 1800–3700, obraz bez zmian. **Pkt 7 (cienie) – Fix 1054**: `drawShadow` grupuje komórki
+tak samo (`shadow_inst.vert`, `Scene.shadowVP`, bufory `shadowInstBuf`).
 
 Ten sam model (drzewo, kamień, kępa trawy, płot) występuje setki razy. Rysować go jednym wywołaniem.
 
@@ -102,6 +102,12 @@ dla `mat4`+`vec4` (80 B, OK), zgodność `gl_InstanceIndex` z `firstInstance` na
 `firstInstance` – OK; gdyby nie, dodać `firstInstance` do push).
 
 ## 4. Krok 2: mniej trójkątów – drzewa na odległość
+
+**Stan (Fix 1055):** `Engine.dll`: `eCWraper_SpeedTreeRT::UpdateLoD` (0x1020b050) wpisuje kamerę i woła
+`CSpeedTreeRT::ComputeLodLevel` (0x102c5b80): LoD = 1 − (d − near)/(far − near), przycięte. Blok LoD `.spt`: 9000
+początek, 9001 koniec, 9002/9003/9004/9009 po 4 B, 9005 podblok „engine lod” (0x102c6e50, tokeny 9007–9014).
+Port: `GpuMesh::lodNear/lodFar/lodAt`, `Part::lodCount` (przedrostki indeksów), grupy instancji według LoD.
+Pozostało: sprawdzić w logu `tree LoD …`, czy 9002/9003 to odległości; ewentualnie mniej trójkątów trawy (krok 3).
 
 - Drzewa SpeedTree (`.spt`, w logu `tree ...: N levels, T triangles, L leaf cards`) mają 400–21 800
   trójkątów i są rysowane zawsze w pełnej postaci.

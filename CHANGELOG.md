@@ -13,6 +13,18 @@
 
 ## Historia
 
+- Fix 1055: drzewa na odległość (krok 2 planu). Przejście między poziomami szczegółów liczone jak w grze:
+  `CSpeedTreeRT::ComputeLodLevel` z `Engine.dll` (0x102c5b80) – LoD = 1 − (odległość − bliska) / (daleka − bliska),
+  przycięte do 0..1. Granice brane z bloku LoD pliku `.spt` (tokeny 9000–9009, parser 0x102b7c60: 9002 i 9003), gdy
+  wyglądają na odległości; inaczej nasze 60 m i 200 m. Pełne drzewo do bliskiej granicy, między granicami pień i
+  konary z połową kart liści, dalej sam pień z ćwiartką kart (nasze: SpeedTree uprasza bryłę sam, port buduje drzewa
+  po swojemu). Mniejsze poziomy to przedrostki bufora indeksów (drewno ułożone poziomami gałęzi, karty co czwarta,
+  co druga), więc bez dodatkowych siatek. Działa w świecie i w cieniach. Ślad: `tree LoD <plik>: the LoD block of the
+  file …; limits A..B cm …`, w linii `profile: draw_binds` – `trees_lod=pełne/średnie/dalekie`.
+- Fix 1054: mapa cieni rysowana instancyjnie (krok 1, punkt 7 planu): obiekty komórek w zasięgu cieni grupowane po
+  siatce, modele w osobnym buforze na klatkę, jedno wywołanie na część (`shader/shadow_inst.vert`, macierz
+  `Scene.shadowVP`). Bufory instancji przypisywane teraz przed rysowaniem cieni. Ślad: `instancing: the shadow map
+  drawn instanced …`, w linii profilu `shadow_calls=` i `shadow_tris=`.
 - Fix 1053: świat rysowany instancyjnie (krok 1 planu `docs/plan_rysowania_swiata.md`). Obiekty komórek widoczne w
   klatce są grupowane po siatce; model każdej instancji trafia do bufora (`StorageBuffer`, jeden na klatkę w locie i
   osobny dla zrzutów, kopiowany raz na klatkę), a każda część siatki jest rysowana jednym wywołaniem dla wszystkich
