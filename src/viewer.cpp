@@ -6423,7 +6423,9 @@ void Viewer::paintBars(Painter& p) {
 void Viewer::paintBloodScreen(Painter& p) {
   if(stats.hpMax<=0.f || stats.hp<=0.f) return;
   const float frac = stats.hp/stats.hpMax;
-  constexpr float kStart = 0.30f;
+  // (Fix 1033) from about a quarter of the life, as the user's recording of the PC (Ardea: the red edges came with the
+  // bar at ~23-25%, not yet at ~30%) - read from the picture, not from the files
+  constexpr float kStart = 0.25f;
   if(frac>=kStart) return;
   const float need = 1.f-frac/kStart;   // 0 at the threshold .. 1 at no life
   const float t = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
