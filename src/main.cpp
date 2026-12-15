@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
           logFile = f;
           userDir = user;
           // the saves made before (in the folder of the application): copied over, not overwritten
-          for(const fs::path old:{appDir/"saves"}) {
+          for(const fs::path& old:{appDir/"saves"}) {
             if(!fs::is_directory(old,ec)) continue;
             for(auto& e:fs::directory_iterator(old,ec)) {
               const fs::path to = user/"saves"/e.path().filename();
@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
       // the game's own settings (Gothic 3/Ini/ge3.ini, imagequality.ini) and the texture quality of our options
       {
         int quality = 2;
-        for(const fs::path s:{userDir/"settings.ini",appDir/"settings.ini"}) {
+        for(const fs::path& s:{userDir/"settings.ini",appDir/"settings.ini"}) {
           if(userDir.empty() && s==userDir/"settings.ini") continue;
           if(FILE* f = std::fopen(s.string().c_str(),"r")) {
             char line[256];

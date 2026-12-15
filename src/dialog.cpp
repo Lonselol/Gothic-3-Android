@@ -504,7 +504,7 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
   for(int c:{51,17,23,50}) {
     bool seen = false;
     out.erase(std::remove_if(out.begin(),out.end(),[&](const g3::Info* in) {
-      if(in->cond!=c) return false;
+      if(in->cond!=uint32_t(c)) return false;
       if(!seen) { seen = true; return false; }
       return true;
       }),out.end());

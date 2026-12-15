@@ -89,7 +89,7 @@ constexpr float kShadowDepth  = 30000.f;
 }
 
 Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw)
-  : device(device), world(world), swapchain(device,hwnd()), camPos(start), heroPos(start), atlas(device) {
+  : device(device), world(world), swapchain(device,hwnd()), atlas(device), camPos(start), heroPos(start) {
   yaw       = startYaw;
   heroYaw   = startYaw;
   startPos  = start;
@@ -6389,7 +6389,7 @@ void Viewer::barsBox(float& x, float& y, float& fw, float& fh) const {
 void Viewer::paintBars(Painter& p) {
   // life (red), stamina (yellow), mana (blue) in the frames of the game (g3_hud_statusbar_back, 201 x 19: the bar
   // fills 12..188 x 4..16, the frames stand 20 apart); placed with the layout editor
-  const float H = float(h()), W = float(w());
+  const float H = float(h());
   const float bw = H*0.27f*uiScale()*places[kBars].scale;
   const float k  = bw/176.f;
   const float fw = 201.f*k, fh = 19.f*k, step = 20.f*k;
@@ -11797,7 +11797,7 @@ void Viewer::talkChoices() {
     return world->gameText(key);
     });
   auto hasCond = [&](int c) {
-    return std::any_of(talk.choices.begin(),talk.choices.end(),[c](const g3::Info* in){ return in!=nullptr && in->cond==c; });
+    return std::any_of(talk.choices.begin(),talk.choices.end(),[c](const g3::Info* in){ return in!=nullptr && in->cond==uint32_t(c); });
     };
   if(!hasCond(51))
     talk.choices.push_back(D.endChoice());   // nullptr: our own "Koniec"
@@ -12685,6 +12685,8 @@ void Viewer::paintMenu(Painter& p) {
     case Screen::Inventory:   // drawn by paintHud / paintInventory / paintLoading / paintDialog
     case Screen::Dialog:
     case Screen::Loading:
+      break;
+    default:                  // the other screens (video, loot, trade...) have no list of the menu here
       break;
     }
   if(screen==Screen::Options || screen==Screen::About || screen==Screen::Save || screen==Screen::Load) {
@@ -14590,7 +14592,7 @@ void Viewer::paintSmithing(Painter& p) {
     put(fontItem,18,text("FO_"+recipe->name,recipe->name.c_str()),listX+8.f*scale,ry,selected?gold:light);
     menuItems.push_back({listX,ry-23.f*scale,listW,42.f*scale,5650+first+row});
     }
-  const float detailX=listX+listW+32.f*scale, detailW=x+width-24.f*scale-detailX;
+  const float detailX=listX+listW+32.f*scale;
   const auto selected=std::find_if(recipes.begin(),recipes.end(),[&](const auto* r) { return r->name==smithSelected; });
   if(selected!=recipes.end()) {
     const auto& recipe=**selected;

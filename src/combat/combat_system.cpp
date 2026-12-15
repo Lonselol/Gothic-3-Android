@@ -688,7 +688,7 @@ void CombatSystem::physicsStep(float dt) {
 // The step of the frame of one body: (motion + push) at once through moveAndSlide (the ground, walls, other people).
 // What the world did not let through is taken off the push first: pushed into a wall the body stops there and its
 // push is lost on it (the event of the wall), along a wall it slides with what is left
-void CombatSystem::commitMove(Fighter& f, float dt) {
+void CombatSystem::commitMove(Fighter& f, float /*dt*/) {
   const Vec3 want = f.moveAcc, push = f.kbAcc;
   f.moveAcc = {}; f.kbAcc = {};
   if(!f.body || f.state==State::Dead || dot(want,want)<1e-6f) return;

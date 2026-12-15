@@ -1649,14 +1649,14 @@ void ScriptDll::bindEngine() {
     if(entityOf(c.self())!=kHero || !host.heroStack) ++m.missing["PSInventory stack of a person"];
     return false;
     };
-  M.bind("?GetAmount@PSInventory@@QBEHH@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(s.count) : 0u); });
-  M.bind("?GetQuality@PSInventory@@QBEKH@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? s.quality : 0u); });
-  M.bind("?GetCategory@PSInventory@@QBE?AW4gEItemCategory@@H@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(std::max(s.category,0)) : 0u); });
-  M.bind("?GetSlotFromStack@PSInventory@@QBE?AW4gESlot@@H@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(std::max(s.slot,0)) : 0u); });
-  M.bind("?IsPermanent@PSInventory@@QBE_NH@Z", [this,heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) && s.permanent); });
+  M.bind("?GetAmount@PSInventory@@QBEHH@Z", [heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(s.count) : 0u); });
+  M.bind("?GetQuality@PSInventory@@QBEKH@Z", [heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? s.quality : 0u); });
+  M.bind("?GetCategory@PSInventory@@QBE?AW4gEItemCategory@@H@Z", [heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(std::max(s.category,0)) : 0u); });
+  M.bind("?GetSlotFromStack@PSInventory@@QBE?AW4gESlot@@H@Z", [heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) ? uint32_t(std::max(s.slot,0)) : 0u); });
+  M.bind("?IsPermanent@PSInventory@@QBE_NH@Z", [heroStk](Machine& c) { HeroStack s; c.ret(heroStk(c,int(c.arg(0)),s) && s.permanent); });
   // IsGenerated / IsStackMerchandise: a stack made by the treasure sets / on sale (+0x50): the hero's bag has neither
-  M.bind("?IsGenerated@PSInventory@@QBE_NH@Z", [this,heroStk](Machine& c) { HeroStack s; heroStk(c,int(c.arg(0)),s); c.ret(0); });
-  M.bind("?IsStackMerchandise@PSInventory@@QAE_NH@Z", [this,heroStk](Machine& c) { HeroStack s; heroStk(c,int(c.arg(0)),s); c.ret(0); });
+  M.bind("?IsGenerated@PSInventory@@QBE_NH@Z", [heroStk](Machine& c) { HeroStack s; heroStk(c,int(c.arg(0)),s); c.ret(0); });
+  M.bind("?IsStackMerchandise@PSInventory@@QAE_NH@Z", [heroStk](Machine& c) { HeroStack s; heroStk(c,int(c.arg(0)),s); c.ret(0); });
   M.bind("?GetTemplate@PSInventory@@QBE?AVTemplate@@H@Z", [this,heroStk,newStr](Machine& c) {
     for(uint32_t k=0; k<0x14; k+=4) m.mem.w32(c.arg(0)+k,0);
     HeroStack s;
@@ -2064,7 +2064,7 @@ void ScriptDll::bindEngine() {
     });
   // Fix 711: MagicTelekinesis (0x10056170): a thing lying about is not equipped; its collision is the engine's;
   // PSRigidBody::HoverTo (Script.dll 0x100128e0) floats it to a place (the item in focus; the port moves it)
-  M.bind("?IsEquipped@PSItem@@QBE_NXZ", [this,self](Machine& c) { c.ret((self(c)&0xFF000000u)==0xB2000000u ? 1u : 0u); });
+  M.bind("?IsEquipped@PSItem@@QBE_NXZ", [self](Machine& c) { c.ret((self(c)&0xFF000000u)==0xB2000000u ? 1u : 0u); });
   M.bind("?EnableCollision@Entity@@QAEX_N@Z", [this,self](Machine& c) { change("EnableCollision " + who(self(c)) + " " + std::to_string(c.arg(0)&0xff)); });
   M.bind("?HoverTo@PSRigidBody@@QAEXABVbCVector@@M@Z", [this,self](Machine& c) {
     const uint32_t a = c.arg(0);
@@ -2145,7 +2145,7 @@ void ScriptDll::bindEngine() {
       }
     c.ret(c.self());
     });
-  M.bind("??BPropertyWaiting@PSParty@@QBE_NXZ", [this](Machine& c) { c.ret(0); });
+  M.bind("??BPropertyWaiting@PSParty@@QBE_NXZ", [](Machine& c) { c.ret(0); });
   // in the processing range of the engine: the people near the hero
   M.bind("?IsInProcessingRange@PSNavigation@@QBE_NXZ", [this](Machine& c) {
     V3 p, h;

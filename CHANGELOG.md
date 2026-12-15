@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1036: usunięte ostrzeżenia kompilatora (gcc/clang -Wall czyste): brakujący `default` w `switch(screen)`, nieużyte zmienne `W`/`detailW`, kolejność inicjalizacji w konstruktorze Viewer (atlas przed camPos/heroPos), nieużyta funkcja `faceTextureVariant`, nawiasy przy `&&` w `||` (woda/rzeki), mylące wcięcia (`++drawGen`, zerowanie emiterów), kopie `fs::path` w pętlach, nieużyte przechwycenie `this` w lambdach gamedll, porównania signed/unsigned `cond`. Bez zmiany działania.
 - Fix 1035: Reakcja na pchnięcie: człekokształtny (bohater, ludzie, orkowie – gatunek 0 / 5) trafiony PierceAttack, który się zachwieje, gra ruch `PierceStumble` (`ZS_PierceStumble` 0x100241b0 / `_AI_PierceStumble`, gEAction 34) zamiast zwykłego zachwiania na bok. Ruch szukany po nazwie `<rodzaj>_Stand_*_PierceStumble_*`; w logu ruchów walki `pierce stumble +/-`, przy trafieniu `ZS_PierceStumble … after a PierceAttack`.
 - Fix 1034: Bez limitu atakujących jeden cel (żetony ataku: było 2 – nasz dodatek; `Script_Game.dll` nie liczy atakujących). W logu Ardei tuzin orków krążył wokół kilku niewolników („waits its turn” 216 razy), a na nagraniu z PC dwóch–trzech orków bije bohatera naraz.
 - Fix 1033: Czerwone krawędzie ekranu przy niskim życiu od ok. 25% życia (było 30%) – odczytane z nagrania PC użytkownika (Ardea), nie z plików gry. Rozmycie krawędzi z PC (`eCIPImageFilterEdgeBlur`, `IP_EdgeBlur.fx` w `Engine.dll`) jeszcze nie zrobione.

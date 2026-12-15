@@ -63,35 +63,6 @@ void logLayerProfiles(const LayerProfiles& profiles, const char* type,
         " parse_us=" + std::to_string(p.parseUs));
   }
 
-std::string faceTextureVariant(const std::string& texture, const std::string& variant) {
-  auto suffix = [](const std::string& name) {
-    size_t end = name.size();
-    if(end>=5 && name.compare(end-5,5,".ximg")==0)
-      end -= 5;
-    const size_t at = name.rfind("_S",end);
-    if(at==std::string::npos || at+2==end)
-      return std::string();
-    unsigned value = 0;
-    for(size_t i=at+2; i<end; ++i) {
-      if(name[i]<'0' || name[i]>'9')
-        return std::string();
-      value = value*10 + unsigned(name[i]-'0');
-      if(value>99)
-        return std::string();
-      }
-    return value>0 ? "_S" + std::to_string(value) : std::string();
-    };
-  const std::string from = suffix(texture);
-  const std::string to   = suffix(variant);
-  if(from.empty() || to.empty())
-    return {};
-  size_t end = texture.size();
-  if(end>=5 && texture.compare(end-5,5,".ximg")==0)
-    end -= 5;
-  const size_t at = texture.rfind("_S",end);
-  return at==std::string::npos ? std::string() : texture.substr(0,at) + to;
-  }
-
 bool isHitMotion(const combat::MoveSet* moves, int clip) {
   if(!moves || clip<0)
     return false;
@@ -2787,8 +2758,11 @@ uint32_t World::startTinyLight(const std::string& effect, const Float3& at, int 
     for(int k=0; k<2; ++k) {
       auto& t = tinyLight[k];
       t = *base;
-      for(auto& v:t.startVelocity) v = 0; for(auto& v:t.acceleration) v = 0;
-      for(auto& v:t.startBox) v = 0; t.startSphere[0] = t.startSphere[1] = 0; for(auto& v:t.startOffset) v = 0;
+      for(auto& v:t.startVelocity) v = 0;
+      for(auto& v:t.acceleration)  v = 0;
+      for(auto& v:t.startBox)    v = 0;
+      t.startSphere[0] = t.startSphere[1] = 0;
+      for(auto& v:t.startOffset) v = 0;
       t.uniformSize = true; t.useSizeScale = false; t.useVelocityScale = false; t.useCollision = false;
       t.useColorScale = false; t.fadeIn = false;
       t.facing = 0; t.drawStyle = 6; t.autoKill = false; t.respawnDead = true;
@@ -10642,7 +10616,8 @@ const Texture2d* World::texture(const std::string& name) {
               " (" + q->group + ": drop up to " + std::to_string(skipQ) + " levels wider/higher than " + std::to_string(minQ) +
               " px, as imagequality.ini)");
       if(std::memcmp(img.fourcc,"DXT5",4)==0)
-        dxt5Textures.insert(tex.get()); ++drawGen;
+        dxt5Textures.insert(tex.get());
+      ++drawGen;
       if(q!=nullptr) {
         ++texQUsed[q->group];
         if(onLog && ++texQLogged==300) {
@@ -10862,7 +10837,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
             info = g3::loadMaterial(md);
           // water: the shaders of water are not decoded, the name tells it (lakes, rivers, waterfalls)
           const bool water = mk.find("water")!=std::string::npos || mk.find("ocean")!=std::string::npos ||
-                             mk.find("river")!=std::string::npos && mk.find("riverstone")==std::string::npos;
+                             (mk.find("river")!=std::string::npos && mk.find("riverstone")==std::string::npos);
           mt = materials.emplace(mk,MaterialRef{info.diffuse,info.alphaCutoff,info.uvScale,water,info.diffuse2,info.blendMode}).first;
           if(onLog && landscape && !md.empty()) {
             std::string l = "terrain material " + mk + ": pictures";
