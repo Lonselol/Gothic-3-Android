@@ -84,7 +84,7 @@ FighterId CombatSystem::add(const FighterData& data, const WeaponData& weapon, c
   log("fight: " + data.name + " joins (hp " + std::to_string(data.hpMax) + ", sp " + std::to_string(data.spMax) +
       ", level " + std::to_string(data.level) + ", fighting level " + std::to_string(data.fightLevel) + ", weapon " +
       (weapon.fist ? std::string("fists") : std::to_string(weapon.damage) + (weapon.damageType==1 ? " impact" : " blade")) +
-      (weapon.bladeKnown ? ", blade known" : "") + ")");
+      (weapon.bladeKnown ? ", blade known" : "") + (data.hero ? (data.canBeKilled ? ", CanBeKilled yes" : ", CanBeKilled no (Easy/Medium below level 3)") : "") + ")");
   return r.id;
   }
 

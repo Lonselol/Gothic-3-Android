@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1024: Log walki przy wejściu bohatera do walki mówi, czy `CanBeKilled` jest prawdą (Script_Game.dll 0x1002da00: ochrona początkującego tylko na Easy/Medium poniżej poziomu 3, bez przemiany). Reguła śmierci bez zmian, bo port stosuje ją jak DLL. Kompiluje się, w grze nie sprawdzone.
 - Fix 1023: Log profilu mówi, co jest wąskim gardłem: nowa linia `profile: bottleneck=CPU/GPU/mixed` z czasem CPU (logika + rysowanie + present), czasem oczekiwania na GPU, bezczynnością limitera FPS, największym składnikiem i szacunkiem FPS bez limitera (CPU + oczekiwanie na GPU; bez znaczników czasu GPU, więc to oszacowanie). Kompiluje się, w grze nie sprawdzone.
 - Fix 1022: Strefa daleka (40 m): obiekty dalej niż 40 m dostają niższy poziom szczegółów tekstur i pomijają mapy normalnych, cienie słońca i światła punktowe (płynne przejście), opcja w Grafice: wył. / włączona / podgląd (kolor). Kompiluje się, w grze nie sprawdzone.
 - Fix 1021: Prędkość ognika jak w modzie Union_Ognik: 903,6 cm/s (krok = czas klatki w ms × 0,9036144 z `UNION_WISP_H.DLL`), przy podążaniu i przy zbieraniu (było nasze 900 / 2800 cm/s z Fix 985).
