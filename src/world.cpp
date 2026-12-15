@@ -9195,8 +9195,12 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // (its routine, its walk and its motion go on at the same pace, in bigger steps); it is posed by its own rule below
     if(dt>0.f && d>3000.f && n.fight==0 && !inRaid(n) && n.follow==0 && !n.partyWaiting && !n.controlled) {
       n.lodDt += dt;
-      if(((animTick+uint32_t(&n-npcs.data()))&3u)!=0) { ++lodSkipped; continue; }
-      dt = std::min(n.lodDt,0.25f);
+      // (Fix 1049, ours) beyond twice Entity.ROI (80 m) every sixteenth frame: out of the reach of the hero a person
+      // is put at its destination at once (planDay, routineStep: !near) and a creature does nothing (creatureStep),
+      // so the bigger step changes nothing seen - of the ~10000 people of the world ~2500 were gone through each frame
+      const uint32_t every = d>2.f*std::max(roi,4000.f) ? 15u : 3u;
+      if(((animTick+uint32_t(&n-npcs.data()))&every)!=0) { ++lodSkipped; continue; }
+      dt = std::min(n.lodDt,every==15u ? 1.f : 0.25f);
       n.lodDt = 0.f;
       }
     else if(n.lodDt>0.f) {

@@ -106,7 +106,8 @@ class Viewer final : public Tempest::Window {
     // the profile log: where the time of a frame goes (sums over the window of profileFrames, microseconds): the wait
     // for the GPU (fence: the GPU is behind), the people and the game (updateNpcs, fight...), the recording of the
     // draws, the submit and present (vsync waits there), the sleep of the frame limit
-    struct { uint64_t wait = 0, logic = 0, draw = 0, present = 0, pace = 0, n = 0, npcs = 0, scripts = 0, fight = 0, pose = 0; } profSplit;
+    struct { uint64_t wait = 0, logic = 0, draw = 0, present = 0, pace = 0, n = 0, npcs = 0, scripts = 0, fight = 0, pose = 0,
+                      hero = 0, shadows = 0, world = 0, effects = 0, ui = 0; } profSplit;   // (Fix 1049) hero .. ui: parts of logic / draw
     std::unordered_set<int>  gateLogged;   // IsGateGuard of the DLL: the people and results already in the log
     std::chrono::steady_clock::time_point frameDeadline{};  // the frame limit: when the next frame may be shown
     float                    fps = 0, fpsTime = 0;
@@ -531,6 +532,16 @@ class Viewer final : public Tempest::Window {
     int                      gamePage() const;   // GUI2::GetActivePage of the page the port shows (-1 none)
     std::map<std::string,uint64_t> bringLogAt;           // BringNpc quests: when their state goes to the log next
     int                      lastFightLevelKey = -1;   // fighting level and weapon use type last written to the log
+    // (Fix 1049, ours) what fightTick gave the fight every frame anew from the bag (the protections, the perks: ~40 lookups
+    // of the bag a frame, each over all its stacks): made again only when the hero's equipment, bag or knowledge changes
+    struct {
+      std::string key;
+      uint64_t    at = 0;
+      int         protection[6] = {};
+      int         fightLevel = 0;
+      std::string perk;
+      bool        shieldPerk2 = false, staffMagic = false, crossbow2 = false, crossbow3 = false;
+    } heroFightIn;
     // the skills page (its 7 groups HL_Skills_STR..Misc), the spell book (HL_Innos, HL_Beliar, HL_Adanos), the
     // documents: the group shown, the entry selected
     std::string              spellSelItem;     // It_<spell> of the entry chosen in the spell book (a second tap casts it)

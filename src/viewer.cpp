@@ -1315,8 +1315,14 @@ void Viewer::render() {
                         verdict,cpu,gpu,idle,biggest,busy>0.0 ? 1000.0/busy : 0.0);
           world->onLog(b);
         }
-        world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " (of it pose_skin=" + ms(profSplit.pose) + " on " +
-                     std::to_string(world->workerThreads()+1) + " threads) scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) + " (Fix 921, 1042)");
+        {
+          const uint64_t known = profSplit.npcs+profSplit.scripts+profSplit.fight+profSplit.hero;
+          world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " (of it pose_skin=" + ms(profSplit.pose) + " on " +
+                       std::to_string(world->workerThreads()+1) + " threads) scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) +
+                       " hero=" + ms(profSplit.hero) + " rest=" + ms(profSplit.logic>known ? profSplit.logic-known : 0) +
+                       " | draw_split_ms shadows=" + ms(profSplit.shadows) + " world=" + ms(profSplit.world) + " effects=" + ms(profSplit.effects) +
+                       " hud_menu=" + ms(profSplit.ui) + " (Fix 921, 1042, 1049)");
+        }
         world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
                      " drawn=" + std::to_string(world->stats().drawn) + " info_queries=" + std::to_string(infoQueries) +
                      " info_cached=" + std::to_string(infoCached) + " (Fix 968-969, the last frame / the window)");
@@ -1599,7 +1605,9 @@ void Viewer::render() {
       st.slideFront = slideFront;
       st.sneak  = sneakOn && heroWater==0;
       heroJumped = false;
+      const auto tH = pclk::now();
       world->animateHero(dt,st,frame);
+      profSplit.hero += usSince(tH);
       }
 
     profSplit.logic += usSince(tPhase); tPhase = pclk::now();
@@ -1617,8 +1625,10 @@ void Viewer::render() {
     if(film)
       video->update(enc,frame,psoBink);
     renderThumbnails(enc);
+    auto tD = pclk::now();     // (Fix 1049) the parts of the draw
     if(!film)
       drawShadows(enc,scene);
+    profSplit.shadows += usSince(tD); tD = pclk::now();
     if(world!=nullptr)
       world->nearLights(walk ? heroPos : camPos,1.f-lighting().day,scene);
     sceneUbo[frame].update(&scene);
@@ -1634,11 +1644,13 @@ void Viewer::render() {
       drawSky(enc,aspect);
     if(world!=nullptr && !film)
       world->draw(enc,pso,psoWater,vp,camPos,drawDistance(),sceneUbo[frame],shadowMap,nullptr);
+    profSplit.world += usSince(tD); tD = pclk::now();
     if(world!=nullptr && !film) {
       const Float3 fw = forward();
       world->drawFires(enc,psoFire,vp,camPos,normalize(cross(Float3{0,1,0},fw)),clock);
       world->drawParticles(enc,psoParticle,vp,camPos,frame);
       }
+    profSplit.effects += usSince(tD); tD = pclk::now();
     // the water reads the depth of the solid world: how deep it is, where the shore is (Fix 999: only with water in
     // sight - its own render pass stores and loads the whole picture)
     if(world!=nullptr && !film && world->waterSeen) {
@@ -1648,6 +1660,7 @@ void Viewer::render() {
       }
     else if(world!=nullptr && !film)
       ++world->waterPassesLeftOut;
+    profSplit.world += usSince(tD); tD = pclk::now();
     // the controls and the menus over everything
     if(toRT) {
       // (Fix 1047) the 3D picture stretched over the whole screen (linear filtering), the HUD drawn over it sharp
@@ -1674,6 +1687,7 @@ void Viewer::render() {
     }
     surfaceMesh[frame].update(device,surface);
     surfaceMesh[frame].draw(enc);
+    profSplit.ui += usSince(tD);
     }
     profSplit.draw += usSince(tPhase); tPhase = pclk::now();
     paceFrame();
@@ -10338,33 +10352,51 @@ void Viewer::fightTick(float dt) {
   int ut = -1;
   for(auto& e:inventory) if(!weapon.empty() && e.tmpl.name==weapon) ut = e.tmpl.useType;
   const char* perk = (ut==3 || ut==51 || ut==52) ? "Perk_Axe_" : ut==12 ? "Perk_Staff_" : "Perk_1H_";
-  hf.fightLevel = itemCount(std::string(perk)+"3")>0 ? 2 : itemCount(std::string(perk)+"2")>0 ? 1 : 0;
+  // (Fix 1049) the inputs from the bag made again when the equipment, the bag, the knowledge or the protections change
+  // (and every second anyway): the same values as before, without ~40 lookups of the bag every frame
+  {
+    std::string key = weapon + '\1' + armour + '\1' + shield + '\1' + perk;
+    for(auto& j:jewels) key += '\1' + j;
+    key += '\1' + std::to_string(inventory.size()) + '/' + std::to_string(talkState.known.size()) + '/' +
+           std::to_string(settings.altBalance);
+    for(int k=0; k<6; ++k) key += '/' + std::to_string(attr.prot[k]);
+    auto& c = heroFightIn;
+    const uint64_t nowMs = Application::tickCount();
+    if(key!=c.key || nowMs-c.at>=1000) {
+      c.key = std::move(key); c.at = nowMs;
+      for(int k=0; k<6; ++k) c.protection[k] = heroProtection(k);
+      c.fightLevel  = itemCount(std::string(perk)+"3")>0 ? 2 : itemCount(std::string(perk)+"2")>0 ? 1 : 0;
+      c.shieldPerk2 = itemCount("Perk_Shield_2")>0;
+      c.staffMagic  = itemCount("Perk_StaffMagic")>0;
+      c.crossbow2   = itemCount("Perk_Crossbow_2")>0;
+      c.crossbow3   = itemCount("Perk_Crossbow_3")>0;
+      // the hero's protection as the scripts give it, once per change (GetProtection 0x1002de50 for the blows,
+      // GetProtectionForHUD 0x1002ea60 for the view)
+      static std::string lastProt;
+      std::string line;
+      static const char* nm[6] = {"blade","impact","missile","fire","ice","lightning"};
+      for(int k=0; k<6; ++k)
+        line += std::string(k ? ", " : "") + nm[k] + " " + std::to_string(heroProtTotal(k)) + " -> " +
+                std::to_string(c.protection[k]) + "% (HUD " + std::to_string(heroProtectionHud(k)) + ")";
+      if(line!=lastProt && world->onLog) {
+        lastProt = line;
+        world->onLog("hero protection (PROT total -> GetProtection 0x1002de50, armour " + (armour.empty() ? std::string("none") : armour) +
+                     (settings.altBalance ? ", alternative balance" : "") + "): " + line);
+        }
+      }
+  }
+  hf.fightLevel = heroFightIn.fightLevel;
   if(const int key = hf.fightLevel*1000+ut; key!=lastFightLevelKey) {
     lastFightLevelKey = key;
     if(world->onLog) world->onLog("hero fighting level " + std::to_string(hf.fightLevel) + " (" + perk + "2/3, weapon " +
                                   (weapon.empty() ? std::string("none") : weapon) + " useType " + std::to_string(ut) + ")");
     }
-  for(int k=0; k<6; ++k) hf.protection[k] = heroProtection(k);
-  {
-    // the hero's protection as the scripts give it, once per change (GetProtection 0x1002de50 for the blows,
-    // GetProtectionForHUD 0x1002ea60 for the view)
-    static std::string lastProt;
-    std::string line;
-    static const char* nm[6] = {"blade","impact","missile","fire","ice","lightning"};
-    for(int k=0; k<6; ++k)
-      line += std::string(k ? ", " : "") + nm[k] + " " + std::to_string(heroProtTotal(k)) + " -> " +
-              std::to_string(heroProtection(k)) + "% (HUD " + std::to_string(heroProtectionHud(k)) + ")";
-    if(line!=lastProt && world->onLog) {
-      lastProt = line;
-      world->onLog("hero protection (PROT total -> GetProtection 0x1002de50, armour " + (armour.empty() ? std::string("none") : armour) +
-                   (settings.altBalance ? ", alternative balance" : "") + "): " + line);
-      }
-  }
+  for(int k=0; k<6; ++k) hf.protection[k] = heroFightIn.protection[k];
   hf.hp = stats.hp; hf.hpMax = stats.hpMax; hf.sp = stats.sta; hf.spMax = stats.staMax;
   hf.invulnerable = conGod;
   hf.armed  = world->heroArmed();
   hf.shield = !shield.empty();
-  hf.shieldPerk2 = itemCount("Perk_Shield_2")>0;
+  hf.shieldPerk2 = heroFightIn.shieldPerk2;
   // HasStaffMagicParade (0x1000dc20): the player needs Perk_StaffMagic and UseType 0xc or 0xf in the hand
   for(auto& e:inventory)
     if(!weapon.empty() && e.tmpl.name==weapon) {
@@ -10381,14 +10413,14 @@ void Viewer::fightTick(float dt) {
       hf.bladeFrom = {e.tmpl.bladeFrom[0],e.tmpl.bladeFrom[1],e.tmpl.bladeFrom[2]};
       hf.bladeTo = {e.tmpl.bladeTo[0],e.tmpl.bladeTo[1],e.tmpl.bladeTo[2]};
       }
-  hf.staffParade = itemCount("Perk_StaffMagic")>0 && g3::rules::staffMagicParadeUseType(hf.useType) && hf.armed;
+  hf.staffParade = heroFightIn.staffMagic && g3::rules::staffMagicParadeUseType(hf.useType) && hf.armed;
   world->fightUpdate(dt,heroPos,heroYaw,hf);
   // PS_Ranged (src/ranged.cpp): aiming at the middle of the screen, the draw, the shot, the projectiles in flight
   {
     world->heroSpellAim = attackCasts();   // (Fix 1018) the target lock kept for a spell in the hand
     World::RangedTick rt;
     rt.camPos = camPos; rt.camDir = forward(); rt.camYaw = yaw;
-    rt.perk2 = itemCount("Perk_Crossbow_2")>0; rt.perk3 = itemCount("Perk_Crossbow_3")>0;
+    rt.perk2 = heroFightIn.crossbow2; rt.perk3 = heroFightIn.crossbow3;
     world->magicUpdate(dt,heroPos,heroYaw);      // the hero's cast (src/magic.cpp), before the projectiles fly
     // the timers MagicSpeedUp / MagicKeepStamina set: OnTick (0x100b0ef0) of the hero, once a second (gCNPCAdmin::TickNPCs
     // 0x10142ab0: 1.0 x 1000 ms), runs 0x100b0dc0: while UsedByPlayer is set SecondsTransformRemain falls by DAT_101074d8
