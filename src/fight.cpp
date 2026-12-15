@@ -389,8 +389,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       const Float3 before = pos;
       pos = pos+step;
       float g = 0;
-      if(w.groundHeight(pos.x,pos.z,pos.y+50.f,g) && g>pos.y-65.f) pos.y = g;
-      else if(!w.groundHeight(pos.x,pos.z,pos.y+50.f,g)) { pos = before; return {}; }   // no ground: stays
+      const bool ground = w.groundHeight(pos.x,pos.z,pos.y+50.f,g);   // (Fix 1040) asked once, not twice
+      if(ground && g>pos.y-65.f) pos.y = g;
+      else if(!ground) { pos = before; return {}; }   // no ground: stays
       return cv(pos-before);
       }
     };

@@ -728,6 +728,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
+- **[nasze]** (Fix 1040) Testy podłoża: promień pionowy liczony osobną drogą (kwadrat trójkąta z góry, potem wysokość
+  płaszczyzny – ten sam wynik co Möller–Trumbore, sprawdzony na 200 tys. losowych trójkątów). `groundHeight` pamięta
+  1024 ostatnie odpowiedzi po dokładnym (x, z, yMax), czyszczone przy każdej przebudowie siatki zderzeń.
 - **[nasze]** (Fix 1038) Animacja postaci w polu widzenia: poza 12 m poza i skórowanie co drugą klatkę, poza 20 m co
   trzecią (wcześniej poza 20 m co drugą). Gra animuje na GPU i takiego ograniczenia nie ma. Wpływy kości upakowane do
   początku tablicy (`Influence::pack`) – to samo skórowanie, tylko bez przeglądania pustych 17 miejsc.

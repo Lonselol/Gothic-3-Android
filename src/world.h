@@ -1934,6 +1934,10 @@ class World {
       std::vector<std::vector<uint32_t>> buckets;        // triangles touching each square
       std::vector<Float3>                waterTris;      // the water surfaces, 3 points per triangle
       std::vector<std::vector<uint32_t>> waterBuckets;
+      // (Fix 1040) per triangle its square seen from above (min x, max x, min z, max z): a ray straight down or up
+      // throws out most triangles of its bucket at once
+      std::vector<std::array<float,4>>   triBox;
+      uint32_t                           gen = 0;        // counted up at each build (the ground cache below)
       };
     Collision                 col;
     bool                      collisionDirty = false;
@@ -1963,6 +1967,11 @@ class World {
   public:
     mutable std::vector<uint32_t> rayStamp;   // (Fix 1000) a triangle tested by the ray now
     mutable uint32_t          rayStampNow = 0;
+    // (Fix 1040, ours) the last answers of groundHeight by the exact (x, z, yMax): one who stands asks the same
+    // each frame (the fighters, the people at their place). Cleared with each build of the collision
+    struct GroundMemo { float x = 0, z = 0, yMax = 0, y = 0; uint32_t gen = 0; bool hit = false, used = false; };
+    mutable std::array<GroundMemo,1024> groundMemo;
+    bool                      verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface) const;
     std::set<std::string>     headMaterialLogged;
     std::set<std::string> headNumberLogged;   // (Fix 1014)
     std::set<std::string> headNormalLogged;   // (Fix 1015)   // (Fix 1001)

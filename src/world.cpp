@@ -9744,6 +9744,8 @@ void World::buildCollision(const Float3& p) {
   col.z0      = p.z-kColHalf;
   col.tris.clear();
   col.surf.clear();
+  col.triBox.clear();
+  ++col.gen;
   col.buckets.assign(size_t(col.n*col.n),{});
   col.waterTris.clear();
   col.waterBuckets.assign(size_t(col.n*col.n),{});
@@ -9784,8 +9786,10 @@ void World::buildCollision(const Float3& p) {
         bx0 = std::max(bx0,0); bz0 = std::max(bz0,0); bx1 = std::min(bx1,col.n-1); bz1 = std::min(bz1,col.n-1);
         const uint32_t t = uint32_t(tris.size()/3);
         tris.push_back(a); tris.push_back(b); tris.push_back(cc);
-        if(list!=2)
+        if(list!=2) {
           col.surf.push_back(uint8_t(in.material));
+          col.triBox.push_back({mnx,mxx,mnz,mxz});
+          }
         for(int z=bz0; z<=bz1; ++z)
           for(int x=bx0; x<=bx1; ++x)
             buckets[size_t(z*col.n+x)].push_back(t);
@@ -9886,9 +9890,53 @@ void World::placementCheck(const Float3& p) {
       onLog("placement around " + std::to_string(int(p.x)) + "," + std::to_string(int(p.z)) + ": worst " + name + ": " + g.worst);
   }
 
+// (Fix 1040, ours) a ray straight down or up: only the bucket under it, each triangle first by its square from above,
+// then the height of its plane at (x, z) - the same hit as Moller-Trumbore (both sides; a wall seen edge-on from
+// above is left out as there), without the cross products for each triangle of the bucket
+bool World::verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface) const {
+  const int bx = int(std::floor((o.x-col.x0)/kColBucket)), bz = int(std::floor((o.z-col.z0)/kColBucket));
+  if(bx<0 || bz<0 || bx>=col.n || bz>=col.n)
+    return false;
+  float    best = maxT;
+  uint32_t bestT = 0;
+  bool     hit = false;
+  const bool boxes = col.triBox.size()==col.tris.size()/3;
+  for(uint32_t t:col.buckets[size_t(bz*col.n+bx)]) {
+    if(boxes) {
+      const auto& b = col.triBox[t];
+      if(o.x<b[0] || o.x>b[1] || o.z<b[2] || o.z>b[3]) continue;
+      }
+    const Float3& a = col.tris[t*3]; const Float3& b = col.tris[t*3+1]; const Float3& c = col.tris[t*3+2];
+    // barycentric in x/z (det as Moller-Trumbore's for a vertical ray, up to the sign of dy)
+    const float e1x = b.x-a.x, e1z = b.z-a.z, e2x = c.x-a.x, e2z = c.z-a.z;
+    const float det = e1x*e2z-e2x*e1z;
+    if(std::fabs(det*dy)<1e-8f) continue;
+    const float px = o.x-a.x, pz = o.z-a.z;
+    const float u = (px*e2z-e2x*pz)/det;
+    if(u<0.f || u>1.f) continue;
+    const float v = (e1x*pz-px*e1z)/det;
+    if(v<0.f || u+v>1.f) continue;
+    const float h = a.y+u*(b.y-a.y)+v*(c.y-a.y);
+    const float dist = (h-o.y)/dy;
+    if(dist>=0.f && dist<best) { best = dist; bestT = t; hit = true; }
+    }
+  if(hit) {
+    tOut = best;
+    if(normal!=nullptr) {
+      const Float3& a = col.tris[bestT*3];
+      *normal = normalize(cross(col.tris[bestT*3+1]-a,col.tris[bestT*3+2]-a));
+      }
+    if(surface!=nullptr)
+      *surface = bestT<col.surf.size() ? col.surf[bestT] : 0;
+    }
+  return hit;
+  }
+
 bool World::raycast(const Float3& o, const Float3& d, float maxT, float& tOut, Float3* normal, uint8_t* surface) const {
   if(!col.valid)
     return false;
+  if(d.x==0.f && d.z==0.f && d.y!=0.f)
+    return verticalRay(o,d.y,maxT,tOut,normal,surface);
   // (Fix 1000) the buckets along the ray only (a walk over the grid, nearest first; done once the nearest hit is
   // nearer than the next bucket), each triangle tested once (a stamp): before, every bucket of the ray's bounding
   // box was gone through - a 20 m look of a fighter at its foe across the box tested the same triangles many times
@@ -10000,9 +10048,21 @@ bool World::waterHeight(float x, float z, float yMax, float& y) const {
   }
 
 bool World::groundHeight(float x, float z, float yMax, float& y) const {
+  if(!col.valid)
+    return false;
+  // (Fix 1040) the same question as a moment ago (one who stands): the answer kept, until the collision is built anew
+  uint32_t kx, kz, ky;
+  std::memcpy(&kx,&x,4); std::memcpy(&kz,&z,4); std::memcpy(&ky,&yMax,4);
+  auto& m = groundMemo[(kx*73856093u ^ kz*19349663u ^ ky*83492791u)&(groundMemo.size()-1)];
+  if(m.used && m.gen==col.gen && m.x==x && m.z==z && m.yMax==yMax) {
+    if(m.hit) y = m.y;
+    return m.hit;
+    }
   float t = 0;
   // down to far below the lowest point of the world (the start point looks from 1 km above itself)
-  if(!raycast(Float3{x,yMax,z},Float3{0,-1,0},yMax+300000.f,t))
+  const bool hit = raycast(Float3{x,yMax,z},Float3{0,-1,0},yMax+300000.f,t);
+  m = GroundMemo{x,z,yMax,yMax-t,col.gen,hit,true};
+  if(!hit)
     return false;
   y = yMax-t;
   return true;
