@@ -574,6 +574,7 @@ class Viewer final : public Tempest::Window {
     // Fix 973: the rune or scroll chosen on the quick bar: it is cast only with the magic button (BtnMagic)
     std::string magicSel;
     void     castSelected();
+    bool     attackCasts() const;   // (Fix 1017)
     Float3   loadAt;
     Screen   loadAfter   = Screen::Main;
     bool     started   = false;            // a game was begun: "continue" instead of "new game" only

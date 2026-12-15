@@ -1711,6 +1711,9 @@ bool Viewer::buttonShown(int b) const {
     return (walk && world!=nullptr && world->heroRangedDrawn()) || editLayout;
   if(b==BtnParry && world!=nullptr && world->heroRangedDrawn())
     return editLayout;
+  // (Fix 1017) the blow button casts the spell in the hand (PC: the attack key in PS_Magic) - shown with a rune chosen
+  if(b==BtnAttack && attackCasts())
+    return true;
   if(b==BtnAttack || b==BtnParry)
     return (walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) || editLayout;
   if(b==BtnFinish)
@@ -1995,6 +1998,13 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       // In combat the button dodges; with a drawn weapon outside combat it jumps normally.
       if(walk && world!=nullptr && world->heroArmed() && world->heroInFight()) world->heroFightInput(combat::Action::Dodge);
       else jumpReq = true;
+      } else if(t.button==BtnAttack && attackCasts()) {
+      // (Fix 1017) the attack key casts the spell in the hand; held: PowerCast after 0.7 s (OnMagicHandleInput 0x1007d360)
+      heroYaw = yaw;
+      castTouch = int(id);
+      world->heroCastHold(true);
+      castSelected();
+      if(!world->heroCasting()) { castTouch = -1; world->heroCastHold(false); }
       } else if(t.button==BtnAttack) {
       if(walk && world!=nullptr && world->heroSitting() && world->onLog) world->onLog("fight: attack key while the hero sits: GetUpAttack (0x1e)");
       if(walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) {
@@ -5828,6 +5838,13 @@ bool Viewer::quickAssignOk(const InvItem& e) {
 //  - Letter of gEItemCategory 3 (Artefact): PS_QuickUse (read);
 //  - anything else: nothing.
 // Fix 973: the magic button - the rune / scroll / teleport stone chosen on the quick bar is cast (useItem: PS_Magic)
+// (Fix 1017) the blow button casts: a spell chosen (the magic button would show), no weapon drawn, not sitting
+bool Viewer::attackCasts() const {
+  if(!walk || world==nullptr || magicSel.empty() || world->heroArmed() || world->heroSitting()) return false;
+  for(auto& e:inventory) if(e.tmpl.name==magicSel && e.count>0) return true;
+  return false;
+  }
+
 void Viewer::castSelected() {
   if(magicSel.empty()) return;
   for(size_t k=0; k<inventory.size(); ++k)
@@ -6411,6 +6428,7 @@ void Viewer::paintHud(Painter& p) {
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
     if(b==BtnAttack && world!=nullptr && world->heroRangedDrawn()) n = "shoot";
+    if(b==BtnAttack && attackCasts()) n = "cast";
     if(b==BtnTarget && world!=nullptr && world->rangedTargetLocked()) n = "target_lock";
     if(auto* tex = icon(n)) {
       const Float3 bp = buttonPos(b);
