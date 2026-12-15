@@ -202,7 +202,7 @@ bool World::rangedTargetPoint(size_t i, Float3& point) const {
   }
 
 bool World::rangedTargetLocked() const {
-  return heroRangedDrawn() && ranged.lock>=0;
+  return (heroRangedDrawn() || heroSpellAim) && ranged.lock>=0;
   }
 
 bool World::rangedLockedPoint(Float3& point) const {
@@ -210,7 +210,7 @@ bool World::rangedLockedPoint(Float3& point) const {
   }
 
 void World::toggleRangedTarget(const Float3& camPos, const Float3& camDir) {
-  if(ranged.lock>=0 || !heroRangedDrawn()) { ranged.lock = -1; return; }
+  if(ranged.lock>=0 || (!heroRangedDrawn() && !heroSpellAim)) { ranged.lock = -1; return; }
   const Float3 dir = normalize(camDir);
   const Float3 origin = translationOf(heroModel);
   float best = 0.f;
@@ -613,7 +613,9 @@ void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
   rangedProjectiles(dt);
   if(rangedWeapon.kind==2 && heroSneaking) { ranged.shootQueued = ranged.reloadQueued = false; ranged.held = false; }
   if(!heroRangedDrawn()) {
-    ranged.lock = -1;
+    // (Fix 1018) a spell in the hand keeps its lock while the one locked can still be aimed at
+    if(!heroSpellAim) ranged.lock = -1;
+    else if(Float3 lp; ranged.lock>=0 && !rangedLockedPoint(lp)) { if(onLog) onLog("magic: the lock lost"); ranged.lock = -1; }
     if(ranged.phase!=RPhase::Off) {
       for(uint32_t id:ranged.raiseFx) particles.stop(id);
       ranged.raiseFx.clear();

@@ -406,6 +406,10 @@ class World {
     void rangedUpdate(float dt, const RangedTick& in, float& heroYaw);
     void toggleRangedTarget(const Float3& camPos, const Float3& camDir);
     bool rangedTargetLocked() const;
+    // (Fix 1018) the lock of the target button for a spell in the hand too (the viewer sets heroSpellAim each frame):
+    // the person locked, -1 none
+    bool heroSpellAim = false;
+    int  lockedTarget() const { return rangedTargetLocked() ? ranged.lock : -1; }
     bool rangedLockedPoint(Float3& point) const;
     bool rangedCrosshair(float& size) const;  // the cross-hair is shown (GUI2::ShowCrossHair) and its size (OnGetAimAngle)
     bool heroRangedBusy() const;              // aiming, shooting, reloading: no blow, no parade

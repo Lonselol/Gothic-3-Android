@@ -1708,7 +1708,7 @@ bool Viewer::buttonShown(int b) const {
     return walk || editLayout;
   // the blow and the parade: with the weapon drawn (the fight of src/combat)
   if(b==BtnTarget)
-    return (walk && world!=nullptr && world->heroRangedDrawn()) || editLayout;
+    return (walk && world!=nullptr && (world->heroRangedDrawn() || attackCasts())) || editLayout;
   if(b==BtnParry && world!=nullptr && world->heroRangedDrawn())
     return editLayout;
   // (Fix 1017) the blow button casts the spell in the hand (PC: the attack key in PS_Magic) - shown with a rune chosen
@@ -1721,6 +1721,7 @@ bool Viewer::buttonShown(int b) const {
   if(b==BtnWeapon)
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
   if(b==BtnMagic) {
+    return false;     // (Fix 1018) gone: the attack button casts (held: PowerCast)
     if(editLayout) return true;
     if(!walk || magicSel.empty()) return false;
     for(auto& e:inventory) if(e.tmpl.name==magicSel && e.count>0) return true;
@@ -2001,6 +2002,10 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       } else if(t.button==BtnAttack && attackCasts()) {
       // (Fix 1017) the attack key casts the spell in the hand; held: PowerCast after 0.7 s (OnMagicHandleInput 0x1007d360)
       heroYaw = yaw;
+      if(const int lk = world->lockedTarget(); lk>=0) {      // (Fix 1018) facing the one locked
+        const Float3 d = world->npcPos(size_t(lk)) - heroPos;
+        if(d.x*d.x+d.z*d.z>1.f) heroYaw = std::atan2(d.x,d.z);
+        }
       castTouch = int(id);
       world->heroCastHold(true);
       castSelected();
@@ -5499,7 +5504,8 @@ bool Viewer::useItem(size_t at) {
   // a rune or a scroll with a spell (gCInteraction_PS Spell -> gCMagic_PS): cast it (src/magic.cpp)
   if(!e.tmpl.spell.empty() && e.tmpl.category!=4 && world!=nullptr) {
     std::string why;
-    const int focusNpc = focus.valid && focus.talk ? int(focus.npc) : -1;
+    // (Fix 1018) the person locked with the target button first (a spell in the hand), else the one in the focus
+    const int focusNpc = world->lockedTarget()>=0 ? world->lockedTarget() : focus.valid && focus.talk ? int(focus.npc) : -1;
     if(!world->heroManaNow) {
       world->heroManaNow = [this]() { return int(stats.mana); };
       // hero forms, the soul travel, PS_DuskToDawn (src/transform.cpp)
@@ -10048,6 +10054,7 @@ void Viewer::fightTick(float dt) {
   world->fightUpdate(dt,heroPos,heroYaw,hf);
   // PS_Ranged (src/ranged.cpp): aiming at the middle of the screen, the draw, the shot, the projectiles in flight
   {
+    world->heroSpellAim = attackCasts();   // (Fix 1018) the target lock kept for a spell in the hand
     World::RangedTick rt;
     rt.camPos = camPos; rt.camDir = forward(); rt.camYaw = yaw;
     rt.perk2 = itemCount("Perk_Crossbow_2")>0; rt.perk3 = itemCount("Perk_Crossbow_3")>0;
