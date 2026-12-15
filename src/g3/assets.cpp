@@ -222,7 +222,7 @@ bool g3::loadImage(const std::vector<uint8_t>& d, Image& out, int skipMips, uint
   {
     size_t drop = 0, bytes = 0;
     while(int(drop)<skipMips && drop+1<levels.size() &&
-          std::max(out.width,out.height)/2>=std::max(1u,minSize)) {
+          std::max(out.width,out.height)>minSize) {   // eCImageCache::IsMipmapStageAllowed: a stage wider or higher than Min is not allowed
       bytes += levels[drop];
       ++drop;
       out.width  = std::max(1u,out.width/2);

@@ -10572,20 +10572,13 @@ const Texture2d* World::texture(const std::string& name) {
     g3::Image img;
     auto data = vfs.read(key + ".ximg");
     const TexQ* q = texQualityOf(key);
-    // [nasze] the pictures of faces keep their detail at a low texture quality: imagequality.ini of the game cuts the
-    // animation pictures by 3 mip levels (down to 64 px), which melts the eyes, the mouth and the beard of every
-    // person. A face is a small share of the memory, so at most one level is left out (and not below 256 px). Not a
-    // value of the game; only a lowered quality is touched (a higher one stays as it is)
-    int      skipQ = q ? q->skip : 0;
-    uint32_t minQ  = q ? q->min : 0;
+    // As the game: eCImageCache::IsMipmapStageAllowed (Engine.dll 0x101f1f80) applies imagequality.ini per folder only
+    // (the ini has no per-file sections), so the faces (G3_Animation / MasterHuman) are cut like every other picture
+    // of the group at the chosen quality
+    const int      skipQ = q ? q->skip : 0;
+    const uint32_t minQ  = q ? q->min : 0;
     const bool facePicture = key.find("_face_")!=std::string::npos || key.find("_head_")!=std::string::npos ||
                              key.find("_beard_")!=std::string::npos || key.find("_eye")!=std::string::npos;
-    const int      cutWas = skipQ;
-    const uint32_t minWas = minQ;
-    if(facePicture && (skipQ>1 || minQ<256)) {
-      skipQ = std::min(skipQ,1);
-      minQ  = std::max<uint32_t>(minQ,256);
-      }
     if(data.empty()) {
       ++st.missingTextures;
       loadProblem("texture " + key + ": no .ximg (white)");
@@ -10606,10 +10599,10 @@ const Texture2d* World::texture(const std::string& name) {
       MemReader rd(img.dds.data(),img.dds.size());
       Pixmap    pm(rd);
       tex = std::make_unique<Texture2d>(device.texture(pm));
-      if(facePicture && (cutWas!=skipQ || minWas!=minQ) && texFaceLogged++<40 && onLog)
+      if(facePicture && q && texFaceLogged++<40 && onLog)
         onLog("texture quality: face picture " + key + " " + std::to_string(img.width) + "x" + std::to_string(img.height) +
-              " (options cut " + std::to_string(cutWas) + " levels / min " + std::to_string(minWas) + ", face keeps " +
-              std::to_string(skipQ) + " / " + std::to_string(minQ) + ") [nasze]");
+              " (" + q->group + ": drop up to " + std::to_string(skipQ) + " levels wider/higher than " + std::to_string(minQ) +
+              " px, as imagequality.ini)");
       if(std::memcmp(img.fourcc,"DXT5",4)==0)
         dxt5Textures.insert(tex.get()); ++drawGen;
       if(q!=nullptr) {
