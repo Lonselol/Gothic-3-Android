@@ -433,6 +433,7 @@ class World {
     void           heroFightInput(combat::Action a);
     void           heroFightAttackHeld(bool held);
     bool           heroFightBusy() const;          // in a blow, reeling, down: he does not walk
+    bool           heroFightPierce();               // (Fix 1032) the thrust button: PierceAttack / HackAttack
     bool           heroFightCanFinish() const;     // focus is an unconscious NPC in FinishingAttack reach
     bool           heroFightBlocking() const;
     bool           heroKnockedOut() const;

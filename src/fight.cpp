@@ -1802,6 +1802,11 @@ void World::heroFightInput(combat::Action a) {
   if(fightImpl && fightImpl->control()!=combat::kNone) fightImpl->cs->input(fightImpl->control(),a);
   }
 
+bool World::heroFightPierce() {
+  if(heroRangedDrawn() || !fightImpl || fightImpl->control()==combat::kNone) return false;
+  return fightImpl->cs->playerSpecial(fightImpl->control());
+  }
+
 void World::heroFightAttackHeld(bool held) {
   // PS_Ranged: pressed gEAction 0x28 (Aim), let go 0x29 (Shoot) - src/ranged.cpp
   heroRangedAttack(held);

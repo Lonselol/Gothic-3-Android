@@ -1730,6 +1730,7 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnTarget: return { W-r*9.8f, H-r*4.4f, r };        // lock a target while using a ranged weapon
     case BtnFinish: return { W-r*4.4f, H-r*4.4f, r*1.1f };   // finish the focused unconscious NPC
     case BtnMagic:  return { W-r*7.1f, H-r*7.1f, r*1.1f };   // cast the rune chosen on the quick bar (Fix 973)
+    case BtnPierce: return { W-r*7.1f, H-r*7.1f, r };        // (Fix 1032) the thrust: above the blow (the magic button's place)
     }
   return {};
   }
@@ -1773,6 +1774,8 @@ bool Viewer::buttonShown(int b) const {
     return (walk && world!=nullptr && (world->heroArmed() || world->heroSitting())) || editLayout;
   if(b==BtnFinish)
     return (walk && world!=nullptr && world->heroFightCanFinish()) || editLayout;
+  if(b==BtnPierce)
+    return (walk && world!=nullptr && world->heroArmed() && !world->heroRangedDrawn() && !world->heroSitting()) || editLayout;
   if(b==BtnWeapon)
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
   if(b==BtnMagic) {
@@ -2081,6 +2084,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         }
       } else if(t.button==BtnTarget) {
       if(walk && world!=nullptr) world->toggleRangedTarget(camPos,forward());
+      } else if(t.button==BtnPierce) {
+      if(walk && world!=nullptr) { heroYaw = yaw; world->heroFightPierce(); }
       } else if(t.button==BtnMagic) {
       if(walk) castSelected();
       } else if(t.button==BtnFinish) {
@@ -6574,7 +6579,7 @@ void Viewer::paintHud(Painter& p) {
   // the pictures of the buttons over their rings (drawControls), the gold under the bag
   for(int b=0; b<BtnCount; ++b) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
-                                          "settings","weapon","attack","block","finish","target","cast"};
+                                          "settings","weapon","attack","block","finish","target","cast","pierce"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
