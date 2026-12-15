@@ -1028,8 +1028,10 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       fallTime  = 0;
       } else {
       fallSpeed += kGravity*dt;
-      if(fallSpeed>0)
+      if(fallSpeed>0) {
+        if(fallTime<=0.f) fallTop = heroPos.y;
         fallTime += dt;         // ZS_Fall: the time going down (mode 13)
+        }
       float y = heroPos.y-fallSpeed*dt;
       onGround = false;
       // falling into deep water: OnMovementModeChanged (Script_Game.dll 0x100adbf0) sets ZS_DiveIn when the mode
@@ -1059,7 +1061,14 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
         fallSpeed = 0;
         onGround  = true;
         heroPos.y = y;
-        heroLanded(fallTime);
+        // (Fix 1030) the time of ZS_Fall as the game's fall from that height would take: with our gravity (2200,
+        // stronger than the world's, for the jumps) a fall was too short - 9 m before any damage. The game's own
+        // gravity is in Engine.dll, not read: 981 cm/s^2 [zgad: the world's] - damage from ~4 m, 10 m about 44
+        {
+          const float h = std::max(0.f,fallTop-y);
+          const float tGame = std::sqrt(2.f*h/981.f);
+          heroLanded(std::max(fallTime,tGame));
+        }
         fallTime  = 0;
         }
       heroPos.y = y;
@@ -1090,6 +1099,31 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
     const float dx = heroPos.x-before.x, dz = heroPos.z-before.z;
     const float v  = dt>1e-4f ? std::sqrt(dx*dx+dz*dz)/dt : 0.f;
     heroSpeed = heroSpeed + (v-heroSpeed)*std::min(1.f,dt*12.f);
+    // (Fix 1030) the steps: gCCharacterMovement (Game.dll 0x100dd0a0 / 0x100dd1e0 / 0x100dd320) starts
+    // EFF_Step_<Human|Orc|Default>_<Walk|Run|Sprint>_<Left|Right>_<material> - the material of the ground
+    // (0x100dd870: Wood, Metal, Water, Stone, Earth, Ice... none: Earth_01 / Sand_01 / Snow by the place). When in the
+    // motion a foot touches is not read: ours, a step each 75 cm walking, 115 running, 150 sprinting, feet in turn
+    if(onGround && heroWater!=2 && !sneakOn && fallTime<=0.f && dt>1e-4f) {
+      const float moved = std::sqrt(dx*dx+dz*dz);
+      if(moved<1.f) stepGo = std::min(stepGo,0.f);
+      else {
+        const bool sprint = heroSprint, run = !sprint && heroSpeed>=250.f;
+        const float stride = sprint ? 150.f : run ? 115.f : 75.f;
+        stepGo += moved;
+        if(stepGo>=stride) {
+          stepGo -= stride;
+          stepRight = !stepRight;
+          static const char* mats[21] = {nullptr,"Wood","Metal","Water","Stone","Earth","Ice","Leather","Clay","Glass","Flesh",
+                                         "Snow","Debris","Foliage","Magic","Grass",nullptr,nullptr,nullptr,"Damage","Sand"};
+          const uint8_t m = world->groundMaterial(heroPos);
+          const std::string mat = m<21 && mats[m] ? mats[m] : "Earth";
+          const std::string base = std::string("eff_step_human_") + (sprint ? "sprint_" : run ? "run_" : "walk_") + (stepRight ? "right_" : "left_");
+          if(!world->startEffect(base+g3::lowerName(mat)+"_01",heroPos,"step",false) &&
+             !world->startEffect(base+g3::lowerName(mat),heroPos,"step",false))
+            world->startEffect(base+"earth_01",heroPos,"step",false);
+          }
+        }
+      }
   }
   // camera behind the hero, pulled in front of walls and rocks
   // the height followed smoothly (a step of stairs is 30-60 cm at once: the picture jolted at every one); a fall or

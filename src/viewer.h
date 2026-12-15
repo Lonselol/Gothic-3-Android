@@ -898,6 +898,8 @@ class Viewer final : public Tempest::Window {
     bool     placed    = false;   // the hero stands on the ground found by the collision
     Float3   heroPos;             // feet
     float    heroYaw   = 0;
+    float    stepGo = 0;              // (Fix 1030) the way since the last step (its sound)
+    bool     stepRight = false;
     float    heroSpeed = 0;           // cm/s over the ground, smoothed (the motions of the hero follow it)
     bool     heroSprint = false;
     int      heroDir    = 0;          // 0 forward, 1 back, 2 left, 3 right (relative to where he looks)
@@ -909,6 +911,7 @@ class Viewer final : public Tempest::Window {
     float    heroWaterY = 0;
     // ZS_Fall: how long he has been falling (s, mode 13: from the moment he goes down)
     float    fallTime   = 0;
+    float fallTop = 0;   // (Fix 1030) where the fall began (the height that sets ZS_Fall's time)
     void     heroLanded(float t);
     void     useBoulder(const World::Focus& f);
     // the other things to use (World::Focus::use): PS_Interact_Barbecue, _PickOre, _SawLog, _DrinkWaterBarrel,

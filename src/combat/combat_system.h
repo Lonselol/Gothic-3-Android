@@ -142,6 +142,7 @@ class CombatSystem {
       int              getUpLen = 0;
       float            downHold = -1.f;     // downFor: the time on the ground asked (-1 none)   // ZS_SitKnockDown of a blow: gets up at once (the player on his input)
       bool             attackHeld = false;
+      float            pressT = -1.f;            // (Fix 1030) the player's attack key down while he stands ready: its clock, < 0 none
       float            pendingSpecialT = -1.f;   // the attack key pressed with the parade held (OnPlayerAction 0x10062480): clock of the press, < 0 none
       std::deque<Action> comboInput;        // the player's one next command (the game keeps one: 0x10007940)
       const MoveData*  move = nullptr;     // the motion playing

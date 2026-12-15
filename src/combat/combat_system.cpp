@@ -146,6 +146,13 @@ void CombatSystem::input(FighterId id, Action a) {
     f->pendingSpecialT = clock_;
     return;
     }
+  // (Fix 1030) OnPlayerAction (0x10062480) in PS_Melee without the parade: the key let go within 200 ms (< 0xc9)
+  // is the Attack (1); held past 100 ms it is the PowerAttack (the branch of PropertyDurationPressedMSecs > 100).
+  // Before, the press itself struck at once and no power blow came from the hero
+  if(id==player_ && a==Action::Attack && f->state==State::Idle) {
+    f->pressT = clock_;
+    return;
+    }
   f->in.push(a,clock_);
   }
 
@@ -153,6 +160,11 @@ void CombatSystem::setAttackHeld(FighterId id, bool held) {
   auto* f = find(id);
   if(!f || id!=player_) return;
   if(!held && f->attackHeld) {
+    if(f->pressT>=0.f) {
+      // let go before the power blow began: the plain Attack
+      f->pressT = -1.f;
+      f->in.push(Action::Attack,clock_);
+      }
     if(f->pendingSpecialT>=0.f) {
       // let go before the special attack began: a tap shorter than 201 ms is the plain Attack (0x10062480)
       f->pendingSpecialT = -1.f;
@@ -397,6 +409,20 @@ void CombatSystem::advance(Fighter& f, float dt) {
   if(f.id==player_ && inBlow && f.attackHeld && f.comboInput.empty() &&
      f.dur>0.f && f.t/f.dur>=0.5f)
     f.comboInput.push_back(Action::Attack);
+  // (Fix 1030) the attack key held past 100 ms while he stands ready: PowerAttack (OnPlayerAction 0x10062480)
+  if(f.id==player_ && f.pressT>=0.f) {
+    if(f.state!=State::Idle || f.in.blockHeld()) f.pressT = -1.f;
+    else if(f.attackHeld && clock_-f.pressT>0.1f) {
+      f.pressT = -1.f;
+      log("fight: " + f.data.name + " attack key held past 100 ms -> PowerAttack (OnPlayerAction 0x10062480)");
+      startAction(f,Action::PowerAttack);
+      }
+    }
+  // (Fix 1030) lying (knocked down, not the sitting that gets up on his command): the keys pressed meanwhile are not
+  // kept - getting up he struck at once with an attack pressed while down
+  if(f.id==player_ && f.state==State::KnockDown && !(f.sitByBlow && !f.unconscious && f.knockDownPhase==1)) {
+    f.in.clear(); f.comboInput.clear(); f.pressT = -1.f;
+    }
   switch(f.state) {
     case State::Idle: {
       if(f.in.blockHeld()) {
