@@ -733,6 +733,11 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Kolizja w miastach do 900 tys. trójkątów (`collision_tris`) – do sprawdzenia, czy promień jej budowy
   nie jest za duży.
 
+- **[nasze]** Twarze przy niskiej jakości tekstur (Fix 1025): `imagequality.ini` gry tnie obrazy z folderu `animation` o 3 poziomy
+  mipów (min. 64 px), co rozmywa oczy, usta i brodę każdego NPC. Obrazy o nazwie z `_face_`, `_head_`, `_beard_` albo `_eye`
+  tracą najwyżej 1 poziom i nie schodzą poniżej 256 px. Reszta wg ini gry. Do sprawdzenia: czy oryginał tak samo
+  rozmywa twarze przy niskiej jakości (log: `texture quality: face picture … [nasze]`).
+
 ## Źródła zewnętrzne (do sprawdzania faktów)
 
 - `georgeto/gothic3sdk` (GPL-3.0): nagłówki klas z eksportów DLL z offsetami pól (`GE_ASSERT_PROPERTY`), np.

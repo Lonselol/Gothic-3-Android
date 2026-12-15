@@ -2014,6 +2014,7 @@ class World {
     std::string                              iniDir;
     std::map<std::string,int>                texQUsed;      // group -> pictures loaded (log)
     int                                      texQLogged = 0;
+    int                                      texFaceLogged = 0;   // log lines of face pictures kept sharp
     const TexQ* texQualityOf(const std::string& key) const;
     const Tempest::Texture2d& normalOf(const Tempest::Texture2d* diffuse) const {
       if(diffuse==nullptr || !reliefOn) return flatNormal;

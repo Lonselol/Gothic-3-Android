@@ -10550,11 +10550,27 @@ const Texture2d* World::texture(const std::string& name) {
     g3::Image img;
     auto data = vfs.read(key + ".ximg");
     const TexQ* q = texQualityOf(key);
+    // [nasze] the pictures of faces keep their detail at a low texture quality: imagequality.ini of the game cuts the
+    // animation pictures by 3 mip levels (down to 64 px), which melts the eyes, the mouth and the beard of every
+    // person. A face is a small share of the memory, so at most one level is left out (and not below 256 px). Not a
+    // value of the game; only a lowered quality is touched (a higher one stays as it is)
+    int      skipQ = q ? q->skip : 0;
+    uint32_t minQ  = q ? q->min : 0;
+    const bool facePicture = key.find("_face_")!=std::string::npos || key.find("_head_")!=std::string::npos ||
+                             key.find("_beard_")!=std::string::npos || key.find("_eye")!=std::string::npos;
+    if(facePicture && (skipQ>1 || minQ<256)) {
+      if(texFaceLogged++<3 && onLog)
+        onLog("texture quality: face picture " + key + " keeps detail (skip " + std::to_string(skipQ) + " -> " +
+              std::to_string(std::min(skipQ,1)) + ", min " + std::to_string(minQ) + " -> " +
+              std::to_string(std::max<uint32_t>(minQ,256)) + ") [nasze]");
+      skipQ = std::min(skipQ,1);
+      minQ  = std::max<uint32_t>(minQ,256);
+      }
     if(data.empty()) {
       ++st.missingTextures;
       loadProblem("texture " + key + ": no .ximg (white)");
       }
-    else if(!g3::loadImage(data,img,q ? q->skip : 0,q ? q->min : 0)) {
+    else if(!g3::loadImage(data,img,skipQ,minQ)) {
       // the formats read are DXT1/3/5; another one (uncompressed, a number of D3DFORMAT) is named here
       ++st.badTextures;
       std::string f;
