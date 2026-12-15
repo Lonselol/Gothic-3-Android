@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1057: profile jakości jak w `ge3.ini` (`Game.dll` `gCGameApp::OnInitializeEngine` 0x1000c980): profil ustawia teraz
+  też „Efekty” (Bloom 0 / 1 / 1 / 2 – wył., Bloom, Bloom, HDR) i nową opcję „Filtrowanie tekstur” (`TextureFilter`
+  0 / 1 / 2 / 4: liniowe na niskim, anizotropowe wyżej – Tempest nie ma poziomów anizotropii). Porównanie wszystkich
+  opcji gry z portem w `docs/plan_rysowania_swiata.md` (pkt 8). Ślad: `quality profile <nazwa> (ge3.ini …) -> ours: …`.
 - Fix 1056: trawa i małe rośliny jak w opcjach gry (krok 3 planu). `Engine.dll`: `eCVegetation_GridNode::CacheInGeometry`
   (0x1027d830) bierze co n-tą kępę według jakości roślinności (tablica 0x105fda34: 4, 2, 1), a `eCVegetation_PS::OnRender`
   (0x1027e8a0) przy `UseDefaultViewRange` (prawda w danych gry) bierze zasięg z opcji. `ge3.ini`: profile Low / Medium /

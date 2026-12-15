@@ -626,6 +626,7 @@ class Viewer final : public Tempest::Window {
       int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off
       int textures = 2;    // texture quality 0 low, 1 medium, 2 high: imagequality.ini of the game, from the next start
+      int texFilter = 1;   // (Fix 1057) TextureFilter of the game's options: 0 Linear (Low), 1 anisotropic (Medium and up)
       int hints    = 1;    // the hints of the game (its tutorial windows, TUT_*); off with "Nie pokazuj wskazówek"
       // as the options of the game (ge3.ini [Options.Low..VeryHigh], [Options.Gamma]): the profile of quality that
       // sets the others at once (-1: own choice), brightness and contrast (BrightnessScaling, ContrastScaling)

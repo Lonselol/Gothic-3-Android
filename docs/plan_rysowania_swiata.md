@@ -151,3 +151,29 @@ Zanikanie alfą (FadeOutStart 65–75 % zasięgu) – jeszcze nie.
 
 Wszystkie poza 1039/1047/1048/1051/1052 (sprawdzone pomiarami) – „kompiluje się, w grze nie sprawdzone”
 w sensie szczegółów działania; ogólnie gra po nich działa (logi z 15.12).
+
+## 8. Ustawienia graficzne: port a `ge3.ini` / `Game.dll` (Fix 1057)
+
+`gCGameApp::OnInitializeEngine` (`Game.dll` 0x1000c980) czyta profil z `[Options.Custom]` (wartości jak w
+`[Options.Low|Medium|High|VeryHigh]`) i liczby z `[Option.Sliders]`. Przykład: `DistanceHigh` 2 → `_Medium`,
+3 → `_High`, inaczej `_Low`, ograniczone do 50000 (0x103085d0).
+
+| opcja gry | Low / Medium / High / VeryHigh | co znaczy (ge3.ini) | port | zgodność |
+|---|---|---|---|---|
+| DistanceHigh | 1 / 2 / 3 / 3 | odcięcie szczegółowych obiektów 6000 / 8000 / 10000 cm | „Odległość widzenia” 300 / 450 / 600 m (szczegółowe komórki) | **nie** – port rysuje szczegółowy świat 5–6× dalej |
+| DistanceLow | 1 / 2 / 3 / 3 | odcięcie świata niskiej szczegółowości 25000 / 50000 / 100000 cm | horyzont od 200 m (`loadRadius`) do odległości widzenia | **nie** |
+| ObjectDetails | 1 / 2 / 3 / 4 | `fScreenObjectDistanceCulling` 0,045 / 0,02 / 0,008 / 0,002, `fRangedBaseLoDOffset` −200 / 100 / 400 / 800, LoD siatek i animacji 0 / 0 / 2 / 2 | `sizeCull` 0,003 / 0,002 / 0,0012 z odległości widzenia (nasze, Fix 1052) | **nie** – wzór `ScreenObjectDistanceCulling` w `Engine.dll` nieodczytany |
+| TextureQuality | 1 / 2 / 2 / 3 | `imagequality.ini` LOD-Quality | „Jakość tekstur” 0 / 1 / 1 / 2 | tak |
+| TextureFilter | 0 / 1 / 2 / 4 | liniowe, anizotropia 2× / 4× / 16× | od Fix 1057: liniowe / anizotropowe (Tempest: bez poziomu) | częściowo |
+| VegetationQuality / ViewRange | 0 / 1 / 3 / 3 i 1 / 2 / 3 / 4 | co n-ta kępa, 4000–7500 cm | „Trawa” (Fix 1056) | tak |
+| ShadowQuality | 0 / 1 / 3 / 4 | (poziomy cieni silnika – nieodczytane) | „Cienie” wył. / mapa 1024 / 2048 | częściowo (0 → wył., reszta nasza) |
+| Bloom | 0 / 1 / 1 / 2 | wył. / Bloom / HDR | od Fix 1057 profil ustawia „Efekty” | tak |
+| DepthOfField | 0 / 0 / 1 / 1 | głębia ostrości (`Render.DOFStart` 2000, `DOFEnd` 12000) | brak | **brak** |
+| LensFlare, Antialiasing, Noise, Feedback, ColorGrading | 0,0,0,0,0 / … / VeryHigh: 0,1,1,1,0 | – | brak | **brak** |
+| – | – | – | „Relief tekstur”, „Strefa daleka”, „Rozdzielczość 3D” | nasze (gra ich nie ma) |
+
+Największa rozbieżność to odległości: gra rysuje szczegółowe obiekty tylko do 60–100 m, a dalej świat niskiej
+szczegółowości do 250–1000 m. Port ma szczegółowe komórki do 300–600 m. Przeniesienie wymaga, żeby horyzont zaczynał
+się od `fFarClippingPlane`, a nie od 200 m (łaty horyzontu mają ~340 m, `Render.PrefetchGridCellSizeLowPoly` 34000,
+więc odcinanie po środku łaty zostawiłoby dziury) – osobny krok.
+

@@ -838,6 +838,9 @@ class World {
 
     // settings: how far grass and small plants are drawn (1 = as the game)
     void setVegetationScale(float s) { vegScale = s; }
+    // (Fix 1057) TextureFilter of the game's options (ge3.ini: Low 0 Linear, Medium 1 Anisotropic2x, High 2 4x, VeryHigh
+    // 4 16x): Tempest knows anisotropic on / off - off for Linear (the level of the anisotropy is the device's)
+    void setTextureFilter(int f) { texSampler = f>0 ? Tempest::Sampler::anisotrophy() : Tempest::Sampler::trillinear(); }
     // (Fix 1056) the options of the game (ge3.ini [Options.*]): VegetationQuality 0 Off, 1 Low, 2 Medium, 3 High -
     // every 4th, 2nd or every plant (eCVegetation_GridNode::CacheInGeometry, Engine.dll 0x1027d830: the table
     // 0x105fda34 {4, 2, 1} by eEVegetationQuality); the view range of VegetationViewRange (fViewDistance_Low 4000,
@@ -2514,6 +2517,7 @@ class World {
     float                             loadRadius = 20000.f;
     float                             vegScale   = 1.f;
     uint32_t                          vegStride  = 1;        // (Fix 1056) every n-th plant; 0: none
+    Tempest::Sampler                  texSampler = Tempest::Sampler::anisotrophy();   // (Fix 1057) of the world's textures
     float                             vegRange   = 0.f;      // (Fix 1056) > 0: the view range of the plants (cm)
   public:
     // (Fix 1052, ours) an object whose radius is below this share of its distance is not drawn (smaller than a few

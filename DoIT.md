@@ -729,6 +729,14 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
 
+- **[nasze]** Odległości rysowania (Fix 1057, porównanie w `docs/plan_rysowania_swiata.md` pkt 8): gra – szczegółowe
+  obiekty do `DistanceHigh.fFarClippingPlane` 6000 / 8000 / 10000 cm, świat niskiej szczegółowości do
+  `DistanceLow` 25000 / 50000 / 100000 cm; port – szczegółowe komórki do 300 / 450 / 600 m, horyzont od 200 m.
+- **[nasze]** Odcinanie małych obiektów `sizeCull` (Fix 1052) zamiast `ObjectDetails.fScreenObjectDistanceCulling`
+  (0,045 / 0,02 / 0,008 / 0,002) – wzór silnika nieodczytany.
+- **[brak]** Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`), `Noise`, `Feedback`, `Antialiasing`,
+  `LensFlare`, `ColorGrading` opcji gry; `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048).
+
 - **[brak]** (Fix 1056) Zanikanie roślin: gra losuje `FadeOutStart` = zasięg × 0,65–0,75 (0x1005a260, stałe 0x10488730,
   0x105ef9ac) i rozpuszcza je alfą (`XFX_VEGETATION_ALPHADISOLVE…` w `ge_vegetation.fx`) – port ucina na granicy zasięgu.
   **[zgad]** Kolejność kęp przy przerzedzaniu: gra sortuje wpisy węzła siatki 1000 cm (`SortCompareEntry`), port numeruje

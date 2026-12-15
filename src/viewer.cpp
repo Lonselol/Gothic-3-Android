@@ -2651,6 +2651,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="threads") settings.threads = std::clamp(v,0,1);
     if(k=="renderscale") settings.renderScale = std::clamp(v,0,3);
     if(k=="textures") settings.textures = std::clamp(v,0,2);
+    if(k=="texfilter") settings.texFilter = std::clamp(v,0,1);
     if(k=="day")     settings.day     = std::clamp(v,0,2);
     if(k=="fps")     settings.fps     = std::clamp(v,0,1);
     if(k=="fpslimit") settings.fpsLimit = std::clamp(v,0,3);
@@ -2707,6 +2708,7 @@ void Viewer::saveSettings() const {
       << "threads=" << settings.threads << "\n"
       << "renderscale=" << settings.renderScale << "\n"
       << "textures=" << settings.textures << "\n"
+      << "texfilter=" << settings.texFilter << "\n"
       << "day="     << settings.day     << "\n"
       << "fps="     << settings.fps     << "\n"
       << "fpslimit=" << settings.fpsLimit << "\n"
@@ -2748,6 +2750,7 @@ void Viewer::applySettings() {
     static const float vr[4] = {4000.f,5000.f,6500.f,7500.f};
     const int g = std::clamp(settings.grass,0,3);
     world->setVegetation(vq[g],vr[g]);
+    world->setTextureFilter(settings.texFilter);
     if(world->onLog) world->onLog("vegetation (ge3.ini Options): VegetationQuality " + std::to_string(vq[g]) + " (every " +
                                   (vq[g]==0 ? std::string("none") : std::to_string(vq[g]==1 ? 4 : vq[g]==2 ? 2 : 1)) + "), view range " +
                                   std::to_string(int(vr[g])) + " cm");
@@ -2899,7 +2902,7 @@ void Viewer::orbitCamera(float dt) {
 namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
-  ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
+  ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
   ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
@@ -3259,6 +3262,7 @@ void Viewer::menuAction(int a) {
       break;
     case ActExit:     SystemApi::exit(); break;
     case ActGrass:    settings.grass   = (settings.grass+1)%4; settings.quality = -1;   applySettings(); saveSettings(); break;
+    case ActTexFilter: settings.texFilter = 1-settings.texFilter; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
@@ -3276,6 +3280,23 @@ void Viewer::menuAction(int a) {
       static const int dist[] = {0,1,2,2}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
       settings.distance = dist[settings.quality]; settings.textures = tex[settings.quality];
       settings.grass = grass[settings.quality]; settings.shadows = shad[settings.quality]; settings.relief = rel[settings.quality];
+      // (Fix 1057) and as the profiles of ge3.ini: Bloom 0 / 1 / 1 / 2 (off, Bloom, HDR), TextureFilter 0 / 1 / 2 / 4 (Linear,
+      // anisotropic): ours off / on
+      static const int fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
+      settings.effects = fx[settings.quality]; settings.texFilter = tf[settings.quality];
+      if(world!=nullptr && world->onLog) {
+        static const char* names[] = {"Low","Medium","High","VeryHigh"};
+        static const int gDH[] = {1,2,3,3}, gDL[] = {1,2,3,3}, gOD[] = {1,2,3,4}, gTQ[] = {1,2,2,3}, gTF[] = {0,1,2,4}, gVQ[] = {0,1,3,3}, gVR[] = {1,2,3,4},
+                         gSQ[] = {0,1,3,4}, gBL[] = {0,1,1,2}, gDOF[] = {0,0,1,1};
+        const int q = settings.quality;
+        world->onLog(std::string("quality profile ") + names[q] + " (ge3.ini [Options." + names[q] + "]: DistanceHigh " + std::to_string(gDH[q]) +
+                     ", DistanceLow " + std::to_string(gDL[q]) + ", ObjectDetails " + std::to_string(gOD[q]) + ", TextureQuality " + std::to_string(gTQ[q]) +
+                     ", TextureFilter " + std::to_string(gTF[q]) + ", VegetationQuality " + std::to_string(gVQ[q]) + ", VegetationViewRange " +
+                     std::to_string(gVR[q]) + ", ShadowQuality " + std::to_string(gSQ[q]) + ", Bloom " + std::to_string(gBL[q]) + ", DepthOfField " +
+                     std::to_string(gDOF[q]) + ") -> ours: distance " + std::to_string(settings.distance) + ", textures " + std::to_string(settings.textures) +
+                     ", grass " + std::to_string(settings.grass) + ", shadows " + std::to_string(settings.shadows) + ", effects " + std::to_string(settings.effects) +
+                     ", texture filter " + std::to_string(settings.texFilter) + ", relief " + std::to_string(settings.relief));
+        }
       // (Fix 1047, ours) the resolution of the 3D picture with the profile: low 70%, medium 85%, high and very high 100%
       static const int rscale[] = {2,1,0,0};
       settings.renderScale = rscale[settings.quality];
@@ -12862,6 +12883,7 @@ void Viewer::paintMenu(Painter& p) {
               static const char* tq[] = {"niska","średnia","wysoka"};
               item(std::string("Jakość tekstur: ")+tq[settings.textures]+" (po restarcie)",y,ActTextures); y += dy;
             }
+            item(std::string("Filtrowanie tekstur: ")+(settings.texFilter ? "anizotropowe" : "liniowe"),y,ActTexFilter); y += dy;
             break;
           case 2:
             item(std::string("Muzyka: ")+(settings.music ? "włączona" : "wyłączona"),y,ActMusic); y += dy;

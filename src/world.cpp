@@ -12041,10 +12041,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(in.ghost>=0.f) push.model[15] += 100.f+std::clamp(in.ghost,0.f,0.99f);   // (mesh.vert: the mode + 100 + the alpha)
       push.model[11] = part.uvScale;
       const Texture2d* t1 = part.tex2!=nullptr ? part.tex2 : part.tex;
-      if(part.tex!=bound0) { enc.setBinding(0,*part.tex); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
-      if(t1!=bound1)       { enc.setBinding(1,*t1);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
+      if(part.tex!=bound0) { enc.setBinding(0,*part.tex,texSampler); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
+      if(t1!=bound1)       { enc.setBinding(1,*t1,texSampler);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
       if(!waterPass) {     // (the water has no normal map)
-        if(normal!=bound4) { enc.setBinding(4,*normal); bound4 = normal; ++bindsSet; } else ++bindsSkipped;
+        if(normal!=bound4) { enc.setBinding(4,*normal,texSampler); bound4 = normal; ++bindsSet; } else ++bindsSkipped;
         }
       enc.setPushData(push);
       enc.draw(in.mesh->vbo,in.mesh->ibo,part.first,part.count);
@@ -12079,9 +12079,9 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         push.model[15] = g.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
         const Texture2d* normal = g.noRelief ? &flatNormal : part.drawNormal;
         const Texture2d* t1 = part.tex2!=nullptr ? part.tex2 : part.tex;
-        if(part.tex!=bound0) { enc.setBinding(0,*part.tex); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
-        if(t1!=bound1)       { enc.setBinding(1,*t1);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
-        if(normal!=bound4)   { enc.setBinding(4,*normal);   bound4 = normal;   ++bindsSet; } else ++bindsSkipped;
+        if(part.tex!=bound0) { enc.setBinding(0,*part.tex,texSampler); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
+        if(t1!=bound1)       { enc.setBinding(1,*t1,texSampler);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
+        if(normal!=bound4)   { enc.setBinding(4,*normal,texSampler);   bound4 = normal;   ++bindsSet; } else ++bindsSkipped;
         enc.setPushData(push);
         const uint32_t cnt = part.countAt(g.lod);      // (Fix 1055) a prefix at a lower detail
         if(cnt==0) continue;
