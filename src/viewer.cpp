@@ -2510,6 +2510,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
     if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
     if(k=="wisp") settings.wisp = std::clamp(v,0,1);
+    if(k=="wisptake") settings.wispTake = v & 0x3FF;
     if(k=="difficulty") settings.difficulty = std::clamp(v,0,2);
     if(k=="quality")  settings.quality  = std::clamp(v,-1,3);
     if(k=="bright")   settings.bright   = std::clamp(v,0,4);
@@ -2561,6 +2562,7 @@ void Viewer::saveSettings() const {
       << "altbalance=" << settings.altBalance << "\n"
       << "partyteleport=" << settings.partyTeleport << "\n"
       << "wisp=" << settings.wisp << "\n"
+      << "wisptake=" << settings.wispTake << "\n"
       << "difficulty=" << settings.difficulty << "\n"
       << "quality=" << settings.quality << "\n"
       << "bright="  << settings.bright  << "\n"
@@ -2654,7 +2656,8 @@ enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
   ActDistance, ActRelief, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar,
-  ActOptGroup = 100      // + the group (6 of them): before, the next action after it was taken for a group
+  ActOptGroup = 100,     // + the group (7 of them)
+  ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
 }
 
@@ -2973,7 +2976,8 @@ void Viewer::menuAction(int a) {
     else if(a==1051) invScroll += 1.f;
     return;
     }
-  if(a>=ActOptGroup && a<ActOptGroup+6) {
+  if(a>=ActWispTake && a<ActWispTake+10) { settings.wispTake ^= 1<<(a-ActWispTake); saveSettings(); return; }
+  if(a>=ActOptGroup && a<ActOptGroup+7) {
     optionsPage = a-ActOptGroup+1;
     return;
     }
@@ -3146,36 +3150,56 @@ void Viewer::wispUpdate(float dt) {
     w.fx = world->startScaledLight("eff_magic_light_source_01",w.pos,0.2f);
     if(world->onLog) world->onLog("wisp: shown (" + std::to_string(w.fx.size()) + " emitter)");
     }
-  // something to take: the nearest item not in an owned room, else a body of an enemy / a creature
+  // (Fix 1020) as the wisp of Union_Ognik.vdf (UNION_WISP_H.DLL, its G2A part): every 250 ms the nearest thing within
+  // 20 m of the wisp that its options allow - an item lying (not in an owned room unless TakeRooms), else a dead body
+  // with something in it (TakeDead); taken within 2 m; more than 35 m from the hero or 2 s without coming nearer: put
+  // 2 m behind the hero and the thing dropped. (Its speed stays ours, Fix 985: the user's choice)
+  constexpr float kSearch = 2000.f, kTake = 200.f, kLeash = 3500.f, kStuck = 2.f;
   w.lookT -= dt;
   if(w.kind==0 && w.lookT<=0.f) {
-    w.lookT = 0.15f;   // (Fix 985: quicker again, was 0.5, then 0.25)
-    for(auto& f:world->itemsNear(heroPos,1200.f)) {
-      const long z = world->ownerZoneAt(f.pos);
-      const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
-      if(zz!=nullptr && zz->security>0) continue;               // someone's: not taken
-      g3::ItemTemplate t;
-      w.kind = 1; w.goal = f.pos+Float3{0,30.f,0}; w.itemName.clear();
-      w.itemName = f.title;
+    w.lookT = 0.25f;
+    for(auto& f:world->itemsNear(w.pos,kSearch)) {
+      if(!((settings.wispTake>>8)&1)) {
+        const long z = world->ownerZoneAt(f.pos);
+        const auto* zz = z>=0 ? world->ownerZone(size_t(z)) : nullptr;
+        if(zz!=nullptr && zz->security>0) continue;             // someone's room: only with "Zbiera z pomieszczeń"
+        }
+      const auto* t = world->focusTemplate(f);
+      if(t==nullptr || !wispWants(*t)) continue;
+      w.kind = 1; w.goal = f.pos+Float3{0,30.f,0}; w.itemName = f.title;
       break;
       }
-    if(w.kind==0)
+    if(w.kind==0 && ((settings.wispTake>>7)&1)) {
+      float best = kSearch*kSearch;
       for(size_t i=0; i<world->npcCount(); ++i) {
         if(!world->npcDeadBody(i) || world->npcLooted(i)) continue;
-        if(!world->npcCreature(i) && !world->npcHostile(i)) continue;   // a person who was not an enemy: not searched
         const Float3 p = world->npcPos(i);
-        const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
-        if(dx*dx+dz*dz>1200.f*1200.f || std::fabs(p.y-heroPos.y)>400.f) continue;
-        w.kind = 2; w.body = i; w.goal = p+Float3{0,60.f,0};
-        break;
+        const float dx = p.x-w.pos.x, dy = p.y-w.pos.y, dz = p.z-w.pos.z;
+        const float d2 = dx*dx+dy*dy+dz*dz;
+        if(d2>=best) continue;
+        best = d2; w.kind = 2; w.body = i; w.goal = p+Float3{0,60.f,0};
         }
+      }
+    if(w.kind!=0) { w.stuck = 0; w.lastDist = 1e9f; }
     }
   const Float3 goal = w.kind==0 ? follow : w.goal;
   Float3 d = goal-w.pos;
   const float dist = d.length();
   const float speed = w.kind==0 ? 900.f : 2800.f;   // to the loot (Fix 985: 2800, was 700, then 1400)
   if(dist>1.f) w.pos = w.pos+d*(std::min(dist,speed*dt)/dist);
-  if(w.kind==0 && dist>3000.f) w.pos = follow;                  // left far behind (a teleport): at his shoulder again
+  // back at the hero: 35 m from him, or 2 s on the way without coming nearer (the plugin: 200 cm behind him)
+  {
+    const Float3 h = w.pos-heroPos;
+    if(w.kind!=0) {
+      if(dist<w.lastDist-speed*dt*0.5f) { w.stuck = 0; w.lastDist = dist; } else w.stuck += dt;
+      }
+    if(h.length()>kLeash || (w.kind!=0 && w.stuck>=kStuck)) {
+      const Float3 behind{heroPos.x-std::sin(heroYaw)*200.f,heroPos.y+160.f,heroPos.z-std::cos(heroYaw)*200.f};
+      if(world->onLog) world->onLog(std::string("wisp: back behind the hero (") + (h.length()>kLeash ? "35 m from him" : "2 s without coming nearer") +
+                                    (w.kind!=0 ? ", " + (w.kind==1 ? w.itemName : world->npcEntity(w.body)) + " left" : std::string()) + ")");
+      w.pos = behind; w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.stuck = 0;
+      }
+  }
   // never nearer the camera than 1.5 m (on its way to the loot past the camera)
   Float3 shown = w.pos;
   {
@@ -3184,10 +3208,10 @@ void Viewer::wispUpdate(float dt) {
     if(d<150.f) shown = camPos + (d>1.f ? c*(1.f/d) : forward())*150.f;
   }
   for(auto id:w.fx) world->moveParticles(id,shown);
-  if(w.kind!=0 && dist<40.f) {
+  if(w.kind!=0 && (w.goal-w.pos).length()<std::min(kTake,40.f+speed*dt)) {
     if(w.kind==1) {
       // there: the item again by its place (the lists of the cells change as things are taken)
-      for(auto& f:world->itemsNear(w.goal-Float3{0,30.f,0},60.f)) {
+      for(auto& f:world->itemsNear(w.goal-Float3{0,30.f,0},kTake)) {
         g3::ItemTemplate it; bool dropped = false;
         if(f.title!=w.itemName || !world->takeItem(f,it,&dropped)) continue;
         ++w.taken;
@@ -3211,11 +3235,25 @@ void Viewer::wispUpdate(float dt) {
       }
     w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.08f;
     }
-  // the thing gone meanwhile (taken by the hero) or the hero far: back to him
-  if(w.kind!=0) {
-    const float hx = w.goal.x-heroPos.x, hz = w.goal.z-heroPos.z;
-    if(hx*hx+hz*hz>1600.f*1600.f) { w.kind = 0; w.body = SIZE_MAX; }
+  }
+
+// (Fix 1020) the options of Union_Ognik.vdf by gEItemCategory (0 armour, 1 weapons, 2 shields and jewellery, 3 magic,
+// 4 alchemy and food, 5..7 other; 9 runes): bit 0 weapons, 1 potions, 2 plants and food, 3 armour (shields too),
+// 4 rings and amulets, 5 scrolls and runes (the books of category 3 too), 6 documents (letters and maps), 9 the rest (ours)
+bool Viewer::wispWants(const g3::ItemTemplate& t) const {
+  const std::string n = g3::lowerName(t.name);
+  int bit = 9;
+  switch(t.category) {
+    case 1: bit = 0; break;
+    case 0: bit = 3; break;
+    case 2: bit = (n.rfind("it_am_",0)==0 || n.rfind("it_ring",0)==0) ? 4 : 3; break;
+    case 3: case 9: bit = 5; break;
+    case 4: bit = n.rfind("it_potion",0)==0 ? 1 : 2; break;
+    default:
+      bit = (t.useType==44 || n.find("letter")!=std::string::npos || n.find("map")!=std::string::npos ||
+             n.find("document")!=std::string::npos || n.find("note")!=std::string::npos) ? 6 : 9;
     }
+  return (settings.wispTake>>bit)&1;
   }
 
 void Viewer::renderThumbnails(Encoder<CommandBuffer>& enc) {
@@ -12450,12 +12488,12 @@ void Viewer::paintMenu(Painter& p) {
       y  = menuArt[0]!=nullptr ? H*0.48f : H*0.35f;
       if(uk>1.f)
         y = std::max(H*0.28f,y-(uk-1.f)*H*0.12f);
-      static const char* groups[] = {"Grafika","Dźwięk","Wydajność","Sterowanie","Rozgrywka","Testy i logi"};
+      static const char* groups[] = {"Grafika","Dźwięk","Wydajność","Sterowanie","Rozgrywka","Testy i logi","Ognik"};
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
         // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {6,9,2,2,5,6,3};   // the groups (0: the list of them)
-        const int   n     = rows[std::clamp(optionsPage,0,6)];
+        static const int rows[] = {7,9,2,2,5,6,3,11};   // the groups (0: the list of them)
+        const int   n     = rows[std::clamp(optionsPage,0,7)];
         const float avail = H*0.97f - y;
         dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
         rowH = dy;
@@ -12463,7 +12501,7 @@ void Viewer::paintMenu(Painter& p) {
         fontItem.setPixelSize(itemPx);
       }
       if(optionsPage==0) {
-        for(int g=0; g<6; ++g) { item(groups[g],y,ActOptGroup+g); y += dy; }
+        for(int g=0; g<7; ++g) { item(groups[g],y,ActOptGroup+g); y += dy; }
         }
       else {
         centred(fontItem,groups[optionsPage-1],y-dy*0.9f,gold);
@@ -12513,7 +12551,6 @@ void Viewer::paintMenu(Painter& p) {
             item(std::string("Wskazówki: ")+(settings.hints ? "włączone" : "wyłączone"),y,ActHints); y += dy;
             item(std::string("Alternatywny balans: ")+(settings.altBalance ? "włączony" : "wyłączony"),y,ActAltBalance); y += dy;
             item(std::string("Drużyna przy teleporcie: ")+(settings.partyTeleport ? "idzie z bohaterem" : "zostaje (jak w grze)"),y,ActPartyTeleport); y += dy;
-            item(std::string("Ognik (u Sebastiana w Reddock): ")+(settings.wisp ? "włączony" : "wyłączony"),y,ActWisp); y += dy;
             {
               // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
               static const char* diffKey[] = {"HUD_Difficulty_Easy","HUD_Difficulty_Medium","HUD_Difficulty_Hard"};
@@ -12522,6 +12559,17 @@ void Viewer::paintMenu(Painter& p) {
               item(text("HUD_Menu_Options_Difficulty","Poziom trudności") + ": " + text(diffKey[dk],diff[dk]),y,ActDifficulty); y += dy;
             }
             break;
+          case 7: {
+            // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
+            item(std::string("Ognik (u Sebastiana w Reddock): ")+(settings.wisp ? "włączony" : "wyłączony"),y,ActWisp); y += dy;
+            static const char* what[10] = {"Zbiera bronie","Zbiera mikstury","Zbiera rośliny i jedzenie","Zbiera pancerze",
+                                           "Zbiera pierścienie i amulety","Zbiera zwoje i runy","Zbiera dokumenty",
+                                           "Zbiera z martwych","Zbiera z pomieszczeń","Zbiera złoto i inne"};
+            for(int k=0; k<10; ++k) {
+              item(std::string(what[k]) + ": " + ((settings.wispTake>>k)&1 ? "wł." : "wył."),y,ActWispTake+k); y += dy;
+              }
+            break;
+            }
           case 6: {
             static const char* lm[] = {"wyłączone","normalne","pełne"};
             item(std::string("Logowanie: ")+lm[std::clamp(settings.logMode,0,2)],y,ActLogMode); y += dy;

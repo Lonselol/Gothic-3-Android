@@ -886,6 +886,7 @@ class World {
     int  heroKneelPhase() const;     // 0 none, 1 going down, 2 in the middle (lying, kneeling), 3 getting up
     void holdBookstand(bool hold) { bookstandHeld = hold; }
     bool focusIsPlant(const Focus& f) const;
+    const g3::ItemTemplate* focusTemplate(const Focus& f) const;   // (Fix 1020) the template of an item lying, nullptr none
     // PSPlayerMemory IsConsumingItem: the motion of eating or drinking (startHeroUse) plays
     bool heroConsuming() const { return heroAnim && heroAnim->taking!=0 && heroAnim->takeBegin>=0 &&
                                         (heroAnim->takeBegin==heroAnim->drinkBegin || heroAnim->takeBegin==heroAnim->eatBegin); }

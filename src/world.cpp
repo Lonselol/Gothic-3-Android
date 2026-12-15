@@ -1338,6 +1338,13 @@ void World::endHeroKneel(int onlyKind) {
     heroAnim->kneel = 3;
   }
 
+const g3::ItemTemplate* World::focusTemplate(const Focus& f) const {
+  if(!f.valid || f.talk || f.corpse || f.chest) return nullptr;
+  auto ci = cells.find(f.cell);
+  if(ci==cells.end() || f.item>=ci->second.items.size()) return nullptr;
+  return ci->second.items[f.item].tmpl;
+  }
+
 bool World::focusIsPlant(const Focus& f) const {
   if(!f.valid || f.talk || f.corpse || f.chest || f.bookstand || f.anvil || f.shrine || f.boulder || f.use || f.bed)
     return false;

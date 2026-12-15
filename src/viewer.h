@@ -614,6 +614,10 @@ class Viewer final : public Tempest::Window {
       // Fix 976 (ours, after the wisp of Gothic 2 New Balance): a small light following the hero that picks up the items
       // lying around and searches the bodies of enemies and creatures - never what belongs to someone
       int wisp = 0;
+      // (Fix 1020) what it takes - the options of the wisp of Union_Ognik.vdf (Ognik: TakeWeapons, TakePotions, TakeFood,
+      // TakeArmor, TakeMagic, TakeRunes, TakeDocs, TakeDead, TakeRooms) and ours: the rest (gold and the other things).
+      // A bit for each, in that order; all on but TakeRooms (what belongs to someone)
+      int wispTake = 0x2FF;
       } settings;
     struct Wisp {
       bool                  shown = false;
@@ -625,7 +629,10 @@ class Viewer final : public Tempest::Window {
       std::string           itemName;      // the item it goes for (checked again when there)
       float                 lookT = 0;     // the next search for something to take
       size_t                taken = 0;
+      float                 stuck = 0;     // (Fix 1020) the time it went on without coming nearer (2 s: back to him)
+      float                 lastDist = 0;
       } wisp;
+    bool                     wispWants(const g3::ItemTemplate& t) const;   // (Fix 1020) the options of what it takes
     void                     wispUpdate(float dt);
     void                     addTaken(const g3::ItemTemplate& it, const char* by);
     float uiK() const { static const float k[] = {1.f,1.15f,1.3f,1.5f}; return k[std::clamp(settings.uiScale,0,3)]; }
