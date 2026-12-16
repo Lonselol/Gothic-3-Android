@@ -1112,3 +1112,18 @@ Importy `??4Property…` (zapis) bez własnej obsługi w porcie są zapisywane w
 (≤ 4 bajty: float `M`, bool `_N`, liczby `K/J/H/I`, wyliczenia `W4`); przed zapisem 0; przebieg na sucho nic nie zapamiętuje.
 Właściwości z własną obsługą (życie, stan walki, `LastFightTimestamp` itd.) mają pierwszeństwo. Stany `ZS_*` / `PS_*` pozostają
 natywne w porcie (nie biegną w interpreterze), więc ich `GetStateTime` / `GetTaskTime` nie są podpinane bez stanu silnika.
+
+## Postać NPC jako zestaw części (Fix 1059–1060)
+
+Postać w `*.lrentdat` to encja główna (jej `eCVisualAnimation_PS` ma `ResourceFilePath` = szkielet, np.
+`G3_Hero_Skeleton.FXA`) i jej części trzymane przy początku układu (0,0,0): ciało (`G3_Hero_Body_*.FXA`), głowa
+(encja `Head_<typ>_<nr>_S<k>`), włosy, broda. Ciało i głowa mają własne `eCVisualAnimation_PS`:
+
+- `ResourceFilePath` – plik aktora (`G3_Head_Hero_Myrtana_04.FXA`);
+- `FacialAnimFilePath` – głowa z kośćmi twarzy (`G3_Head_Hero_Myrtana_Animated_04.FXA`), u ciała pusta;
+- `MaterialSwitch` – wariant obrazków `_S1.._Sn` (indeks 0 = `_S1`, `eCColorSrcSampler::SetSwitch` 0x1026a150).
+
+`eCVisualAnimationFactory::AddBodyPart` (Engine.dll 0x1003a270) dokłada aktora części do aktora postaci
+(0x102e4b00 → 0x102e4b50): węzeł o nazwie już obecnej zostaje z postaci, nowe są dopisywane pod rodzica. Głowa z
+kośćmi twarzy wchodzi zamiast zwykłej tylko na czas animacji twarzy (`StartFacialAnimation` 0x1003a780,
+`StopFacialAnimation` 0x1003a8d0).

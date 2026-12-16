@@ -2013,6 +2013,7 @@ class World {
     bool                      verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface) const;
     std::set<std::string>     headMaterialLogged;
     std::set<std::string> headNumberLogged;   // (Fix 1014)
+    std::set<std::string> bodySwitchLogged;   // (Fix 1060)
     std::set<std::string> headNormalLogged;   // (Fix 1015)   // (Fix 1001)
     bool                      waterSeen = true;   // (Fix 999) water among the drawn this frame (the viewer's water pass)
     uint32_t                  waterPassesLeftOut = 0;

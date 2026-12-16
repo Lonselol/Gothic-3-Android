@@ -451,6 +451,11 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[nasze]** Fix 914: po powaleniu bohatera (`ZS_Unconscious`) wszyscy, także z `HasAttackReasonToKill`, kończą walkę i wracają
   do rutyny (na PC nikt go nie dobija, nagrania użytkownika). Port nie ma `FinishingAttack` na bohaterze; powód, dla którego
   `HasAttackReasonToKill` wychodzi tu na tak (nastawienie stref?), nieustalony.
+- **[nasze]** Fix 1059: głowa z kośćmi twarzy (`FacialAnimFilePath` części głowy) jest rysowana cały czas, żeby usta
+  mogły się ruszać; gra podmienia ją na zwykłą głowę (`ResourceFilePath`) poza mówieniem (`StartFacialAnimation` /
+  `StopFacialAnimation`, Engine.dll 0x1003a780 / 0x1003a8d0). Gdy kształty obu głów się różnią – rysować zwykłą i
+  podmieniać na czas kwestii. Zgadywanie głowy animowanej z nazw (Fix 1014, 1026) i numeru wariantu z nazwy części
+  (Fix 1016) zostaje tylko dla postaci bez części głowy z `eCVisualAnimation_PS`.
 - **[zgad]** Fix 906: wariant skóry twarzy NPC jest odrzucany, gdy jego alfa nie przypomina maski otworów na oczy
   obrazu bazowego (próg: różnica udziału przezroczystych tekseli > max(2 pkt, ½ udziału bazowego)). Prawdziwa reguła
   gry (jak wariant dostaje oczy i brodę) nieodczytana; sprawdzić w logu liniami `face variant` i `head part:`.

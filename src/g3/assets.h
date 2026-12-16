@@ -112,6 +112,11 @@ struct NpcEntry {
   std::string head;          // G3_Head_Hero_Myrtana_04.fxa
   std::string headAnim;      // G3_Head_Hero_Animated_04.fxa: the same head with the bones of the face (talking)
   std::string headVariant;   // Head_Hero_04_S16 (the face picture: G3_Animation_Head_Hero_04_S16)
+  // (Fix 1059) read from the head part entity itself (its eCVisualAnimation_PS: ResourceFilePath = head,
+  // FacialAnimFilePath = headAnim, MaterialSwitch = headSwitch): what eCVisualAnimationFactory::AddBodyPart assembles
+  bool        headFromPart = false;
+  int         headSwitch   = -1;
+  int         bodySwitch   = -1;   // (Fix 1060) MaterialSwitch of the body part (G3_Hero_Body_*): the variant of its pictures
   std::string motion;        // the first motion named for it
   std::string hair;          // Hair_Head_07_Myrtana_01_S06 (head 07, style 01, colour 06); empty: bald
   std::string beard;         // Beard_Head_02_Fat_01_S03

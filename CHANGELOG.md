@@ -13,6 +13,17 @@
 
 ## Historia
 
+- Fix 1060: Wariant stroju NPC jak w grze: część ciała postaci (`G3_Hero_Body_*`) ma w `eCVisualAnimation_PS` własny
+  `MaterialSwitch`, który wybiera obrazki `_S1.._Sn` każdego samplera przełączanego (`eCColorSrcSampler::SetSwitch`, jak
+  przy głowie, z `SwitchRepeat` materiału). Dotąd NPC miały zawsze `_S1`. Ślad w logu: `body variant … (Fix 1060)`.
+- Fix 1059: Zniekształcone twarze NPC: głowa jest w grze osobną częścią postaci (`eCVisualAnimationFactory::AddBodyPart`,
+  Engine.dll 0x1003a270), encją `Head_<typ>_<nr>_S<k>` z własnym `eCVisualAnimation_PS`: `ResourceFilePath` (głowa),
+  `FacialAnimFilePath` (ta sama głowa z kośćmi twarzy, podmieniana przez `StartFacialAnimation` 0x1003a780 na czas
+  mówienia) i `MaterialSwitch` (wariant obrazków twarzy). Port nie czytał tych pól: głowę animowaną brał z gniazd postaci
+  i poprawiał zgadywaniem po nazwach (Fix 1014, 1026), a numer wariantu wyliczał z nazwy części (Fix 1016 `[zgad]`) – stąd
+  obrazek jednej twarzy na kształcie innej głowy. Teraz wszystkie trzy pola są czytane z części głowy; dawne zgadywanie
+  zostaje tylko dla postaci bez takiej części. Ślad w logu: `head part Head_…: ResourceFilePath …, FacialAnimFilePath …,
+  MaterialSwitch … (Fix 1059)`.
 - Fix 1058: komórki świata podzielone na kwadraty 12,5 m (rośliny osobno), każdy z granicami: kwadrat poza zasięgiem,
   poza kadrem, z samymi za małymi obiektami albo z roślinami dalej niż zasięg trawy jest pomijany jednym testem. Wcześniej
   w każdej klatce sprawdzany był każdy obiekt wszystkich wczytanych komórek (dziesiątki tysięcy, głównie trawa); to samo

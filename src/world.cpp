@@ -4162,7 +4162,7 @@ void World::loadNpcs() {
           for(auto* x : {&e,&n.e}) {
             x->kind = tok;
             x->body = "G3_" + w + "_Body_01.fxa";
-            x->head.clear(); x->headAnim.clear(); x->hair.clear(); x->beard.clear(); x->headVariant.clear(); x->motion.clear();
+            x->head.clear(); x->headAnim.clear(); x->hair.clear(); x->beard.clear(); x->headVariant.clear(); x->motion.clear(); x->headFromPart = false; x->headSwitch = -1; x->bodySwitch = -1;
             }
           if(onLog && kindByName.insert(tok).second)
             onLog("creature by its name: " + e.name + " -> " + tok + " (G3_" + w + "_Body_01)");
@@ -4201,7 +4201,7 @@ void World::loadNpcs() {
           if(onLog && g3::lowerName(n.e.head)!=g3::lowerName(h))
             onLog("undead " + e.name + " (" + e.body + "): head " + (n.e.head.empty() ? std::string("none") : n.e.head) +
                   " -> " + (h.empty() ? std::string("none") : h));
-          n.e.head = h; n.e.headAnim.clear(); n.e.hair.clear(); n.e.beard.clear(); n.e.headVariant.clear();
+          n.e.head = h; n.e.headAnim.clear(); n.e.hair.clear(); n.e.beard.clear(); n.e.headVariant.clear(); n.e.headFromPart = false; n.e.headSwitch = -1;
           }
         if(!corpse && (whole || mummy || lb.find("_body_undeadpriest")!=std::string::npos)) {
           n.ally = n.militia = false;
@@ -4680,7 +4680,13 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
     const auto last = h.rfind('_');
     return last==std::string::npos ? std::string() : h.substr(last);
     };
-  if(!e.head.empty() && !headAnim.empty() && numberOf(headAnim)!=numberOf(e.head)) {
+  // (Fix 1059) the head read from its own part entity: its head, its facial head and its switch are those of the game,
+  // none of the guesses below (Fix 1014, the search by name, Fix 1026) apply
+  const bool fromPart = e.headFromPart;
+  if(fromPart && onLog && headNumberLogged.insert("part|"+g3::lowerName(e.head)+"|"+g3::lowerName(e.headAnim)+"|"+std::to_string(e.headSwitch)).second)
+    onLog("head part " + e.headVariant + ": ResourceFilePath " + e.head + ", FacialAnimFilePath " +
+          (e.headAnim.empty() ? std::string("-") : e.headAnim) + ", MaterialSwitch " + std::to_string(e.headSwitch) + " (Fix 1059)");
+  if(!fromPart && !e.head.empty() && !headAnim.empty() && numberOf(headAnim)!=numberOf(e.head)) {
     const std::string h = e.head.substr(0,e.head.size()-4);
     const auto last = h.rfind('_'), prev = last==std::string::npos ? std::string::npos : h.rfind('_',last-1);
     if(prev!=std::string::npos) {
@@ -4693,7 +4699,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
         }
       }
     }
-  if(!e.head.empty() && (headAnim.empty() || !vfs.exists(fileOf(headAnim)))) {
+  if(!fromPart && !e.head.empty() && (headAnim.empty() || !vfs.exists(fileOf(headAnim)))) {
     // not among the slots: by the name of the head, G3_Head_Fat_Myrtana_02 -> G3_Head_Fat_Animated_02,
     // G3_Head_Hero_Gorn_01 -> G3_Head_Hero_Gorn_Animated_01
     headAnim.clear();
@@ -4713,7 +4719,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   // head (group Babe) takes an animated head of that group when the game has one (G3_Head_Hero_Babe_Animated_01, with
   // its _LipSync.xmot: both are in the game's files); with none she keeps her own head (it does not move its mouth) - never
   // the animated head of another group
-  if(!e.head.empty() && !headAnim.empty() && g3::lowerName(e.head).find("_babe_")!=std::string::npos &&
+  if(!fromPart && !e.head.empty() && !headAnim.empty() && g3::lowerName(e.head).find("_babe_")!=std::string::npos &&
      g3::lowerName(headAnim).find("_babe_")==std::string::npos) {
     const std::string h = e.head.substr(0,e.head.size()-4);
     const auto last = h.rfind('_');
@@ -4794,6 +4800,24 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
         for(auto i:m.indices) ibo.push_back(base+i);
         }
       part.tex = actorTexture(m,meshes,part.cutoff,log);
+      // (Fix 1060) the body: the MaterialSwitch of its part entity picks among the pictures _S1.._Sn of each switch
+      // sampler (eCColorSrcSampler::SetSwitch, as for the head; SwitchRepeat of the sampler from its material)
+      if(!head && e.bodySwitch>0) {
+        uint32_t rep = 0;
+        if(!m.material.empty())
+          if(const auto md = vfs.read(g3::lowerName(m.material)+".xshmat"); !md.empty()) {
+            const auto mi = g3::loadMaterial(md);
+            if(auto it = mi.switchRepeat.find(g3::lowerName(m.texture)); it!=mi.switchRepeat.end()) rep = it->second;
+            }
+        const std::string alt = switchTexture(m.texture,e.bodySwitch,rep);
+        if(!alt.empty()) {
+          const auto* t = textureIfAny(alt);
+          if(t!=&white) part.tex = t;
+          if(onLog && bodySwitchLogged.insert(g3::lowerName(alt)).second && bodySwitchLogged.size()<=40)
+            onLog("body variant " + alt + " (MaterialSwitch " + std::to_string(e.bodySwitch) + " of " + e.body + ")" +
+                  (t!=&white ? "" : " NOT FOUND, " + m.texture + " kept") + " (Fix 1060)");
+          }
+        }
       if(eyes)
         part.cutoff = -1.f;          // the eyes: sharper mip levels (mesh.frag)
       if(ballPart.count>0) {
@@ -4827,7 +4851,11 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       // face, the mouth, the eyes - each by its own count and SwitchRepeat, as eCColorSrcSampler::SetSwitch
       int headSwitch = -1;
       g3::MaterialInfo headMat;
-      if(head && !e.headVariant.empty()) {
+      if(head && fromPart && e.headSwitch>=0) {
+        headSwitch = e.headSwitch;          // (Fix 1059) MaterialSwitch of the head part
+        if(!m.material.empty()) { const auto md = vfs.read(g3::lowerName(m.material)+".xshmat"); if(!md.empty()) headMat = g3::loadMaterial(md); }
+        }
+      else if(head && !e.headVariant.empty()) {
         const auto at = e.headVariant.rfind("_S");
         if(at!=std::string::npos && at+2<e.headVariant.size()) {
           int v = 0; bool num = true;

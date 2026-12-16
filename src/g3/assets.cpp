@@ -1069,6 +1069,40 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
       else if(begins(pn,"Head_") && pn.find("_S")!=std::string::npos)
         variants.push_back(pn);
       }
+    // (Fix 1059) the head is a body part of its own (eCVisualAnimationFactory::AddBodyPart, Engine.dll 0x1003a270):
+    // an entity Head_<type>_<nr>_S<k> whose eCVisualAnimation_PS names the head (ResourceFilePath), the same head with
+    // the bones of the face that the engine swaps in while it talks (FacialAnimFilePath: StartFacialAnimation
+    // 0x1003a780 / StopFacialAnimation 0x1003a8d0) and the variant of its pictures (MaterialSwitch). Read from there
+    // instead of guessing them from the names of the slots
+    if(parts) {
+      for(size_t k=i+1; k<nx; ++k) {
+        const bool headPart = begins(nameOf(ents[k].first),"Head_");
+        if(headPart && e.headFromPart)
+          continue;
+        const size_t k1 = k+1<ents.size() ? ents[k+1].first : end;
+        std::string res, facial;
+        int sw = -1;
+        scanPropertyBlocks(d,S,ents[k].first,k1,[&](size_t, const std::vector<Property>& props) {
+          std::string r, f; int w = -1;
+          for(const auto& pr:props) {
+            uint16_t id = 0;
+            if(pr.name=="ResourceFilePath" && pr.type=="bCAnimationResourceString" && pr.u16(id) && id<S.size()) r = S[id];
+            else if(pr.name=="FacialAnimFilePath" && pr.type=="bCAnimationResourceString" && pr.u16(id) && id<S.size()) f = S[id];
+            else if(pr.name=="MaterialSwitch" && pr.type=="int" && pr.size==4) { int32_t v = 0; std::memcpy(&v,pr.data,4); w = v; }
+            }
+          if(res.empty() && lower(r).rfind("g3_head_",0)==0) { res = r; facial = f; sw = w; }
+          // (Fix 1060) the body part: its MaterialSwitch picks the variant of the pictures of the clothes
+          if(lower(r).rfind("g3_hero_body_",0)==0 && e.bodySwitch<0) e.bodySwitch = w;
+          });
+        if(res.empty() || !headPart)
+          continue;
+        e.headFromPart = true;
+        e.head         = res;
+        e.headAnim     = facial;
+        e.headSwitch   = sw;
+        e.headVariant  = nameOf(ents[k].first);
+        }
+      }
     // its slots: right after the skeleton (G3_Hero_Skeleton.fxa) the head, the animated head, the body, the motion;
     // the files are named with a lower case ".fxa" (upper case: references of the templates)
     const size_t own = i+1<nx ? ents[i+1].first : s1;   // its own record, before the parts
@@ -1084,7 +1118,7 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
         const std::string& t = S[x];
         if(e.head.empty() && begins(t,"G3_Head_") && ends(t,".fxa") && t.find("Animated")==std::string::npos)
           e.head = t;
-        else if(e.headAnim.empty() && begins(t,"G3_Head_") && ends(t,".fxa") && t.find("Animated")!=std::string::npos)
+        else if(!e.headFromPart && e.headAnim.empty() && begins(t,"G3_Head_") && ends(t,".fxa") && t.find("Animated")!=std::string::npos)
           e.headAnim = t;
         else if(e.body.empty() && begins(t,"G3_Hero_Body_") && ends(t,".fxa"))
           e.body = t;
@@ -1092,13 +1126,14 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
           e.motion = t;
         }
       if(e.body.empty() || e.head.empty())
-        e.head.clear(), e.headAnim.clear(), e.body.clear(), e.motion.clear();
+        e.head.clear(), e.headAnim.clear(), e.body.clear(), e.motion.clear(), e.headFromPart = false;
       }
     auto creature = [&]() -> bool {
       // a creature: G3_Orc_Body_Warrior.fxa (with G3_Orc_Head_Head01.fxa), G3_Wolf_Body_01.fxa, G3_Lurker_Body_01.fxa
       // A character only (gCNPC_PS), its files after its animation block (eCVisualAnimation_PS): the indices of strings
       // are looked for in raw bytes, and the items of the world (chests, cups) gave false bodies otherwise
       NpcEntry c = e;
+      c.head.clear(); c.headAnim.clear(); c.headVariant.clear(); c.headFromPart = false; c.headSwitch = -1;
       std::string heroBody, heroHead;
       bool isNpc = false;
       size_t visAt = 0;
@@ -1185,7 +1220,7 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
       e.hair.clear();
       e.beard.clear();
       }
-    else {
+    else if(!e.headFromPart) {
       const std::string want = "Head_" + tok[0] + "_" + tok[2] + "_S";
       for(auto it=variants.rbegin(); it!=variants.rend(); ++it)
         if(it->rfind(want,0)==0) { e.headVariant = *it; break; }
