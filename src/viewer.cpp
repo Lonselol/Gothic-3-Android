@@ -14831,9 +14831,18 @@ void Viewer::paintTrade(Painter& p) {
   const float usable = std::max(0.f,W-2.f*margin-2.f*gap);
   const float detailW = usable*0.28f, sideW = (usable-detailW)*0.5f;
   const float traderX = margin, heroX = traderX+sideW+gap, detailX = heroX+sideW+gap;
-  panel(hud::tradeTrader,traderX,panelY,sideW,panelH);
-  panel(hud::tradeHero,heroX,panelY,sideW,panelH);
-  panel(hud::item,detailX,panelY,detailW,panelH);
+  // (Fix 1099) plain panels: a dark stone and the golden frame of the theme. The pictures of the PC window (tradeTrader,
+  // tradeHero, item) carry its own fields (the green bars of the title and of the offers, the boxes of the item view)
+  // in the places of the PC layout; stretched to this one they lay under the grids and the offers
+  auto plainPanel = [&](float x, float y, float width, float height) {
+    sprite(p,hud::stoneDark,x,y,width,height,Color(0.30f,0.24f,0.18f,0.97f));
+    p.setBrush(Brush(Color(0.f,0.f,0.f,0.35f)));
+    p.drawRect(int(x),int(y),int(width),int(height));
+    panel(hud::frameGold,x,y,width,height);
+    };
+  plainPanel(traderX,panelY,sideW,panelH);
+  plainPanel(heroX,panelY,sideW,panelH);
+  plainPanel(detailX,panelY,detailW,panelH);
   const float pad = std::max(14.f,sideW*0.05f);
   const Color ink(0.95f,0.90f,0.78f,1.f);
 
@@ -14865,8 +14874,9 @@ void Viewer::paintTrade(Painter& p) {
     constexpr int cols = 4;
     const float arrowW = std::max(30.f,width*0.08f);
     const float cellW = (width-arrowW-4.f)/float(cols);
-    const int rows = std::max(2,int(height/cellW));
-    const float cellH = height/float(rows);
+    // square places, as many rows as fit (the rest of the height stays below the grid, not between its rows)
+    const int rows = std::max(1,int(height/cellW));
+    const float cellH = cellW;
     const int count = int(list.size());
     const int maxScroll = std::max(0,(count+cols-1)/cols-rows);
     scroll = std::clamp(scroll,0,maxScroll);
@@ -14964,8 +14974,6 @@ void Viewer::paintTrade(Painter& p) {
 
   // the chosen thing
   const float dPad = detailW*0.08f, dL = detailX+dPad, dR = detailX+detailW-dPad;
-  p.setBrush(Brush(Color(0.05f,0.05f,0.04f,0.55f)));
-  p.drawRect(int(detailX+12.f*scale),int(panelY+12.f*scale),int(detailW-24.f*scale),int(panelH-24.f*scale));
   const auto* selectedItem = tradeSelected.empty() ? nullptr : world->itemByName(tradeSelected);
   int selectedTraderStock = 0;
   for(auto& g:goods) if(g.first==tradeSelected) selectedTraderStock += g.second;

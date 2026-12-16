@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1099: Okno handlu (po Fix 1097) bez grafik okien handlu z gry: te mają wbudowane pola układu z PC (zielone pasy
+  tytułu i ofert, ramki widoku przedmiotu), które rozciągnięte leżały pod siatkami i ofertami. Teraz trzy zwykłe panele
+  (ciemny kamień i złota ramka motywu). Kratki stoją ciasno (kwadratowe miejsca, tyle rzędów, ile się zmieści) zamiast
+  rozciągać rzędy na całą wysokość `[nasze]`.
+
 - Fix 1098: Księga zaklęć przy nienauczonym czarze pisze, kto go uczy i za ile: „Uczy” (posąg Innosa / Beliara z własną
   lekcją albo postacie, których `TeachSkills` w pliku świata mają ten czar, przy wspólnej lekcji bohatera) i „Opłata”
   (złoto kwestii nauki). Dane z rozmów gry (`TeachSkill` kwestii z warunkiem `Teach`); sam wiersz nasz. Czar daje tylko
