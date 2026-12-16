@@ -4658,6 +4658,7 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
 
 std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   dbg::step("update: building a person");
+  dbg::who(e.name.c_str());
   if(npcMotions.empty())
     return nullptr;
   const MotionSet* kindSet = nullptr;
@@ -4759,7 +4760,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   // head with the bones of the face (FacialAnimFilePath) only while it talks - StartFacialAnimation (0x1003a780) puts
   // it in for the facial animation, StopFacialAnimation (0x1003a8d0) puts the plain one back. Both are built into the
   // character; the parts of the one not shown are drawn with no triangles
-  const std::string plainFile = (animated && !e.head.empty() && fileOf(e.head)!=headFile && vfs.exists(fileOf(e.head))) ? fileOf(e.head) : std::string();
+  const std::string plainFile = (headSwap && animated && !e.head.empty() && fileOf(e.head)!=headFile && vfs.exists(fileOf(e.head))) ? fileOf(e.head) : std::string();
   for(const std::string& f:{fileOf(e.body),plainFile,headFile}) {
     if(f.empty())
       continue;
@@ -9665,6 +9666,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     dbg::step("update: people, pose (stage A)");
     const PoseJob& j = poseJobs[i];
     Npc& n = npcs[j.npc];
+    dbg::who(n.e.name.c_str());
     auto& c = *n.ch;
     if(c.prev>=0 && c.fade<1.f && size_t(c.prev)<c.bound.size())
       c.skeleton.pose(c.bound[size_t(c.cur)],c.tShown,&c.bound[size_t(c.prev)],c.tPrev,1.f-c.fade,c.mats);
@@ -9696,6 +9698,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     };
   auto stageC = [&](size_t i) {
     auto& c = *npcs[poseJobs[i].npc].ch;
+    dbg::who(npcs[poseJobs[i].npc].e.name.c_str());
     dbg::step(c.gpu ? "update: people, bones to the graphics card (stage C, Fix 1063)" : "update: people, skinning (stage C)");
     if(c.gpu) {
       // (Fix 1063) on the graphics card: only the matrices of the pose go up (3 rows a bone), not the vertices
@@ -9739,6 +9742,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(!j.needB) continue;
     Npc& n = npcs[j.npc];
     auto& c = *n.ch;
+    dbg::step("update: people, flinch / hit capsules / ragdoll (stage B, main thread)");
+    dbg::who(n.e.name.c_str());
     if(c.flinch.active()) applyFlinch(n,c,j.fightHeld ? 0.f : j.dt);
     if(n.fight==1) poseHitCapsules(n,c); else n.hitCaps.clear();
     if(n.deathRagdoll && (n.fight==5 || n.fight==6) && (c.rag.on || (n.deathHitKnown && !c.rag.tried)))

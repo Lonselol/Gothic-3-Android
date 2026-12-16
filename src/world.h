@@ -2158,6 +2158,7 @@ class World {
     const Tempest::RenderPipeline*  skinPso = nullptr;
     const Tempest::RenderPipeline*  shadowSkinPso = nullptr;
     bool                            gpuSkin = false;   // (set by the options: Viewer::applySettings)
+    bool                            headSwap = true;   // (Fix 1066) the two heads of Fix 1062 (off after a crash with the people)
     size_t                          gpuSkinned = 0, cpuSkinned = 0;   // people built each way (log)
     void setSkinPipelines(const Tempest::RenderPipeline* p, const Tempest::RenderPipeline* sh) { skinPso = p; shadowSkinPso = sh; }
     uint8_t instSlot = 0;

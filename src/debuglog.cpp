@@ -1,6 +1,7 @@
 #include "debuglog.h"
 
 const char* volatile dbg::crashStep = "-";
+const char* volatile dbg::crashWho  = "-";
 #include <atomic>
 
 #include <algorithm>

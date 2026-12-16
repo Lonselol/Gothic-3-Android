@@ -7,6 +7,12 @@
 #endif
 
 #include <csignal>
+#if defined(__unix__) || defined(__ANDROID__)
+#include <dlfcn.h>
+#include <unistd.h>
+#include <unwind.h>
+#include <sys/syscall.h>
+#endif
 #include <cstdio>
 #include <exception>
 #include <cstdlib>
@@ -45,12 +51,49 @@ void log(const A&... a) {
 
 // what the program was doing, written to the log when it crashes
 const char* step = "start";
+// (Fix 1066) <settings.ini>.crashed: the step of a crash, read at the next start
+char crashMark[1024] = {};
+
+#if defined(__unix__) || defined(__ANDROID__)
+// (Fix 1066) the calls on the stack of the crash: the library, the offset in it and the name of the function when the
+// library exports it (dladdr) - which function crashed, without a debugger
+struct CrashTrace { void* pc[32]; int n = 0; };
+_Unwind_Reason_Code crashTraceStep(_Unwind_Context* ctx, void* arg) {
+  auto* t = static_cast<CrashTrace*>(arg);
+  const uintptr_t pc = _Unwind_GetIP(ctx);
+  if(pc!=0 && t->n<32) t->pc[t->n++] = reinterpret_cast<void*>(pc);
+  return t->n<32 ? _URC_NO_REASON : _URC_END_OF_STACK;
+  }
+void writeCrashTrace(FILE* f) {
+  CrashTrace t;
+  _Unwind_Backtrace(crashTraceStep,&t);
+  std::fprintf(f,"CRASH: thread %ld (main %ld), %d calls:\n",long(syscall(SYS_gettid)),long(getpid()),t.n);
+  for(int i=0; i<t.n; ++i) {
+    Dl_info in = {};
+    if(dladdr(t.pc[i],&in)!=0 && in.dli_fname!=nullptr) {
+      const char* lib = std::strrchr(in.dli_fname,'/');
+      std::fprintf(f,"  #%02d %s+0x%lx %s+0x%lx\n",i,lib ? lib+1 : in.dli_fname,
+                   (unsigned long)(reinterpret_cast<uintptr_t>(t.pc[i])-reinterpret_cast<uintptr_t>(in.dli_fbase)),
+                   in.dli_sname ? in.dli_sname : "?",
+                   (unsigned long)(in.dli_saddr ? reinterpret_cast<uintptr_t>(t.pc[i])-reinterpret_cast<uintptr_t>(in.dli_saddr) : 0));
+      }
+    else
+      std::fprintf(f,"  #%02d %p\n",i,t.pc[i]);
+    }
+  }
+#endif
 
 void onCrash(int sig) {
   if(logFile!=nullptr) {
-    std::fprintf(logFile,"CRASH: signal %d during: %s, step: %s\n",sig,step,dbg::crashStep);
+    std::fprintf(logFile,"CRASH: signal %d during: %s, step: %s, person: %s\n",sig,step,dbg::crashStep,dbg::crashWho);
     std::fflush(logFile);
+#if defined(__unix__) || defined(__ANDROID__)
+    writeCrashTrace(logFile);
+    std::fflush(logFile);
+#endif
     }
+  if(crashMark[0]!=0)
+    if(FILE* f = std::fopen(crashMark,"w")) { std::fprintf(f,"%s\n",dbg::crashStep); std::fclose(f); }
   Log::e("crash: signal ",sig," during: ",step,", step: ",dbg::crashStep);
   std::signal(sig,SIG_DFL);
   std::raise(sig);
@@ -264,6 +307,24 @@ int main(int argc, char** argv) {
       settings = to;
       }
     viewer.setSettingsFile(settings.string());
+    // (Fix 1066) the last start crashed with the people (the steps "update: people ..."): this start without the two
+    // heads of Fix 1062 (the plain one and the one with the bones of the face) - the next start tries them again
+    const std::string mark = settings.string()+".crashed";
+    if(FILE* f = std::fopen(mark.c_str(),"r")) {
+      char line[256] = {};
+      if(std::fgets(line,sizeof(line),f)==nullptr) line[0] = 0;
+      std::fclose(f);
+      std::error_code ec;
+      fs::remove(mark,ec);
+      if(std::strstr(line,"people")!=nullptr && world) {
+        world->headSwap = false;
+        log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),
+            "' - this start without the head swap of Fix 1062 (Fix 1066)");
+        }
+      else
+        log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),"' (Fix 1066)");
+      }
+    std::snprintf(crashMark,sizeof(crashMark),"%s",mark.c_str());
   }
   took("window");
   viewer.setDataDir(data.string());

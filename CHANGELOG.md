@@ -13,6 +13,12 @@
 
 ## Historia
 
+- Fix 1066: Upadek przy starcie trwa także z animacją na procesorze (`skinned on the processor`, `step: update: people,
+  skinning (stage C)`), więc przyczyną nie jest karta graficzna; od działającej wersji (Fix 1061) jedyna zmiana w tej drodze to dwie
+  głowy z Fix 1062. (1) Linia upadku podaje stos wywołań (`CRASH: thread …, N calls:` i `#NN biblioteka+przesunięcie
+  funkcja+przesunięcie`, `dladdr`), wątek i ostatnią postać (`person: …`); etap B (kapsuły, ugięcie, ragdoll) ma własny wpis.
+  (2) Zabezpieczenie `[nasze]`: upadek zapisuje etap w `settings.ini.crashed`; gdy był przy postaciach, następny start buduje je bez
+  podwójnej głowy z Fix 1062 (log: `crash guard: … without the head swap of Fix 1062`), kolejny próbuje znowu.
 - Fix 1065: Upadek dalej (`step: update: people, bones to the graphics card (stage C, Fix 1063)`): macierze kości
   postaci liczonych na karcie graficznej były wysyłane do buforów z kilku wątków naraz, a aktualizacja bufora w Tempest może
   iść przez jego wspólną kolejkę kopiowania. Teraz wątki tylko wypełniają dane kości, a wysyłanie (kilka KB na postać) idzie

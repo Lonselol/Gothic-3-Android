@@ -18,6 +18,8 @@ namespace dbg {
 // (from the worker threads too: the last one written wins)
 extern const char* volatile crashStep;
 inline void step(const char* s) { crashStep = s; }
+extern const char* volatile crashWho;      // (Fix 1066) the person worked on last (its name)
+inline void who(const char* s) { crashWho = s; }
 
 // How much of the log goes to the file Gothic3-log.txt (setting "Logowanie"): 0 off (only a crash is written), 1 normal (the
 // lines of the scripts - Level::Debug: Script_Game.dll, the interpreter, the console - left out; errors always stay),
