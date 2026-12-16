@@ -737,6 +737,10 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   ani położyć na pasek.
 - **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 
+- **[zgad]** Fix 1095: księga zaklęć bez `Spell_template_*`, `Spell_teleport_*`, `Spell_transform_*` (nie porównane z PC);
+  ikony czarów bez `Texture` w szablonie stosu dobierane po podobnej nazwie obrazka.
+- **[nasze]** Fix 1093: okienko obecnych atrybutów przy nauce.
+
 ## Wydajność i grzanie (Fix 524–526, nasze)
 
 - **[nasze]** Odległości rysowania (Fix 1057, porównanie w `docs/plan_rysowania_swiata.md` pkt 8): gra – szczegółowe

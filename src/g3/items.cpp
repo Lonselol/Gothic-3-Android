@@ -33,7 +33,7 @@ std::string g3::itemTemplateName(std::string_view file, int useType) {
   return std::string(file);
   }
 
-bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& fileName, ItemTemplate& out) {
+bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& fileName, ItemTemplate& out, bool spellStack) {
   std::vector<std::string> S;
   size_t end = 0;
   if(!readStringTable(d,S,end))
@@ -174,7 +174,10 @@ bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& file
     if(!tag.empty() && v>0) out.reqAttribs.emplace_back(tag,v);
   if(!out.armor)
     out.body.clear();       // a body without protection: a person's body part, not an armour
-  if(!item || (out.mesh.empty() && out.body.empty()))
+  // (Fix 1095) the stack of a learned spell (_spells_<deity>_story_it_spell_<name>.tple): gCItem_PS without a model, a
+  // Texture or a GoldValue, its Spell the gCMagic_PS template - the item the spell book and the quick bar use
+  const bool stack = spellStack && !out.spell.empty();
+  if(!stack && (!item || (out.mesh.empty() && out.body.empty())))
     return false;
   out.name = itemTemplateName(fileName,out.useType);
   if(out.amount<=0)

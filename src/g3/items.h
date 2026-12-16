@@ -95,7 +95,8 @@ float templateFloatOr(const std::vector<uint8_t>& data, const char* name, float 
 // Projectile templates also use names such as _Weapons_Bows_World_Arrow.tple, without an It_ prefix.
 bool isAmmoTemplatePath(std::string_view lowerPath);
 std::string itemTemplateName(std::string_view file, int useType);
-bool loadItemTemplate(const std::vector<uint8_t>& data, const std::string& fileName, ItemTemplate& out);
+// spellStack: also a template with no model when it has a Spell (It_Spell_<name>: the stack of a learned spell, Fix 1095)
+bool loadItemTemplate(const std::vector<uint8_t>& data, const std::string& fileName, ItemTemplate& out, bool spellStack = false);
 
 // The texts of the game (Strings.pak, stringtable.ini: UTF-16, KEY=English;;Italian;;...;;Polish;;...)
 class StringTable {

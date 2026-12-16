@@ -2184,7 +2184,9 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
             if(g3::lowerName(g.first)!="it_gold" && g.second>0)
               list.push_back(g.first);   // (Fix 1091) as the grid: an offered stack stays in it
           const size_t k = size_t(a-kTradeTheirsAct);
-          if(k<list.size()) {
+          // (Fix 1094) the selected one tapped again: one piece into the offer (the PC: a click moves it to the field below)
+          if(k<list.size() && tradeSelected==list[k] && !tradeSelectedFromHero) { tradeAction(5415); }
+          else if(k<list.size()) {
             tradeSelected = list[k];
             tradeSelectedFromHero = false;
             const auto* item = world->itemByName(tradeSelected);
@@ -2197,7 +2199,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
           for(auto& n:tradeSellable())
             if(itemCount(n)>0) list.push_back(n);    // (Fix 1091) as the grid
           const size_t k = size_t(a-kTradeMineAct);
-          if(k<list.size()) {
+          if(k<list.size() && tradeSelected==list[k] && tradeSelectedFromHero) { tradeAction(5415); }
+          else if(k<list.size()) {
             tradeSelected = list[k];
             tradeSelectedFromHero = true;
             const auto* item = world->itemByName(tradeSelected);
@@ -3325,6 +3328,24 @@ void Viewer::menuAction(int a) {
       if(invPage>4) invPage = 0;
       if(invPage==3) docGamePage = docTab==4 ? 1 : 2;   // [zgad] the tab Maps is the page Map, the others the page Book
       }
+    else if(a==1318 && invPage==2 && !spellSelItem.empty()) {
+      // (Fix 1095) the spell chosen in the book on the first free quick slot, or off the bar
+      bool was = false;
+      for(auto& q:quick) if(g3::lowerName(q)==g3::lowerName(spellSelItem)) { q.clear(); was = true; }
+      if(!was) {
+        syncSpellStacks("spell book");
+        size_t k = inventory.size();
+        for(size_t j=0; j<inventory.size(); ++j) if(g3::lowerName(inventory[j].tmpl.name)==g3::lowerName(spellSelItem)) { k = j; break; }
+        if(k==inventory.size()) { toast = "Nie znasz tego zaklęcia"; toastUntil = Application::tickCount()+1500; }
+        else if(quickAssignOk(inventory[k])) {
+          bool put = false;
+          for(auto& q:quick) if(q.empty()) { q = inventory[k].tmpl.name; put = true; break; }
+          if(!put) { toast = "Pasek jest pełny"; toastUntil = Application::tickCount()+1500; }
+          if(world!=nullptr && world->onLog) world->onLog("spells: " + spellSelItem + (put ? " on the quick bar" : ": the bar is full") + " (spell book, Fix 1095)");
+          }
+        }
+      saveSettings();
+      }
     else if(a>=1500 && a<1510) { skillGroup = a-1500; skillSel = -1; }
     else if(a>=1510 && a<1520) { spellGroup = a-1510; spellSel = -1; }
     else if(a>=1600 && a<1800 && invPage==2 && spellSel==a-1600 && spellSel>=0 && !spellSelItem.empty() && world!=nullptr) {
@@ -3815,6 +3836,25 @@ std::string Viewer::skillIconKey(const std::string& name) {
     if(uiImage(key)==nullptr) { why = "icon " + key + " not in g3.igl"; key.clear(); }
     }
   if(key.empty() && uiImage("it_"+n)!=nullptr) key = "it_"+n;
+  // (Fix 1095) a spell whose picture in g3.igl has another name (healother -> it_spell_healothers): the plural, else a
+  // picture of a spell whose name holds this one or is held in it [zgad: the game takes the Texture of the stack's
+  // template, which these templates do not have]
+  if(key.empty() && n.rfind("spell_",0)==0) {
+    const std::string part = n.substr(6);
+    if(uiImage("it_spell_"+part+"s")!=nullptr) key = "it_spell_"+part+"s";
+    else
+      for(auto& [m,e]:uiImgs) {
+        if(m.rfind("it_spell_",0)!=0 || m.ends_with("_grey")) continue;
+        const std::string stem = m.substr(9);
+        if(stem.size()>=4 && part.size()>=4 && (stem.find(part)!=std::string::npos || part.find(stem)!=std::string::npos)) { key = m; why += ", taken " + m; break; }
+        }
+    if(key.empty() && world!=nullptr && world->onLog && !spellIconsListed) {
+      spellIconsListed = true;
+      std::string all;
+      for(auto& [m,e]:uiImgs) if(m.rfind("it_spell_",0)==0 && !m.ends_with("_grey")) all += " " + m;
+      world->onLog("skill icon: the spell pictures of g3.igl:" + all);
+      }
+    }
   skillIcons[n] = key;
   if(world!=nullptr && world->onLog && (!why.empty() || skillIcons.size()<=3)) {
     std::string near;
@@ -4179,7 +4219,7 @@ void Viewer::paintInventory(Painter& p) {
     static const std::vector<Group> spellGroups = {
       {"HL_Innos","Innos",{2},          0.0735f,0.256f,0.109f,0.1542f,3},
       {"HL_Adanos","Adanos",{0,3,-1},   0.0735f,0.256f,0.5527f,0.599f,3},
-      {"HL_Beliar","Beliar",{1},        0.550f,0.7336f,0.109f,0.1542f,3}};
+      {"HL_Beliar","Beliar",{1},        0.550f,0.7336f,0.109f,0.1542f,4}};
     const auto& groups = spells ? spellGroups : skillGroups;
     int& sel = spells ? spellSel : skillSel;
     // the place of the view on the page
@@ -4220,6 +4260,9 @@ void Viewer::paintInventory(Painter& p) {
       for(auto& t:world->skillList()) {
         const std::string l = g3::lowerName(t.name);
         if(!(spells ? l.rfind("spell_",0)==0 : l.rfind("perk_",0)==0) || !seen.insert(l).second) continue;
+        // (Fix 1095) not in the book: the templates of the designers (Spell_template_*), the teleports (the teleport
+        // stones are items of their own) and the transformations (their scrolls) [zgad: the PC book was not compared]
+        if(spells && (l.find("template")!=std::string::npos || l.rfind("spell_teleport_",0)==0 || l.rfind("spell_transform_",0)==0)) continue;
         // the book lists every spell stack of the hero's inventory, learned or not (InventoryAssureStartupItems gives them all
         // with learned false; the PC book shows all of them with their icons) - Fix 956; the rune is assigned/used only once learned
         all.push_back(&t);
@@ -4329,7 +4372,7 @@ void Viewer::paintInventory(Painter& p) {
       const auto& t = *flat[size_t(shown)];
       if(spells && shown==sel) spellSelItem = "It_"+t.name;
       const float dx0 = spells ? PX(0.552f) : PX(331), dx1 = spells ? PX(0.911f) : PX(590);
-      const float dy  = spells ? PY(0.504f) : PY(470);
+      const float dy  = spells ? PY(0.565f) : PY(470);
       const Color tc = spells ? ink : head, bc = spells ? ink : light;
       centred(fontTitle,spells ? 20 : 18,text("FO_It_"+t.name,t.name.c_str()),X(dx0),X(dx1),Y(dy),tc);
       std::string desc;
@@ -4356,10 +4399,20 @@ void Viewer::paintInventory(Painter& p) {
       const float lh = spells ? 0.0308f*bkh*vh : 17.f;
       const size_t maxLines = spells ? 5 : 5;
       for(size_t k=0; k<lines.size() && k<maxLines; ++k) put(fontItem,px,lines[k],X(dx0),Y(dy+lh*float(k+1)+4),bc);
-      const float ry0 = spells ? PY(0.740f) : PY(590)-17.f*float(rows.size()-1), rstep = spells ? 0.0283f*bkh*vh : 17.f;
+      const float ry0 = spells ? PY(0.775f) : PY(590)-17.f*float(rows.size()-1), rstep = spells ? 0.0283f*bkh*vh : 17.f;
       for(size_t k=0; k<rows.size(); ++k) {
         put(fontItem,px,rows[k].first,X(dx0),Y(ry0+rstep*float(k)),bc);
         right(fontItem,px,rows[k].second,X(dx1),Y(ry0+rstep*float(k)),bc);
+        }
+      // (Fix 1095) a learned spell chosen: on the quick bar / off it (OnPlayerAssignStackKey with the stack It_Spell_<name>)
+      if(spells && shown==sel && learned(t)) {
+        bool onBar = false;
+        for(auto& q:quick) if(g3::lowerName(q)==g3::lowerName("It_"+t.name)) onBar = true;
+        const std::string lb = onBar ? "Zdejmij z paska" : "Na pasek";
+        const float bw = (dx1-dx0)*0.55f, bh = 0.055f*bkh*vh, bx = dx0+(dx1-dx0-bw)*0.5f, by = PY(0.90f);
+        sprite(p,menuPressed==1318 ? hud::buttonDown : hud::button,X(bx),Y(by),bw*S,bh*S);
+        centred(fontItem,16,lb,X(bx),X(bx+bw),Y(by+bh*0.68f),Color(0.95f,0.90f,0.80f,1.f));
+        menuItems.push_back({X(bx),Y(by),bw*S,bh*S,1318});
         }
       }
     if(world!=nullptr && docLogged.insert(spells ? "page:spells" : "page:skills").second && world->onLog) {
@@ -5614,6 +5667,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
         if(const long n = world->npcByEntity(k.substr(9)); n>=0) world->setNpcImmortal(size_t(n),v!=0);
   if(const std::string added = startupSkills(); !added.empty() && world!=nullptr && world->onLog)
     world->onLog("loaded game: the start skills (InventoryAssureStartupItems, SetLearned) were missing, added:" + added);
+  syncSpellStacks("loaded game");
   // the hero's own protection is not saved (it does not change in the game): from his player memory again
   if(world!=nullptr) {
     static const char* protTag[6] = {"PROT_BLADE","PROT_IMPACT","PROT_MISSILE","PROT_FIRE","PROT_ICE","PROT_LIGHTNING"};
@@ -11226,6 +11280,29 @@ void Viewer::talkStart(const g3::Info* in) {
   }
 
 
+// Fix 1095: in the game a learned spell is the stack It_Spell_<name> of the hero's inventory, learned (the spell book
+// lists those stacks, OnPlayerAssignStackKey puts one on a quick slot when HasLearnedSpell, the quick slot casts it).
+// The port kept only the name (G3A_Skill_spell_<name>) and gave no stack, so a learned spell could be neither put on the
+// bar nor cast without a scroll. Each learned spell gets its stack (one, permanent)
+void Viewer::syncSpellStacks(const char* why) {
+  if(world==nullptr) return;
+  std::string added, missing;
+  for(const auto& k:talkState.known) {
+    const std::string l = g3::lowerName(k);
+    if(l.rfind("g3a_skill_spell_",0)!=0) continue;
+    const std::string item = "It_Spell_" + l.substr(16);
+    bool inBag = false;     // (not itemCount: it counts a learned spell as one without the stack)
+    for(auto& e:inventory) if(g3::lowerName(e.tmpl.name)==g3::lowerName(item)) { inBag = true; break; }
+    if(inBag) continue;
+    if(world->findItemTemplate(item)==nullptr) { missing += " " + item; continue; }
+    giveItem(item,1);
+    added += " " + item;
+    }
+  if(world->onLog && (!added.empty() || !missing.empty()))
+    world->onLog(std::string("spells: ") + why + ": the stacks of the learned spells" + (added.empty() ? std::string() : " given:" + added) +
+                 (missing.empty() ? std::string() : "; no template:" + missing) + " (Fix 1095)");
+  }
+
 int* Viewer::attribByTag(const std::string& tag) {
   const std::string t = g3::lowerName(tag);
   if(t=="str") return &attr.str;
@@ -11448,6 +11525,7 @@ bool Viewer::teach(const g3::Info& in) {
   talkState.known.insert("G3A_Learned_"+in.teachSkill);
   talkState.known.insert("G3A_Skill_"+g3::lowerName(sk->name));
   for(auto& g:sk->guids) talkState.known.insert("G3A_Learned_"+g);
+  if(g3::lowerName(sk->name).rfind("spell_",0)==0) syncSpellStacks("learned");
   // "GO_Learned" + FO_It_<name> (OnEndInfo)
   toast = text("GO_Learned","Nauczono się:") + " " + text("FO_It_"+sk->name,sk->name.c_str()) + "  " + lpLeft();
   toastUntil = Application::tickCount()+3500;
@@ -12605,6 +12683,41 @@ void Viewer::paintDialog(Painter& p) {
     put(fontItem,19,s,X(lx),Y(y+rowH*0.70f),down ? goldC : light);
     menuItems.push_back({X(lx-6),Y(y),(lw+12)*S,rowH*S,action});
     }
+  // (Fix 1093) a teacher's lessons of attributes: what the hero has of each now, and his learning points, on the left
+  // above the choices [nasze: the PC shows them in the character view, which is not open during a talk]
+  {
+    std::vector<std::pair<std::string,std::string>> have;
+    std::set<std::string> seen;
+    for(auto* in:talk.choices) {
+      if(in==nullptr || in->cond!=16 || in->teachAttrib.empty()) continue;
+      const std::string t = g3::lowerName(in->teachAttrib);
+      if(!seen.insert(t).second) continue;
+      std::string up = t; for(auto& c:up) c = char(std::toupper(static_cast<unsigned char>(c)));
+      std::string v;
+      if(const int* a = attribByTag(t)) v = std::to_string(*a);
+      else if(t=="hp") v = std::to_string(int(stats.hpMax));
+      else if(t=="mp") v = std::to_string(int(stats.manaMax));
+      else if(t=="sp") v = std::to_string(int(stats.staMax));
+      else continue;
+      have.push_back({text("ATTRIB_"+up,in->teachAttrib.c_str()),v});
+      }
+    if(!have.empty()) {
+      have.push_back({text("GO_LearningPoints","Punkty nauki"),std::to_string(attr.lp)});
+      fontItem.setPixelSize(18*S*fe);
+      float wl = 0;
+      for(auto& [l,v]:have) wl = std::max(wl,textW(fontItem,l+":  "+v));
+      const float rh = 26.f*S*fe, bw = wl+28.f*S, bh = rh*float(have.size())+16.f*S;
+      const float bx = X(22), by = Y(534)-bh-8.f*S;
+      sprite(p,hud::stoneDark,bx,by,bw,bh,Color(0.10f,0.14f,0.13f,0.92f));
+      sprite(p,hud::frameThin,bx,by,bw,bh,Color(0.80f,0.66f,0.42f,1.f));
+      for(size_t i=0; i<have.size(); ++i) {
+        const float yy = by+8.f*S+rh*(float(i)+0.75f);
+        put(fontItem,18,have[i].first+":",bx+14.f*S,yy,light);
+        fontItem.setPixelSize(18*S*fe);
+        put(fontItem,18,have[i].second,bx+bw-14.f*S-textW(fontItem,have[i].second),yy,goldC);
+        }
+      }
+  }
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     fontItem.setPixelSize(17*S*fe);
     put(fontItem,17,toast,W*0.5f-textW(fontItem,toast)*0.5f,Y(534)-30.f*S*fe,goldC);
@@ -14678,8 +14791,11 @@ void Viewer::paintTrade(Painter& p) {
   const float pad = std::max(14.f,sideW*0.045f);
   centred(fontTitle,25,talk.title.empty() ? std::string("Kupiec") : talk.title,
           traderX+pad,traderX+sideW-pad,panelY+panelH*0.105f,head);
-  put(fontTitle,22,"Złoto: "+thousands(itemCount("It_Gold"))+"   Wszystko ("+
+  put(fontTitle,22,"Twoje złoto: "+thousands(itemCount("It_Gold")-tradeGold)+"   Wszystko ("+
       std::to_string(inventoryTotal)+")",heroX+pad,panelY+panelH*0.085f,head);
+  // (Fix 1094) the gold of both at the top, the fields of the offers at the bottom (as the PC window)
+  centred(fontItem,19,"Złoto kupca: "+(traderGold>=0 ? thousands(traderGold) : std::string("-")),
+          traderX+pad,traderX+sideW-pad,panelY+panelH*0.165f,goldC);
 
   static const HudSprite* tabIcon[5] = {&hud::tabWeapons,&hud::tabArmor,&hud::tabMagic,&hud::tabAlchemy,&hud::tabMisc};
   const float tabY = panelY+panelH*0.135f, tabH = panelH*0.075f, tabW = (sideW-pad*2.f)/5.f;
@@ -14748,13 +14864,30 @@ void Viewer::paintTrade(Painter& p) {
   const float gridY = panelY+panelH*0.235f, gridBottom = panelY+panelH*0.855f;
   grid(traderX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,theirs,tradeScroll[0],kTradeTheirsAct,5401,0);
   grid(heroX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,mine,tradeScroll[1],kTradeMineAct,5403,1);
-  const float goldY = panelY+panelH*0.90f;
-  put(fontItem,18,"Złoto kupca",traderX+pad,goldY,head);
-  centred(fontItem,18,traderGold>=0 ? thousands(traderGold) : "-",
-          traderX+sideW*0.65f,traderX+sideW-pad,goldY,goldC);
-  put(fontItem,18,"Twoje złoto",heroX+pad,goldY,head);
-  centred(fontItem,18,thousands(itemCount("It_Gold")-tradeGold),
-          heroX+sideW*0.65f,heroX+sideW-pad,goldY,goldC);
+  // (Fix 1094) the offers: what the hero buys (under the trader) and what he sells (under him), in the green fields
+  // of the panels; a tap on one takes a piece of it back (5300+ / 5350+)
+  {
+    const float goldY = panelY+panelH*0.895f;
+    put(fontItem,17,"Kupujesz",traderX+pad,goldY,head);
+    put(fontItem,17,"Sprzedajesz"+(tradeGold>0 ? "  (+" + thousands(tradeGold) + " złota)" : std::string()),heroX+pad,goldY,head);
+    const float fy = panelY+panelH*0.912f, fh = panelH*0.058f;
+    for(int side=0; side<2; ++side) {
+      const float fx = (side==0 ? traderX : heroX)+pad, fw = sideW-2.f*pad;
+      const float cs = fh*0.92f;
+      const auto& v = tradeOffer[side];
+      const int fit = std::max(1,int(fw/(cs+4.f)));
+      for(size_t k=0; k<v.size() && int(k)<fit && k<50; ++k) {
+        const float cx = fx+float(k)*(cs+4.f), cy = fy+(fh-cs)*0.5f;
+        sprite(p,hud::stoneDark,cx,cy,cs,cs,Color(0.40f,0.38f,0.34f,1.f));
+        sprite(p,hud::frameGold,cx,cy,cs,cs,Color(0.76f,0.72f,0.67f,0.92f));
+        if(const auto* it = world->itemByName(v[k].first)) thumb(it->mesh,cx+cs*0.1f,cy+cs*0.1f,cs*0.8f);
+        put(fontSmall,12,std::to_string(v[k].second),cx+cs*0.6f,cy+cs*0.92f,light);
+        menuItems.push_back({cx,cy,cs,cs,(side==0 ? 5300 : 5350)+int(k)});
+        }
+      if(v.empty())
+        put(fontSmall,13,"stuknij wybrany przedmiot drugi raz",fx+4.f,fy+fh*0.62f,dim);
+      }
+  }
 
   const float detailPad = detailW*0.07f, detailRight = detailX+detailW-detailPad;
   const auto* selectedItem = tradeSelected.empty() ? nullptr : world->itemByName(tradeSelected);
@@ -14849,11 +14982,10 @@ void Viewer::paintTrade(Painter& p) {
   button(buttonX+buttonW+buttonGap,row1,buttonW,"SPRZEDAJ",5452,canSell);
   button(buttonX,row2,buttonW,"KUP WSZYSTKO",5451,canBuyAll);
   button(buttonX+buttonW+buttonGap,row2,buttonW,"SPRZEDAJ WSZ.",5453,canSellAll);
-  button(buttonX,row3,buttonW,"DO WYMIANY",5415,canOffer);
-  button(buttonX+buttonW+buttonGap,row3,buttonW,"Z WYMIANY",5416,canUnoffer);
-  button(buttonX,row4,buttonW,"DOŁÓŻ ZŁOTO",5410,canAddGold);
-  button(buttonX+buttonW+buttonGap,row4,buttonW,"HANDLUJ",5411,canDeal);
-  button(buttonX,row5,2.f*buttonW+buttonGap,"WYJDŹ",5400,true);
+  (void)canOffer; (void)canUnoffer; (void)row5;
+  button(buttonX,row3,buttonW,"DOŁÓŻ ZŁOTO",5410,canAddGold);
+  button(buttonX+buttonW+buttonGap,row3,buttonW,"HANDLUJ",5411,canDeal);
+  button(buttonX,row4,2.f*buttonW+buttonGap,"WYJDŹ",5400,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
     centred(fontItem,17,toast,detailX+detailPad,detailRight,panelY+panelH*0.555f,goldC);
   }

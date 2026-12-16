@@ -13,6 +13,17 @@
 
 ## Historia
 
+- Fix 1095: Nauczone zaklęcie to w grze stos `It_Spell_<nazwa>` w ekwipunku bohatera (szablon bez modelu, z `Spell`). Port
+  trzymał tylko nazwę, więc nauczonego czaru nie dało się dać na pasek ani rzucić. Teraz każdy nauczony czar dostaje
+  swój stos (przy nauce i przy wczytaniu zapisu), w księdze jest przycisk „Na pasek” / „Zdejmij z paska”, a drugie
+  stuknięcie rzuca czar. Z księgi zniknęły szablony projektantów, teleporty i przemiany [zgad]; strona Beliara ma 4
+  rzędy. Brakujące ikony: liczba mnoga albo podobna nazwa obrazka z `g3.igl` [zgad]. Log: `spells: … (Fix 1095)`,
+  `item template It_Spell_…: the stack of a learned spell`, `skill icon: the spell pictures of g3.igl: …`.
+- Fix 1094: Handel: złoto kupca pod jego nazwą, złoto bohatera u góry jego panelu; w zielonych polach na dole oferty
+  „Kupujesz” / „Sprzedajesz” (stuknięcie zabiera sztukę z oferty). Przyciski „Do wymiany” / „Z wymiany” usunięte –
+  drugie stuknięcie wybranego przedmiotu dodaje go do oferty.
+- Fix 1093: Przy nauce atrybutów po lewej nad wyborami okienko z obecną wartością uczonych atrybutów (np. prastara
+  wiedza) i punktami nauki [nasze].
 - Fix 1092: W cenach nauki (`(1 PN, 50 złota)`), pod przyciskiem ekwipunku i przy zapisach złoto zapisane słowem
   „złota” zamiast skrótu „zł”.
 - Fix 1091: Okno handlu ma wymianę jak na PC: „Do wymiany” / „Z wymiany” (wybrany przedmiot po jednej sztuce do oferty

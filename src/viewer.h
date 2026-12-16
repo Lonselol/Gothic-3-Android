@@ -334,6 +334,7 @@ class Viewer final : public Tempest::Window {
     uint64_t                 svmQueueAt = 0;
     std::string              teachPrice(const g3::Info& in) const;     // " (5 PN)" for the choice
     int*                     attribByTag(const std::string& tag);
+    void                     syncSpellStacks(const char* why);   // Fix 1095: It_Spell_<name> of every learned spell in the bag
     // the functions of the game's scripts by name (gamescript.h): the dialogues, the console and the AI call them
     GameScript               script;
     void                     bindScript();
@@ -571,6 +572,7 @@ class Viewer final : public Tempest::Window {
     std::unordered_map<std::string,const g3::ItemTemplate*> itemTmplCache;
     std::unordered_map<std::string,std::string> skillIcons;
     int                      skillIconsMissLogged = 0;
+    bool                     spellIconsListed = false;   // Fix 1095
     const void*              itemTmplWorld = nullptr;
     const g3::ItemTemplate*  itemTemplateCached(const std::string& name);
     std::string              skillIconKey(const std::string& name);
