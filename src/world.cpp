@@ -3471,6 +3471,9 @@ void World::startChestAnim(Cell& c, const Cell::Chest& chest, const g3::PlacedOb
     for(int n:ch->bound.back().node) if(n>=0) ++matched;
     }
   const auto& still = c.instances[chest.inst];
+  ch->partCount.resize(parts.size());
+  for(size_t i=0; i<parts.size(); ++i) ch->partCount[i] = parts[i].count;
+  for(auto i:ch->animHeadParts) parts[i].count = 0;     // (Fix 1062) not talking yet: the plain head shown
   for(auto& fr:ch->frames) {
     fr = std::make_unique<GpuMesh>();
     fr->parts  = parts;
@@ -4750,9 +4753,19 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
     if(!sk.empty())
       ch->skeleton.addNodes(g3::loadActorNodes(sk));
     }
-  for(const std::string& f:{fileOf(e.body),headFile}) {
+  // (Fix 1062) as eCVisualAnimationFactory (Engine.dll): the plain head of the part (ResourceFilePath) is drawn, the
+  // head with the bones of the face (FacialAnimFilePath) only while it talks - StartFacialAnimation (0x1003a780) puts
+  // it in for the facial animation, StopFacialAnimation (0x1003a8d0) puts the plain one back. Both are built into the
+  // character; the parts of the one not shown are drawn with no triangles
+  const std::string plainFile = (animated && !e.head.empty() && fileOf(e.head)!=headFile && vfs.exists(fileOf(e.head))) ? fileOf(e.head) : std::string();
+  for(const std::string& f:{fileOf(e.body),plainFile,headFile}) {
     if(f.empty())
       continue;
+    const size_t partsBefore = parts.size();
+    struct MarkParts {
+      std::vector<Part>& parts; size_t from; std::vector<uint32_t>* to;
+      ~MarkParts() { if(to) for(size_t i=from; i<parts.size(); ++i) to->push_back(uint32_t(i)); }
+      } markParts{parts,partsBefore,!plainFile.empty() ? (f==plainFile ? &ch->plainHeadParts : f==headFile ? &ch->animHeadParts : nullptr) : nullptr};
     auto data = vfs.read(f);
     if(data.empty()) { log += f + " missing; "; continue; }
     auto meshes = g3::loadActor(data);
@@ -4964,6 +4977,9 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   for(const std::string& part:{e.hair,e.beard})
     if(!part.empty())
       addHeadPart(*ch,part,headBone,vbo,ibo,parts,log);
+  if(!plainFile.empty() && onLog && headNumberLogged.insert("swap|"+g3::lowerName(plainFile)+"|"+g3::lowerName(headFile)).second)
+    onLog("head swap: " + plainFile + " drawn (" + std::to_string(ch->plainHeadParts.size()) + " parts), " + headFile +
+          " only while talking (" + std::to_string(ch->animHeadParts.size()) + " parts) - StartFacialAnimation / StopFacialAnimation (Fix 1062)");
   ch->bind = vbo;
   for(auto& m:*ch->motions)
     ch->bound.push_back(ch->skeleton.bind(*m));
@@ -9652,6 +9668,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // people go side by side. The log: pose_skin 3.5 ms on 4 threads - the copies were the most of it, on this thread
     auto& fr = c.frames[frame%c.frames.size()];
     fr->vbo.update(c.out);
+    c.showFace(*fr);
     };
   const auto poseStart = std::chrono::steady_clock::now();
   // (Fix 1046) one pass on the pool for most: A and C at once for those that need nothing of stage B (no flinch, not

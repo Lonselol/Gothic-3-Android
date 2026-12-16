@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1062: Zniekształcone twarze (podwójne usta, grymas, złe oczy): port rysował zawsze głowę z kośćmi twarzy
+  (`…_Animated_…`), więc kości twarzy szły za zwykłymi ruchami ciała. Gra rysuje zwykłą głowę (`ResourceFilePath`), a głowę
+  z kośćmi twarzy wstawia tylko na czas mówienia (`eCVisualAnimationFactory::StartFacialAnimation` 0x1003a780,
+  `StopFacialAnimation` 0x1003a8d0). Teraz postać ma obie głowy; poza kwestią widać zwykłą, w czasie kwestii –
+  animowaną z ruchem ust. Ślad w logu: `head swap: … drawn, … only while talking (Fix 1062)`.
 - Fix 1061: Diagnostyka twarzy (log z Ardei: twarze 64×64 przy niskiej jakości tekstur, Hamlar bez części głowy):
   `head material … (mesh picture …): diffuse …, normal …, pictures: … (Fix 1061)` – wszystkie obrazki materiału głowy, raz;
   `head part of <imię> not found (…): its parts […]` – postać bez części `Head_…`, z listą jej części; linia

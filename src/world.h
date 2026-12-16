@@ -1285,6 +1285,15 @@ class World {
       float                                 paradeUpperW = 0;
       std::vector<char>                     upperMask;            // the nodes of the upper body
       int                                   paradeWalkLogged = 0;
+      // (Fix 1062) the plain head (drawn) and the head with the bones of the face (only while it talks): their parts,
+      // and the triangle counts of all parts (a hidden part is drawn with none)
+      std::vector<uint32_t>                 plainHeadParts, animHeadParts;
+      std::vector<uint32_t>                 partCount;
+      void showFace(GpuMesh& fr) const {
+        if(animHeadParts.empty()) return;
+        for(auto i:plainHeadParts) if(i<fr.parts.size()) fr.parts[i].count = speaking ? 0 : partCount[i];
+        for(auto i:animHeadParts)  if(i<fr.parts.size()) fr.parts[i].count = speaking ? partCount[i] : 0;
+        }
       };
     struct Npc {
       g3::NpcEntry                          e;
