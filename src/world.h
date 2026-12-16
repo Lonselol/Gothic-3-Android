@@ -216,6 +216,8 @@ class World {
     // ReqAttrib*), looked for once in the templates
     bool           npcTradesFromStart(size_t i) const { return i<npcs.size() && npcs[i].e.trade; }
     bool           teacher(size_t i, bool& enabled, std::vector<std::string>& attribs, std::vector<std::string>& skills) const;
+    // (Fix 1098) the people whose own TeachSkills (of their entity in the world file) hold one of these GUIDs
+    std::vector<size_t> teachersOf(const std::vector<std::string>& guids) const;
     bool           shrineTeacher(const std::string& owner, std::vector<std::string>& attribs, std::vector<std::string>& skills) const;
     const g3::SkillTemplate* skillByGuid(const std::string& guid) const;
     const g3::SkillTemplate* skillByName(const std::string& name) const;

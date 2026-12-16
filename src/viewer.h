@@ -502,6 +502,7 @@ class Viewer final : public Tempest::Window {
     // (Fix 1078) a body to search: its window waits for the weapon put away (stage 0) and the kneeling down (stage 1)
     struct BodyPending { size_t npc = 0; uint64_t at = 0; int stage = -1; uint32_t grab = 0; };
     BodyPending              bodyPending;
+    std::map<std::string,std::pair<std::string,int>> spellTeachers;   // (Fix 1098) spell -> who teaches it, the gold
     uint64_t                 chestPending = 0;  // a chest opened: when (its window waits for the kneeling and the lid)
     std::map<std::string,uint64_t> guardTalkAt;   // guard/info: when it last began the talk itself (20 s apart)
     void                     storyUpdate();      // Ardea after the battle: the friends come to speak; leading

@@ -13,6 +13,18 @@
 
 ## Historia
 
+- Fix 1098: Księga zaklęć przy nienauczonym czarze pisze, kto go uczy i za ile: „Uczy” (posąg Innosa / Beliara z własną
+  lekcją albo postacie, których `TeachSkills` w pliku świata mają ten czar, przy wspólnej lekcji bohatera) i „Opłata”
+  (złoto kwestii nauki). Dane z rozmów gry (`TeachSkill` kwestii z warunkiem `Teach`); sam wiersz nasz. Czar daje tylko
+  nauczyciel (`LearnSpell`), prastara wiedza go nie odblokowuje. Log: `spell book: Spell_X taught by …, N gold (Fix 1098)`.
+- Fix 1097: Nowy układ okna handlu `[nasze]` (wyglądu okna gry z `g3.gui.res` nie odczytano): po lewej towary kupca,
+  w środku rzeczy bohatera z kategoriami, po prawej wybrany przedmiot na ciemnym tle. Każda kratka ma pod obrazkiem cenę,
+  w rogu liczbę, „+N” gdy N sztuk jest w ofercie; siatka 4 kolumny (większe kratki) z paskiem przewijania. Przyciski
+  według strony wybranego przedmiotu („KUP 1” / „KUP WSZYSTKO” albo „SPRZEDAJ 1” / „SPRZEDAJ WSZ.”), jawne
+  „DO OFERTY” / „Z OFERTY” (drugie stuknięcie działa dalej), bilans ofert z różnicą („Brakuje ci N”), „DOŁÓŻ ZŁOTO”,
+  „HANDLUJ”, „WYCZYŚĆ”, „WYJDŹ”. Pod siatkami oferty „Kupujesz” / „Sprzedajesz” z ich wartością. Bez wybranego
+  przedmiotu: krótka instrukcja. Złoto kupca i bohatera pod nazwami paneli (wcześniej napis bohatera nachodził na pasek).
+
 - Fix 1096: Handel jak na PC: po obu stronach dowolne towary, „Dołóż złoto” wyrównuje różnicę złotem tej strony, której
   oferta jest mniej warta (bohatera albo kupca), i dopiero przy równych ofertach „Handluj” jest dostępny. Zmiana oferty
   zeruje dołożone złoto. W księdze przy nienauczonym czarze wiersz „Nauka u nauczyciela: N PN” (`LearnPoints` szablonu

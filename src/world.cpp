@@ -2670,6 +2670,14 @@ bool World::teacher(size_t i, bool& enabled, std::vector<std::string>& attribs, 
   return enabled || !attribs.empty() || !skills.empty();
   }
 
+std::vector<size_t> World::teachersOf(const std::vector<std::string>& guids) const {
+  std::vector<size_t> out;
+  for(size_t i=0; i<npcs.size(); ++i)
+    for(auto& g:npcs[i].e.teachSkills)
+      if(std::find(guids.begin(),guids.end(),g)!=guids.end()) { out.push_back(i); break; }
+  return out;
+  }
+
 bool World::shrineTeacher(const std::string& owner, std::vector<std::string>& attribs, std::vector<std::string>& skills) const {
   const std::string suffix = g3::lowerName(owner) + ".tple";
   for(const auto& f:vfs.find(suffix)) {

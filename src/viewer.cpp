@@ -4386,6 +4386,40 @@ void Viewer::paintInventory(Painter& p) {
       // (Fix 1096) a spell not learned yet: the cost of its lesson at a teacher (gCMagic_PS LearnPoints; LearnSpell of the
       // teacher's TeachSkill - the attribute alone does not teach it) [nasze: the row]
       if(spells && !learned(t) && t.learnPoints>0) rows.push_back({"Nauka u nauczyciela",std::to_string(t.learnPoints) + " " + text("G3A_LP","PN")});
+      // (Fix 1098) who teaches it: the lessons of the talks (TeachSkill of an info of condition Teach) - a statue of a
+      // god with its own lesson, or the shared lesson of the hero with the people whose TeachSkills hold it - and the
+      // gold of the lesson (the gold of the info). Made once per spell; the log names them all [nasze: the row]
+      if(spells && !learned(t)) {
+        auto tc = spellTeachers.find(t.name);
+        if(tc==spellTeachers.end()) {
+          std::vector<std::string> guids = t.guids;
+          std::vector<std::string> who;
+          int goldMin = -1;
+          bool shared = false;
+          for(const auto& in:world->dialogs().all()) {
+            if(in.cond!=16 || in.teachSkill.empty() || std::find(guids.begin(),guids.end(),in.teachSkill)==guids.end()) continue;
+            if(goldMin<0 || in.gold<goldMin) goldMin = in.gold;
+            const std::string lo = g3::lowerName(in.owner);
+            if(lo=="pc_hero") { shared = true; continue; }
+            const std::string name = lo.find("innos")!=std::string::npos ? "Posąg Innosa" :
+                                     lo.find("beliar")!=std::string::npos ? "Posąg Beliara" : in.owner;
+            if(std::find(who.begin(),who.end(),name)==who.end()) who.push_back(name);
+            }
+          if(shared)
+            for(size_t i:world->teachersOf(guids)) {
+              const std::string n = world->npcTitle(i);
+              if(!n.empty() && std::find(who.begin(),who.end(),n)==who.end()) who.push_back(n);
+              }
+          std::string list;
+          for(size_t k=0; k<who.size(); ++k) list += (k ? ", " : "") + who[k];
+          if(world->onLog) world->onLog("spell book: " + t.name + " taught by " + (list.empty() ? std::string("nobody found") : list) +
+                                        (goldMin>0 ? ", " + std::to_string(goldMin) + " gold" : std::string()) + " (Fix 1098)");
+          if(who.size()>2) list = who[0] + ", " + who[1] + " i in.";
+          tc = spellTeachers.emplace(t.name,std::make_pair(list,goldMin)).first;
+          }
+        if(tc->second.second>0) rows.push_back({"Opłata",thousands(tc->second.second) + " złota"});
+        if(!tc->second.first.empty()) rows.push_back({"Uczy",tc->second.first});
+        }
       const float px = spells ? 15.f : 14.f;
       fontItem.setPixelSize(px*S);
       std::vector<std::string> lines;
@@ -14789,221 +14823,252 @@ void Viewer::paintTrade(Painter& p) {
     }
   for(auto& n:tradeSellable()) { const int c = itemCount(n)-offered(1,n); if(itemCount(n)>0) mine.emplace_back(n,c); }
 
-  const float margin = std::max(12.f,W*0.018f), gap = std::max(8.f,W*0.012f);
-  const float panelY = H*0.035f, panelH = H*0.93f;
+  // (Fix 1097, ours) the layout of the window: the trader's goods, the hero's things, the chosen thing with what can be
+  // done with it. Each cell with its price, the buttons by the side of the thing chosen, the offers with their sums.
+  // The look of the PC window (g3.gui.res, IDD_VIEW_TRADE) is not read: the frames and stones of the port's HUD
+  const float margin = std::max(10.f,W*0.012f), gap = std::max(6.f,W*0.008f);
+  const float panelY = H*0.025f, panelH = H*0.95f;
   const float usable = std::max(0.f,W-2.f*margin-2.f*gap);
-  const float detailW = usable*0.30f, sideW = (usable-detailW)*0.5f;
+  const float detailW = usable*0.28f, sideW = (usable-detailW)*0.5f;
   const float traderX = margin, heroX = traderX+sideW+gap, detailX = heroX+sideW+gap;
   panel(hud::tradeTrader,traderX,panelY,sideW,panelH);
   panel(hud::tradeHero,heroX,panelY,sideW,panelH);
   panel(hud::item,detailX,panelY,detailW,panelH);
-  const float detailFrame = std::max(12.f,14.f*scale);
-  p.setBrush(Brush(Color(0.79f,0.70f,0.51f,0.97f)));
-  p.drawRect(int(detailX+detailFrame),int(panelY+detailFrame),
-             int(std::max(0.f,detailW-2.f*detailFrame)),int(std::max(0.f,panelH-2.f*detailFrame)));
+  const float pad = std::max(14.f,sideW*0.05f);
+  const Color ink(0.95f,0.90f,0.78f,1.f);
 
-  const float pad = std::max(14.f,sideW*0.045f);
-  centred(fontTitle,25,talk.title.empty() ? std::string("Kupiec") : talk.title,
-          traderX+pad,traderX+sideW-pad,panelY+panelH*0.105f,head);
-  put(fontTitle,22,"Twoje złoto: "+thousands(itemCount("It_Gold")-tradeGold)+"   Wszystko ("+
-      std::to_string(inventoryTotal)+")",heroX+pad,panelY+panelH*0.085f,head);
-  // (Fix 1094) the gold of both at the top, the fields of the offers at the bottom (as the PC window)
-  centred(fontItem,19,"Złoto kupca: "+(traderGold>=0 ? thousands(traderGold) : std::string("-")),
-          traderX+pad,traderX+sideW-pad,panelY+panelH*0.165f,goldC);
+  // the heads: name and gold of each side
+  const int heroGold = itemCount("It_Gold")-tradeGold;
+  centred(fontTitle,26,talk.title.empty() ? std::string("Kupiec") : talk.title,traderX+pad,traderX+sideW-pad,panelY+panelH*0.075f,head);
+  centred(fontItem,19,"Złoto: "+(traderGold>=0 ? thousands(traderGold) : std::string("-")),traderX+pad,traderX+sideW-pad,
+          panelY+panelH*0.125f,goldC);
+  centred(fontTitle,26,"Twoje rzeczy",heroX+pad,heroX+sideW-pad,panelY+panelH*0.075f,head);
+  centred(fontItem,19,"Złoto: "+thousands(heroGold),heroX+pad,heroX+sideW-pad,panelY+panelH*0.125f,goldC);
 
+  // the hero's tabs (the categories of the bag)
   static const HudSprite* tabIcon[5] = {&hud::tabWeapons,&hud::tabArmor,&hud::tabMagic,&hud::tabAlchemy,&hud::tabMisc};
-  const float tabY = panelY+panelH*0.135f, tabH = panelH*0.075f, tabW = (sideW-pad*2.f)/5.f;
+  const float tabY = panelY+panelH*0.145f, tabH = panelH*0.07f, tabW = (sideW-pad*2.f)/5.f;
   for(int t=0; t<5; ++t) {
     const float tx = heroX+pad+float(t)*tabW;
     sprite(p,t==tradeTab ? hud::frameThin : hud::stoneDark,tx,tabY,tabW-3.f,tabH,
-           t==tradeTab ? Color(1.f,0.92f,0.72f,1.f) : Color(0.72f,0.64f,0.50f,1.f));
+           t==tradeTab ? Color(1.f,0.92f,0.72f,1.f) : Color(0.60f,0.54f,0.44f,1.f));
     const auto& ic = *tabIcon[t];
     const float iconScale = std::min((tabW-12.f)/ic.w,(tabH-8.f)/ic.h);
-    sprite(p,ic,tx+(tabW-3.f-ic.w*iconScale)*0.5f,tabY+(tabH-ic.h*iconScale)*0.5f,
-           ic.w*iconScale,ic.h*iconScale);
+    sprite(p,ic,tx+(tabW-3.f-ic.w*iconScale)*0.5f,tabY+(tabH-ic.h*iconScale)*0.5f,ic.w*iconScale,ic.h*iconScale);
     menuItems.push_back({tx,tabY,tabW-3.f,tabH,5420+t});
     }
 
+  // a grid of things: 4 across, as many rows as fit; the count bottom right, the price under the picture, a gold
+  // frame on the chosen one, "+N" when N of it are in the offer
   auto grid = [&](float x, float y, float width, float height, const std::vector<std::pair<std::string,int>>& list,
                   int& scroll, int cellAct, int upAct, int side) {
-    constexpr int cols = 5, rows = 5;
-    const float cellW = (width-pad*0.20f)/float(cols), cellH = height/float(rows);
-    const size_t actionLimit = 100000;   // (Fix 1012: was 200 / 100 - the hero's things past the 100th were not shown)
-    const int count = int(std::min(list.size(),actionLimit));
+    constexpr int cols = 4;
+    const float arrowW = std::max(30.f,width*0.08f);
+    const float cellW = (width-arrowW-4.f)/float(cols);
+    const int rows = std::max(2,int(height/cellW));
+    const float cellH = height/float(rows);
+    const int count = int(list.size());
     const int maxScroll = std::max(0,(count+cols-1)/cols-rows);
     scroll = std::clamp(scroll,0,maxScroll);
-    if(side==0 || side==1) {
-      tradeGridRect[side][0] = x; tradeGridRect[side][1] = y; tradeGridRect[side][2] = width; tradeGridRect[side][3] = height;
-      tradeRowPx[side] = cellH;
-      }
+    tradeGridRect[side][0] = x; tradeGridRect[side][1] = y; tradeGridRect[side][2] = width-arrowW; tradeGridRect[side][3] = height;
+    tradeRowPx[side] = cellH;
     for(int r=0; r<rows; ++r)
       for(int c=0; c<cols; ++c) {
+        const float cell = std::min(cellW,cellH)*0.92f;
         const float x0 = x+float(c)*cellW, y0 = y+float(r)*cellH;
-        const float cell = std::min(cellW,cellH)*0.94f;
         const size_t k = size_t((scroll+r)*cols+c);
-        const bool selected = k<list.size() && list[k].first==tradeSelected &&
-                              (side==1)==tradeSelectedFromHero;
-        sprite(p,hud::stoneDark,x0,y0,cell,cell,
-               selected ? Color(0.48f,0.35f,0.23f,1.f) : Color(0.40f,0.38f,0.34f,1.f));
-        sprite(p,hud::frameGold,x0,y0,cell,cell,
-               selected ? Color(1.f,0.92f,0.72f,1.f) : Color(0.76f,0.72f,0.67f,0.92f));
-        if(k>=size_t(count))
-          continue;
+        const bool has = k<size_t(count);
+        const bool selected = has && list[k].first==tradeSelected && (side==1)==tradeSelectedFromHero;
+        sprite(p,hud::stoneDark,x0,y0,cell,cell,selected ? Color(0.55f,0.40f,0.22f,1.f) : Color(0.32f,0.30f,0.27f,1.f));
+        sprite(p,hud::frameGold,x0,y0,cell,cell,selected ? Color(1.f,0.90f,0.55f,1.f) : Color(0.62f,0.58f,0.52f,0.85f));
+        if(!has) continue;
         const auto* item = world->itemByName(list[k].first);
-        if(item) thumb(item->mesh,x0+cell*0.12f,y0+cell*0.12f,cell*0.76f);
-        if(list[k].second>1 || (list[k].second==0 && offered(side,list[k].first)>0))
-          put(fontItem,15,std::to_string(list[k].second),x0+cell*0.67f,y0+cell*0.82f,light);
-        if(offered(side,list[k].first)>0)
-          put(fontSmall,12,"+"+std::to_string(offered(side,list[k].first)),x0+cell*0.06f,y0+cell*0.20f,goldC);
+        if(item) thumb(item->mesh,x0+cell*0.14f,y0+cell*0.06f,cell*0.68f);
+        const int left = list[k].second, inOffer = offered(side,list[k].first);
+        if(left!=1 || inOffer>0) {
+          fontSmall.setPixelSize(14*scale);
+          const std::string n = std::to_string(left);
+          put(fontSmall,14,n,x0+cell*0.94f-textW(fontSmall,n),y0+cell*0.30f,light);
+          }
+        if(inOffer>0) put(fontSmall,14,"+"+std::to_string(inOffer),x0+cell*0.07f,y0+cell*0.30f,goldC);
+        if(item) {
+          fontSmall.setPixelSize(13*scale);
+          const std::string pr = thousands(tradePrice(list[k].first,side==0));
+          put(fontSmall,13,pr,x0+cell*0.5f-textW(fontSmall,pr)*0.5f,y0+cell*0.93f,goldC);
+          }
         menuItems.push_back({x0,y0,cell,cell,cellAct+int(k)});
         }
+    // the scroll: a bar beside the grid with its arrows, the place shown in it
+    const float ax = x+width-arrowW;
+    auto arrow = [&](float ay, int action, bool up, bool on) {
+      sprite(p,hud::stoneDark,ax,ay,arrowW,arrowW,on ? Color(0.45f,0.40f,0.32f,1.f) : Color(0.22f,0.21f,0.19f,1.f));
+      p.setBrush(Brush(on ? head : dim));
+      for(int b=0; b<5; ++b) {
+        const float half = arrowW*0.07f*float(b+1);
+        const float yy = ay+arrowW*(up ? 0.30f : 0.62f)+float(up ? b : -b)*arrowW*0.07f;
+        p.drawRect(int(ax+arrowW*0.5f-half),int(yy),int(half*2),std::max(1,int(scale)));
+        }
+      if(on) menuItems.push_back({ax,ay,arrowW,arrowW,action});
+      };
+    arrow(y,upAct,true,scroll>0);
+    arrow(y+height-arrowW,upAct+1,false,scroll<maxScroll);
     if(maxScroll>0) {
-      const float arrowSize = std::max(28.f,cellH*0.28f), ax = x+width-arrowSize;
-      auto arrow = [&](float ay, int action, bool up) {
-        p.setBrush(Brush(Color(0.08f,0.07f,0.06f,0.9f)));
-        p.drawRect(int(ax),int(ay),int(arrowSize),int(arrowSize));
-        p.setBrush(Brush(head));
-        for(int b=0; b<5; ++b) {
-          const float half = arrowSize*0.07f*float(b+1);
-          const float yy = ay+arrowSize*(up ? 0.30f : 0.60f)+float(up ? b : -b)*arrowSize*0.07f;
-          p.drawRect(int(ax+arrowSize*0.5f-half),int(yy),int(half*2),std::max(1,int(scale)));
-          }
-        menuItems.push_back({ax,ay,arrowSize,arrowSize,action});
-        };
-      arrow(y,upAct,true);
-      arrow(y+height-arrowSize,upAct+1,false);
+      const float trackY = y+arrowW+4.f, trackH = height-2.f*arrowW-8.f;
+      p.setBrush(Brush(Color(0.f,0.f,0.f,0.45f)));
+      p.drawRect(int(ax+arrowW*0.35f),int(trackY),int(arrowW*0.3f),int(trackH));
+      const float knobH = std::max(arrowW*0.6f,trackH*float(rows)/float(rows+maxScroll));
+      const float knobY = trackY+(trackH-knobH)*float(scroll)/float(maxScroll);
+      p.setBrush(Brush(goldC));
+      p.drawRect(int(ax+arrowW*0.3f),int(knobY),int(arrowW*0.4f),int(knobH));
       }
+    if(count==0)
+      centred(fontItem,17,side==0 ? "Kupiec nie ma nic na sprzedaż" : "Nic do sprzedania w tej kategorii",x,x+width-arrowW,y+height*0.4f,dim);
     };
 
-  const float gridY = panelY+panelH*0.235f, gridBottom = panelY+panelH*0.855f;
-  grid(traderX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,theirs,tradeScroll[0],kTradeTheirsAct,5401,0);
+  const float gridY = panelY+panelH*0.235f, gridBottom = panelY+panelH*0.80f;
+  grid(traderX+pad,panelY+panelH*0.155f,sideW-pad*2.f,gridBottom-panelY-panelH*0.155f,theirs,tradeScroll[0],kTradeTheirsAct,5401,0);
   grid(heroX+pad,gridY,sideW-pad*2.f,gridBottom-gridY,mine,tradeScroll[1],kTradeMineAct,5403,1);
-  // (Fix 1094) the offers: what the hero buys (under the trader) and what he sells (under him), in the green fields
-  // of the panels; a tap on one takes a piece of it back (5300+ / 5350+)
-  {
-    const float goldY = panelY+panelH*0.895f;
-    put(fontItem,17,"Kupujesz"+(tradeGoldTrader>0 ? "  (+" + thousands(tradeGoldTrader) + " złota od kupca)" : std::string()),traderX+pad,goldY,head);
-    put(fontItem,17,"Sprzedajesz"+(tradeGold>0 ? "  (+" + thousands(tradeGold) + " złota)" : std::string()),heroX+pad,goldY,head);
-    const float fy = panelY+panelH*0.912f, fh = panelH*0.058f;
-    for(int side=0; side<2; ++side) {
-      const float fx = (side==0 ? traderX : heroX)+pad, fw = sideW-2.f*pad;
-      const float cs = fh*0.92f;
-      const auto& v = tradeOffer[side];
-      const int fit = std::max(1,int(fw/(cs+4.f)));
-      for(size_t k=0; k<v.size() && int(k)<fit && k<50; ++k) {
-        const float cx = fx+float(k)*(cs+4.f), cy = fy+(fh-cs)*0.5f;
-        sprite(p,hud::stoneDark,cx,cy,cs,cs,Color(0.40f,0.38f,0.34f,1.f));
-        sprite(p,hud::frameGold,cx,cy,cs,cs,Color(0.76f,0.72f,0.67f,0.92f));
-        if(const auto* it = world->itemByName(v[k].first)) thumb(it->mesh,cx+cs*0.1f,cy+cs*0.1f,cs*0.8f);
-        put(fontSmall,12,std::to_string(v[k].second),cx+cs*0.6f,cy+cs*0.92f,light);
-        menuItems.push_back({cx,cy,cs,cs,(side==0 ? 5300 : 5350)+int(k)});
-        }
-      if(v.empty())
-        put(fontSmall,13,"stuknij wybrany przedmiot drugi raz",fx+4.f,fy+fh*0.62f,dim);
-      }
-  }
 
-  const float detailPad = detailW*0.07f, detailRight = detailX+detailW-detailPad;
+  // the offers: under each grid, with their worth; a tap on a thing in one takes a piece back
+  int offerTheirs = 0, offerMine = 0;
+  for(auto& o:tradeOffer[0]) offerTheirs += tradePrice(o.first,true)*o.second;
+  for(auto& o:tradeOffer[1]) offerMine += tradePrice(o.first,false)*o.second;
+  for(int side=0; side<2; ++side) {
+    const float fx = (side==0 ? traderX : heroX)+pad, fw = sideW-2.f*pad;
+    const float ly = panelY+panelH*0.845f, fy = panelY+panelH*0.86f, fh = panelH*0.085f;
+    const int worth = side==0 ? offerTheirs : offerMine;
+    const int putGold = side==0 ? tradeGoldTrader : tradeGold;
+    put(fontItem,17,side==0 ? "Kupujesz" : "Sprzedajesz",fx,ly,head);
+    {
+      std::string sum = thousands(worth) + " złota" + (putGold>0 ? " + " + thousands(putGold) + " dołożone" : std::string());
+      fontItem.setPixelSize(17*scale);
+      put(fontItem,17,sum,fx+fw-textW(fontItem,sum),ly,goldC);
+    }
+    p.setBrush(Brush(Color(0.f,0.f,0.f,0.40f)));
+    p.drawRect(int(fx),int(fy),int(fw),int(fh));
+    const float cs = fh*0.86f;
+    const auto& v = tradeOffer[side];
+    const int fit = std::max(1,int(fw/(cs+4.f)));
+    for(size_t k=0; k<v.size() && int(k)<fit && k<50; ++k) {
+      const float cx = fx+3.f+float(k)*(cs+4.f), cy = fy+(fh-cs)*0.5f;
+      sprite(p,hud::stoneDark,cx,cy,cs,cs,Color(0.36f,0.33f,0.29f,1.f));
+      sprite(p,hud::frameGold,cx,cy,cs,cs,Color(0.70f,0.66f,0.60f,0.92f));
+      if(const auto* it = world->itemByName(v[k].first)) thumb(it->mesh,cx+cs*0.1f,cy+cs*0.1f,cs*0.8f);
+      put(fontSmall,13,std::to_string(v[k].second),cx+cs*0.62f,cy+cs*0.92f,light);
+      menuItems.push_back({cx,cy,cs,cs,(side==0 ? 5300 : 5350)+int(k)});
+      }
+    if(v.size()>size_t(fit)) put(fontSmall,13,"+"+std::to_string(v.size()-size_t(fit)),fx+fw-30.f*scale,fy+fh*0.6f,light);
+    if(v.empty())
+      put(fontSmall,14,"pusto - wybierz przedmiot i stuknij DO OFERTY",fx+8.f,fy+fh*0.62f,dim);
+    }
+
+  // the chosen thing
+  const float dPad = detailW*0.08f, dL = detailX+dPad, dR = detailX+detailW-dPad;
+  p.setBrush(Brush(Color(0.05f,0.05f,0.04f,0.55f)));
+  p.drawRect(int(detailX+12.f*scale),int(panelY+12.f*scale),int(detailW-24.f*scale),int(panelH-24.f*scale));
   const auto* selectedItem = tradeSelected.empty() ? nullptr : world->itemByName(tradeSelected);
   int selectedTraderStock = 0;
   for(auto& g:goods) if(g.first==tradeSelected) selectedTraderStock += g.second;
   const int selectedHeroStock = itemCount(tradeSelected);
   const auto selectedSellable = tradeSellable();
   const int selectedPrice = selectedItem ? tradePrice(tradeSelected,!tradeSelectedFromHero) : 0;
-  const std::string selectedTitle = selectedItem ? world->itemTitle(*selectedItem) : std::string("Wybierz przedmiot");
-  auto titleLines = wrap(fontTitle,25,selectedTitle,detailW-2.f*detailPad);
-  float titleY = panelY+panelH*0.09f;
-  for(size_t i=0; i<titleLines.size() && i<2; ++i) {
-    centred(fontTitle,25,titleLines[i],detailX+detailPad,detailRight,titleY,Color(0.12f,0.10f,0.08f,1.f));
-    titleY += 32.f*scale;
-    }
+  float y = panelY+panelH*0.075f;
   if(selectedItem) {
-    const float imageSize = detailW*0.42f, imageX = detailRight-imageSize, imageY = panelY+panelH*0.17f;
-    p.setBrush(Brush(Color(0.06f,0.08f,0.10f,0.96f)));
-    p.drawRect(int(imageX),int(imageY),int(imageSize),int(imageSize));
-    thumb(selectedItem->mesh,imageX+imageSize*0.08f,imageY+imageSize*0.08f,imageSize*0.84f);
-    const auto descLines = wrap(fontItem,17,world->itemDescription(*selectedItem),detailW*0.43f);
-    float dy = imageY+4.f*scale;
-    for(size_t i=0; i<descLines.size() && i<7; ++i) {
-      put(fontItem,17,descLines[i],detailX+detailPad,dy,Color(0.12f,0.10f,0.08f,1.f));
-      dy += 23.f*scale;
+    for(auto& l:wrap(fontTitle,23,world->itemTitle(*selectedItem),dR-dL)) {
+      if(y>panelY+panelH*0.15f) break;
+      centred(fontTitle,23,l,dL,dR,y,head);
+      y += 28.f*scale;
       }
-    float sy = imageY+imageSize+18.f*scale;
-    auto stat = [&](const std::string& label, const std::string& number) {
-      if(sy>panelY+panelH*0.555f) return;
-      put(fontItem,17,label,detailX+detailPad,sy,Color(0.12f,0.10f,0.08f,1.f));
-      put(fontItem,17,number,detailX+detailW*0.58f,sy,Color(0.30f,0.22f,0.08f,1.f));
-      sy += 25.f*scale;
+    const float img = std::min(detailW*0.40f,panelH*0.17f);
+    p.setBrush(Brush(Color(0.03f,0.04f,0.05f,0.9f)));
+    p.drawRect(int(dL),int(y),int(img),int(img));
+    thumb(selectedItem->mesh,dL+img*0.06f,y+img*0.06f,img*0.88f);
+    // beside the picture: the price and how many
+    auto stat = [&](float sy, const std::string& label, const std::string& value, Color c) {
+      put(fontItem,16,label,dL+img+10.f*scale,sy,dim);
+      fontItem.setPixelSize(16*scale);
+      put(fontItem,16,value,dR-textW(fontItem,value),sy,c);
       };
-    if(selectedItem->damage>0) stat("Obrażenia",std::to_string(selectedItem->damage));
-    if(selectedItem->armor)
-      for(int i=0; i<3; ++i) if(selectedItem->prot[i]>0)
-        stat(i==0 ? "Ochrona ostrza" : i==1 ? "Ochrona obuchowa" : "Ochrona pocisków",
-             std::to_string(selectedItem->prot[i]));
-  stat(tradeSelectedFromHero ? "Cena sprzedaży" : "Cena za sztukę",thousands(selectedPrice));
-  stat("Za wszystkie",thousands(int64_t(selectedPrice)*(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock)));
-  stat("Dostępne",std::to_string(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock));
-  }
+    stat(y+img*0.22f,tradeSelectedFromHero ? "Cena sprzedaży" : "Cena",thousands(selectedPrice),goldC);
+    stat(y+img*0.52f,tradeSelectedFromHero ? "Masz" : "U kupca",
+         std::to_string(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock),light);
+    if(selectedItem->damage>0) stat(y+img*0.82f,"Obrażenia",std::to_string(selectedItem->damage),light);
+    else if(selectedItem->armor) stat(y+img*0.82f,"Ochrona",std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
+                                      std::to_string(selectedItem->prot[2]),light);
+    y += img+22.f*scale;
+    for(auto& l:wrap(fontItem,16,world->itemDescription(*selectedItem),dR-dL)) {
+      if(y>panelY+panelH*0.46f) break;
+      put(fontItem,16,l,dL,y,ink);
+      y += 21.f*scale;
+      }
+    }
   else {
-  put(fontItem,17,"Wybierz towar kupca,",detailX+detailPad,panelY+panelH*0.22f,Color(0.12f,0.10f,0.08f,1.f));
-  put(fontItem,17,"aby zobaczyć jego cenę.",detailX+detailPad,panelY+panelH*0.26f,Color(0.12f,0.10f,0.08f,1.f));
-  }
+    centred(fontTitle,23,"Wybierz przedmiot",dL,dR,y,head);
+    y += 40.f*scale;
+    for(auto& l:wrap(fontItem,16,"Stuknij przedmiot kupca albo swój, aby zobaczyć cenę. KUP i SPRZEDAJ działają od razu. "
+                                 "Wymiana: dodaj przedmioty obu stron DO OFERTY, wyrównaj różnicę przyciskiem DOŁÓŻ ZŁOTO "
+                                 "i stuknij HANDLUJ.",dR-dL)) {
+      put(fontItem,16,l,dL,y,ink);
+      y += 22.f*scale;
+      }
+    }
+
+  // the buttons: those of the side of the chosen thing, the offer, the deal, out
   const bool canBuy = selectedItem!=nullptr && !tradeSelectedFromHero && selectedTraderStock>0;
-  const bool canBuyAll = canBuy;
   const bool canSell = selectedItem!=nullptr && tradeSelectedFromHero &&
     std::find(selectedSellable.begin(),selectedSellable.end(),tradeSelected)!=selectedSellable.end() && selectedHeroStock>0;
-  const bool canSellAll = canSell;
-  const float buttonW = (detailW-2.f*detailPad-detailPad*0.25f)*0.5f;
-  const float buttonGap = detailPad*0.25f;
-  const float buttonH = std::max(34.f,panelH*0.047f), buttonX = detailX+detailPad;
-  auto button = [&](float x, float y, float width, const char* label, int action, bool enabled) {
-    sprite(p,menuPressed==action ? hud::buttonDown : hud::button,x,y,width,buttonH,
-           enabled ? Color(1,1,1,1) : Color(0.63f,0.61f,0.58f,0.75f));
-    centred(fontItem,18,label,x,x+width,y+buttonH*0.67f,enabled ? light : dim);
-    if(enabled) menuItems.push_back({x,y,width,buttonH,action});
-    };
-  // (Fix 1091) the exchange of the PC window (gCHUDViewTrade: the offers of both sides, the gold put in, the deal): the
-  // selected stack one piece into its side's offer / out of it, the gold the hero's side lacks, the deal. Below the
-  // quick buy and sell of the port
-  int offerTheirs = 0, offerMine = 0;
-  for(auto& o:tradeOffer[0]) offerTheirs += tradePrice(o.first,true)*o.second;
-  for(auto& o:tradeOffer[1]) offerMine += tradePrice(o.first,false)*o.second;
   const int selSide = tradeSelectedFromHero ? 1 : 0;
   const int selOffered = selectedItem ? offered(selSide,tradeSelected) : 0;
   const int selLeft = (tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock)-selOffered;
   const bool canOffer = selectedItem!=nullptr && selLeft>0 && (!tradeSelectedFromHero || canSell);
   const bool canUnoffer = selectedItem!=nullptr && selOffered>0;
   const bool anyOffer = !tradeOffer[0].empty() || !tradeOffer[1].empty();
-  // (Fix 1096) unequal: Dołóż złoto evens it (either side); even: Handluj
   const bool even = offerMine+tradeGold==offerTheirs+tradeGoldTrader;
   const bool canAddGold = anyOffer && !even;
   const bool canDeal = anyOffer && even;
+  const float bGap = dPad*0.3f, bW = (dR-dL-bGap)*0.5f, bH = std::max(40.f,panelH*0.062f);
+  auto button = [&](float x, float by, float width, const std::string& label, int action, bool enabled) {
+    sprite(p,menuPressed==action ? hud::buttonDown : hud::button,x,by,width,bH,
+           enabled ? Color(1,1,1,1) : Color(0.45f,0.44f,0.42f,0.6f));
+    centred(fontItem,18,label,x,x+width,by+bH*0.66f,enabled ? light : dim);
+    if(enabled) menuItems.push_back({x,by,width,bH,action});
+    };
+  const float step = bH+bGap;
+  float by = panelY+panelH*0.48f;
+  if(tradeSelectedFromHero) {
+    button(dL,by,bW,"SPRZEDAJ 1",5452,canSell);
+    button(dL+bW+bGap,by,bW,"SPRZEDAJ WSZ.",5453,canSell);
+    }
+  else {
+    button(dL,by,bW,"KUP 1",5450,canBuy);
+    button(dL+bW+bGap,by,bW,"KUP WSZYSTKO",5451,canBuy);
+    }
+  by += step;
+  button(dL,by,bW,"DO OFERTY",5415,canOffer);
+  button(dL+bW+bGap,by,bW,"Z OFERTY",5416,canUnoffer);
+  by += step+bGap;
+  // the balance of the offers
   {
-    auto right = [&](Font& f, float px, const std::string& t, float xr, float base, Color c) {
-      f.setPixelSize(px*scale);
-      put(f,px,t,xr-textW(f,t),base,c);
+    const int a = offerTheirs+tradeGoldTrader, b = offerMine+tradeGold;
+    auto line = [&](float ly, const std::string& label, const std::string& value, Color c) {
+      put(fontItem,16,label,dL,ly,light);
+      fontItem.setPixelSize(16*scale);
+      put(fontItem,16,value,dR-textW(fontItem,value),ly,c);
       };
-    const Color ic(0.12f,0.10f,0.08f,1.f);
-    const float oy = panelY+panelH*0.585f;
-    put(fontItem,16,"Oferta kupca" + (tradeGoldTrader>0 ? " (+" + thousands(tradeGoldTrader) + " złota)" : std::string()),detailX+detailPad,oy,ic);
-    right(fontItem,16,thousands(offerTheirs+tradeGoldTrader),detailRight,oy,Color(0.30f,0.22f,0.08f,1.f));
-    put(fontItem,16,"Twoja oferta" + (tradeGold>0 ? " (+" + thousands(tradeGold) + " złota)" : std::string()),detailX+detailPad,oy+22.f*scale,ic);
-    right(fontItem,16,thousands(offerMine+tradeGold),detailRight,oy+22.f*scale,
-          offerMine+tradeGold==offerTheirs+tradeGoldTrader ? Color(0.20f,0.36f,0.10f,1.f) : Color(0.55f,0.12f,0.08f,1.f));
+    line(by+16.f*scale,"Oferta kupca",thousands(a),goldC);
+    line(by+38.f*scale,"Twoja oferta",thousands(b),goldC);
+    line(by+60.f*scale,!anyOffer ? "Brak wymiany" : even ? "Równo - możesz handlować" : (b<a ? "Brakuje ci" : "Kupcowi brakuje"),
+         anyOffer && !even ? thousands(std::abs(a-b)) : std::string(),
+         even ? Color(0.45f,0.80f,0.35f,1.f) : Color(0.90f,0.40f,0.30f,1.f));
+    by += 74.f*scale;
   }
-  const float step = buttonH+detailPad*0.18f;
-  const float row1 = panelY+panelH*0.655f;
-  const float row2 = row1+step, row3 = row2+step, row4 = row3+step, row5 = row4+step;
-  button(buttonX,row1,buttonW,"KUP",5450,canBuy);
-  button(buttonX+buttonW+buttonGap,row1,buttonW,"SPRZEDAJ",5452,canSell);
-  button(buttonX,row2,buttonW,"KUP WSZYSTKO",5451,canBuyAll);
-  button(buttonX+buttonW+buttonGap,row2,buttonW,"SPRZEDAJ WSZ.",5453,canSellAll);
-  (void)canOffer; (void)canUnoffer; (void)row5;
-  button(buttonX,row3,buttonW,"DOŁÓŻ ZŁOTO",5410,canAddGold);
-  button(buttonX+buttonW+buttonGap,row3,buttonW,"HANDLUJ",5411,canDeal);
-  button(buttonX,row4,2.f*buttonW+buttonGap,"WYJDŹ",5400,true);
+  button(dL,by,bW,"DOŁÓŻ ZŁOTO",5410,canAddGold);
+  button(dL+bW+bGap,by,bW,"HANDLUJ",5411,canDeal);
+  by += step;
+  button(dL,by,bW,"WYCZYŚĆ",5414,anyOffer);
+  button(dL+bW+bGap,by,bW,"WYJDŹ",5400,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
-    centred(fontItem,17,toast,detailX+detailPad,detailRight,panelY+panelH*0.555f,goldC);
+    centred(fontItem,17,toast,dL,dR,panelY+panelH*0.94f,goldC);
   }
 
 std::vector<const g3::RecipeTemplate*> Viewer::smithingRecipes() const {
