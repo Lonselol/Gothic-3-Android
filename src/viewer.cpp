@@ -1352,6 +1352,9 @@ void Viewer::render() {
                      " world_objects=" + std::to_string(world->stats().instances) + " too_small=" + std::to_string(world->stats().sizeCulled) +
                      " inst_meshes=" + std::to_string(world->stats().instGroups) + " inst_calls=" + std::to_string(world->stats().instCalls) +
                      " shadow_calls=" + std::to_string(world->stats().shadowCalls) + " shadow_tris=" + std::to_string(world->stats().shadowTris/1000) + "k" +
+                     " mesh_lod=" + std::to_string(world->stats().meshLod[0]) + "/" + std::to_string(world->stats().meshLod[1]) + "/" +
+                     std::to_string(world->stats().meshLod[2]) + "/" + std::to_string(world->stats().meshLod[3]) + "/" +
+                     std::to_string(world->stats().meshLod[4]) +
                      " trees_lod=" + std::to_string(world->stats().treeLod[0]) + "/" + std::to_string(world->stats().treeLod[1]) + "/" +
                      std::to_string(world->stats().treeLod[2]) +
                      " chunks=" + std::to_string(world->stats().chunksSeen) + "/" + std::to_string(world->stats().chunks) +
@@ -2834,6 +2837,12 @@ void Viewer::applySettings() {
     // (Fix 1052, ours) what is too small to draw: radius under this share of the distance (a radius of about 3 / 2 / 1.3 px on the
     // phone's 1200 lines at FOV 60) - low, medium, high view distance
     world->sizeCull = settings.distance==0 ? 0.003f : settings.distance==1 ? 0.002f : 0.0012f;
+    // (Fix 1071) ObjectDetails of ge3.ini [Options.Low..VeryHigh] = 1..4 with the profile of the options; own settings: by the
+    // view distance (near 1, medium 2, far 3)
+    {
+      const int od = settings.quality>=0 ? settings.quality+1 : settings.distance+1;
+      if(world->objectDetails!=od) world->setObjectDetails(od);
+    }
     world->animDetail = settings.distance;   // (Fix 1046) the view distance also sets how often far people are posed
     world->setFarZone(settings.farZone);
     if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +

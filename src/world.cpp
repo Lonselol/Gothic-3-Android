@@ -10344,6 +10344,19 @@ void World::readGameIni(const std::string& dir, int quality) {
       onLog(b);
       }
     {
+      // (Fix 1071) [Option.Sliders] ObjectDetails.* of the four levels (gCGameApp::OnInitializeEngine puts them into the
+      // caps of the engine: eCEngineCaps_PS ScreenObjectDistanceCulling, GlobalVisualLoDFactor)
+      static const char* lv[5] = {"","Low","Medium","High","VeryHigh"};
+      std::string l = "ge3.ini ObjectDetails (ScreenObjectDistanceCulling / GlobalVisualLoDFactor):";
+      for(int k=1; k<=4; ++k) {
+        objectDetailsIni[k].screenCull = ge3.getF("Option.Sliders",std::string("ObjectDetails.fScreenObjectDistanceCulling_")+lv[k],-1.f);
+        objectDetailsIni[k].lodFactor  = ge3.getF("Option.Sliders",std::string("ObjectDetails.fGlobalVisualLoDFactor_")+lv[k],-1.f);
+        char b[96]; std::snprintf(b,sizeof(b)," %s %.4g / %.4g",lv[k],double(objectDetailsIni[k].screenCull),double(objectDetailsIni[k].lodFactor));
+        l += b;
+        }
+      if(onLog) onLog(l + " (Fix 1071)");
+    }
+    {
       // PSNpc::CanHit(+0x1ec): MinHitDuration of [Game] - the game seconds between the blows of one that fights (PSNpc::CanHit)
       const std::string mh = ge3.get("Game","MinHitDuration","");
       if(!mh.empty()) { const float v = float(std::atof(mh.c_str())); if(v>0.f && v<600.f) attackConst.minHit = v; }
@@ -11099,6 +11112,45 @@ uint8_t World::groundMaterial(const Float3& feet) const {
   return 0;
   }
 
+// (Fix 1071) the ObjectDetails of the options: the values of ge3.ini (none read: the engine's defaults 1.0 and the
+// port's sizeCull of before)
+void World::setObjectDetails(int od) {
+  objectDetails = std::clamp(od,0,4);
+  const auto& v = objectDetailsIni[objectDetails];
+  screenCull = objectDetails>0 && v.screenCull>=0.f ? v.screenCull : 0.f;
+  globalLoD  = objectDetails>0 && v.lodFactor>0.f ? v.lodFactor : 1.f;
+  if(onLog)
+    onLog("object details " + std::to_string(objectDetails) + ": ScreenObjectDistanceCulling " + std::to_string(screenCull) +
+          ", GlobalVisualLoDFactor " + std::to_string(globalLoD) + (screenCull>0.f ? "" : " (no culling of small objects read: sizeCull of the port)") +
+          " (Fix 1071)");
+  }
+
+// (Fix 1071) Engine.dll: eCFrustumFilter::CalculateAreaFactor (0x101ac5a0) A = pi * (radius / depth)^2 in 0..1 (depth: the
+// centre along the view, 1e-5 when 0); eCFrustumElementItem::CalculateLoDArea (0x101a2f00) v = GlobalVisualLoDFactor * A *
+// the VisualLoDFactor of the entity (eCEntity +0x128) * that of its context (eCContextBase +0x48), both 1.0 (eCEntity::
+// Invalidate 0x10224630, the constructor of eCContextBase; the values in the files are not read [zgad]);
+// eCRenderContextMesh::CalculateLoDStage (0x101d9080): v <= 0.25 -> the k where table[k+1] < v <= table[k] (table 0x104263d8
+// = 0.25, 0.04125, 0.007812, 0.003407, 0.00095), v < 0.00095 -> the last, clamped to the count of levels - 1
+const World::GpuMesh* World::lodStageMesh(const GpuMesh* m, float radius, float depth, uint8_t& stage) const {
+  stage = 0;
+  if(m==nullptr || m->lodLevels.empty())
+    return m;
+  static const float table[5] = {0.25f,0.04125f,0.007812f,0.003407f,0.00095f};
+  if(depth==0.f) depth = 1e-5f;
+  float a = (radius/depth)*(radius/depth)*3.14159265f;
+  a = std::clamp(a,0.f,1.f);
+  const float v = globalLoD*a;
+  int k = 0;
+  if(v<=table[0])
+    for(int i=0; i<4; ++i)
+      if(v<=table[i] && table[i+1]<v) { k = i; break; }
+  const int count = int(m->lodLevels.size())+1;
+  if(v<table[4]) k = count-1;
+  k = std::min(k,count-1);
+  stage = uint8_t(k);
+  return k==0 ? m : m->lodLevels[size_t(k-1)];
+  }
+
 const World::GpuMesh* World::mesh(const std::string& name) {
   auto key = g3::lowerName(name);
   if(auto it = meshes.find(key); it!=meshes.end())
@@ -11117,14 +11169,18 @@ const World::GpuMesh* World::mesh(const std::string& name) {
   std::optional<g3::Mesh> pre;
   if(auto pm = preMesh.find(key); pm!=preMesh.end()) { pre = std::move(pm->second); preMesh.erase(pm); ++preReadHits; }
   auto data = pre ? std::vector<uint8_t>(1,0) : readAhead(key);
+  std::vector<std::string> lodNames;     // (Fix 1071) all its levels
+  size_t lodFirst = 0;
+  if(key.ends_with(".xlmsh")) {
+    if(pre) lodNames = g3::loadLodList(vfs.read(key));
+    else if(!data.empty()) lodNames = g3::loadLodList(data);
+    }
   if(!pre && !data.empty() && key.ends_with(".xlmsh")) {
     // level of detail: the most detailed .xcmsh of the list
-    auto lods = g3::loadLodList(data);
     data.clear();
-    for(auto& l:lods) {
-      data = readAhead(g3::lowerName(l));
-      if(!data.empty())
-        break;
+    for(size_t i=0; i<lodNames.size(); ++i) {
+      data = readAhead(g3::lowerName(lodNames[i]));
+      if(!data.empty()) { lodFirst = i; break; }
       }
     }
   if(data.empty()) {
@@ -11309,6 +11365,18 @@ const World::GpuMesh* World::mesh(const std::string& name) {
     }
   auto* ret = gm.get();
   meshes[key] = std::move(gm);
+  // (Fix 1071) the lower levels of an .xlmsh (eCRenderLoDMesh::Prefetch 0x101d96c0 takes them all), each as a mesh of
+  // its own; the stage is chosen when drawn (lodStageMesh)
+  if(ret!=nullptr && lodNames.size()>lodFirst+1) {
+    for(size_t i=lodFirst+1; i<lodNames.size(); ++i) {
+      const GpuMesh* lm = mesh(g3::lowerName(lodNames[i]));
+      if(lm!=nullptr && !lm->parts.empty()) ret->lodLevels.push_back(lm);
+      }
+    if(onLog && lodMeshesLogged<15) {
+      ++lodMeshesLogged;
+      onLog("mesh levels: " + key + " " + std::to_string(ret->lodLevels.size()+1) + " of " + std::to_string(lodNames.size()-lodFirst) + " (Fix 1071)");
+      }
+    }
   return ret;
   }
 
@@ -11398,6 +11466,7 @@ void World::addObject(Cell& cell, const std::string& name, const float* m, float
   if(maxDist>0.f) in.vegIndex = cell.vegCount++;
   in.material = int8_t(std::clamp(material,0,127));
   in.shaped   = material>=0;
+  in.smallCull = maxDist<=0.f;     // (Fix 1071) the items are taken off again where they are added
   cell.instances.push_back(in);
   ++st.objects;
   }
@@ -11671,10 +11740,12 @@ static void readMeshFiles(const g3::Vfs& vfs, const std::vector<std::string>& na
     if(key.empty() || key.ends_with(".spt") || key.ends_with(".xact")) continue;
     if((known && known->count(key)) || !done.insert(key).second) continue;
     auto data = vfs.read(key);
+    std::vector<std::string> lods;
+    size_t first = 0;
     if(!data.empty() && key.ends_with(".xlmsh")) {
-      auto lods = g3::loadLodList(data);
+      lods = g3::loadLodList(data);
       data.clear();
-      for(auto& l:lods) { data = vfs.read(l); if(!data.empty()) break; }
+      for(size_t i=0; i<lods.size(); ++i) { data = vfs.read(lods[i]); if(!data.empty()) { first = i; break; } }
       }
     if(data.empty()) continue;
     g3::Mesh m;
@@ -11682,6 +11753,18 @@ static void readMeshFiles(const g3::Vfs& vfs, const std::vector<std::string>& na
     for(auto& sm:m.subMeshes)
       readMaterialFiles(vfs,g3::lowerName(sm.material),known,done,f.files);
     f.meshes[key] = std::move(m);
+    // (Fix 1071) its lower levels too, by their own names
+    for(size_t i=first+1; i<lods.size(); ++i) {
+      const std::string lk = g3::lowerName(lods[i]);
+      if((known && known->count(lk)) || !done.insert(lk).second) continue;
+      auto ld = vfs.read(lk);
+      if(ld.empty()) continue;
+      g3::Mesh lm;
+      try { lm = g3::loadMesh(ld); } catch(...) { continue; }
+      for(auto& sm:lm.subMeshes)
+        readMaterialFiles(vfs,g3::lowerName(sm.material),known,done,f.files);
+      f.meshes[lk] = std::move(lm);
+      }
     }
   }
 
@@ -11910,8 +11993,10 @@ void World::loadCellEnd(int64_t key, Cell& c) {
           continue;
         const size_t before = c.instances.size();
         addObject(c,o.mesh,o.m);
-        if(c.instances.size()>before)
+        if(c.instances.size()>before) {
+          c.instances[before].smallCull = false;      // (Fix 1071) an item: by its range, not its size [zgad]
           c.items.push_back({before,tmpl,Float3{o.m[12],o.m[13],o.m[14]},id});
+          }
         continue;
         }
       const size_t before = c.instances.size();
@@ -12167,6 +12252,7 @@ void World::cellBounds(Cell& c) {
       b.x = std::max(b.x,in.center.x); b.y = std::max(b.y,in.center.y); b.z = std::max(b.z,in.center.z);
       ch.rMax = std::max(ch.rMax,in.radius);
       ch.maxDist = std::max(ch.maxDist,in.maxDist);
+      ch.allSmallCull = ch.allSmallCull && in.smallCull;   // (Fix 1071)
       }
     ch.c  = (a+b)*0.5f;
     ch.rc = (b-a).length()*0.5f;
@@ -12235,13 +12321,22 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
      }
     }
   if(inst && !shadowList.empty()) {
-    std::sort(shadowList.begin(),shadowList.end(),[](const auto& a, const auto& b) {
-      return a.first->mesh!=b.first->mesh ? std::less<const void*>()(a.first->mesh,b.first->mesh) : a.second<b.second;
+    // (Fix 1071) the meshes of levels at the stage of their distance from the middle of the map (as seen from there)
+    auto meshOf = [&](const Instance* in) {
+      if(in->mesh->lodLevels.empty()) return in->mesh;
+      const float ix = in->center.x-center.x, iz = in->center.z-center.z;
+      uint8_t stage = 0;
+      return lodStageMesh(in->mesh,in->radius,std::max(100.f,std::sqrt(ix*ix+iz*iz)),stage);
+      };
+    std::sort(shadowList.begin(),shadowList.end(),[&](const auto& a, const auto& b) {
+      const GpuMesh* ma = meshOf(a.first); const GpuMesh* mb = meshOf(b.first);
+      return ma!=mb ? std::less<const void*>()(ma,mb) : a.second<b.second;
       });
     shadowData.clear(); shadowGroups.clear();
     for(auto& [in,lod]:shadowList) {
-      if(shadowGroups.empty() || shadowGroups.back().mesh!=in->mesh || shadowGroups.back().lod!=lod)
-        shadowGroups.push_back(InstGroup{in->mesh,false,lod,uint32_t(shadowData.size()),0});
+      const GpuMesh* gm = meshOf(in);
+      if(shadowGroups.empty() || shadowGroups.back().mesh!=gm || shadowGroups.back().lod!=lod)
+        shadowGroups.push_back(InstGroup{gm,false,lod,uint32_t(shadowData.size()),0});
       InstData d;
       std::memcpy(d.model,in->model.m,sizeof(d.model));
       d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;
@@ -12370,6 +12465,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   if(sceneDepth==nullptr) {
     st.calls = st.tris = st.instances = st.sizeCulled = st.instGroups = st.instCalls = 0;
     st.treeLod[0] = st.treeLod[1] = st.treeLod[2] = 0;
+    for(auto& v:st.meshLod) v = 0;
     st.chunks = st.chunksSeen = 0;
     }   // (Fix 1052) from the solid pass on
   bool    waterPass = false;
@@ -12393,6 +12489,16 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         return false;
     return true;
     };
+  // (Fix 1071) the direction of the view: the sum of the inner normals of the four side planes
+  Float3 viewFwd{planes[0][0]+planes[1][0]+planes[2][0]+planes[3][0],planes[0][1]+planes[1][1]+planes[2][1]+planes[3][1],
+                 planes[0][2]+planes[1][2]+planes[2][2]+planes[3][2]};
+  viewFwd = normalize(viewFwd);
+  auto depthOf = [&](const Float3& c) { return dot(viewFwd,c-camPos); };
+  // (Fix 1071) eCFrustumFilter::CullSmallObjects (0x101ac6d0): T = ScreenObjectDistanceCulling * the ObjectCullFactor of the
+  // entity (eCEntity +0x12c) and of its context (eCContextBase +0x4c), both 1.0 [zgad: the values in the files not read];
+  // A = CalculateAreaFactor; A >= T drawn, 0.6 T .. T fading out (DAT_10488760 = 0.4 of T), below culled. [ours] the fade is
+  // drawn whole
+  auto areaOf = [&](float r, float depth) { if(depth==0.f) depth = 1e-5f; return std::clamp((r/depth)*(r/depth)*3.14159265f,0.f,1.f); };
   auto culled = [&](const Instance& in, bool isHorizon) {
     const Float3 d = in.center-camPos;
     const float dist2 = d.x*d.x+d.y*d.y+d.z*d.z;
@@ -12411,8 +12517,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     // the low detail world only where the detailed cells are not loaded
     if(isHorizon && dist2<loadRadius*loadRadius)
       return true;
-    // (Fix 1052, ours) too small to be seen from here (a few pixels): not drawn (the low detail world is not)
-    if(!isHorizon && sizeCull>0.f && in.radius*in.radius<sizeCull*sizeCull*dist2) {
+    // (Fix 1071) the small objects as the engine culls them (ObjectDetails of the options); (Fix 1052, ours) before:
+    // too small to be seen from here (a few pixels)
+    if(!isHorizon && screenCull>0.f && in.smallCull) {
+      if(areaOf(in.radius,depthOf(in.center))<0.6f*screenCull) { ++st.sizeCulled; return true; }
+      }
+    else if(!isHorizon && sizeCull>0.f && in.radius*in.radius<sizeCull*sizeCull*dist2) {
       ++st.sizeCulled;
       return true;
       }
@@ -12534,7 +12644,11 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
             if(vegRange>0.f) { if(vegStride==0 || near>vegRange) continue; }
             else if(near>ch.maxDist*vegScale) continue;
             }
-          if(sizeCull>0.f && ch.rMax<sizeCull*near) { st.sizeCulled += ch.idx.size(); continue; }
+          if(screenCull>0.f) {
+            // (Fix 1071) the largest of the square at its nearest depth is still too small: all of them are
+            if(!ch.veg && ch.allSmallCull && areaOf(ch.rMax,std::max(1.f,depthOf(ch.c)-ch.rc))<0.6f*screenCull) { st.sizeCulled += ch.idx.size(); continue; }
+            }
+          else if(sizeCull>0.f && ch.rMax<sizeCull*near) { st.sizeCulled += ch.idx.size(); continue; }
           if(!seen(ch.c,ch.rc+ch.rMax)) continue;
           ++st.chunksSeen;
           for(uint32_t i:ch.idx) {
@@ -12549,28 +12663,36 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       // within a mesh - [ours] the blended parts of different meshes are not sorted by distance (they were not before)
       // (Fix 1055) the level of detail of each (trees: by the distance, CSpeedTreeRT::ComputeLodLevel), sorted along
       {
-        static thread_local std::vector<std::pair<const Instance*,uint8_t>> tmp;
+        struct Vis { const Instance* in; uint8_t lod; const GpuMesh* mesh; };
+        static thread_local std::vector<Vis> tmp;
         tmp.clear();
         for(const Instance* in:visCache) {
           uint8_t lod = 0;
+          const GpuMesh* m = in->mesh;
           if(in->mesh->lodFar>0.f) {
             const Float3 d = in->center-camPos;
             lod = in->mesh->lodAt(std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));
             ++st.treeLod[lod];
             }
-          tmp.emplace_back(in,lod);
+          else if(!in->mesh->lodLevels.empty()) {
+            // (Fix 1071) the level of an .xlmsh as the engine chooses it (lodStageMesh)
+            uint8_t stage = 0;
+            m = lodStageMesh(in->mesh,in->radius,depthOf(in->center),stage);
+            ++st.meshLod[std::min<int>(stage,4)];
+            }
+          tmp.push_back(Vis{in,lod,m});
           }
-        std::sort(tmp.begin(),tmp.end(),[](const auto& pa, const auto& pb) {
-          const Instance* a = pa.first; const Instance* b = pb.first;
-          const auto* ta = a->mesh->parts.empty() ? nullptr : a->mesh->parts[0].tex;
-          const auto* tb = b->mesh->parts.empty() ? nullptr : b->mesh->parts[0].tex;
+        std::sort(tmp.begin(),tmp.end(),[](const Vis& pa, const Vis& pb) {
+          const auto* ta = pa.mesh->parts.empty() ? nullptr : pa.mesh->parts[0].tex;
+          const auto* tb = pb.mesh->parts.empty() ? nullptr : pb.mesh->parts[0].tex;
           if(ta!=tb) return std::less<const void*>()(ta,tb);
-          if(a->mesh!=b->mesh) return std::less<const void*>()(a->mesh,b->mesh);
-          if(pa.second!=pb.second) return pa.second<pb.second;
-          return a->noRelief<b->noRelief;
+          if(pa.mesh!=pb.mesh) return std::less<const void*>()(pa.mesh,pb.mesh);
+          if(pa.lod!=pb.lod) return pa.lod<pb.lod;
+          return pa.in->noRelief<pb.in->noRelief;
           });
         visLod.resize(tmp.size());
-        for(size_t k=0; k<tmp.size(); ++k) { visCache[k] = tmp[k].first; visLod[k] = tmp[k].second; }
+        visMesh.resize(tmp.size());
+        for(size_t k=0; k<tmp.size(); ++k) { visCache[k] = tmp[k].in; visLod[k] = tmp[k].lod; visMesh[k] = tmp[k].mesh; }
       }
       // (Fix 1053) the instances of one mesh lie in a row now: a group each, their models into the instance buffer
       // of this frame - one copy (a ghost keeps the one by one way: its alpha goes with the mode of the part)
@@ -12580,9 +12702,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         for(size_t vk=0; vk<visCache.size(); ++vk) {
           const Instance* in = visCache[vk];
           const uint8_t lod = visLod[vk];
+          const GpuMesh* gm = vk<visMesh.size() ? visMesh[vk] : in->mesh;
           if(in->ghost>=0.f) { instOneByOne.push_back(in); continue; }
-          if(instGroups.empty() || instGroups.back().mesh!=in->mesh || instGroups.back().noRelief!=in->noRelief || instGroups.back().lod!=lod)
-            instGroups.push_back(InstGroup{in->mesh,in->noRelief,lod,uint32_t(instData.size()),0});
+          if(instGroups.empty() || instGroups.back().mesh!=gm || instGroups.back().noRelief!=in->noRelief || instGroups.back().lod!=lod)
+            instGroups.push_back(InstGroup{gm,in->noRelief,lod,uint32_t(instData.size()),0});
           InstData d;
           std::memcpy(d.model,in->model.m,sizeof(d.model));
           d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;

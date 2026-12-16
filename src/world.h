@@ -105,6 +105,7 @@ class World {
       size_t instGroups = 0, instCalls = 0;    // (Fix 1053) meshes drawn instanced, their draws
       size_t shadowCalls = 0, shadowTris = 0;  // (Fix 1054) the last shadow map drawn
       size_t treeLod[3] = {0,0,0};             // (Fix 1055) trees drawn at each level of detail
+      size_t meshLod[5] = {0,0,0,0,0};         // (Fix 1071) objects with levels (.xlmsh) drawn at each stage
       size_t chunks = 0, chunksSeen = 0;       // (Fix 1058) squares of the cells looked at / gone into
       };
     const Stats& stats() const { return st; }
@@ -1051,6 +1052,8 @@ class World {
       // (Fix 1055) a SpeedTree: the LoD of CSpeedTreeRT::ComputeLodLevel (Engine.dll 0x102c5b80) from the distance,
       // 1 - (d - lodNear) / (lodFar - lodNear); lodFar 0: no levels
       float                             lodNear = 0, lodFar = 0;
+      // (Fix 1071) a mesh of an .xlmsh: its lower levels (stage 1, 2, ...), as eCRenderLoDMesh holds them
+      std::vector<const GpuMesh*>       lodLevels;
       uint8_t lodAt(float dist) const {
         if(lodFar<=lodNear) return 0;
         const float l = 1.f-(dist-lodNear)/(lodFar-lodNear);
@@ -1068,6 +1071,7 @@ class World {
       bool           shaped = false; // its entity has an eCCollisionShape_PS: its masked parts are solid too
       float          ghost = -1.f;   // >= 0: seen through a screen pattern with that alpha (the ghost of a soul travel)
       uint32_t       vegIndex = 0;   // (Fix 1056) a plant of eCVegetation_PS: its number in its cell (the density)
+      bool           smallCull = false;  // (Fix 1071) a static object of a cell: culled when small on the screen (CullSmallObjects)
       };
 
     const GpuMesh*            mesh(const std::string& name);
@@ -2037,6 +2041,7 @@ class World {
     std::future<NpcFiles>     npcPrefetch;
     size_t                    npcPrefetchIdx = SIZE_MAX;
     int                       npcFilesLogged = 0;
+    int                       lodMeshesLogged = 0;   // (Fix 1071)
     int64_t                   loadingKey = INT64_MIN;
     void                      loadCellBegin(int64_t key, Cell& cell, CellFile&& f);
     bool                      loadCellStep(int64_t key, Cell& cell, int64_t budgetUs);   // true: the cell is done
@@ -2163,11 +2168,13 @@ class World {
     struct InstData { float model[16]; float extra[4]; };     // (mesh_inst.vert InstData, std430: 80 bytes)
     struct InstGroup { const GpuMesh* mesh; bool noRelief; uint8_t lod; uint32_t first, n; };
     std::vector<uint8_t>            visLod;          // (Fix 1055) the level of detail of each of visCache
+    std::vector<const GpuMesh*>     visMesh;         // (Fix 1071) the mesh of the stage drawn of each of visCache
     // (Fix 1054) the shadow map instanced: its pipeline, buffers, groups
     const Tempest::RenderPipeline*  shadowInstPso = nullptr;
     std::array<Tempest::StorageBuffer,3> shadowInstBuf;
     std::array<size_t,3>            shadowInstCap{};
     std::vector<std::pair<const Instance*,uint8_t>> shadowList;
+    std::vector<const GpuMesh*>     shadowMesh;      // (Fix 1071) the mesh of the stage of each of shadowList
     std::vector<InstData>           shadowData;
     std::vector<InstGroup>          shadowGroups;
     bool                            shadowInstLogged = false;
@@ -2227,7 +2234,7 @@ class World {
       // (Fix 1058, ours) the instances in squares of 1250 cm (plants apart from the rest), each with a sphere round
       // the centres (rc), the largest radius (rMax), the largest maxDist: a whole square out of reach, out of sight or
       // too small is passed over with one test (before: every instance of every loaded cell each frame)
-      struct Chunk { Float3 c; float rc = 0, rMax = 0, maxDist = 0; bool veg = false; std::vector<uint32_t> idx; };
+      struct Chunk { Float3 c; float rc = 0, rMax = 0, maxDist = 0; bool veg = false, allSmallCull = true; std::vector<uint32_t> idx; };
       std::vector<Chunk>               chunks;
       // flame: height (cm), 0 none; intensity, read: Intensity / Range of its eCPointLight_PS (else guessed)
       struct Fire { Float3 pos; float color[3]; float radius; float flame; float intensity = 1.f; bool read = false, hasIntensity = false; };
@@ -2604,6 +2611,14 @@ class World {
     // (Fix 1052, ours) an object whose radius is below this share of its distance is not drawn (smaller than a few
     // pixels): 0 = all drawn. Set by the view distance option
     float                             sizeCull   = 0.f;
+    // (Fix 1071) eCFrustumFilter / eCRenderContextMesh (Engine.dll) with the values of [Option.Sliders] of ge3.ini for the
+    // ObjectDetails of the options (1 Low .. 4 VeryHigh): ScreenObjectDistanceCulling, GlobalVisualLoDFactor
+    struct ObjectDetailsValues { float screenCull = 0.f, lodFactor = 1.f; };
+    ObjectDetailsValues               objectDetailsIni[5];
+    int                               objectDetails = 0;      // 0: not set (the port's sizeCull of before)
+    float                             screenCull = 0.f, globalLoD = 1.f;
+    void                              setObjectDetails(int od);
+    const GpuMesh*                    lodStageMesh(const GpuMesh* m, float radius, float depth, uint8_t& stage) const;
   private:
     Stats                 st;
   };

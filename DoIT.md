@@ -739,8 +739,12 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[nasze]** Odległości rysowania (Fix 1057, porównanie w `docs/plan_rysowania_swiata.md` pkt 8): gra – szczegółowe
   obiekty do `DistanceHigh.fFarClippingPlane` 6000 / 8000 / 10000 cm, świat niskiej szczegółowości do
   `DistanceLow` 25000 / 50000 / 100000 cm; port – szczegółowe komórki do 300 / 450 / 600 m, horyzont od 200 m.
-- **[nasze]** Odcinanie małych obiektów `sizeCull` (Fix 1052) zamiast `ObjectDetails.fScreenObjectDistanceCulling`
-  (0,045 / 0,02 / 0,008 / 0,002) – wzór silnika nieodczytany.
+- **[zgad]** Fix 1071: `VisualLoDFactor` / `ObjectCullFactor` encji (eCEntity +0x128 / +0x12c) i kontekstu (eCContextBase +0x48 /
+  +0x4c) = 1,0 (wartości domyślne); dane encji z plików świata nieczytane. Które encje silnik odcina po zasięgu (flagi
+  0x8000000 / 0x10000000) zamiast po wielkości – nieustalone: port odcina po wielkości tylko statyczne obiekty komórek.
+  `ObjectDetails.fRangedBaseLoDOffset`, `fLowPolyObjectDistanceCulling`, `enuMeshLoDQualityStage` nieużyte. Zanikanie
+  obiektów (alfa w paśmie 0,6–1,0 T) rysowane w całości `[nasze]`. Własne ustawienia (profil „własna”): ObjectDetails z
+  odległości widzenia `[nasze]`.
 - **[brak]** Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`), `Noise`, `Feedback`, `Antialiasing`,
   `LensFlare`, `ColorGrading` opcji gry; `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048).
 

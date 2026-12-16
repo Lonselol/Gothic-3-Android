@@ -193,3 +193,19 @@ więc odcinanie po środku łaty zostawiłoby dziury) – osobny krok.
   leży w polach encji +0x128 / +300 – bez tego progi gry nie dają się przenieść. Potem: wczytać poziomy `.xlmsh` jako
   osobne `GpuMesh`, wybierać według tablicy, odcinać według `ObjectDetails` (zamiast `sizeCull`).
 
+## 10. Uproszczone modele i małe obiekty jak w silniku (Fix 1071)
+
+Porównanie loggerem PC (Fix 1070): oryginał na niskich 130–470 tys. trójkątów na klatkę, port 0,6–1,5 mln. Odczytane z
+`Engine.dll`:
+
+- `eCFrustumFilter::CalculateAreaFactor` (0x101ac5a0): A = π·(r / g)², obcięte do 0..1; r – promień kuli encji (+0x100),
+  g – głębokość środka wzdłuż kierunku widoku (0 → 1e-5);
+- `eCFrustumElementItem::CalculateLoDArea` (0x101a2f00): v = `GlobalVisualLoDFactor` (baza +0x1a4) · A · `VisualLoDFactor`
+  encji (+0x128) · `VisualLoDFactor` kontekstu (`eCContextBase` +0x48); oba ostatnie domyślnie 1,0;
+- `eCRenderContextMesh::CalculateLoDStage` (0x101d9080): progi 0,25 / 0,04125 / 0,007812 / 0,003407 / 0,00095;
+- `eCFrustumFilter::CullSmallObjects` (0x101ac6d0): T = `ScreenObjectDistanceCulling` · `ObjectCullFactor` encji (+0x12c) ·
+  kontekstu (+0x4c); A ≥ T – widoczny, 0,6·T..T – zanika, niżej – odcięty;
+- `ge3.ini [Option.Sliders]`: `ObjectDetails.fGlobalVisualLoDFactor` 0,01 / 0,01 / 0,01 / 1,0 (Low..VeryHigh) – poza
+  „bardzo wysokimi” obiekt nawet na cały ekran ma co najwyżej poziom 1; `fScreenObjectDistanceCulling` 0,045 / 0,02 / 0,008 /
+  0,002.
+

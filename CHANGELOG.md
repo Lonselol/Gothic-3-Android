@@ -13,6 +13,18 @@
 
 ## Historia
 
+- Fix 1071: Uproszczone modele z daleka i odcinanie małych obiektów jak w silniku (porównanie z loggerem PC: oryginał rysował
+  3–5 razy mniej trójkątów). (1) Siatki `.xlmsh` wczytują wszystkie poziomy (`eCRenderLoDMesh::Prefetch` 0x101d96c0), także
+  w tle. (2) Poziom wybierany jak w `eCRenderContextMesh::CalculateLoDStage` (0x101d9080): pole A = π·(r/głębokość)² w 0..1
+  (`eCFrustumFilter::CalculateAreaFactor` 0x101ac5a0, głębokość = środek wzdłuż widoku), v = `GlobalVisualLoDFactor` · A
+  (`CalculateLoDArea` 0x101a2f00), progi 0,25 / 0,04125 / 0,007812 / 0,003407 / 0,00095 (0x104263d8). (3) Małe obiekty
+  komórek odcinane jak `CullSmallObjects` (0x101ac6d0): próg T = `ScreenObjectDistanceCulling`, poniżej 0,6·T (pasmo 0,4,
+  `DAT_10488760`) nie rysowane – zamiast naszego `sizeCull`. Wartości z `ge3.ini [Option.Sliders]` `ObjectDetails.*` dla
+  profilu jakości (Low/Medium/High: `GlobalVisualLoDFactor` 0,01, VeryHigh 1,0; `ScreenObjectDistanceCulling` 0,045 / 0,02 /
+  0,008 / 0,002). Mnożniki encji i kontekstu (`VisualLoDFactor`, `ObjectCullFactor`) = 1,0 jak w konstruktorach `[zgad]`
+  (wartości z plików nieczytane); przedmioty, postacie i rośliny nie są odcinane po wielkości `[zgad]`; zanikanie rysowane
+  w całości `[nasze]`. Ślad w logu: `ge3.ini ObjectDetails …`, `object details N: …`, `mesh levels: …`, w linii profilu
+  `mesh_lod=a/b/c/d/e` (obiekty na poziomach 0–4) i `too_small=`.
 - Fix 1070: Logger PC (`tools/g3logger`): co 5 s linia `render: … frames/s, draw calls …, visual triangles …k` – ile wywołań
   rysowania i trójkątów na klatkę rysuje oryginalny silnik (eksportowane liczniki `eCDX9Device`, zerowane w `SwapScreen`
   0x1009d220; FPS z `eCApplication::GetFPS` 0x10015650). Do porównania z `world_calls` / `world_tris` portu w tych samych
