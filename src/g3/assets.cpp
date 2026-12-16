@@ -233,6 +233,7 @@ bool g3::loadImage(const std::vector<uint8_t>& d, Image& out, int skipMips, uint
       levels.erase(levels.begin(),levels.begin()+std::ptrdiff_t(drop));
       total    -= uint32_t(bytes);
       out.mips -= uint32_t(drop);
+      out.dropped = uint32_t(drop);
       }
   }
 
@@ -1077,6 +1078,7 @@ std::vector<g3::NpcEntry> g3::loadNpcEntities(const std::vector<uint8_t>& d, boo
     if(parts) {
       for(size_t k=i+1; k<nx; ++k) {
         const bool headPart = begins(nameOf(ents[k].first),"Head_");
+        if(e.partsSeen.size()<300) e.partsSeen += (e.partsSeen.empty() ? "" : " ") + nameOf(ents[k].first);
         if(headPart && e.headFromPart)
           continue;
         const size_t k1 = k+1<ents.size() ? ents[k+1].first : end;

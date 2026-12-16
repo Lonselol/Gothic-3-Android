@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1061: Diagnostyka twarzy (log z Ardei: twarze 64×64 przy niskiej jakości tekstur, Hamlar bez części głowy):
+  `head material … (mesh picture …): diffuse …, normal …, pictures: … (Fix 1061)` – wszystkie obrazki materiału głowy, raz;
+  `head part of <imię> not found (…): its parts […]` – postać bez części `Head_…`, z listą jej części; linia
+  `texture quality: face picture … WxH of W0xH0` podaje też pełny rozmiar obrazka przed obcięciem przez jakość tekstur.
+  Bez zmiany wyglądu.
 - Fix 1060: Wariant stroju NPC jak w grze: część ciała postaci (`G3_Hero_Body_*`) ma w `eCVisualAnimation_PS` własny
   `MaterialSwitch`, który wybiera obrazki `_S1.._Sn` każdego samplera przełączanego (`eCColorSrcSampler::SetSwitch`, jak
   przy głowie, z `SwitchRepeat` materiału). Dotąd NPC miały zawsze `_S1`. Ślad w logu: `body variant … (Fix 1060)`.

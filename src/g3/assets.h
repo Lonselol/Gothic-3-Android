@@ -34,6 +34,7 @@ struct Image {
   uint32_t width  = 0;
   uint32_t height = 0;
   uint32_t mips   = 0;
+  uint32_t dropped = 0;       // (Fix 1061) the largest levels left out by the texture quality
   char     fourcc[5] = {};
   bool     alphaHint = false; // DXT3/DXT5 with transparent texels (maybe gloss/height, not a cut-out)
   bool     cutout = false; // DXT1 with transparent texels (1-bit alpha): foliage, banners, fences
@@ -116,7 +117,8 @@ struct NpcEntry {
   // FacialAnimFilePath = headAnim, MaterialSwitch = headSwitch): what eCVisualAnimationFactory::AddBodyPart assembles
   bool        headFromPart = false;
   int         headSwitch   = -1;
-  int         bodySwitch   = -1;   // (Fix 1060) MaterialSwitch of the body part (G3_Hero_Body_*): the variant of its pictures
+  int         bodySwitch   = -1;
+  std::string partsSeen;           // (Fix 1061) the names of its part entities (log, when no head part is found)   // (Fix 1060) MaterialSwitch of the body part (G3_Hero_Body_*): the variant of its pictures
   std::string motion;        // the first motion named for it
   std::string hair;          // Hair_Head_07_Myrtana_01_S06 (head 07, style 01, colour 06); empty: bald
   std::string beard;         // Beard_Head_02_Fat_01_S03

@@ -4686,6 +4686,9 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   if(fromPart && onLog && headNumberLogged.insert("part|"+g3::lowerName(e.head)+"|"+g3::lowerName(e.headAnim)+"|"+std::to_string(e.headSwitch)).second)
     onLog("head part " + e.headVariant + ": ResourceFilePath " + e.head + ", FacialAnimFilePath " +
           (e.headAnim.empty() ? std::string("-") : e.headAnim) + ", MaterialSwitch " + std::to_string(e.headSwitch) + " (Fix 1059)");
+  // (Fix 1061) a person without its head part: what parts it has (why the guesses below are used)
+  if(!fromPart && e.kind.empty() && !e.head.empty() && onLog && headNumberLogged.insert("nopart|"+g3::lowerName(e.name)).second)
+    onLog("head part of " + e.name + " not found (" + e.head + "): its parts [" + e.partsSeen + "] - head and face guessed from the names (Fix 1061)");
   if(!fromPart && !e.head.empty() && !headAnim.empty() && numberOf(headAnim)!=numberOf(e.head)) {
     const std::string h = e.head.substr(0,e.head.size()-4);
     const auto last = h.rfind('_'), prev = last==std::string::npos ? std::string::npos : h.rfind('_',last-1);
@@ -4834,6 +4837,15 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
         const auto md = vfs.read(g3::lowerName(m.material)+".xshmat");
         if(!md.empty()) {
           const auto info = g3::loadMaterial(md);
+          // (Fix 1061) every picture of a head material, once: which one is its diffuse (the faces of slaves and fat
+          // heads came with the picture of the common head, Main_01_S1)
+          if(onLog && headMaterialLogged.insert("all|"+g3::lowerName(m.material)).second) {
+            std::string l;
+            for(auto& im:info.images) l += " " + im;
+            onLog("head material " + m.material + " (mesh picture " + m.texture + "): diffuse " +
+                  (info.diffuse.empty() ? std::string("-") : info.diffuse) + ", normal " + (info.normal.empty() ? std::string("-") : info.normal) +
+                  ", pictures:" + (l.empty() ? std::string(" none read") : l) + " (Fix 1061)");
+            }
           if(!info.diffuse.empty() && g3::lowerName(info.diffuse)!=g3::lowerName(m.texture)) {
             if(const auto* t = textureIfAny(info.diffuse); t!=&white) {
               part.tex = t;
@@ -10818,6 +10830,7 @@ const Texture2d* World::texture(const std::string& name) {
       tex = std::make_unique<Texture2d>(device.texture(pm));
       if(facePicture && q && texFaceLogged++<40 && onLog)
         onLog("texture quality: face picture " + key + " " + std::to_string(img.width) + "x" + std::to_string(img.height) +
+              " of " + std::to_string(img.width<<img.dropped) + "x" + std::to_string(img.height<<img.dropped) +
               " (" + q->group + ": drop up to " + std::to_string(skipQ) + " levels wider/higher than " + std::to_string(minQ) +
               " px, as imagequality.ini)");
       if(std::memcmp(img.fourcc,"DXT5",4)==0)
