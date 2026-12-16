@@ -889,6 +889,7 @@ class Viewer final : public Tempest::Window {
     std::string              settingsFile;
     int                      gpuSkinTrial = 0;      // (Fix 1064) frames drawn with people skinned on the graphics card
     bool                     gpuSkinFellBack = false;
+    bool                     gpuSkinTrialOn  = false;   // (Fix 1065) this start is the trial
     std::string              saveDir;
     void                     saveSettings() const;
     void                     applySettings();

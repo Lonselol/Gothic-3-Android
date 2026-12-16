@@ -1519,9 +1519,11 @@ void Viewer::render() {
       world->difficulty = settings.difficulty;
       const auto tNpc = pclk::now();
       // (Fix 1051) the test "sam świat": the people stand still (no day, no poses), not drawn
-      if(settings.worldOnly==0)
+      if(settings.worldOnly==0) {
         dbg::step("update: people");
         world->updateNpcs(walk ? heroPos : camPos,(screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,frame);
+        dbg::step("update: after the people (the rest of the frame's logic)");
+        }
       profSplit.npcs += usSince(tNpc);
       profSplit.pose += world->takePoseUs();
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
@@ -1741,15 +1743,15 @@ void Viewer::render() {
     profSplit.present += usSince(tPhase);
     ++profSplit.n;
     // (Fix 1064) the trial of the skinning on the graphics card (see setSettingsFile)
-    if(world!=nullptr && world->gpuSkinned>0 && gpuSkinTrial<300 && !settingsFile.empty()) {
-      if(gpuSkinTrial==0) {
-        if(FILE* f = std::fopen((settingsFile+".gpuskin_trial").c_str(),"w")) { std::fputs("1\n",f); std::fclose(f); }
-        if(world->onLog) world->onLog("gpu skinning: trial begun (a crash before 300 frames puts the people back on the processor, Fix 1064)");
-        }
+    if(gpuSkinTrialOn && world!=nullptr && world->gpuSkinned>0 && gpuSkinTrial<300 && !settingsFile.empty()) {
+      if(gpuSkinTrial==0 && world->onLog)
+        world->onLog("gpu skinning: trial (a crash before 300 frames puts the people back on the processor, Fix 1064/1065)");
       if(++gpuSkinTrial==300) {
         std::error_code ec;
         std::filesystem::remove(settingsFile+".gpuskin_trial",ec);
-        if(world->onLog) world->onLog("gpu skinning: 300 frames drawn with " + std::to_string(world->gpuSkinned) + " people skinned on the graphics card - trial passed (Fix 1064)");
+        if(FILE* f = std::fopen((settingsFile+".gpuskin_ok").c_str(),"w")) { std::fputs("1\n",f); std::fclose(f); }
+        gpuSkinTrialOn = false;
+        if(world->onLog) world->onLog("gpu skinning: 300 frames drawn with " + std::to_string(world->gpuSkinned) + " people skinned on the graphics card - trial passed (Fix 1065)");
         }
       }
     if(gpuSkinFellBack && world!=nullptr && world->onLog) {
@@ -2730,12 +2732,20 @@ void Viewer::setSettingsFile(const std::string& file) {
   // there is drawn and taken away after 300 good frames - a mark left means the last start crashed with it: back to
   // the processor (the menu could not be reached to switch it)
   {
+    // (Fix 1065) the mark is made here, at the start (the crash came before the first frame was drawn); passed: ".gpuskin_ok"
     std::error_code ec;
-    if(settings.gpuSkin!=0 && std::filesystem::exists(settingsFile+".gpuskin_trial",ec)) {
-      settings.gpuSkin = 0;
-      std::filesystem::remove(settingsFile+".gpuskin_trial",ec);
-      gpuSkinFellBack = true;
-      saveSettings();
+    if(settings.gpuSkin!=0 && !std::filesystem::exists(settingsFile+".gpuskin_ok",ec)) {
+      if(std::filesystem::exists(settingsFile+".gpuskin_trial",ec)) {
+        settings.gpuSkin = 0;
+        std::filesystem::remove(settingsFile+".gpuskin_trial",ec);
+        gpuSkinFellBack = true;
+        saveSettings();
+        }
+      else if(FILE* f = std::fopen((settingsFile+".gpuskin_trial").c_str(),"w")) {
+        std::fputs("1\n",f);
+        std::fclose(f);
+        gpuSkinTrialOn = true;
+        }
       }
   }
   applySettings();
@@ -3315,6 +3325,7 @@ void Viewer::menuAction(int a) {
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
     case ActGpuSkin:  settings.gpuSkin = 1-settings.gpuSkin; applySettings(); saveSettings();
+      { std::error_code ec; std::filesystem::remove(settingsFile+".gpuskin_ok",ec); std::filesystem::remove(settingsFile+".gpuskin_trial",ec); }
       if(world && world->onLog) world->onLog(std::string("people skinned on the ") + (settings.gpuSkin ? "graphics card" : "processor") +
                                              " from the next start (Fix 1063)");
       break;

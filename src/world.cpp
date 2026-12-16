@@ -9706,9 +9706,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         float* o = &c.boneData[b*12];
         for(int r=0; r<3; ++r) { o[r*4+0] = a.r[r][0]; o[r*4+1] = a.r[r][1]; o[r*4+2] = a.r[r][2]; o[r*4+3] = a.t[r]; }
         }
-      c.boneBuf[slot].update(c.boneData);
-      c.showFace(*c.frames[slot]);
-      return;
+      (void)slot;      // (Fix 1065) the upload on this thread, after the pool (below): Tempest's buffer updates may go
+      return;          // through its shared copy queue, not for several threads at once
       }
     g3::skin(c.bind,c.influences,c.mats,c.out);
     // (Fix 1044) the upload of the mesh on the same thread: Tempest's VBuffer::update of a host-visible buffer maps,
@@ -9749,6 +9748,17 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   auto stageCLater = [&](size_t k) { stageC(poseLater[k]); };
   if(pool && poseLater.size()>1) jobs.run(poseLater.size(),stageCLater); else for(size_t k=0; k<poseLater.size(); ++k) stageCLater(k);
   poseUs += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-poseStart).count());
+  // (Fix 1065) the poses of the people skinned on the graphics card to their buffers, on this thread (a few KB each)
+  dbg::step("update: people, bones to the graphics card (upload, Fix 1065)");
+  for(auto& j:poseJobs) {
+    if(j.npc>=npcs.size() || !npcs[j.npc].ch || !npcs[j.npc].ch->gpu) continue;
+    auto& c = *npcs[j.npc].ch;
+    const size_t slot = frame%c.frames.size();
+    if(c.boneBuf[slot].byteSize()>=c.boneData.size()*sizeof(float) && !c.boneData.empty())
+      c.boneBuf[slot].update(c.boneData);
+    c.showFace(*c.frames[slot]);
+    }
+  dbg::step("update: people, after the poses");
   for(auto& j:poseJobs) {
     if(j.npc>=npcs.size() || !npcs[j.npc].ch) continue;
     Npc& n = npcs[j.npc];

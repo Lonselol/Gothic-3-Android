@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1065: Upadek dalej (`step: update: people, bones to the graphics card (stage C, Fix 1063)`): macierze kości
+  postaci liczonych na karcie graficznej były wysyłane do buforów z kilku wątków naraz, a aktualizacja bufora w Tempest może
+  iść przez jego wspólną kolejkę kopiowania. Teraz wątki tylko wypełniają dane kości, a wysyłanie (kilka KB na postać) idzie
+  na wątku głównym, po pracy wątków. Znacznik próby (`settings.ini.gpuskin_trial`) zapisywany już przy starcie (upadek przyszedł
+  przed pierwszą klatką, znacznik z Fix 1064 nie zdążył powstać); udana próba zostawia `settings.ini.gpuskin_ok`. Nowe etapy w linii
+  upadku (`… (upload, Fix 1065)`, `update: people, after the poses`, `update: after the people …`). Poprawiony błąd Fix 1064: test
+  „sam świat” znów zatrzymuje postacie (wstawiona linia wyjęła `updateNpcs` spod warunku).
 - Fix 1064: Upadek po Fix 1063 (`CRASH: signal 11 during: rendering` zaraz po zbudowaniu pierwszych postaci liczonych na
   karcie graficznej, przed menu). (1) Zabezpieczenie `[nasze]`: przy pierwszej narysowanej takiej postaci zapisywany jest
   znacznik `settings.ini.gpuskin_trial`, usuwany po 300 dobrych klatkach; gdy po upadku zostanie, następny start sam
