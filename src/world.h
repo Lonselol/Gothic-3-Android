@@ -2059,6 +2059,7 @@ class World {
     mutable size_t            npcIndexN = SIZE_MAX;
   public:
     size_t                    asleepNow = 0, wokenUp = 0;   // (Fix 1076) people out of the processing range
+    uint64_t                  fightPartUs[3] = {0,0,0};    // (Fix 1079) roster, cs.update, after it
   private:
     size_t                    texKeptDxt = 0, texUnpacked = 0, texBytes = 0;   // (Fix 1073)
     bool                      texFormatLogged = false;

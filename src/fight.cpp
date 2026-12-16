@@ -3,6 +3,7 @@
 // of the world), the motions played on the skeletons, who fights whom, the running to the foe and the A.I. that
 // chooses blows, parades and jumps back.
 #include "world.h"
+#include <chrono>
 #include "g3/rules.h"
 #include "g3/items.h"
 #include "g3/mesh.h"
@@ -2295,6 +2296,10 @@ World::MusicSituation World::musicSituation(const Float3& hero) const {
 bool World::heroInFight() const { return fightImpl && fightImpl->cs->fightingPlayer(); }
 
 void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf) {
+  // (Fix 1079) its parts timed: the roster (who fights), the combat system (cs.update), the rest after it
+  const auto tf0 = std::chrono::steady_clock::now();
+  auto usFrom = [](std::chrono::steady_clock::time_point t) {
+    return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t).count()); };
   if(fightImpl && pierceDelay>0.f) {
     auto t = fightImpl->cs->tuning();
     t.harmAfterPierce = pierceDelay; t.harmAfterWhirl = whirlDelay; t.finishKillAfter = finishDelay;
@@ -2985,7 +2990,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
 
   // the hero's foe: chosen by the fight itself (the soft lock, CombatSystem::softLock - in the cone of his aim, the
   // one fighting him kept), so the bar at the top is always the one his blows go to
+  fightPartUs[0] += usFrom(tf0);
+  const auto tf1 = std::chrono::steady_clock::now();
   cs.update(dt);
+  fightPartUs[1] += usFrom(tf1);
+  const auto tf2 = std::chrono::steady_clock::now();
   // the animal of a hero form: in a blow or a parade its fight motions play (n.fight 1: fightNpcMotion), else it walks
   if(F.puppet!=combat::kNone && F.puppetNpc<npcs.size()) {
     auto& pn = npcs[F.puppetNpc];
@@ -3157,6 +3166,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       }
     onLog(line);
     }
+  fightPartUs[2] += usFrom(tf2);
   }
 
 // The motion of a fighter (fight 1): the one the fight asked for, else running to its foe or standing ready

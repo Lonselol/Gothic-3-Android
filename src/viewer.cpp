@@ -1344,7 +1344,8 @@ void Viewer::render() {
                        std::to_string(world->workerThreads()+1) + " threads, people skinned gpu " + std::to_string(world->gpuSkinned) +
                        " cpu " + std::to_string(world->cpuSkinned) + ", asleep out of Entity.ROI " + std::to_string(world->asleepNow) +
                        ", woken " + std::to_string(world->wokenUp) + " (Fix 1076)) scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) +
-                       " hero=" + ms(profSplit.hero) + " rest=" + ms(profSplit.logic>known ? profSplit.logic-known : 0) +
+                       " (of it roster=" + ms(world->fightPartUs[0]) + " combat=" + ms(world->fightPartUs[1]) + " after=" + ms(world->fightPartUs[2]) +
+                       ", Fix 1079)" + " hero=" + ms(profSplit.hero) + " rest=" + ms(profSplit.logic>known ? profSplit.logic-known : 0) +
                        " | draw_split_ms shadows=" + ms(profSplit.shadows) + " world=" + ms(profSplit.world) + " effects=" + ms(profSplit.effects) +
                        " hud_menu=" + ms(profSplit.ui) + " (Fix 921, 1042, 1049)");
         }
@@ -1355,6 +1356,7 @@ void Viewer::render() {
           for(int k=0; k<10; ++k) { char b[48]; std::snprintf(b,sizeof(b)," %s=%.2f",rn[k],double(restUs[k])/1000.0/double(std::max<uint64_t>(1,profSplit.n))); l += b; }
           world->onLog(l + " (Fix 1075)");
           for(auto& v:restUs) v = 0;
+          for(auto& v:world->fightPartUs) v = 0;
         }
         world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
                      " world_calls=" + std::to_string(world->stats().calls) + " world_tris=" + std::to_string(world->stats().tris/1000) + "k" +
