@@ -5065,6 +5065,8 @@ bool Viewer::saveGame(int i) {
           out << "\n";
           }
       if(world!=nullptr)
+        for(auto& [k,n]:world->uniqueStates()) out << "unique=" << n << " " << k << "\n";   // Fix 1106
+      if(world!=nullptr)
         for(auto& [sec,on]:world->sectorChanges())
           out << "sector=" << (on ? 1 : 0) << " " << sec << "\n";
       if(world!=nullptr)
@@ -5558,6 +5560,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::vector<Body> bodies;                         // where they lie
   std::vector<std::pair<size_t,std::vector<std::pair<std::string,int>>>> bodyLoot;   // what is still on them
   std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>> chestsSaved;   // chests opened
+  std::vector<std::pair<std::string,int>> uniqueSaved;   // Fix 1106
   std::set<uint64_t> spellUnlockedSaved;             // chests unlocked by a spell (Fix 709)
   std::vector<std::tuple<int,Float3,std::string>> story;   // going with the hero, staying elsewhere
   std::string wpn, arm, shd;
@@ -5638,6 +5641,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
         }
       chestsSaved[id] = std::move(l);
       }
+    if(k=="unique") { const auto sp = v.find(' '); if(sp!=std::string::npos) uniqueSaved.emplace_back(v.substr(sp+1),std::atoi(v.c_str())); }
     if(k=="sector" && v.size()>2) secs.emplace_back(v.substr(2),v[0]=='1');
     if(k=="battle" && v.size()>2) battlesSaved.emplace_back(v.substr(2),v[0]-'0');
     if(k=="story") {
@@ -5740,6 +5744,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   for(auto& [i,l]:bodyLoot)
     world->setNpcLoot(i,std::move(l));
   world->setChestStates(std::move(chestsSaved));
+  for(auto& [k,n]:uniqueSaved) world->setUniqueState(k,n);
   world->spellUnlocked = std::move(spellUnlockedSaved);
   if(!world->spellUnlocked.empty() && world->onLog)
     world->onLog("magic: " + std::to_string(world->spellUnlocked.size()) + " chest(s) unlocked by a spell restored from the saved game (PSLock Status)");

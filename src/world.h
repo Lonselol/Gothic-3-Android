@@ -203,7 +203,11 @@ class World {
     bool  chestOpened() const;
     // saved games: chests opened (their id) and what is left in them
     const std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>>& chestStates() const { return chestLoot; }
-    void  setChestStates(std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>> c) { chestLoot = std::move(c); }
+    void  setChestStates(std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>> c) { chestLoot = std::move(c); uniqueTaken.clear(); }
+    // (Fix 1106) the stacks of the Unique treasure sets given already (gCInventory_PS::SetTransactionAmount of the set's
+    // own inventory - one for the whole world: the heavy chests): "<set>|<item GUID>" -> the amount given
+    const std::map<std::string,int>& uniqueStates() const { return uniqueTaken; }
+    void  setUniqueState(const std::string& k, int n) { uniqueTaken[k] = n; }
     std::string itemTitle(const g3::ItemTemplate& t) const;
     std::string gameText(const std::string& key) const;   // stringtable.ini in the language of the game; empty when missing
     const std::string& gameLanguage() const { return language; }
@@ -2593,6 +2597,7 @@ class World {
     std::unordered_set<uint64_t>      taken;        // items taken out of the world (by place and model)
     // chests opened: what is left in them (made from their treasure sets and stacks when first opened)
     std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>> chestLoot;
+    mutable std::map<std::string,int> uniqueTaken;      // Fix 1106
     int                               chestLogged = 0;
     // the chest being opened or closed: its model skinned in the motions of the lid, drawn in place of its still model
     struct ChestAnim {

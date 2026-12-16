@@ -4867,3 +4867,23 @@ Port:
 `TargetDirection` z instrukcji celowania, `PathStyle` **0 dla osoby (2 dla gracza)**, `PSProjectile::Shoot`. Skrypt **nie ustawia** `HitMultiplier`:
 zostaje ten z szablonu strzały (`DamageHitMultiplier`), a prędkość to `HitMultiplier` × stała `ShootVelocity` (0x10107418). Port: szablon,
 a gdy go nie ma – 1 (zgadywane, log to mówi). Ruchy z pustą ręką po strzale (`_None_`) i `_AI_Reload` (= `_AI_HoldItems`): bez zmian.
+
+## Łup skrzyń – rodzaje zestawów skarbów (Fix 1106)
+
+`gCInventory_PS::GeneratePlunderInvFromTreasureSets` (Game.dll 0x100b71f0): raz na pojemnik (`GeneratedPlunder`),
+`TreasureSet1..5` po kolei przez `gCTreasureSet_PS::GeneratePlunderInventory` (0x101b4d90), według `+0x18`
+`TreasureDistribution`:
+
+- **0 Plunder:** N = `MinTransferStacks` (+0x1c) .. `MaxTransferStacks` (+0x20) losowo; równe → ta liczba, poniżej 1 → 1.
+  N razy losowy stos zestawu (ze zwracaniem), ilość `n` stosu: n > 1 → `rand % (n − n/2 + 1) + n/2`.
+- **1 Unique:** spośród stosów z `GetTransactionAmount` = 0 (własny ekwipunek szablonu zestawu – jeden dla świata) ten o
+  najmniejszym `GoldValue` (zbiór właściwości 0x30 = `gCItem_PS`, +0x1c = `GetGoldValue`); brak takiego → losowy.
+  Ilość jak wyżej, potem `SetTransactionAmount(stos, ilość)`. To ciężkie skrzynie: kolejne otwarte dają coraz droższe
+  przedmioty.
+- **2 Trophy:** każdy stos; `UseType` 0x1e / 0x29 / 0x32 tylko z `Perk_TrophyTeeth` / `Skin` / `Fur` gracza.
+- **6 Mining:** każdy stos, ×2 z `Perk_Mining`.
+- inne: nic (`false`).
+- Po zestawach: 7 % szans (`FUN_101f1760() % 100 < 7`) na `It_Carrot`, gdy encja ma zbiór 0x1e z polem +0x34 = 0x1c
+  (nieodczytane, czego dotyczy – port tego nie robi).
+
+Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>” → ilość), w zapisie linie `unique=`.

@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1106: Skrzynie losują łup jak w `Game.dll` (`gCTreasureSet_PS::GeneratePlunderInventory` 0x101b4d90), według
+  `TreasureDistribution` zestawu. Plunder: MinTransferStacks..MaxTransferStacks losowań stosu (ten sam może wypaść
+  znowu), ilość n/2..n. Unique (ciężkie skrzynie `…_Chest_Unique_Weapon`): najtańszy (`GoldValue`) jeszcze niewydany
+  przedmiot zestawu – stan wspólny dla całego świata, zapisywany w zapisie gry (`unique=`). Każda kolejna otwarta ciężka
+  skrzynia daje więc lepszą rzecz (nóż asasyna, łuk asasyna, …, gniew Innosa), a gdy wszystko wydane – losową. Trophy i
+  Mining: wszystkie stosy; inne rodzaje nic. Wcześniej: różne stosy z pełną ilością dla każdego rodzaju. Log:
+  `treasure: TS_… (Unique, …): It_… (GoldValue N, the cheapest not given yet), K given …`.
 - Fix 1105: Rzucanie czaru jest widać. (1) Nauczony czar (`It_Spell_<nazwa>`, szablon bez modelu) nie wchodził w postawę
   runy: port pomijał `HoldRight_Begin` i zestaw ruchów `Cast`, gdy przedmiot nie miał modelu – teraz `PS_Magic` trzyma go
   tak samo, tylko w dłoni nic nie jest rysowane. (2) Walka, wracając bohatera do stania (ruch -1), kasowała ruch

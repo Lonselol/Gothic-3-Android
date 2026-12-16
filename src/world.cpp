@@ -3312,8 +3312,19 @@ bool World::chestPose(const Focus& f, Float3& at, float& yaw, std::string& why) 
   }
 
 std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::string>& sets, uint64_t seed) const {
-  // the treasure sets drawn as for a body: MinTransferStacks..MaxTransferStacks of the stacks (the chests, Fix 263;
-  // GeneratePlunderInvFromTreasureSets of the pirate treasure)
+  // Fix 1106: gCInventory_PS::GeneratePlunderInvFromTreasureSets (Game.dll 0x100b71f0) - TreasureSet1..5 in turn, each
+  // by gCTreasureSet_PS::GeneratePlunderInventory (0x101b4d90), by its TreasureDistribution:
+  //  0 Plunder: N = MinTransferStacks..MaxTransferStacks at random (both the same: that, under 1: 1); N times a stack at
+  //    random (the same one may come again), of its amount n: n/2..n (n > 1);
+  //  1 Unique: the stack not given yet (TransactionAmount 0 in the set's own inventory - one for the world) with the
+  //    lowest GoldValue (gCItem_PS +0x1c, property set 0x30); all given: one at random. Amount n/2..n, then
+  //    SetTransactionAmount - so each heavy chest opened gives the next better thing of TS_Unique_*;
+  //  2 Trophy: every stack (the trophies of UseType 0x1e / 0x29 / 0x32 only with Perk_TrophyTeeth / Skin / Fur - not
+  //    checked here: no trophies in chests);
+  //  6 Mining: every stack (x2 with Perk_Mining - the veins, GeneratePickOreInventory);
+  //  others (Weaponry, Trade, Pickpocket...): nothing.
+  // (Before: MinTransferStacks..MaxTransferStacks different stacks with their whole amounts, for any distribution.)
+  // The random numbers: the port's, from the chest (the game: rand)
   std::vector<std::pair<std::string,int>> out;
   uint32_t rng = uint32_t(seed ^ (seed>>32))|1u;
   auto rnd = [&]() { rng = rng*1664525u+1013904223u; return rng>>8; };
@@ -3321,22 +3332,52 @@ std::vector<std::pair<std::string,int>> World::plunderOf(const std::vector<std::
     for(auto& e:out) if(e.first==name) { e.second += n; return; }
     out.emplace_back(name,n);
     };
+  auto half = [&](int n) { return n>1 ? n/2 + int(rnd()%uint32_t(n-n/2+1)) : n; };
   for(auto& ts:sets) {
     const std::string want = "_" + g3::lowerName(ts) + ".tple";
     for(auto& file:vfs.find(want)) {
       if(!file.ends_with(want)) continue;
       auto set = g3::loadTreasureSet(vfs.read(file));
-      auto st = set.stacks;
-      size_t take = st.size();
-      if(set.maxStacks>0) {
-        const int lo = std::max(0,set.minStacks), hi = std::max(lo,set.maxStacks);
-        take = std::min(st.size(),size_t(lo+int(rnd()%uint32_t(hi-lo+1))));
-        for(size_t k=st.size(); k>1; --k) std::swap(st[k-1],st[rnd()%k]);
+      const auto& st = set.stacks;
+      if(st.empty()) break;
+      const int dist = set.distribution<0 ? 0 : set.distribution;
+      auto nameOf = [&](size_t k) { auto it = itemsByGuid.find(st[k].first); return it==itemsByGuid.end() ? std::string() : it->second.name; };
+      if(dist==0) {
+        int n = 0;
+        if(set.minStacks==set.maxStacks) n = std::max(1,set.maxStacks);
+        else { const int lo = std::min(set.minStacks,set.maxStacks), hi = std::max(set.minStacks,set.maxStacks); n = lo+int(rnd()%uint32_t(hi-lo+1)); }
+        for(int i=0; i<n; ++i) {
+          const size_t k = st.size()>1 ? rnd()%st.size() : 0;
+          const std::string nm = nameOf(k);
+          if(!nm.empty()) add(nm,half(st[k].second));
+          }
         }
-      for(size_t k=0; k<take; ++k) {
-        auto it = itemsByGuid.find(st[k].first);
-        if(it!=itemsByGuid.end()) add(it->second.name,st[k].second);
+      else if(dist==1) {
+        size_t best = st.size();
+        int bestGold = 0;
+        for(size_t k=0; k<st.size(); ++k) {
+          if(uniqueTaken.count(g3::lowerName(ts)+"|"+st[k].first)) continue;
+          auto it = itemsByGuid.find(st[k].first);
+          if(it==itemsByGuid.end()) continue;
+          if(best==st.size() || it->second.gold<bestGold) { best = k; bestGold = it->second.gold; }
+          }
+        const bool fresh = best<st.size();
+        if(!fresh) best = st.size()>1 ? rnd()%st.size() : 0;
+        const std::string nm = nameOf(best);
+        if(!nm.empty()) {
+          const int n = half(st[best].second);
+          add(nm,n);
+          uniqueTaken[g3::lowerName(ts)+"|"+st[best].first] = n;
+          if(onLog) onLog("treasure: " + ts + " (Unique, GeneratePlunderInventory 0x101b4d90): " + nm + " (GoldValue " + std::to_string(bestGold) +
+                          (fresh ? ", the cheapest not given yet" : ", all given - one at random") + "), " +
+                          std::to_string(uniqueTaken.size()) + " given of the Unique sets (Fix 1106)");
+          }
         }
+      else if(dist==2 || dist==6) {
+        for(size_t k=0; k<st.size(); ++k) { const std::string nm = nameOf(k); if(!nm.empty()) add(nm,st[k].second); }
+        }
+      else if(onLog)
+        onLog("treasure: " + ts + ": TreasureDistribution " + std::to_string(dist) + " gives no plunder (GeneratePlunderInventory)");
       break;
       }
     }
