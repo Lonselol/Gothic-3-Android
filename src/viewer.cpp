@@ -1565,7 +1565,9 @@ void Viewer::render() {
           }
         }
       if(bodyPending.stage>=0) {
-        // (Fix 1078) the body: the weapon away (stage 0), kneeling down (stage 1), then its window (each at most 3 s)
+        // (Fix 1078) the body: the weapon away (stage 0), then (Fix 1080) he bends down to the ground and its window opens
+        // when his hand reaches it - the motion of taking a thing from the ground (startHeroTake, low), not the kneeling
+        // at a chest (each stage at most 3 s)
         const uint64_t now = Application::tickCount();
         auto open = [&](const char* how) {
           lootNpcI  = bodyPending.npc;
@@ -1580,13 +1582,14 @@ void Viewer::render() {
         else if(bodyPending.stage==0) {
           if(!world->heroArmed() && !world->heroBusy()) {
             bodyPending.at = now;
-            if(world->startHeroKneel(1)) bodyPending.stage = 1;
-            else open("no kneeling motion");
+            bodyPending.grab = world->heroGrabs();
+            if(world->startHeroTake(0.f,false)) bodyPending.stage = 1;
+            else open("no motion of taking from the ground");
             }
           else if(now-bodyPending.at>3000) { world->heroHolsterNow(); }
           }
-        else if(bodyPending.stage==1 && (world->heroKneelDown() || now-bodyPending.at>3000))
-          open(world->heroKneelDown() ? "knelt down" : "kneeling timed out");
+        else if(bodyPending.stage==1 && (world->heroGrabs()!=bodyPending.grab || now-bodyPending.at>3000))
+          open(world->heroGrabs()!=bodyPending.grab ? "his hand at the ground (Fix 1080)" : "bending down timed out");
         }
       if(screen!=Screen::Loot && bodyPending.stage<0)
         world->endHeroKneel(1);
@@ -2398,7 +2401,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         bodyPending.stage = 0;
         if(world->heroArmed()) world->heroToggleWeapon();
         if(world->onLog) world->onLog(std::string("loot body: ") + world->npcEntity(focus.npc) + ": " +
-                                      (world->heroArmed() ? "the weapon put away, then kneeling" : "kneeling") + ", the window after it");
+                                      (world->heroArmed() ? "the weapon put away, then bending down" : "bending down") + " to the ground, the window after it (Fix 1080)");
         for(auto& tt:touches) tt = Touch{};
         return;
         }

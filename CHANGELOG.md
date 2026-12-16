@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1080: Przeszukiwanie ciała: zamiast przyklęknięcia jak przy skrzyni (Fix 1078) bohater schyla się po łup ruchem
+  podnoszenia z ziemi, tym samym co przy przedmiotach (`startHeroTake`, nisko), a okno łupu otwiera się, gdy ręka sięga
+  ziemi (najwyżej po 3 s); broń w ręku najpierw chowana jak dotąd. Log: `loot body: X: bending down to the ground, the window
+  after it (Fix 1080)` i `loot body: the window opens (his hand at the ground (Fix 1080), N ms)`.
 - Fix 1079: Pomiar walki (po Fix 1076 największa część logiki: 1,1–3,7 ms na klatkę w terenie bez walki): w linii
   `profile: logic_split_ms` przy `fight=` części `roster=` (kto walczy), `combat=` (`cs.update`, system walki) i `after=`
   (to, co po nim) `(Fix 1079)`.
