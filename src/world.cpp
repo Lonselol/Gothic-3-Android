@@ -767,6 +767,23 @@ void World::loadHeroMotions() {
     auto& cs = a.cast;
     loadSet("hero_stand_none_cast_p0_",cs);
     for(int d=0; d<4; ++d) a.castOwn += int(cs.walk[d]>=0)+int(cs.run[d]>=0);
+    // (Fix 1081) the steps follow the speed by the speed in the name of a motion (..._P0_<cm/s>.xmot); a moving motion of
+    // the Cast set without it (0) played at its own pace whatever his speed - the feet slid with a rune or a scroll in the
+    // hand. Such a one takes the speed of the unarmed motion of the same way [zgad: the speed of the Cast set not read]
+    {
+      std::string sp;
+      for(int d=0; d<4; ++d)
+        for(int k=0; k<2; ++k) {
+          const int m = k==0 ? cs.walk[d] : cs.run[d];
+          const int u = k==0 ? a.sets[0].walk[d] : a.sets[0].run[d];
+          if(m<0 || size_t(m)>=a.speed.size()) continue;
+          const float was = a.speed[size_t(m)];
+          if(was<=0.f && u>=0 && size_t(u)<a.speed.size()) a.speed[size_t(m)] = a.speed[size_t(u)];
+          sp += std::string(" ") + (k==0 ? "walk" : "run") + std::to_string(d) + "=" + std::to_string(int(was)) +
+                (was<=0.f ? "->" + std::to_string(int(a.speed[size_t(m)])) : std::string());
+          }
+      heroLog += "hero Cast moving speeds (cm/s, from the names; ->: taken from the unarmed, Fix 1081):" + sp + "\n";
+    }
     a.castStandOwn = cs.stand>=0;
     auto fill = [](int& x, int y) { if(x<0) x = y; };
     const auto& s0 = a.sets[0];
@@ -1497,9 +1514,11 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     auto hr = heroCastClips.find("holdright");
     if(hr!=heroCastClips.end()) { auto b = hr->second.find("begin"); if(b!=hr->second.end()) runeHold = b->second; }
     }
-  if(runeHold>=0 && a.fightClip==runeHold && a.fightShown==a.fightSeq && a.cur==runeHold && a.t>=dur(runeHold))
+  // (Fix 1081) not only HoldRight_Begin: any motion of the rune or the scroll in the hand (a cast, its end) played to its
+  // end, not looping and not held - before, after a cast its last pose stayed while he moved and he slid over the ground
+  if(runeHold>=0 && a.fightClip>=0 && a.fightShown==a.fightSeq && a.cur==a.fightClip && !a.fightLoop && a.t>=dur(a.fightClip))
     a.runeDoneSeq = a.fightSeq;
-  const bool runeHeld = runeHold>=0 && a.fightClip==runeHold && !a.fightLoop && a.fightHold<=0.f && a.runeDoneSeq==a.fightSeq &&
+  const bool runeHeld = runeHold>=0 && a.fightClip>=0 && !a.fightLoop && a.fightHold<=0.f && a.runeDoneSeq==a.fightSeq &&
                         a.fightShown==a.fightSeq;
   // (held: standing and walking by the moving motions from now on; the arm of the rune over them below)
   const bool runeWalk = runeHeld && !st.air;

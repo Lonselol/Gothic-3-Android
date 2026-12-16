@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1081: Ślizganie bohatera ze zwojem lub runą w ręku. (1) Kroki z zestawu `Cast` (Fix 1077) działały tylko po samym
+  wyjęciu runy (`HoldRight_Begin`); po rzuceniu czaru ostatnia poza czaru zostawała, gdy bohater szedł, i sunął po ziemi.
+  Teraz każdy zakończony, niezapętlony ruch runy lub zwoju w ręku przechodzi w kroki. (2) Tempo kroków idzie za prędkością
+  z nazwy pliku ruchu (`…_P0_<cm/s>.xmot`); ruch zestawu `Cast` bez tej liczby bierze tempo ruchu bez broni w tę samą stronę
+  `[zgad]`. Log przy starcie: `hero Cast moving speeds (cm/s, from the names; ->: taken from the unarmed, Fix 1081): …`.
 - Fix 1080: Przeszukiwanie ciała: zamiast przyklęknięcia jak przy skrzyni (Fix 1078) bohater schyla się po łup ruchem
   podnoszenia z ziemi, tym samym co przy przedmiotach (`startHeroTake`, nisko), a okno łupu otwiera się, gdy ręka sięga
   ziemi (najwyżej po 3 s); broń w ręku najpierw chowana jak dotąd. Log: `loot body: X: bending down to the ground, the window
