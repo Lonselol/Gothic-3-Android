@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 1082: Cofnięta część Fix 1074: obrazki DXT z jednym poziomem (m.in. liście drzew SpeedTree, daleki krajobraz) znów
+  rozpakowywane przez Tempest do RGBA8 z utworzonymi poziomami mip. Trzymane w DXT bez poziomów mip dawały z daleka jasne,
+  migoczące plamy liści i spadki klatek przy drzewach (próbkowanie pełnego obrazka).
 - Fix 1081: Ślizganie bohatera ze zwojem lub runą w ręku. (1) Kroki z zestawu `Cast` (Fix 1077) działały tylko po samym
   wyjęciu runy (`HoldRight_Begin`); po rzuceniu czaru ostatnia poza czaru zostawała, gdy bohater szedł, i sunął po ziemi.
   Teraz każdy zakończony, niezapętlony ruch runy lub zwoju w ręku przechodzi w kroki. (2) Tempo kroków idzie za prędkością

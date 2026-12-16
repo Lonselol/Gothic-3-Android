@@ -11114,11 +11114,10 @@ const Texture2d* World::texture(const std::string& name) {
     else {
       MemReader rd(img.dds.data(),img.dds.size());
       Pixmap    pm(rd);
-      // (Fix 1074) a DXT picture with a single level (the low poly world): Tempest unpacked it to RGBA8 when asked for mip
-      // levels it does not have - without them it stays DXT
-      const bool dxt1Level = (pm.format()==TextureFormat::DXT1 || pm.format()==TextureFormat::DXT3 || pm.format()==TextureFormat::DXT5) &&
-                             pm.mipCount()<=1;
-      tex = std::make_unique<Texture2d>(device.texture(pm,!dxt1Level));
+      // (Fix 1082) a DXT picture with a single level (the leaves of the trees, the low poly world): unpacked by Tempest to
+      // RGBA8 with its mip levels made (as before Fix 1074) - kept as DXT without mip levels (Fix 1074) the leaves far
+      // away shimmered as white blots and the sampling of the whole picture lowered the frames
+      tex = std::make_unique<Texture2d>(device.texture(pm));
       // (Fix 1073) what the driver took: DXT kept (BC formats of the device) or unpacked by Tempest to RGBA8 (4-8 times the
       // memory and the bandwidth of the sampling); counted, reported with the texture groups and once at the first
       {
