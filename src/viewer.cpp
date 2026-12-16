@@ -2746,8 +2746,8 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="distance") settings.distance = std::clamp(v,0,2);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
-    if(k=="threads") settings.threads = std::clamp(v,0,1);
-    if(k=="gpuskin") settings.gpuSkin = std::clamp(v,0,1);
+    // (Fix 1084) the worker threads and the skinning on the graphics card always on (the options taken away); the values
+    // saved before are not read
     if(k=="renderscale") settings.renderScale = std::clamp(v,0,3);
     if(k=="textures") settings.textures = std::clamp(v,0,2);
     if(k=="texfilter") settings.texFilter = std::clamp(v,0,1);
@@ -12979,7 +12979,7 @@ void Viewer::paintMenu(Painter& p) {
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
         // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {7,9,2,6,5,6,3,11};   // (Fix 1047: Wydajność +2, Fix 1051 +1, Fix 1063 +1)   // the groups (0: the list of them)
+        static const int rows[] = {7,9,2,3,5,6,3,11};   // (Fix 1047: Wydajność +2, Fix 1051 +1, Fix 1063 +1, Fix 1084 -3)   // the groups (0: the list of them)
         const int   n     = rows[std::clamp(optionsPage,0,7)];
         const float avail = H*0.97f - y;
         dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
@@ -13027,13 +13027,10 @@ void Viewer::paintMenu(Painter& p) {
               static const char* lim[] = {"bez limitu","30","45","60"};
               item(std::string("Limit klatek: ")+lim[settings.fpsLimit],y,ActFpsLimit); y += dy;
             }
-            item(std::string("Wielowątkowość postaci: ")+(settings.threads ? "włączona" : "wyłączona"),y,ActThreads); y += dy;
-            item(std::string("Animacja postaci: ")+(settings.gpuSkin ? "karta graficzna" : "procesor")+" (po restarcie)",y,ActGpuSkin); y += dy;
             {
               static const char* rs[] = {"100%","85%","70%","55%"};
               item(std::string("Rozdzielczość 3D: ")+rs[std::clamp(settings.renderScale,0,3)],y,ActRenderScale); y += dy;
             }
-            item(std::string("Test - sam świat: ")+(settings.worldOnly ? "włączony" : "wyłączony"),y,ActWorldOnly); y += dy;
             break;
           case 4:
             item(std::string("Czułość kamery: ")+look[settings.look],y,ActLook); y += dy;

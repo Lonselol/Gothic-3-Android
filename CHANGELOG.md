@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1084: Z opcji (grupa Wydajność) zniknęły przełączniki „Wielowątkowość postaci”, „Animacja postaci: karta graficzna /
+  procesor” i „Test - sam świat”. Postacie zawsze pozowane na kilku wątkach i animowane na karcie graficznej, test wyłączony;
+  wartości zapisane wcześniej w `settings.ini` (`threads=`, `gpuskin=`) nie są czytane. Zabezpieczenie po upadku (Fix 1064/1065)
+  zostaje.
 - Fix 1083: (1) Bohater znów chowa runę i zwój: Fix 1081 uznawał każdy zakończony ruch runy za gotowy do chodzenia, także
   chowanie (`HoldRight_End`) – ruch chowania się nie odtwarzał, runa zostawała w ręku (w logu tryb ruchu skakał między „rune in
   the hand” a „land”). Chowanie jest teraz wyłączone z tej reguły. (2) Namierzony łukiem, kuszą, runą lub zwojem cel ma pasek
