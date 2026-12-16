@@ -2042,6 +2042,8 @@ class World {
     size_t                    npcPrefetchIdx = SIZE_MAX;
     int                       npcFilesLogged = 0;
     int                       lodMeshesLogged = 0;   // (Fix 1071)
+    size_t                    texKeptDxt = 0, texUnpacked = 0, texBytes = 0;   // (Fix 1073)
+    bool                      texFormatLogged = false;
     std::unordered_map<uint64_t,std::vector<g3::Skeleton::Bound>> boundCache;   // (Fix 1072)
     int64_t                   buildBindUs = 0, buildGpuUs = 0;
     int64_t                   loadingKey = INT64_MIN;

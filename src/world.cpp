@@ -10999,6 +10999,20 @@ const Texture2d* World::texture(const std::string& name) {
       MemReader rd(img.dds.data(),img.dds.size());
       Pixmap    pm(rd);
       tex = std::make_unique<Texture2d>(device.texture(pm));
+      // (Fix 1073) what the driver took: DXT kept (BC formats of the device) or unpacked by Tempest to RGBA8 (4-8 times the
+      // memory and the bandwidth of the sampling); counted, reported with the texture groups and once at the first
+      {
+        const bool packed = tex->format()==TextureFormat::DXT1 || tex->format()==TextureFormat::DXT3 || tex->format()==TextureFormat::DXT5;
+        const bool wasPacked = pm.format()==TextureFormat::DXT1 || pm.format()==TextureFormat::DXT3 || pm.format()==TextureFormat::DXT5;
+        if(wasPacked) { ++(packed ? texKeptDxt : texUnpacked); texBytes += size_t(pm.w())*size_t(pm.h())*(packed ? 1u : 4u); }
+        if(onLog && !texFormatLogged && wasPacked) {
+          texFormatLogged = true;
+          const auto& pr = device.properties();
+          onLog(std::string("textures: the device samples DXT1 ") + (pr.hasSamplerFormat(TextureFormat::DXT1) ? "yes" : "NO") +
+                ", DXT3 " + (pr.hasSamplerFormat(TextureFormat::DXT3) ? "yes" : "NO") + ", DXT5 " + (pr.hasSamplerFormat(TextureFormat::DXT5) ? "yes" : "NO") +
+                " (" + std::string(pr.name) + "); the first picture " + key + " is " + (packed ? "kept as DXT" : "UNPACKED to RGBA8 by Tempest") + " (Fix 1073)");
+          }
+      }
       if(facePicture && q && texFaceLogged++<40 && onLog)
         onLog("texture quality: face picture " + key + " " + std::to_string(img.width) + "x" + std::to_string(img.height) +
               " of " + std::to_string(img.width<<img.dropped) + "x" + std::to_string(img.height<<img.dropped) +
@@ -11012,6 +11026,8 @@ const Texture2d* World::texture(const std::string& name) {
         if(onLog && ++texQLogged==300) {
           std::string l = "texture quality: pictures by group (imagequality.ini):";
           for(auto& [g,n]:texQUsed) l += " " + g + " " + std::to_string(n);
+          l += "; DXT kept " + std::to_string(texKeptDxt) + ", unpacked to RGBA8 " + std::to_string(texUnpacked) +
+               ", about " + std::to_string(texBytes/(1024*1024)) + " MB of the top levels (Fix 1073)";
           onLog(l);
           }
         }

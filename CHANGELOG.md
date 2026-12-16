@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1073: Diagnostyka formatu tekstur: obrazki gry są w DXT1/3/5 (BC1–3); gdy sterownik nie próbkuje tych formatów, Tempest
+  (`Device::texture`) rozpakowuje je na procesorze do RGBA8 – 4–8 razy więcej pamięci i przepustowości przy każdym próbkowaniu
+  (na PC DXVK podaje DXT karcie wprost). Log: `textures: the device samples DXT1 yes/NO, DXT3 …, DXT5 … (GPU); the first
+  picture … kept as DXT / UNPACKED to RGBA8 (Fix 1073)` i w linii `texture quality: pictures by group …` liczby `DXT kept`,
+  `unpacked to RGBA8` i przybliżone MB.
 - Fix 1072: Przycięcia w terenie `[nasze]`. (1) Budowa postaci (16–65 ms, z plikami czytanymi w tle): powiązania kilkuset ruchów ze
   szkieletem (`Skeleton::bind`, za każdym razem z nową mapą nazw kości) liczone raz na układ węzłów i zestaw ruchów, potem
   kopiowane; szkielet trzyma mapę nazw (`finish`), `find` bez przeszukiwania liniowego. W logu `profile: npc_build …
