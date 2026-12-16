@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1074: Wynik Fix 1073 na Adreno 840: DXT1/3/5 obsługiwane, 288 obrazków zostaje w DXT, 17 było rozpakowanych do RGBA8 –
+  obrazki z jednym poziomem (m.in. `g3_world_lowpoly_myrtana_01_diffuse__01` dalekiego krajobrazu): Tempest rozpakowywał je, bo
+  prosiliśmy o poziomy mip, których nie mają; teraz zostają w DXT. Budowa pierwszego stworzenia danego gatunku: ruchy gatunku
+  (`kind_motions`: ork 27 ms, scavenger 15 ms, goblin 7 ms w klatce) czytane i rozbierane na wątku plików postaci, przed budową
+  `[nasze]`. Log: `npc files ahead: … N files, M motions of its kind (Fix 1074)`.
 - Fix 1073: Diagnostyka formatu tekstur: obrazki gry są w DXT1/3/5 (BC1–3); gdy sterownik nie próbkuje tych formatów, Tempest
   (`Device::texture`) rozpakowuje je na procesorze do RGBA8 – 4–8 razy więcej pamięci i przepustowości przy każdym próbkowaniu
   (na PC DXVK podaje DXT karcie wprost). Log: `textures: the device samples DXT1 yes/NO, DXT3 …, DXT5 … (GPU); the first

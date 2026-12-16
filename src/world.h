@@ -2037,7 +2037,9 @@ class World {
     size_t                    preReadHits = 0, preReadMisses = 0;
     std::vector<uint8_t>      readAhead(const std::string& key);   // (Fix 1069) the file read ahead, else read now
     KnownFiles                knownFiles() const;
-    struct NpcFiles { std::unordered_map<std::string,std::vector<uint8_t>> files; int64_t us = 0; };
+    struct NpcFiles { std::unordered_map<std::string,std::vector<uint8_t>> files; int64_t us = 0;
+                      std::unordered_map<std::string,g3::Motion> motions; };   // (Fix 1074) of a kind not met yet, parsed
+    std::unordered_map<std::string,g3::Motion> preMotion;                       // (Fix 1074)
     std::future<NpcFiles>     npcPrefetch;
     size_t                    npcPrefetchIdx = SIZE_MAX;
     int                       npcFilesLogged = 0;

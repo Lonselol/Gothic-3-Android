@@ -4523,9 +4523,17 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
   MotionSet& set = kindMotions[kind];
   const auto motionsStart = std::chrono::steady_clock::now();
   auto add = [&](const std::string& f) {
-    auto data = vfs.read(f);
-    if(data.empty()) return;
-    auto m = std::make_unique<g3::Motion>(g3::loadMotion(data));
+    // (Fix 1074) read and parsed ahead on the thread of the files of the first of its kind
+    std::unique_ptr<g3::Motion> m;
+    if(auto pm = preMotion.find(g3::lowerName(f)); pm!=preMotion.end()) {
+      m = std::make_unique<g3::Motion>(std::move(pm->second));
+      preMotion.erase(pm);
+      }
+    else {
+      auto data = vfs.read(f);
+      if(data.empty()) return;
+      m = std::make_unique<g3::Motion>(g3::loadMotion(data));
+      }
     m->name = g3::lowerName(f);
     m->move = g3::motionMoveOf(f);
     m->side = g3::motionSideOf(f);
@@ -9283,10 +9291,12 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         try { nf = npcPrefetch.get(); } catch(...) {}       // (then read here, as before)
         if(npcPrefetchIdx==idx) {
           for(auto& [k,dd]:nf.files) preRead[k] = std::move(dd);
+          for(auto& [k,mm]:nf.motions) preMotion[k] = std::move(mm);
           filesReady = true;
           if(onLog && npcFilesLogged<20) {
             ++npcFilesLogged;
-            onLog("npc files ahead: " + n.e.name + " " + std::to_string(nf.files.size()) + " files read on a thread in " +
+            onLog("npc files ahead: " + n.e.name + " " + std::to_string(nf.files.size()) + " files, " + std::to_string(nf.motions.size()) +
+                  " motions of its kind (Fix 1074) read on a thread in " +
                   std::to_string(nf.us) + " us (Fix 1069)");
             }
           }
@@ -9300,10 +9310,20 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         actors.push_back(fileOf(n.e.head));
         actors.push_back(fileOf(n.e.headAnim));
         std::string lip = n.e.headAnim.size()>4 ? g3::lowerName(n.e.headAnim.substr(0,n.e.headAnim.size()-4)) + "_lipsync.xmot" : std::string();
+        // (Fix 1074) the first of its kind: the motions of the kind too (motionsOf took 1-27 ms of the frame)
+        const std::string kindPre = !n.e.kind.empty() && !kindMotions.count(n.e.kind) ? n.e.kind + "_" : std::string();
         npcPrefetchIdx = idx;
-        npcPrefetch = std::async(std::launch::async,[this,actors = std::move(actors),lip = std::move(lip),known = knownFiles()]() {
+        npcPrefetch = std::async(std::launch::async,[this,actors = std::move(actors),lip = std::move(lip),kindPre,known = knownFiles()]() {
           NpcFiles r;
           const auto t0 = std::chrono::steady_clock::now();
+          if(!kindPre.empty())
+            for(auto& f:vfs.findPrefix(kindPre)) {
+              const std::string fl = g3::lowerName(f);
+              if(!fl.ends_with(".xmot")) continue;
+              auto d = vfs.read(fl);
+              if(d.empty()) continue;
+              try { r.motions.emplace(fl,g3::loadMotion(d)); } catch(...) {}
+              }
           std::unordered_set<std::string> done;
           for(auto& a:actors) {
             if(a.empty() || !done.insert(a).second) continue;
@@ -9332,6 +9352,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       // at most one new person a frame: no stutter while walking into a town
       const auto buildStart = std::chrono::steady_clock::now();
       n.ch = buildNpc(n.e);
+      preMotion.clear();       // (Fix 1074) the motions of the kind not taken by motionsOf
       const auto buildUs = std::chrono::duration_cast<std::chrono::microseconds>(
           std::chrono::steady_clock::now()-buildStart).count();
       if(onLog && buildUs>=16000)
@@ -10998,7 +11019,11 @@ const Texture2d* World::texture(const std::string& name) {
     else {
       MemReader rd(img.dds.data(),img.dds.size());
       Pixmap    pm(rd);
-      tex = std::make_unique<Texture2d>(device.texture(pm));
+      // (Fix 1074) a DXT picture with a single level (the low poly world): Tempest unpacked it to RGBA8 when asked for mip
+      // levels it does not have - without them it stays DXT
+      const bool dxt1Level = (pm.format()==TextureFormat::DXT1 || pm.format()==TextureFormat::DXT3 || pm.format()==TextureFormat::DXT5) &&
+                             pm.mipCount()<=1;
+      tex = std::make_unique<Texture2d>(device.texture(pm,!dxt1Level));
       // (Fix 1073) what the driver took: DXT kept (BC formats of the device) or unpacked by Tempest to RGBA8 (4-8 times the
       // memory and the bandwidth of the sampling); counted, reported with the texture groups and once at the first
       {
