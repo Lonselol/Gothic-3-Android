@@ -2182,7 +2182,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
           std::vector<std::string> list;
           for(auto& g:world->tradeGoods(tradeNpc))
             if(g3::lowerName(g.first)!="it_gold" && g.second>0)
-              list.push_back(g.first);
+              list.push_back(g.first);   // (Fix 1091) as the grid: an offered stack stays in it
           const size_t k = size_t(a-kTradeTheirsAct);
           if(k<list.size()) {
             tradeSelected = list[k];
@@ -2195,7 +2195,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         else if(screen==Screen::Trade && a>=kTradeMineAct && a<kTradeMineAct+100000 && world!=nullptr) {
           std::vector<std::string> list;
           for(auto& n:tradeSellable())
-            if(itemCount(n)>0) list.push_back(n);
+            if(itemCount(n)>0) list.push_back(n);    // (Fix 1091) as the grid
           const size_t k = size_t(a-kTradeMineAct);
           if(k<list.size()) {
             tradeSelected = list[k];
@@ -4212,7 +4212,9 @@ void Viewer::paintInventory(Painter& p) {
     const Color ink(0.29f,0.15f,0.07f,1.f);
     // the entries: perks (Perk_*) or spells (Spell_*), one of each name; the book: the spells learned [zgad]
     std::vector<const g3::SkillTemplate*> all;
-    auto learned = [&](const g3::SkillTemplate& t) { return talkState.known.count("G3A_Skill_"+g3::lowerName(t.name))>0; };
+    auto learned = [&](const g3::SkillTemplate& t) {
+      return talkState.known.count("G3A_Skill_"+g3::lowerName(t.name))>0 || (spells && itemCount("It_"+t.name)>0);
+      };
     if(world!=nullptr) {
       std::set<std::string> seen;
       for(auto& t:world->skillList()) {
@@ -4294,9 +4296,11 @@ void Viewer::paintInventory(Painter& p) {
         HudSprite ic;
         bool tint = false;
         if(spells && iconOf(t,!has,ic,tint)) {      // not learned: the grey picture (<icon>_grey), as the PC book shows them (Fix 962)
-          sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,Color(0.45f,0.12f,0.10f,1.f));
+          // (Fix 1090) learned on dark red, not learned on grey
+          sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,has ? Color(0.45f,0.12f,0.10f,1.f) : Color(0.30f,0.30f,0.30f,1.f));
           sprite(p,hud::frameThin,X(x),Y(y),slot*S,slotH*S,Color(0.80f,0.66f,0.42f,1.f));
           sprite(p,ic,X(x+slot*0.06f),Y(y+slotH*0.06f),slot*0.88f*S,slotH*0.88f*S);
+          if(tint && !has) sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,Color(0.36f,0.36f,0.36f,0.62f));
           }
         else if(iconOf(t,!spells && !has,ic,tint))
           {
@@ -4305,7 +4309,7 @@ void Viewer::paintInventory(Painter& p) {
           if(tint) sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,Color(0.36f,0.36f,0.36f,0.62f));
           }
         else {
-          sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,has && !spells ? Color(0.55f,0.12f,0.10f,1.f) : Color(0.35f,0.35f,0.35f,1.f));
+          sprite(p,hud::stoneDark,X(x),Y(y),slot*S,slotH*S,has ? Color(0.55f,0.12f,0.10f,1.f) : Color(0.35f,0.35f,0.35f,1.f));
           put(fontSmall,10,t.name.substr(t.name.find('_')+1,7),X(x+2),Y(y+slotH*0.6f),light);
           }
         if(on) sprite(p,hud::frameThin,X(x-1),Y(y-1),(slot+2)*S,(slotH+2)*S,Color(1.f,0.95f,0.7f,1.f));
@@ -4896,7 +4900,7 @@ std::string Viewer::slotSummary(int i) const {
     return {};
   const float h = float(std::atof(hourS.c_str()));
   char buf[64];
-  std::snprintf(buf,sizeof(buf),"  %02d:%02d w grze,  %s zł",int(h),int((h-std::floor(h))*60.f),goldS.c_str());
+  std::snprintf(buf,sizeof(buf),"  %02d:%02d w grze,  %s złota",int(h),int((h-std::floor(h))*60.f),goldS.c_str());
   return when + buf;
   }
 
@@ -5485,7 +5489,13 @@ bool Viewer::loadGame(int i, const std::string& path) {
     if(k=="day")    day = std::max(1,std::atoi(v.c_str()));
     if(k=="xp")     std::sscanf(v.c_str(),"%d %d %d",&at.level,&at.xp,&at.lp);
     if(k=="attr")   std::sscanf(v.c_str(),"%d %d %d %d %d %d",&at.str,&at.dex,&at.intel,&at.smith,&at.thief,&at.alchemy);
-    if(k=="known")  ts.known.insert(v);
+    if(k=="known") {
+      ts.known.insert(v);
+      // (Fix 1090) a spell learned before: kept as G3A_Skill_magic_spells_<school>_spl_<name>; now spell_<name>
+      const std::string lv = g3::lowerName(v);
+      if(lv.rfind("g3a_skill_",0)==0)
+        if(const size_t f = lv.rfind("_spl_"); f!=std::string::npos) ts.known.insert("G3A_Skill_spell_"+lv.substr(f+5));
+      }
     if(k=="reput" && v.find(' ')!=std::string::npos) ts.reput[v.substr(v.find(' ')+1)] = std::atoi(v.c_str());
     if(k=="num" && v.find(' ')!=std::string::npos) ts.nums[v.substr(v.find(' ')+1)] = std::atoi(v.c_str());
     if(k=="quest") {
@@ -6997,7 +7007,7 @@ void Viewer::paintHud(Painter& p) {
     }
   if(walk) {
     const Float3 bp = buttonPos(BtnBag);
-    const std::string g = std::to_string(gold) + " zł";
+    const std::string g = std::to_string(gold) + " złota";
     p.setFont(fontSmall);
     p.setBrush(Brush(goldC));
     p.drawText(int(bp.x-textW(fontSmall,g)*0.5f),int(bp.y+bp.z+H*0.04f),g);
@@ -11233,7 +11243,7 @@ std::string Viewer::teachPrice(const g3::Info& in) const {
   else if(const auto* sk = world!=nullptr ? world->skillByGuid(in.teachSkill) : nullptr) lp = sk->learnPoints;
   std::string r;
   if(lp>0)     r += std::to_string(lp) + " " + text("G3A_LP","PN");
-  if(in.gold>0) r += (r.empty() ? "" : ", ") + std::to_string(in.gold) + " " + text("G3A_Gold","zł");
+  if(in.gold>0) r += (r.empty() ? "" : ", ") + std::to_string(in.gold) + " złota";
   return r.empty() ? r : " (" + r + ")";
   }
 
@@ -14398,11 +14408,32 @@ void Viewer::tradeAction(int a) {
     const int need = sum(0)-sum(1)-tradeGold;
     const int has  = itemCount("It_Gold")-tradeGold;
     if(need>0) tradeGold += std::min(need,std::max(0,has));
+    if(world->onLog) world->onLog("trade: gold put in " + std::to_string(tradeGold) + " (the trader's offer " + std::to_string(sum(0)) +
+                                  ", the hero's things " + std::to_string(sum(1)) + ", Fix 1091)");
+    if(need>has) { toast = "Za mało złota"; toastUntil = Application::tickCount()+2500; }
+    return;
+    }
+  if(a==5415 || a==5416) {          // (Fix 1091) the selected stack: one piece into its side's offer / out of it
+    if(tradeSelected.empty()) return;
+    const int side = tradeSelectedFromHero ? 1 : 0;
+    if(a==5416) { addOffer(side,tradeSelected,-1); if(sum(0)<=sum(1)) tradeGold = std::min(tradeGold,std::max(0,sum(0)-sum(1))); return; }
+    int stock = 0;
+    if(side==0) { for(auto& g:goods) if(g.first==tradeSelected) stock += g.second; }
+    else {
+      const auto sellable = tradeSellable();
+      if(std::find(sellable.begin(),sellable.end(),tradeSelected)==sellable.end()) return;
+      stock = itemCount(tradeSelected);
+      }
+    if(stock-offered(side,tradeSelected)>0) addOffer(side,tradeSelected,1);
     return;
     }
   if(a==5411) {                     // the deal
     const int get = sum(0), give = sum(1)+tradeGold, rest = give-get;
-    if((get==0 && give==0) || rest<0) return;
+    if(get==0 && give==0) return;
+    if(rest<0) { toast = "Dołóż złoto: brakuje " + std::to_string(-rest); toastUntil = Application::tickCount()+2500; return; }
+    if(world->onLog) world->onLog("trade: the deal (Fix 1091): the trader gives " + std::to_string(tradeOffer[0].size()) + " stacks worth " +
+                                  std::to_string(get) + ", the hero " + std::to_string(tradeOffer[1].size()) + " stacks worth " +
+                                  std::to_string(sum(1)) + " and " + std::to_string(tradeGold) + " gold");
     // Fix 675: OnWantsToSell (Script_Game.dll 0x1006b020) - a trader sells a body armour (UseType 114) only to a hero
     // with enough PoliticalFame at the trader's side, the threshold by the price of the armour: up to 10000 none,
     // up to 65000 25, more 50; with the alternative balancing under 15001 none, under 22001 20, under 39001 25, under
@@ -14625,10 +14656,11 @@ void Viewer::paintTrade(Painter& p) {
   for(auto& e:inventory) inventoryTotal += e.count;
   for(auto& g:goods) {
     if(g3::lowerName(g.first)=="it_gold") { if(traderGold<0) traderGold = g.second; continue; }
+    // (Fix 1091) the count left beside the offer; a stack wholly in the offer stays in the grid (with its "+N")
     const int c = g.second-offered(0,g.first);
-    if(c>0) theirs.emplace_back(g.first,c);
+    if(g.second>0) theirs.emplace_back(g.first,c);
     }
-  for(auto& n:tradeSellable()) { const int c = itemCount(n)-offered(1,n); if(c>0) mine.emplace_back(n,c); }
+  for(auto& n:tradeSellable()) { const int c = itemCount(n)-offered(1,n); if(itemCount(n)>0) mine.emplace_back(n,c); }
 
   const float margin = std::max(12.f,W*0.018f), gap = std::max(8.f,W*0.012f);
   const float panelY = H*0.035f, panelH = H*0.93f;
@@ -14689,7 +14721,7 @@ void Viewer::paintTrade(Painter& p) {
           continue;
         const auto* item = world->itemByName(list[k].first);
         if(item) thumb(item->mesh,x0+cell*0.12f,y0+cell*0.12f,cell*0.76f);
-        if(list[k].second>1)
+        if(list[k].second>1 || (list[k].second==0 && offered(side,list[k].first)>0))
           put(fontItem,15,std::to_string(list[k].second),x0+cell*0.67f,y0+cell*0.82f,light);
         if(offered(side,list[k].first)>0)
           put(fontSmall,12,"+"+std::to_string(offered(side,list[k].first)),x0+cell*0.06f,y0+cell*0.20f,goldC);
@@ -14751,7 +14783,7 @@ void Viewer::paintTrade(Painter& p) {
       }
     float sy = imageY+imageSize+18.f*scale;
     auto stat = [&](const std::string& label, const std::string& number) {
-      if(sy>panelY+panelH*0.64f) return;
+      if(sy>panelY+panelH*0.555f) return;
       put(fontItem,17,label,detailX+detailPad,sy,Color(0.12f,0.10f,0.08f,1.f));
       put(fontItem,17,number,detailX+detailW*0.58f,sy,Color(0.30f,0.22f,0.08f,1.f));
       sy += 25.f*scale;
@@ -14776,24 +14808,54 @@ void Viewer::paintTrade(Painter& p) {
   const bool canSellAll = canSell;
   const float buttonW = (detailW-2.f*detailPad-detailPad*0.25f)*0.5f;
   const float buttonGap = detailPad*0.25f;
-  const float buttonH = std::max(40.f,panelH*0.055f), buttonX = detailX+detailPad;
+  const float buttonH = std::max(34.f,panelH*0.047f), buttonX = detailX+detailPad;
   auto button = [&](float x, float y, float width, const char* label, int action, bool enabled) {
     sprite(p,menuPressed==action ? hud::buttonDown : hud::button,x,y,width,buttonH,
            enabled ? Color(1,1,1,1) : Color(0.63f,0.61f,0.58f,0.75f));
     centred(fontItem,18,label,x,x+width,y+buttonH*0.67f,enabled ? light : dim);
     if(enabled) menuItems.push_back({x,y,width,buttonH,action});
     };
-  const float row1 = panelY+panelH*0.69f;
-  const float row2 = row1+buttonH+detailPad*0.22f;
-  const float row3 = row2+buttonH+detailPad*0.22f;
-  const float row4 = row3+buttonH+detailPad*0.22f;
+  // (Fix 1091) the exchange of the PC window (gCHUDViewTrade: the offers of both sides, the gold put in, the deal): the
+  // selected stack one piece into its side's offer / out of it, the gold the hero's side lacks, the deal. Below the
+  // quick buy and sell of the port
+  int offerTheirs = 0, offerMine = 0;
+  for(auto& o:tradeOffer[0]) offerTheirs += tradePrice(o.first,true)*o.second;
+  for(auto& o:tradeOffer[1]) offerMine += tradePrice(o.first,false)*o.second;
+  const int selSide = tradeSelectedFromHero ? 1 : 0;
+  const int selOffered = selectedItem ? offered(selSide,tradeSelected) : 0;
+  const int selLeft = (tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock)-selOffered;
+  const bool canOffer = selectedItem!=nullptr && selLeft>0 && (!tradeSelectedFromHero || canSell);
+  const bool canUnoffer = selectedItem!=nullptr && selOffered>0;
+  const bool anyOffer = !tradeOffer[0].empty() || !tradeOffer[1].empty() || tradeGold>0;
+  const bool canAddGold = offerTheirs-offerMine-tradeGold>0 && itemCount("It_Gold")-tradeGold>0;
+  const bool canDeal = anyOffer && offerMine+tradeGold>=offerTheirs;
+  {
+    auto right = [&](Font& f, float px, const std::string& t, float xr, float base, Color c) {
+      f.setPixelSize(px*scale);
+      put(f,px,t,xr-textW(f,t),base,c);
+      };
+    const Color ic(0.12f,0.10f,0.08f,1.f);
+    const float oy = panelY+panelH*0.585f;
+    put(fontItem,16,"Oferta kupca",detailX+detailPad,oy,ic);
+    right(fontItem,16,thousands(offerTheirs),detailRight,oy,Color(0.30f,0.22f,0.08f,1.f));
+    put(fontItem,16,"Twoja oferta" + (tradeGold>0 ? " (+" + thousands(tradeGold) + " złota)" : std::string()),detailX+detailPad,oy+22.f*scale,ic);
+    right(fontItem,16,thousands(offerMine+tradeGold),detailRight,oy+22.f*scale,
+          offerMine+tradeGold>=offerTheirs ? Color(0.20f,0.36f,0.10f,1.f) : Color(0.55f,0.12f,0.08f,1.f));
+  }
+  const float step = buttonH+detailPad*0.18f;
+  const float row1 = panelY+panelH*0.655f;
+  const float row2 = row1+step, row3 = row2+step, row4 = row3+step, row5 = row4+step;
   button(buttonX,row1,buttonW,"KUP",5450,canBuy);
   button(buttonX+buttonW+buttonGap,row1,buttonW,"SPRZEDAJ",5452,canSell);
-  button(buttonX,row2,2.f*buttonW+buttonGap,"KUP WSZYSTKO",5451,canBuyAll);
-  button(buttonX,row3,2.f*buttonW+buttonGap,"SPRZEDAJ WSZYSTKO",5453,canSellAll);
-  button(buttonX,row4,2.f*buttonW+buttonGap,"WYJDŹ",5400,true);
+  button(buttonX,row2,buttonW,"KUP WSZYSTKO",5451,canBuyAll);
+  button(buttonX+buttonW+buttonGap,row2,buttonW,"SPRZEDAJ WSZ.",5453,canSellAll);
+  button(buttonX,row3,buttonW,"DO WYMIANY",5415,canOffer);
+  button(buttonX+buttonW+buttonGap,row3,buttonW,"Z WYMIANY",5416,canUnoffer);
+  button(buttonX,row4,buttonW,"DOŁÓŻ ZŁOTO",5410,canAddGold);
+  button(buttonX+buttonW+buttonGap,row4,buttonW,"HANDLUJ",5411,canDeal);
+  button(buttonX,row5,2.f*buttonW+buttonGap,"WYJDŹ",5400,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
-    centred(fontItem,17,toast,detailX+detailPad,detailRight,panelY+panelH*0.665f,goldC);
+    centred(fontItem,17,toast,detailX+detailPad,detailRight,panelY+panelH*0.555f,goldC);
   }
 
 std::vector<const g3::RecipeTemplate*> Viewer::smithingRecipes() const {
@@ -14908,7 +14970,7 @@ bool Viewer::useOnWeapon(size_t at) {
     playShout("Player","notenoughlp",heroPos,-1);
     return deny(text("HUD_MissingSkill","Brakuje umiejętności: $(name)"),"Perk_PoisonBlade missing",false);
     }
-  if(rune && itemCount("Spl_BlessWeapon")<=0 && !talkState.known.count("G3A_Skill_spl_blessweapon"))
+  if(rune && itemCount("Spl_BlessWeapon")<=0 && !talkState.known.count("G3A_Skill_spl_blessweapon") && !talkState.known.count("G3A_Skill_spell_blessweapon"))
     return deny("Nie znasz tego zaklęcia","Spl_BlessWeapon not learned",false);
   const size_t target=qualityTarget();
   if(target>=inventory.size()) return deny("Nie masz broni","no weapon",false);

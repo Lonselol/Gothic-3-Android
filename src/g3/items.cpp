@@ -550,6 +550,11 @@ bool g3::loadSkillTemplate(const std::vector<uint8_t>& d, const std::string& fil
   for(const char* p : {"perk_","spell_","it_"}) { const size_t f = low.find(p); if(f!=std::string::npos) { at = f; break; } }
   out.name = at==std::string::npos ? base : base.substr(at);
   if(out.name.rfind("It_",0)==0 || out.name.rfind("it_",0)==0) out.name = out.name.substr(3);
+  // (Fix 1090) a spell to learn is the gCMagic_PS template itself: Magic_Spells_<school>_Spl_<name>.tple - none of the
+  // words above, so its name was the whole file name and the spell book (which lists Spell_*) stayed empty. Its name is
+  // Spell_<name>, as the item of the learned spell (It_Spell_<name>) and the rune check (spellOfItemLearned) have it
+  if(at==std::string::npos)
+    if(const size_t f = low.rfind("_spl_"); f!=std::string::npos) out.name = "Spell_" + base.substr(f+5);
   out.guids = templateGuids(d,0,std::min<size_t>(d.size(),400));
   return true;
   }

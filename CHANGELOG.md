@@ -13,6 +13,17 @@
 
 ## Historia
 
+- Fix 1092: W cenach nauki (`(1 PN, 50 złota)`), pod przyciskiem ekwipunku i przy zapisach złoto zapisane słowem
+  „złota” zamiast skrótu „zł”.
+- Fix 1091: Okno handlu ma wymianę jak na PC: „Do wymiany” / „Z wymiany” (wybrany przedmiot po jednej sztuce do oferty
+  swojej strony), „Dołóż złoto” (brakujące złoto po stronie bohatera), „Handluj” (wymiana całej oferty) i podsumowanie
+  wartości obu ofert. Przedmiot w całości w ofercie zostaje w siatce z licznikiem 0. Szybkie kupno i sprzedaż zostały.
+  Log: `trade: gold put in …`, `trade: the deal (Fix 1091) …`.
+- Fix 1090: Księga zaklęć była pusta: szablony czarów do nauki (`Magic_Spells_<szkoła>_Spl_<nazwa>.tple`) dostawały
+  nazwę z całej nazwy pliku, a księga szukała `Spell_*`. Teraz nazwa to `Spell_<nazwa>` (jak przedmiot `It_Spell_<nazwa>`
+  i sprawdzanie runy), więc księga pokazuje wszystkie zaklęcia: nieopanowane na szaro, opanowane na czerwono, z
+  wymaganiami z szablonu (np. prastara wiedza). Czary nauczone wcześniej pod starą nazwą są przenoszone przy wczytaniu
+  zapisu. Log: `spell book: N entries …`.
 - Fix 1089: Udana kradzież kieszonkowa przy zrównoważeniu alternatywnym daje doświadczenie `LevelMax / 7` (`LevelMax`
   liczone jak przy progach, najwyżej 50), odczytane z `PickPocket` (0x1003dd70). Wcześniej port nie dawał nic. Log:
   `pickpocket: alternative balancing, GiveXP …`.
