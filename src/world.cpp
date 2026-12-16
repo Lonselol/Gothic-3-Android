@@ -1028,6 +1028,20 @@ void World::loadHeroMotions() {
         for(int d=0; d<4; ++d) { fill(r.move.walk[d],s0.walk[d]); fill(r.move.run[d],s0.run[d]); }
         for(int d=0; d<2; ++d) fill(r.move.turn[d],s0.turn[d]);
       }
+      // (Fix 1088) the same moves with the hand empty (after a shot until Reload_End takes the next, or no ammunition
+      // at all): Hero_Stand_Bow_None_P0_Move_* / Hero_Stand_CrossBow_None_P0_Move_*; a missing motion: the one with it
+      {
+        loadSet(none,r.moveNone);
+        auto fill = [](int& x, int y) { if(x<0) x = y; };
+        auto& m = r.moveNone;
+        fill(m.stand,r.move.stand); fill(m.sprint,r.move.sprint); fill(m.jump,r.move.jump); fill(m.fall,r.move.fall);
+        fill(m.land,r.move.land);
+        for(int d=0; d<4; ++d) { fill(m.walk[d],r.move.walk[d]); fill(m.run[d],r.move.run[d]); }
+        for(int d=0; d<2; ++d) fill(m.turn[d],r.move.turn[d]);
+        if(m.idles.empty()) m.idles = r.move.idles;
+        heroLog += std::string("hero ") + (k==0 ? "bow" : "crossbow") + " without the ammunition (" + none + "move_*): stand " +
+                   std::to_string(m.stand) + " walk " + std::to_string(m.walk[0]) + " run " + std::to_string(m.run[0]) + "\n";
+      }
       // sneaking with it (PS_Ranged_Sneak 0x100860c0: gEAniState 3, movement mode 3): Hero_Sneak_Bow_Arrow / _None,
       // Hero_Sneak_CrossBow_Bolt / _None (Move_Stand, Move_Walk_N_<way> at 150 cm/s); a missing motion: the ranged one
       {
@@ -1479,12 +1493,19 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     heroSneaking = st.sneak && w==0;
     // (Fix 1077) the rune in the hand (PS_Magic): the moving motions of the Cast set
     if(wm==0 && w==0 && heroRuneShown && a.stance==0 && !a.inHand && a.drawing==0 && a.castOwn>0) wm = 4;
+    // (Fix 1088) the bow / the crossbow in the hands with no ammunition in it (PS_Ranged: after the shot until Reload_End,
+    // or none left): the moves of the _None_ set (before: those with the arrow / the bolt all the time)
+    const HeroAnim::Set* noneSet = nullptr;
+    if(wm==0 && w==0 && a.stance==1 && a.inHand && a.drawing==0 && a.rangedKind!=0 && !ranged.nocked) {
+      noneSet = &a.rangedSets[size_t(a.rangedKind-1)].moveNone;
+      if(noneSet->stand>=0 || noneSet->walk[0]>=0) wm = 5; else noneSet = nullptr;
+      }
     const int modeKey = wm*100+sneakKey;
     if(modeKey!=a.waterMode) {
       a.waterMode = modeKey;
       useSet(a,a.stance);
       if(wm>0) {
-        const auto& s = wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
+        const auto& s = wm==5 ? *noneSet : wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
         auto f = [](int& x, int y) { if(y>=0) x = y; };
         f(a.stand,s.stand);
         for(int d=0; d<4; ++d) { f(a.walk[d],s.walk[d]); f(a.run[d],s.run[d]); }
@@ -1492,7 +1513,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         a.sprint = s.sprint>=0 ? s.sprint : a.run[0];
         a.idles  = s.idles;
         }
-      if(onLog) onLog(std::string("hero movement mode: ") + (wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
+      if(onLog) onLog(std::string("hero movement mode: ") + (wm==5 ? std::string("ranged weapon without the ammunition in the hand (") + (a.rangedKind==1 ? "Hero_Stand_Bow_None" : "Hero_Stand_CrossBow_None") + "_P0_Move_*)" : wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       (wm==3 ? std::string(", set ") + (sneakKey==1 ? "Hero_Sneak_None_None" : sneakKey==2 ? "Hero_Sneak_Bow_None" :
                        sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : "Hero_Sneak_Torch_None") : std::string()) +
                       ", motions stand " + std::to_string(a.stand) + " fwd " + std::to_string(a.walk[0]));

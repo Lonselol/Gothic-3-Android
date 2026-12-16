@@ -658,7 +658,7 @@ void Viewer::tick(float dt) {
     // sprint ends
     if(sprintOn && stats.sta<=0.f)
       sprintOn = false;
-    stats.mana = std::min(stats.manaMax,stats.mana+0.5f*dt);
+    // (Fix 1086) no mana coming back by itself here: OnTick (0x100b0790) gives it with Perk_MasterMage only
     tickWalk(dt*(world!=nullptr ? world->heroTimeScale : 1.f),mx,mz,sprintOn || keys[6]);
     return;
     }
@@ -8611,7 +8611,8 @@ void Viewer::sayAttackReasons(uint32_t target) {
 // GeneratePickpocketInventory (0x1003e1d0) for each of TreasureSet1..5 of TreasureDistribution 7: one stack at
 // random, of its amount n: n/2 + GetRandomNumber(n/2), at least 1, to the player (PSInfoManager::Give); PickedPocket
 // set; its town counts a Theft (PSEnclave::SetCrimeCount 3, +1) unless the alternative balancing and
-// Perk_MasterThief; with the alternative balancing GiveXP (its amount not read: not given here)
+// Perk_MasterThief; with the alternative balancing GiveXP (0x1004e160) of LevelMax / 7 (the LevelMax counted as above:
+// 50 at most; read from the code at 0x1003e169, Fix 1089)
 bool Viewer::pickPocket(size_t npc) {
   auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
   if(world==nullptr || npc>=world->npcCount()) return false;
@@ -8663,6 +8664,11 @@ bool Viewer::pickPocket(size_t npc) {
   theftCount(1,"pickpocket " + who,long(npc));
   log("pickpocket: " + who + " robbed: roll " + std::to_string(roll) + " <= " + std::to_string(chance) + ", got" +
       (got.empty() ? std::string(" nothing") : got));
+  if(settings.altBalance) {
+    const int xp = lm/7;
+    log("pickpocket: alternative balancing, GiveXP LevelMax " + std::to_string(lm) + " / 7 = " + std::to_string(xp) + " (Fix 1089)");
+    if(xp>0) giveXp(xp);
+    }
   return false;
   }
 
@@ -10630,6 +10636,7 @@ void Viewer::fightTick(float dt) {
     while(heroTickT>=1.f) {
       heroTickT -= 1.f;
       heroStaminaTick();               // Fix 884
+      heroRegenTick();                 // Fix 1085-1086
       if(heroSpeedUp) {
         heroSpellTimer = std::max(0.f,heroSpellTimer-heroTickDec);
         if(heroSpellTimer<=0.f) { heroSpeedUp = false; if(world->onLog) world->onLog("magic: the hero's SecondsTransformRemain ran out: UsedByPlayer false (0x100b0dc0)"); }
@@ -10650,6 +10657,15 @@ void Viewer::fightTick(float dt) {
   if(staTickDelta!=0.f) {
     stats.sta = std::clamp(stats.sta+staTickDelta,0.f,stats.staMax);
     staTickDelta = 0.f;
+    }
+  // (Fix 1085-1086) the life and the mana of OnTick the same way (the fight takes the life over in the next frame)
+  if(hpTickDelta!=0.f) {
+    if(stats.hp>0.f) stats.hp = std::clamp(stats.hp+hpTickDelta,0.f,stats.hpMax);
+    hpTickDelta = 0.f;
+    }
+  if(manaTickDelta!=0.f) {
+    stats.mana = std::clamp(stats.mana+manaTickDelta,0.f,stats.manaMax);
+    manaTickDelta = 0.f;
     }
   for(auto& fs:world->takeFightSounds()) {
     if(fs.effectCommand) playEffectSound(fs);
@@ -15262,6 +15278,53 @@ void Viewer::runCoverage() {
   const uint64_t c0 = Application::tickCount();
   scriptDll->coverageReport(people);
   log("scriptdll: coverage took " + std::to_string(Application::tickCount()-c0) + " ms (at the first pause, Fix 877)");
+  }
+
+// Fix 1085: the life of the hero in OnTick (0x100b0ef0, every second): AddHitPoints (0x10035b50) of what 0x100b0360
+// gives. Only the player, not with AIMode 9 (dead), nor - with the alternative balancing - while a page of the GUI is
+// open. With Perk_MasterGladiator: 5 (alternative balancing: HitPointsMax / 80, at most 5, nothing in AIMode 3 Combat);
+// without it only seated - gEAniState 6 SitGround, 7 SitStool, 8 SitBench, 9 SitThrone: HitPointsMax / 100, at most 5
+// (a value of 6 and more is 5); else 0. Then -10 in a magic barrier, -5 poisoned, -5 burning (the burning of the hero
+// is counted by the fight, src/fight.cpp; the port has no barrier and no poison of the hero).
+// Fix 1086: the mana in the same OnTick: AddManaPoints (0x10036140) of 0x100b0790: only the player with
+// Perk_MasterMage: 5 (alternative balancing: ManaPointsMax / 100, at least 1, at most 5); else nothing. Before: +0.5 a
+// second always (ours)
+void Viewer::heroRegenTick() {
+  if(world==nullptr || stats.hp<=0.f) return;
+  if(settings.altBalance && screen!=Screen::Game) return;
+  int hp = 0;
+  std::string why = "none";
+  const int t = heroUse.type;
+  // the seats of the port: 80 SitThrone, 83 SitStool, 84 SitBench (_AI_AniStateAction), 85 Waterpipe and 88 Campfire
+  // (_AI_AniStateAction SitGround)
+  const int aniState = t==80 ? 9 : t==83 ? 7 : t==84 ? 8 : (t==85 || t==88) ? 6 : 2;
+  if(itemCount("Perk_MasterGladiator")>0) {
+    if(!settings.altBalance) { hp = 5; why = "Perk_MasterGladiator"; }
+    else if(world->heroInFight()) { hp = 0; why = "Perk_MasterGladiator, alternative balancing, AIMode 3"; }
+    else { const int v = int(stats.hpMax)/80; hp = v<6 ? v : 5; why = "Perk_MasterGladiator, alternative balancing, HitPointsMax/80"; }
+    }
+  else if(aniState>=6 && aniState<=9) {
+    const int v = int(stats.hpMax)/100;
+    hp = v<6 ? v : 5;
+    why = "seated, gEAniState " + std::to_string(aniState) + ", HitPointsMax/100";
+    }
+  int mp = 0;
+  if(itemCount("Perk_MasterMage")>0) {
+    if(!settings.altBalance) mp = 5;
+    else { const int v = int(stats.manaMax)/100; mp = v<1 ? 1 : v<6 ? v : 5; }
+    }
+  if(hp>0 && stats.hp<stats.hpMax) hpTickDelta += float(hp);
+  if(mp>0 && stats.mana<stats.manaMax) manaTickDelta += float(mp);
+  if(world->onLog && hp!=hpRegenLogged) {
+    hpRegenLogged = hp;
+    world->onLog("regen: OnTick (0x100b0360) life +" + std::to_string(hp) + " a second (" + why + "), now " + std::to_string(int(stats.hp)) +
+                 "/" + std::to_string(int(stats.hpMax)));
+    }
+  if(world->onLog && mp!=manaRegenLogged) {
+    manaRegenLogged = mp;
+    world->onLog("regen: OnTick (0x100b0790) mana +" + std::to_string(mp) + " a second (" + (mp>0 ? "Perk_MasterMage" : "no Perk_MasterMage") +
+                 "), now " + std::to_string(int(stats.mana)) + "/" + std::to_string(int(stats.manaMax)));
+    }
   }
 
 // Fix 884: the stamina of the hero in OnTick (Script_Game.dll 0x100b0ef0, every second, of every person): AddStamina

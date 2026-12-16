@@ -1117,6 +1117,7 @@ class World {
       // by the phase of PS_Ranged (Raise, PowerRaise, Aim, Recover, Reload Begin/End, Cock), each Fwd/Up/Down
       struct RangedSet {
         Set   move;
+        Set   moveNone;   // (Fix 1088) Hero_Stand_Bow_None / _CrossBow_None: moving with no ammunition in the hand
         int   drawBegin = -1, drawEnd = -1;
         int   backSlot = -1;
         float swapDraw = 0;

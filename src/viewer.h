@@ -492,6 +492,9 @@ class Viewer final : public Tempest::Window {
     void                     heroStaminaTick();         // Fix 884: AddStamina of OnTick (0x100b0520)
     float                    staTickDelta = 0.f;
     int                      staTickLogged = 99;
+    void                     heroRegenTick();           // Fix 1085-1086: AddHitPoints / AddManaPoints of OnTick
+    float                    hpTickDelta = 0.f, manaTickDelta = 0.f;
+    int                      hpRegenLogged = -99, manaRegenLogged = -99;
     bool                     sprintCostLogged = false;
     float                    sprintCostLast = 0.f;
     std::set<std::string>    deadlyLogged;       // IsDeadlyDamage of the script: the pairs already in the log

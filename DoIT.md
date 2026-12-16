@@ -553,7 +553,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[zgad]** Narzędzia pracy (Fix 626): siekiera drwala w prawej ręce (gra daje ją przez `_AI_HoldInventoryItems`,
   slot nieodczytany); położenie przedmiotu w slocie bez przesunięć z szablonu. `ZS_Break` i `_AI_Enjoy` – Fix 820–827.
 - **[brak]** Pełne stany i animacje `CurrentTask` dla postaci z mniej niż dwoma punktami.
-- **[brak]** `CanHealSelf` / `ZS_HealSelf` poza walką (0x100a66b0 / 0x100a6820).
+- **[zgad]** Fix 1087: `ZS_HealSelf` po walce (`ContinueRoutine`, życie ≤ 60 %) leczy od razu, bez ruchu rzucania
+  `It_Spell_Healing` ani picia mikstury; członek drużyny bez mikstury i nie klasy 1 / 2 – nic (co robi `_AI_UseItem` bez
+  przedmiotu, nieodczytane). `ZS_HealSelf_Cast` (gdy `FUN_10003240` = 3) nieprzeniesione.
 
 ## Skrypty gry w interpreterze: przestępstwa, kradzież, walka (Fix 558–562)
 
@@ -577,11 +579,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - `AddEnclaveTheftCount` (0x10060930) liczy kradzież przy podniesieniu przedmiotu (`PS_Normal_Take`) i przy zamknięciu
   skrzyni (`PS_Interact_Chest_Loop`) według DLL, bez świadków (Fix 836). **[brak]** Wywołania z innych skryptów
   (interpreter DLL) są tylko w logu (`SetPoliticalPlayerCrime` działa od Fix 842).
-- **[brak]** Kradzież kieszonkowa: przy zrównoważeniu alternatywnym `GiveXP` po udanej kradzieży (ilość
-  nieodczytana); `AddEnclaveTheftCount` przy przekazaniu przedmiotu tylko w opisie; komunikat `PSInfoManager::Give`
+- **[brak]** Kradzież kieszonkowa: `AddEnclaveTheftCount` przy przekazaniu przedmiotu tylko w opisie; komunikat `PSInfoManager::Give`
   – port daje przedmiot przez `giveItem`. Postać przemieniona (`IsTransformed`) – inna gałąź `GetTheft` pominięta.
-- **[brak]** `PS_Normal_Loop`: skrzynia nie otwiera się w walce (`HUD_NotDuringBattle`; warunek liczby wrogów
-  nieodczytany).
 - **[zgad]** `gCSVMManager::GetStringID` zwraca sam klucz (używa go tylko `_AI_Say`); `FormatSampleName` składa
   `SVM_<głos>_<klucz>`. Ruch ust kwestii SVM port bierze z `.xlip` o nazwie pliku dźwięku (Fix 663); samo
   `StartFacialAni` silnika (mimika poza ustami) pomijane.
@@ -842,7 +841,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[częściowo]** Podstawowe strzelanie NPC istnieje (`FAI_Ranged`, `npcShoot`, `ZS_Attack_Shoot`).
   Do sprawdzenia z DLL i dokończenia: `_AI_Reload`/uzupełnianie amunicji, naprowadzanie pocisku NPC na kręgosłup celu
   (ścieżka 0), animacje oraz zachowanie amunicji. Nie opisuj już portu jako walczącego wyłącznie wręcz.
-- **[brak]** Ruchy z amunicją po strzale: port chodzi zestawem `_Arrow_`/`_Bolt_` także z pustą ręką (gra: `_None_`).
+- **[zgad]** Fix 1088: ruchy `_None_` łuku / kuszy, gdy w ręce nie ma amunicji (`ranged.nocked` portu); kiedy dokładnie gra
+  przełącza zestaw – nieodczytane (zgodnie z nazwami ruchów).
 - **[brak]** Strzała wybuchowa (jakość 0x8 jak ognista – wybuch i obszar nieodczytane), strzała tępa i ostra: tylko
   obrażenia i typ z szablonu.
 
@@ -1011,8 +1011,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   (limit jednego w `CanJoinPlayerParty`, czekanie po teleporcie).
 - **[zgad]** Wiadomość `WaitPlayerParty` to `GO_SlaveDismiss` – taki klucz podaje DLL, choć nazwa sugeruje niewolnika.
 - **[brak]** Fix 884: w `OnTick` (0x100b0520) nie ma choroby (+1) ani temperatury miejsca (+2 bez `Perk_ResistHeat` /
-  `Perk_ResistCold`) – port daje wtedy +10. Odnawianie życia (0x100b0360) i many (0x100b0790) z `OnTick` też jeszcze
-  nie są przeniesione (mana w porcie: +0,5/s, nasze).
+  `Perk_ResistCold`) – port daje wtedy +10. Odnawianie życia (0x100b0360) i many (0x100b0790) przeniesione w Fix
+  1085–1086; brak w nich bariery magicznej (−10) i zatrucia bohatera (−5), bo port ich nie ma u bohatera.
 - Fix 1010 `[zgad]`: koniec stanu intruza 15 m od minionego stanowiska strażnika (po zewnętrznej stronie); wyjątek Kap Dun (stary atak strażnika) wg opisu użytkownika.
 - Fix 1042 `[zgad]`: intruz, który stał już w strefie miasta, przestaje nim być po wyjściu ze strefy którąkolwiek stroną i 15 m od stanowiska (bez warunku „zewnętrznej strony”). Dobicie intruza (powód 11): `GetZoneAttitudeToPlayer` liczone z miasta właściciela strefy, gdy właścicielem jest osoba (szef miasta, np. Varek) – w DLL osoba bez `PSEnclave` daje 1 i oszczędza bohatera; `Entity::GetAIZoneOwner` z `Script.dll` nieodczytane (do sprawdzenia po dekompilacji `Script.dll`).
 - Fix 1009 `[zgad]`: strażnik bramy uznaje bohatera za wychodzącego (Behind), gdy jest bliżej środka miasta (średnie miejsce jego mieszkańców) niż punkt strażnika.

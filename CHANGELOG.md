@@ -13,6 +13,20 @@
 
 ## Historia
 
+- Fix 1089: Udana kradzież kieszonkowa przy zrównoważeniu alternatywnym daje doświadczenie `LevelMax / 7` (`LevelMax`
+  liczone jak przy progach, najwyżej 50), odczytane z `PickPocket` (0x1003dd70). Wcześniej port nie dawał nic. Log:
+  `pickpocket: alternative balancing, GiveXP …`.
+- Fix 1088: Bohater z łukiem lub kuszą bez amunicji w ręce (po strzale do wyjęcia następnej albo bez strzał) chodzi i stoi
+  ruchami `Hero_Stand_Bow_None` / `Hero_Stand_CrossBow_None`; wcześniej cały czas ruchami ze strzałą / bełtem. Log:
+  `hero movement mode: ranged weapon without the ammunition in the hand …`.
+- Fix 1087: NPC po walce z życiem do 60 % leczy się jak w `ContinueRoutine` → `ZS_HealSelf` (0x100a6820): klasa 1 / 2
+  rzuca `It_Spell_Healing` (życie do pełna), inni piją `It_Potion_Health` ze swojego ekwipunku (`CanHealSelf`
+  0x100a66b0). Na razie bez ruchów rzucania i picia. Log: `fight: … ZS_HealSelf after the fight …`.
+- Fix 1086: Mana bohatera nie odnawia się już sama (+0,5/s – nasze). Jak w `OnTick` (0x100b0790): tylko z
+  `Perk_MasterMage` +5 na sekundę (zrównoważenie alternatywne: mana max / 100, 1–5). Log: `regen: OnTick (0x100b0790) …`.
+- Fix 1085: Życie bohatera odnawia się jak w `OnTick` (0x100b0360): siedząc (tron, stołek, ława, fajka wodna, ognisko)
+  życie max / 100 na sekundę (najwyżej 5), z `Perk_MasterGladiator` zawsze 5 (zrównoważenie alternatywne: max / 80, nie w
+  walce). Log: `regen: OnTick (0x100b0360) life +N a second (…)`.
 - Fix 1084: Z opcji (grupa Wydajność) zniknęły przełączniki „Wielowątkowość postaci”, „Animacja postaci: karta graficzna /
   procesor” i „Test - sam świat”. Postacie zawsze pozowane na kilku wątkach i animowane na karcie graficznej, test wyłączony;
   wartości zapisane wcześniej w `settings.ini` (`threads=`, `gpuskin=`) nie są czytane. Zabezpieczenie po upadku (Fix 1064/1065)

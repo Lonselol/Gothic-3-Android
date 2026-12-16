@@ -4752,6 +4752,34 @@ Kiedy silnik woła zdarzenia (`Game.dll`):
   10/s bez opóźnienia i bez mnożników. Brak w porcie: choroby i temperatury miejsca (te przypadki dają +10). Log:
   `stamina: OnTick (0x100b0520) N a second (…), now a/b` przy każdej zmianie wartości.
 
+### Życie i mana bohatera w `OnTick` (Fix 1085–1086)
+
+- `OnTick` (0x100b0ef0) co sekundę: `AddHitPoints` (0x10035b50) z 0x100b0360, potem (AIMode ≠ 9; przy zrównoważeniu
+  alternatywnym bez otwartej strony GUI) `AddStamina` z 0x100b0520 i `AddManaPoints` (0x10036140) z 0x100b0790.
+- **0x100b0360 (życie):** tylko gracz (AIMode ≠ 9, przy alt. bez strony GUI), inaczej 0. `Perk_MasterGladiator`: 5;
+  przy alt.: AIMode 3 → 0, inaczej `HitPointsMax / 80` (mnożenie przez 0x66666667, przesunięcie 5), wartość ≥ 6 → 5.
+  Bez perku: `gEAniState` 6 SitGround, 7 SitStool, 8 SitBench, 9 SitThrone → `HitPointsMax / 100` (0x51eb851f), ≥ 6 → 5;
+  inne stany 0. Na końcu −10 w barierze magicznej (`IsInMagicBarrier`), −5 przy truciźnie, −5 przy ogniu (dla każdej postaci).
+- **0x100b0790 (mana):** tylko gracz z `Perk_MasterMage`: 5; przy alt. `ManaPointsMax / 100`, < 1 → 1, ≥ 6 → 5. Bez
+  perku 0 – mana bohatera sama się nie odnawia.
+- **Port:** `Viewer::heroRegenTick` obok `heroStaminaTick`; siedzenie = `heroUse.type` 80/83/84 (tron, stołek, ława),
+  85/88 (fajka wodna, ognisko: `SitGround`). Ogień bohatera liczy walka (−5/s), bariery i trucizny bohatera port nie ma.
+
+### `ZS_HealSelf` po walce (Fix 1087)
+
+- `ContinueRoutine` (0x100a5ea0), gałąź po walce: `FUN_100357a0` (procent życia, `HitPoints·100 / HitPointsMax`) < 61 i
+  `CanHealSelf` (0x100a66b0) → `SetCurrentTarget(None)`, `SetTask ZS_HealSelf`.
+- `CanHealSelf`: przywódca drużyny postaci to gracz → 1; `gEClass` 1 albo 2 → 1; inaczej `HasItems(It_Potion_Health, 1)`.
+- `ZS_HealSelf` (0x100a6820): `_AI_StandUp`, AIMode 0; klasa 1 / 2: `_AI_HoldItems It_Spell_Healing` i rzucenie
+  (`MagicHeal`: `AddHitPoints(max − teraz)`), pozostali `_AI_UseItem It_Potion_Health`; potem `FUN_10003240` = 3 →
+  `ZS_HealSelf_Cast`, inaczej `ContinueRoutine`.
+- Port: przy wyjściu postaci z walki (`fightUpdate`, lista `gone`), od razu, bez ruchów.
+
+### Kradzież kieszonkowa – doświadczenie (Fix 1089)
+
+`PickPocket` (0x1003dd70) po udanej kradzieży przy zrównoważeniu alternatywnym (bajt ustawień +0x1ea = 1): `GiveXP`
+(0x1004e160) z `LevelMax / 7` (0x1003e169: `imul 0x92492493`, `sar 2`), gdzie `LevelMax` to wartość z progów (≥ 50 → 50).
+
 ## Przywołania stworzeń przez NPC (Fix 954)
 
 `MagicSummonDemon` (0x100554e0), `…Skeleton` (0x100555d0), `…Golem` (0x100556c0), `…Goblin` (0x100557b0): `FUN_10054770` (odwołanie

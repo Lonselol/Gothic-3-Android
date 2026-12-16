@@ -3035,8 +3035,46 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     for(size_t k=0; k<F.slots.size(); ++k)
       if(F.slots[k].id==id) {
         auto& n = npcs[F.slots[k].npc];
+        const size_t ni = F.slots[k].npc;
+        if(const auto* r = cs.resources(id)) { n.hp = r->hp(); n.hpMax = r->hpMax(); }
         cs.remove(id);
         n.fid = combat::kNone;
+        // Fix 1087: ContinueRoutine (0x100a5ea0) after the fight: its life at most 60 % (FUN_100357a0, the percent of
+        // HitPoints / HitPointsMax, under 61) and CanHealSelf (0x100a66b0: its party leader the player, or gEClass 1 / 2,
+        // or an It_Potion_Health in its inventory) -> ZS_HealSelf (0x100a6820): _AI_StandUp, AIMode 0; class 1 / 2 hold
+        // It_Spell_Healing and cast it (MagicHeal: AddHitPoints of max - now, the life to its most), the others
+        // _AI_UseItem It_Potion_Health (its ModAttrib on the life, one potion less). Ours: at once, without the motions
+        // of the cast or of drinking; a member of the party without a potion and not of class 1 / 2: nothing (what
+        // _AI_UseItem does without the item is not read)
+        if(n.hp>0.f && n.hpMax>0.f && !n.down() && !n.knocked && !n.off) {
+          const int pct = int(n.hp*100.f/n.hpMax);
+          const int cl = n.npcClass>=0 ? n.npcClass : n.cls;
+          const bool member = npcCompanion(ni);
+          const bool mage = cl==1 || cl==2;
+          if(pct<61 && (member || mage || n.healthPotions>0)) {
+            if(mage) {
+              const float was = n.hp;
+              n.hp = n.hpMax;
+              if(onLog) onLog("fight: " + n.e.name + " ZS_HealSelf after the fight (life " + std::to_string(pct) + " %, ContinueRoutine 0x100a5ea0): "
+                              "gEClass " + std::to_string(cl) + " casts It_Spell_Healing, life " + std::to_string(int(was)) + " -> " +
+                              std::to_string(int(n.hp)) + " (MagicHeal)");
+              }
+            else if(n.healthPotions>0) {
+              const auto* potion = itemByName("It_Potion_Health");
+              int add = 0;
+              if(potion) for(auto& m:potion->mods) if(m.tag=="HP" && m.op==0) add += m.value;
+              --n.healthPotions;
+              const float was = n.hp;
+              n.hp = std::min(n.hpMax,n.hp+float(add));
+              if(onLog) onLog("fight: " + n.e.name + " ZS_HealSelf after the fight (life " + std::to_string(pct) + " %, ContinueRoutine 0x100a5ea0): "
+                              "_AI_UseItem It_Potion_Health, life " + std::to_string(int(was)) + " -> " + std::to_string(int(n.hp)) +
+                              (potion ? "" : " (template not found)") + ", " + std::to_string(n.healthPotions) + " left");
+              }
+            else if(onLog)
+              onLog("fight: " + n.e.name + " ZS_HealSelf after the fight (life " + std::to_string(pct) + " %, a member of the party): "
+                    "_AI_UseItem It_Potion_Health without a potion - nothing (not read)");
+            }
+          }
         // out of the fight: its burning and frost end with it (their effects stopped)
         for(uint32_t fxId:n.burnFx) particles.stop(fxId);
         for(uint32_t fxId:n.freezeFx) particles.stop(fxId);
