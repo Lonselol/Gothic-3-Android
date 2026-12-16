@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 1075: Pomiar „reszty” logiki klatki (test „sam świat”: w terenie 92–113 fps, z logiką ok. 70; bez postaci zostaje
+  2,5–3 ms logiki): linia `profile: rest_ms weather=… rain=… chests_doors=… interact=… kneel_misc=… story=… events_killed=…
+  sleep=… shouts_svm=… sounds_setHero=… (Fix 1075)` co 10 s – średni czas każdej części na klatkę.
 - Fix 1074: Wynik Fix 1073 na Adreno 840: DXT1/3/5 obsługiwane, 288 obrazków zostaje w DXT, 17 było rozpakowanych do RGBA8 –
   obrazki z jednym poziomem (m.in. `g3_world_lowpoly_myrtana_01_diffuse__01` dalekiego krajobrazu): Tempest rozpakowywał je, bo
   prosiliśmy o poziomy mip, których nie mają; teraz zostają w DXT. Budowa pierwszego stworzenia danego gatunku: ruchy gatunku

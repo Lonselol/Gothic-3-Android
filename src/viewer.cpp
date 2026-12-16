@@ -1347,6 +1347,14 @@ void Viewer::render() {
                        " | draw_split_ms shadows=" + ms(profSplit.shadows) + " world=" + ms(profSplit.world) + " effects=" + ms(profSplit.effects) +
                        " hud_menu=" + ms(profSplit.ui) + " (Fix 921, 1042, 1049)");
         }
+        {
+          // (Fix 1075) the rest of the logic, part by part (ms a frame)
+          static const char* rn[10] = {"weather","rain","chests_doors","interact","kneel_misc","story","events_killed","sleep","shouts_svm","sounds_setHero"};
+          std::string l = "profile: rest_ms";
+          for(int k=0; k<10; ++k) { char b[48]; std::snprintf(b,sizeof(b)," %s=%.2f",rn[k],double(restUs[k])/1000.0/double(std::max<uint64_t>(1,profSplit.n))); l += b; }
+          world->onLog(l + " (Fix 1075)");
+          for(auto& v:restUs) v = 0;
+        }
         world->onLog("profile: draw_binds set=" + std::to_string(world->stats().bindsSet) + " skipped=" + std::to_string(world->stats().bindsSkipped) +
                      " world_calls=" + std::to_string(world->stats().calls) + " world_tris=" + std::to_string(world->stats().tris/1000) + "k" +
                      " world_objects=" + std::to_string(world->stats().instances) + " too_small=" + std::to_string(world->stats().sizeCulled) +
@@ -1520,7 +1528,9 @@ void Viewer::render() {
     // the people near the hero (or the camera): built, standing, breathing
     if(world!=nullptr && screen!=Screen::Loading) {
       world->hourNow = hour;
+      restMark = std::chrono::steady_clock::now();
       updateWeather();
+      restAt(0);
       world->talkNpc = (screen==Screen::Dialog || screen==Screen::Trade) ? int(talk.npc) : -1;
       world->heroLevel  = attr.level;
       world->altBalance = settings.altBalance!=0;
@@ -1534,10 +1544,14 @@ void Viewer::render() {
         }
       profSplit.npcs += usSince(tNpc);
       profSplit.pose += world->takePoseUs();
+      restMark = std::chrono::steady_clock::now();
       world->updatePrecipitation((screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,camPos);
+      restAt(1);
       world->updateChest(dt,frame,(screen==Screen::Loot && lootChest && heroUse.type==0) || chestPending!=0);
       world->updateDoors(dt,frame);
+      restAt(2);
       interactUpdate(dt);
+      restAt(3);
       if(chestPending!=0 && (world->chestOpened() || Application::tickCount()-chestPending>4000)) {
         chestPending = 0;
         if(screen==Screen::Game) screen = Screen::Loot;
@@ -1551,7 +1565,9 @@ void Viewer::render() {
         world->endHeroKneel(1);
       if(screen!=Screen::Dialog && screen!=Screen::Trade)
         world->endHeroKneel(3);     // the talk with the statue over: he gets up     // the window of a body gone some other way (a loaded game): he gets up
+      restAt(4);
       if(walk) { const auto t0 = pclk::now(); storyUpdate(); const auto us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t0).count()); if(us>=40000 && world && world->onLog) world->onLog("profile: slow part storyUpdate took " + std::to_string(us/1000) + " ms (Fix 923)"); }
+      restAt(5);
       world->heroSwimming = heroWater==2;
       world->heroSprinting = heroSprint && heroSpeed>1.f;
       world->heroStill = heroSpeed<=1.f;          // Entity::IsStanding of the hero (OnSleep's FUN_10009100)
@@ -1605,10 +1621,13 @@ void Viewer::render() {
         timed("arenaUpdate",[&]{ arenaUpdate(); }); timed("scriptSelfTest",[&]{ scriptSelfTest(); }); timed("scriptTick",[&]{ scriptTick(); });
         }
       profSplit.scripts += usSince(tScr);
+      restMark = std::chrono::steady_clock::now();
       if(world!=nullptr) for(auto& [v,k]:world->takeKilled()) if(world->onNpcKilled) world->onNpcKilled(v,k);
       if(!notifyQueue.empty()) { auto q = std::move(notifyQueue); notifyQueue.clear(); for(auto& x:q) notifyEnclave(x.self,x.other,x.reason,x.why); }
       if(world!=nullptr) { const auto t0 = pclk::now(); engineEventsTick(); const auto us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t0).count()); if(us>=40000 && world->onLog) world->onLog("profile: slow part engineEventsTick took " + std::to_string(us/1000) + " ms (Fix 923)"); }
+      restAt(6);
       sleepUpdate();
+      restAt(7);
       const bool worldRunning = started && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint);
       auto shouts = world->takeShouts();
       if(worldRunning) {
@@ -1626,8 +1645,9 @@ void Viewer::render() {
         }
       else if(!shouts.empty() && world->onLog)
         world->onLog("shouts: discarded " + std::to_string(shouts.size()) + " while the world is paused");
+      restAt(8);
       dbg::step("update: fight");
-      if(walk && worldRunning && settings.worldOnly==0) { const auto tF = pclk::now(); fightTick(dt); profSplit.fight += usSince(tF); }
+      if(walk && worldRunning && settings.worldOnly==0) { const auto tF = pclk::now(); fightTick(dt); profSplit.fight += usSince(tF); restMark = std::chrono::steady_clock::now(); }
       else if(walk && worldRunning) world->setHero(true,heroPos,heroYaw);   // (Fix 1051) without the fight: the hero still where he is
       // the sounds of effects started outside the walk (a level reached in a talk): played at once
       else if(world!=nullptr)
@@ -1636,6 +1656,7 @@ void Viewer::render() {
           else playSfx(fs.name,fs.pos);
           }
       }
+    restAt(9);
     if(world!=nullptr && walk && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint ||
                                   screen==Screen::Loot))      // (kneeling at the open chest or the body searched)
       {
@@ -1652,6 +1673,7 @@ void Viewer::render() {
       st.slideFront = slideFront;
       st.sneak  = sneakOn && heroWater==0;
       heroJumped = false;
+      restMark = std::chrono::steady_clock::now();
       const auto tH = pclk::now();
       world->animateHero(dt,st,frame);
       profSplit.hero += usSince(tH);

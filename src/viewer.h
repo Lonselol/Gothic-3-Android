@@ -890,6 +890,14 @@ class Viewer final : public Tempest::Window {
     int                      gpuSkinTrial = 0;      // (Fix 1064) frames drawn with people skinned on the graphics card
     bool                     gpuSkinFellBack = false;
     bool                     gpuSkinTrialOn  = false;   // (Fix 1065) this start is the trial
+    // (Fix 1075) the rest of the logic of a frame, part by part: the time since the last mark into part i
+    uint64_t                 restUs[10] = {};
+    std::chrono::steady_clock::time_point restMark;
+    void restAt(int i) {
+      const auto now = std::chrono::steady_clock::now();
+      restUs[i] += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(now-restMark).count());
+      restMark = now;
+      }
     std::string              saveDir;
     void                     saveSettings() const;
     void                     applySettings();
