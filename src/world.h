@@ -1322,6 +1322,7 @@ class World {
       std::string                           sector;     // its sector (lower case): off with the sector
       bool                                  off = false;
       // 0 alive, 5 dying (falling), 6 dead (killed by the scripts of the game: Kill; the fight itself is out)
+      bool                                  asleep = false;     // (Fix 1076) out of the processing range: not ticked
       bool                                  hostile = false;
       bool                                  nonlethal = false;    // first hit on a peaceful person keeps hero combat nonlethal
       bool                                  knocked = false;      // separate from Kill: down, hold, then get up
@@ -2044,6 +2045,11 @@ class World {
     size_t                    npcPrefetchIdx = SIZE_MAX;
     int                       npcFilesLogged = 0;
     int                       lodMeshesLogged = 0;   // (Fix 1071)
+    mutable std::unordered_map<std::string,int> npcIndex;   // (Fix 1076) npcByEntity
+    mutable size_t            npcIndexN = SIZE_MAX;
+  public:
+    size_t                    asleepNow = 0, wokenUp = 0;   // (Fix 1076) people out of the processing range
+  private:
     size_t                    texKeptDxt = 0, texUnpacked = 0, texBytes = 0;   // (Fix 1073)
     bool                      texFormatLogged = false;
     std::unordered_map<uint64_t,std::vector<g3::Skeleton::Bound>> boundCache;   // (Fix 1072)

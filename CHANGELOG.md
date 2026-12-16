@@ -13,6 +13,16 @@
 
 ## Historia
 
+- Fix 1076: Usypianie postaci poza zasięgiem jak w silniku: poza kulą `Entity.ROI` (ge3.ini, 40 m) wokół bohatera postać i
+  stworzenie nie są przetwarzane ani rysowane – `gCNPC_PS::OnExitProcessingRange` (Game.dll 0x10145060) zdejmuje je z listy
+  przetwarzanych `gCNPCAdmin`, `gCNavigation_PS::OnExitProcessingRange` (0x1010dbc0) zatrzymuje ruch; po powrocie
+  (0x10145050, 0x1010d630) postać jest stawiana na podłożu i idzie dalej do swojego celu, bez nadrabiania czasu i teleportu;
+  znikanie jak `ProcessingRangeFadeOutRange`. Dotąd port przeliczał dalekie postacie co 4. / 16. klatkę i je rysował.
+  `[nasze]`: uśpiona postać dostaje co 32. klatkę krok rozkładu dnia (bez rysowania i pozy), bo port przenosi postacie
+  fabularne między miejscami właśnie wtedy, gdy są daleko; przetwarzani zostają walczący w najeździe/bitwie i drużyna.
+  `npcByEntity` (skrypty, historia, cele zadań – co pół sekundy dla każdego zadania) szukało liniowo po ~10000 postaciach,
+  tworząc kopię każdej nazwy; teraz indeks nazw (`storyUpdate` 0,6–2,1 ms na klatkę, rosło z liczbą zadań). Log w linii
+  `profile: logic_split_ms`: `asleep out of Entity.ROI N, woken M (Fix 1076)`.
 - Fix 1075: Pomiar „reszty” logiki klatki (test „sam świat”: w terenie 92–113 fps, z logiką ok. 70; bez postaci zostaje
   2,5–3 ms logiki): linia `profile: rest_ms weather=… rain=… chests_doors=… interact=… kneel_misc=… story=… events_killed=…
   sleep=… shouts_svm=… sounds_setHero=… (Fix 1075)` co 10 s – średni czas każdej części na klatkę.

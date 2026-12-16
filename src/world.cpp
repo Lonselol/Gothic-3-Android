@@ -8866,11 +8866,17 @@ int World::nearestFriend(const Float3& p) const {
   }
 
 int World::npcByEntity(const std::string& name) const {
-  const std::string k = g3::lowerName(name);
-  for(size_t i=0; i<npcs.size(); ++i)
-    if(g3::lowerName(npcs[i].e.name)==k)
-      return int(i);
-  return -1;
+  // (Fix 1076) by an index of the names (the first of each name, as the search before), made again when the people
+  // change in number: before, every call went through the ~10000 people making a lower-case copy of each name
+  if(npcIndexN!=npcs.size()) {
+    npcIndex.clear();
+    npcIndex.reserve(npcs.size());
+    for(size_t i=0; i<npcs.size(); ++i)
+      npcIndex.emplace(g3::lowerName(npcs[i].e.name),int(i));
+    npcIndexN = npcs.size();
+    }
+  auto it = npcIndex.find(g3::lowerName(name));
+  return it==npcIndex.end() ? -1 : it->second;
   }
 
 bool World::cityCentre(const std::string& city, Float3& out) const {
@@ -9382,14 +9388,32 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // (Fix 998, ours) saving the processor: one farther than 30 m from the hero, not fighting, not in a raid or a
     // battle, not of his party and not under his control, is updated every fourth frame with the time of the four
     // (its routine, its walk and its motion go on at the same pace, in bigger steps); it is posed by its own rule below
-    if(dt>0.f && d>3000.f && n.fight==0 && !inRaid(n) && n.follow==0 && !n.partyWaiting && !n.controlled) {
+    // (Fix 1076) as the engine: out of the processing range (the sphere of Entity.ROI of ge3.ini round the hero) a person or
+    // a creature is not ticked at all - gCNPC_PS::OnExitProcessingRange (Game.dll 0x10145060) takes it off the ticked NPCs
+    // of gCNPCAdmin, gCNavigation_PS::OnExitProcessingRange (0x1010dbc0) stops its movement and keeps whether its goal was
+    // reached; on entering again (0x10145050, 0x1010d630) it is ticked again, put on the floor and goes on to the goal it
+    // had - no time is caught up, no teleport. [ours] kept ticked: the fighters of a raid or a battle, the party
+    // [nasze] a step of its day every 32nd frame (its time caught up, at most 2 s), not drawn: the port moves the people of
+    // the story between places by their routine while they are far (planDay / routineStep with !near), the scripts of
+    // the game do it otherwise - without these steps Gorn and the others would stay where they were left
+    if(!inRaid(n) && n.follow==0 && !n.partyWaiting && !n.controlled && d>roi) {
+      if(!n.asleep) { n.asleep = true; ++asleepNow; }
       n.lodDt += dt;
-      // (Fix 1049, ours) beyond twice Entity.ROI (80 m) every sixteenth frame: out of the reach of the hero a person
-      // is put at its destination at once (planDay, routineStep: !near) and a creature does nothing (creatureStep),
-      // so the bigger step changes nothing seen - of the ~10000 people of the world ~2500 were gone through each frame
-      const uint32_t every = d>2.f*std::max(roi,4000.f) ? 15u : 3u;
-      if(((animTick+uint32_t(&n-npcs.data()))&every)!=0) { ++lodSkipped; continue; }
-      dt = std::min(n.lodDt,every==15u ? 1.f : 0.25f);
+      if(((animTick+uint32_t(&n-npcs.data()))&31u)!=0) { ++lodSkipped; continue; }
+      dt = std::min(n.lodDt,2.f);
+      n.lodDt = 0.f;
+      }
+    else if(n.asleep) {
+      n.asleep = false;
+      if(asleepNow>0) --asleepNow;
+      n.groundCheck = 0.f;          // (put on the floor, as OnEnterProcessingRange)
+      ++wokenUp;
+      }
+    if(!n.asleep && dt>0.f && d>3000.f && n.fight==0 && !inRaid(n) && n.follow==0 && !n.partyWaiting && !n.controlled) {
+      // (Fix 998, ours) within the range but farther than 30 m: every fourth frame with the time of the four
+      n.lodDt += dt;
+      if(((animTick+uint32_t(&n-npcs.data()))&3u)!=0) { ++lodSkipped; continue; }
+      dt = std::min(n.lodDt,0.25f);
       n.lodDt = 0.f;
       }
     else if(n.lodDt>0.f) {
@@ -9753,6 +9777,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         continue;
         }
       }
+    if(n.asleep) { ++animSkipped; continue; }    // (Fix 1076) not drawn: no pose
     ++animPosed;
     // (Fix 1041) the pose and the skinning go after the loop, spread over the worker threads (stages below)
     poseJobs.push_back(PoseJob{size_t(&n-npcs.data()),dt,fightHeld,fs,dur});
@@ -12475,7 +12500,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       one(in);
   std::vector<Instance> skinnedShadows;      // (Fix 1063) the people skinned on the graphics card: after the others
   for(auto& n:npcs)
-    if(n.ch && n.ch->drawFrame>=0 && !hideNpcs) {
+    if(n.ch && n.ch->drawFrame>=0 && !hideNpcs && !n.asleep) {   // (Fix 1076) asleep: faded out as the engine (ProcessingRangeFadeOutRange)
       Instance in;
       in.mesh   = n.ch->frames[size_t(n.ch->drawFrame)].get();
       in.model  = n.model;
@@ -12867,7 +12892,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     if(!waterPass) {
       std::vector<Instance> people;
       for(auto& n:npcs)
-        if(n.ch && n.ch->drawFrame>=0 && !hideNpcs) {
+        if(n.ch && n.ch->drawFrame>=0 && !hideNpcs && !n.asleep) {   // (Fix 1076) asleep: faded out as the engine (ProcessingRangeFadeOutRange)
           Instance in;
           in.mesh   = n.ch->frames[size_t(n.ch->drawFrame)].get();
           in.model  = n.model;

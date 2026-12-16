@@ -1342,7 +1342,8 @@ void Viewer::render() {
           const uint64_t known = profSplit.npcs+profSplit.scripts+profSplit.fight+profSplit.hero;
           world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " (of it pose_skin=" + ms(profSplit.pose) + " on " +
                        std::to_string(world->workerThreads()+1) + " threads, people skinned gpu " + std::to_string(world->gpuSkinned) +
-                       " cpu " + std::to_string(world->cpuSkinned) + ") scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) +
+                       " cpu " + std::to_string(world->cpuSkinned) + ", asleep out of Entity.ROI " + std::to_string(world->asleepNow) +
+                       ", woken " + std::to_string(world->wokenUp) + " (Fix 1076)) scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) +
                        " hero=" + ms(profSplit.hero) + " rest=" + ms(profSplit.logic>known ? profSplit.logic-known : 0) +
                        " | draw_split_ms shadows=" + ms(profSplit.shadows) + " world=" + ms(profSplit.world) + " effects=" + ms(profSplit.effects) +
                        " hud_menu=" + ms(profSplit.ui) + " (Fix 921, 1042, 1049)");
