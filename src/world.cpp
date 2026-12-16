@@ -1516,10 +1516,18 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     }
   // (Fix 1081) not only HoldRight_Begin: any motion of the rune or the scroll in the hand (a cast, its end) played to its
   // end, not looping and not held - before, after a cast its last pose stayed while he moved and he slid over the ground
-  if(runeHold>=0 && a.fightClip>=0 && a.fightShown==a.fightSeq && a.cur==a.fightClip && !a.fightLoop && a.t>=dur(a.fightClip))
+  // (Fix 1083) not the putting away (HoldRight_End): it plays to its end, then the rune is gone - taken as done (Fix 1081)
+  // it never played and the rune stayed in the hand
+  int runeEnd = -1;
+  if(heroRuneShown) {
+    auto hr = heroCastClips.find("holdright");
+    if(hr!=heroCastClips.end()) { auto e = hr->second.find("end"); if(e!=hr->second.end()) runeEnd = e->second; }
+    }
+  if(runeHold>=0 && a.fightClip>=0 && a.fightClip!=runeEnd && a.fightShown==a.fightSeq && a.cur==a.fightClip && !a.fightLoop &&
+     a.t>=dur(a.fightClip))
     a.runeDoneSeq = a.fightSeq;
-  const bool runeHeld = runeHold>=0 && a.fightClip>=0 && !a.fightLoop && a.fightHold<=0.f && a.runeDoneSeq==a.fightSeq &&
-                        a.fightShown==a.fightSeq;
+  const bool runeHeld = runeHold>=0 && a.fightClip>=0 && a.fightClip!=runeEnd && !a.fightLoop && a.fightHold<=0.f &&
+                        a.runeDoneSeq==a.fightSeq && a.fightShown==a.fightSeq;
   // (held: standing and walking by the moving motions from now on; the arm of the rune over them below)
   const bool runeWalk = runeHeld && !st.air;
   const bool fightMotion = a.fightClip>=0 && size_t(a.fightClip)<a.motions.size() && a.drawing==0 && !runeWalk;

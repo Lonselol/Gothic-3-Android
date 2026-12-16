@@ -2259,13 +2259,31 @@ bool World::knockNpc(size_t i) {
   }
 
 bool World::enemyBar(std::string& name, float& life, Float3& head) const {
-  if(!fightImpl) return false;
-  const auto h = fightImpl->cs->hud();
-  if(!h.target.valid || h.target.hpMax<=0.f) return false;
-  name = h.target.title;
-  life = std::clamp(h.target.hp/h.target.hpMax,0.f,1.f);
-  head = fv(h.target.head);
-  return true;
+  if(fightImpl) {
+    const auto h = fightImpl->cs->hud();
+    if(h.target.valid && h.target.hpMax>0.f) {
+      name = h.target.title;
+      life = std::clamp(h.target.hp/h.target.hpMax,0.f,1.f);
+      head = fv(h.target.head);
+      return true;
+      }
+    }
+  // (Fix 1083) the target locked with a bow, a crossbow, a rune or a scroll (ranged.lock): its bar and name too - before,
+  // only the foe of the melee fight had them (the HUD of src/combat), aiming showed nothing
+  if((heroRangedDrawn() || heroSpellAim) && ranged.lock>=0 && size_t(ranged.lock)<npcs.size()) {
+    const Npc& n = npcs[size_t(ranged.lock)];
+    float hp = n.hp, hpMax = n.hpMax;
+    if(fightImpl && n.fid!=combat::kNone) {
+      const auto v = fightImpl->cs->view(n.fid);
+      if(v.hpMax>0.f) { hp = v.hp; hpMax = v.hpMax; }
+      }
+    if(hpMax<=0.f) return false;
+    name = n.title.empty() ? n.e.name : n.title;
+    life = std::clamp(hp/hpMax,0.f,1.f);
+    head = n.pos+Float3{0.f,n.e.kind.empty() ? 190.f : 120.f,0.f};     // [ours] the place of the name over it
+    return true;
+    }
+  return false;
   }
 
 // HandleMusicSituation of Script_Game.dll (0x100b4070): the hero dead -> "dead"; any NPC within 30 m (0x10107648:

@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1083: (1) Bohater znów chowa runę i zwój: Fix 1081 uznawał każdy zakończony ruch runy za gotowy do chodzenia, także
+  chowanie (`HoldRight_End`) – ruch chowania się nie odtwarzał, runa zostawała w ręku (w logu tryb ruchu skakał między „rune in
+  the hand” a „land”). Chowanie jest teraz wyłączone z tej reguły. (2) Namierzony łukiem, kuszą, runą lub zwojem cel ma pasek
+  życia u góry i nazwę nad sobą, jak przeciwnik walki wręcz (dotąd pasek tylko z HUD walki wręcz); życie z systemu walki,
+  gdy cel w nim jest, miejsce nazwy nad celem `[nasze]`.
 - Fix 1082: Cofnięta część Fix 1074: obrazki DXT z jednym poziomem (m.in. liście drzew SpeedTree, daleki krajobraz) znów
   rozpakowywane przez Tempest do RGBA8 z utworzonymi poziomami mip. Trzymane w DXT bez poziomów mip dawały z daleka jasne,
   migoczące plamy liści i spadki klatek przy drzewach (próbkowanie pełnego obrazka).
