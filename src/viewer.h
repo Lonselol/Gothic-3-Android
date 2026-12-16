@@ -94,6 +94,7 @@ class Viewer final : public Tempest::Window {
     // (Fix 1053) the same three for the world drawn instanced (shader/mesh_inst.vert)
     Tempest::RenderPipeline  psoInst, psoBlendInst, psoAddInst;
     Tempest::RenderPipeline  psoShadowInst;   // (Fix 1054)
+    Tempest::RenderPipeline  psoSkin, psoShadowSkin;   // (Fix 1063) the people skinned on the graphics card
     Tempest::RenderPipeline  psoFire;
     Tempest::RenderPipeline  psoParticle[2][2];     // the particles of the effects: [blended, added][depth test, none]
     Tempest::RenderPipeline  psoSky;
@@ -622,6 +623,7 @@ class Viewer final : public Tempest::Window {
       int distance = 2;    // how far the world is drawn: 0 300 m, 1 450 m, 2 600 m (Odległość widzenia)
       int worldOnly   = 0; // (Fix 1051, ours) test: the world alone - no people drawn, no people's or fight's logic (not saved)
       int renderScale = 0; // (Fix 1047) the resolution of the 3D picture: 0 100%, 1 85%, 2 70%, 3 55%
+      int gpuSkin  = 1;    // (Fix 1063) the people skinned on the graphics card (1) or on the processor (0)
       int threads  = 1;    // (Fix 1041) the worker threads for posing and skinning the people: 0 off, 1 on (auto count)
       int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off

@@ -1041,6 +1041,9 @@ class World {
       // (eCCollisionShape_PS) - the wooden walls of Ardea are masked and the people walked through them
       std::vector<uint32_t>             maskedIdx;
       std::vector<uint32_t>             waterIdx;   // the water surfaces (how deep the hero stands in it)
+      // (Fix 1063) skinned on the graphics card: its influences and the skinning matrices of its pose (vbo: bind pose)
+      const Tempest::StorageBuffer*     skinInfl  = nullptr;
+      const Tempest::StorageBuffer*     skinBones = nullptr;
       // which passes of World::draw it has parts in (1 solid, 2 blended, 4 adding light, 8 water); 0xff not known yet
       mutable uint8_t                   passMask = 0xff;
       // (Fix 1055) a SpeedTree: the LoD of CSpeedTreeRT::ComputeLodLevel (Engine.dll 0x102c5b80) from the distance,
@@ -1289,6 +1292,11 @@ class World {
       // and the triangle counts of all parts (a hidden part is drawn with none)
       std::vector<uint32_t>                 plainHeadParts, animHeadParts;
       std::vector<uint32_t>                 partCount;
+      // (Fix 1063) skinned on the graphics card: the influences (static) and the matrices of a pose per frame slot
+      bool                                  gpu = false;
+      Tempest::StorageBuffer                inflBuf;
+      std::array<Tempest::StorageBuffer,2>  boneBuf;
+      std::vector<float>                    boneData;
       void showFace(GpuMesh& fr) const {
         if(animHeadParts.empty()) return;
         for(auto i:plainHeadParts) if(i<fr.parts.size()) fr.parts[i].count = speaking ? 0 : partCount[i];
@@ -2145,6 +2153,13 @@ class World {
     // and waited for at once (a screenshot, the picture of a saved game) - not the buffer a frame may still read
     static constexpr uint8_t kInstSlotOffline = 2;
     void setShadowInstPipeline(const Tempest::RenderPipeline* p) { shadowInstPso = p; }
+    // (Fix 1063) the people skinned on the graphics card (shader/mesh_skin.vert): the pipelines of the view and of the
+    // shadow map; gpuSkin: the people built from now on are skinned there (else on the processor, g3::skin)
+    const Tempest::RenderPipeline*  skinPso = nullptr;
+    const Tempest::RenderPipeline*  shadowSkinPso = nullptr;
+    bool                            gpuSkin = true;
+    size_t                          gpuSkinned = 0, cpuSkinned = 0;   // people built each way (log)
+    void setSkinPipelines(const Tempest::RenderPipeline* p, const Tempest::RenderPipeline* sh) { skinPso = p; shadowSkinPso = sh; }
     uint8_t instSlot = 0;
   private:
     // the world is a grid of 10000 x 10000 cells, named by their centre (G3_World_01_x-55000y0z45000_CStat.node)

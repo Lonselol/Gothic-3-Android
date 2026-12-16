@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1063: Animacja postaci na karcie graficznej. Dotąd każdy wierzchołek każdej postaci był co klatkę przeliczany
+  na procesorze (`g3::skin`) i wysyłany do karty (w osadzie `pose_skin` 2,9–4,6 ms na 4 wątkach). Teraz procesor liczy
+  tylko pozę (macierze kości, 48 B na kość), a wierzchołki układa shader `mesh_skin.vert` według wszystkich wpływów
+  kości (do 17 na wierzchołek, wagi jak dotąd) – także w mapie cieni. Siatka w pozie spoczynkowej i wpływy idą do karty
+  raz, przy budowie postaci. Opcja „Animacja postaci: karta graficzna / procesor (po restarcie)” w grupie Wydajność
+  (`gpuskin=` w `settings.ini`). Ślad w logu: przy postaci `skinned on the graphics card`, w linii
+  `profile: logic_split_ms … people skinned gpu N cpu M`.
 - Fix 1062: Zniekształcone twarze (podwójne usta, grymas, złe oczy): port rysował zawsze głowę z kośćmi twarzy
   (`…_Animated_…`), więc kości twarzy szły za zwykłymi ruchami ciała. Gra rysuje zwykłą głowę (`ResourceFilePath`), a głowę
   z kośćmi twarzy wstawia tylko na czas mówienia (`eCVisualAnimationFactory::StartFacialAnimation` 0x1003a780,

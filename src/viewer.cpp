@@ -219,6 +219,13 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
     psoShadowInst = device.pipeline(Topology::Triangles,sd,sivs,shfs);
     if(world!=nullptr) world->setShadowInstPipeline(&psoShadowInst);
   }
+  // (Fix 1063) the people skinned on the graphics card (shader/mesh_skin.vert): the view and the shadow map
+  {
+    auto kvs = device.shader(AppShader::mesh_skin_vert_sprv.data,AppShader::mesh_skin_vert_sprv.len);
+    psoSkin       = device.pipeline(Topology::Triangles,st,kvs,fs);
+    psoShadowSkin = device.pipeline(Topology::Triangles,sd,kvs,shfs);
+    if(world!=nullptr) world->setSkinPipelines(&psoSkin,&psoShadowSkin);
+  }
   shadowMap = device.zbuffer(TextureFormat::Depth32F,kShadowRes,kShadowRes);
   for(auto& u:sceneUbo)
     u = device.ubo(SceneUbo{});
@@ -1334,7 +1341,8 @@ void Viewer::render() {
         {
           const uint64_t known = profSplit.npcs+profSplit.scripts+profSplit.fight+profSplit.hero;
           world->onLog("profile: logic_split_ms npcs=" + ms(profSplit.npcs) + " (of it pose_skin=" + ms(profSplit.pose) + " on " +
-                       std::to_string(world->workerThreads()+1) + " threads) scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) +
+                       std::to_string(world->workerThreads()+1) + " threads, people skinned gpu " + std::to_string(world->gpuSkinned) +
+                       " cpu " + std::to_string(world->cpuSkinned) + ") scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) +
                        " hero=" + ms(profSplit.hero) + " rest=" + ms(profSplit.logic>known ? profSplit.logic-known : 0) +
                        " | draw_split_ms shadows=" + ms(profSplit.shadows) + " world=" + ms(profSplit.world) + " effects=" + ms(profSplit.effects) +
                        " hud_menu=" + ms(profSplit.ui) + " (Fix 921, 1042, 1049)");
@@ -2650,6 +2658,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     if(k=="threads") settings.threads = std::clamp(v,0,1);
+    if(k=="gpuskin") settings.gpuSkin = std::clamp(v,0,1);
     if(k=="renderscale") settings.renderScale = std::clamp(v,0,3);
     if(k=="textures") settings.textures = std::clamp(v,0,2);
     if(k=="texfilter") settings.texFilter = std::clamp(v,0,1);
@@ -2707,6 +2716,7 @@ void Viewer::saveSettings() const {
       << "relief="  << settings.relief  << "\n"
       << "farzone=" << settings.farZone << "\n"
       << "threads=" << settings.threads << "\n"
+      << "gpuskin=" << settings.gpuSkin << "\n"
       << "renderscale=" << settings.renderScale << "\n"
       << "textures=" << settings.textures << "\n"
       << "texfilter=" << settings.texFilter << "\n"
@@ -2770,6 +2780,7 @@ void Viewer::applySettings() {
                                     " worker threads for posing and skinning the people (Fix 1041)");
       }
     world->hideNpcs = settings.worldOnly!=0;   // (Fix 1051)
+    world->gpuSkin  = settings.gpuSkin!=0;     // (Fix 1063) for the people built from now on
     // (Fix 1052, ours) what is too small to draw: radius under this share of the distance (a radius of about 3 / 2 / 1.3 px on the
     // phone's 1200 lines at FOV 60) - low, medium, high view distance
     world->sizeCull = settings.distance==0 ? 0.003f : settings.distance==1 ? 0.002f : 0.0012f;
@@ -2904,7 +2915,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly,
+  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3268,6 +3279,10 @@ void Viewer::menuAction(int a) {
     case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
+    case ActGpuSkin:  settings.gpuSkin = 1-settings.gpuSkin; applySettings(); saveSettings();
+      if(world && world->onLog) world->onLog(std::string("people skinned on the ") + (settings.gpuSkin ? "graphics card" : "processor") +
+                                             " from the next start (Fix 1063)");
+      break;
     case ActWorldOnly: settings.worldOnly = 1-settings.worldOnly; if(world) world->hideNpcs = settings.worldOnly!=0;
       if(world && world->onLog) world->onLog(std::string("test: the world alone ") + (settings.worldOnly ? "on (no people drawn, no logic of people, scripts, fight)" : "off") + " (Fix 1051)");
       break;
@@ -12848,7 +12863,7 @@ void Viewer::paintMenu(Painter& p) {
       {
         // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
         // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {7,9,2,5,5,6,3,11};   // (Fix 1047: Wydajność +2, Fix 1051 +1)   // the groups (0: the list of them)
+        static const int rows[] = {7,9,2,6,5,6,3,11};   // (Fix 1047: Wydajność +2, Fix 1051 +1, Fix 1063 +1)   // the groups (0: the list of them)
         const int   n     = rows[std::clamp(optionsPage,0,7)];
         const float avail = H*0.97f - y;
         dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
@@ -12897,6 +12912,7 @@ void Viewer::paintMenu(Painter& p) {
               item(std::string("Limit klatek: ")+lim[settings.fpsLimit],y,ActFpsLimit); y += dy;
             }
             item(std::string("Wielowątkowość postaci: ")+(settings.threads ? "włączona" : "wyłączona"),y,ActThreads); y += dy;
+            item(std::string("Animacja postaci: ")+(settings.gpuSkin ? "karta graficzna" : "procesor")+" (po restarcie)",y,ActGpuSkin); y += dy;
             {
               static const char* rs[] = {"100%","85%","70%","55%"};
               item(std::string("Rozdzielczość 3D: ")+rs[std::clamp(settings.renderScale,0,3)],y,ActRenderScale); y += dy;

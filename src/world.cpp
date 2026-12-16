@@ -4993,20 +4993,51 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
         ch->lipBound = ch->skeleton.bind(*ch->lip);
       }
     }
-  for(auto& fr:ch->frames) {
+  // (Fix 1063) skinned on the graphics card when its pipelines are there: the influences once into a storage buffer
+  // (per vertex: (first pair << 8) | count; pairs: bone, the bits of the weight), the bind pose as the vertex buffer
+  ch->gpu = gpuSkin && skinPso!=nullptr && shadowSkinPso!=nullptr && ch->skeleton.size()>0;
+  if(ch->gpu) {
+    std::vector<uint32_t> inf;
+    size_t pairs = 0;
+    for(auto& in:ch->influences) pairs += std::min<int>(in.count,g3::Influence::kMax);
+    inf.reserve(vbo.size()+pairs*2);
+    inf.resize(vbo.size());
+    for(size_t v=0; v<vbo.size(); ++v) {
+      const auto& in = ch->influences[v];
+      const uint32_t cnt = uint32_t(std::min<int>(in.count,g3::Influence::kMax));
+      inf[v] = (uint32_t(inf.size())<<8) | cnt;
+      for(uint32_t k=0; k<cnt; ++k) {
+        uint32_t wb = 0;
+        std::memcpy(&wb,&in.weight[k],4);
+        inf.push_back(in.bone[k]);
+        inf.push_back(wb);
+        }
+      }
+    if(inf.size()>=(1u<<24)) ch->gpu = false;
+    else {
+      ch->inflBuf = device.ssbo(inf);
+      ch->boneData.assign(ch->skeleton.size()*12,0.f);
+      for(size_t b=0; b<ch->skeleton.size(); ++b) { ch->boneData[b*12+0] = 1.f; ch->boneData[b*12+5] = 1.f; ch->boneData[b*12+10] = 1.f; }
+      for(auto& bb:ch->boneBuf) bb = device.ssbo(Tempest::BufferHeap::Upload,ch->boneData);
+      }
+    }
+  ++(ch->gpu ? gpuSkinned : cpuSkinned);
+  for(size_t k=0; k<ch->frames.size(); ++k) {
+    auto& fr = ch->frames[k];
     fr = std::make_unique<GpuMesh>();
     fr->parts  = parts;
     fr->center = {0,90,0};
     fr->radius = 110;
     fr->vbo    = device.vbo(Tempest::BufferHeap::Upload,vbo);
     fr->ibo    = device.ibo(ibo);
+    if(ch->gpu) { fr->skinInfl = &ch->inflBuf; fr->skinBones = &ch->boneBuf[k]; }
     }
   ch->rng  = uint32_t(std::lround(std::fabs(e.m[12]*7.f+e.m[14]*13.f)))|1u;
   ch->t    = float(ch->rng%1000)/1000.f;
   ch->wait = 4.f+float(ch->rng%900)/100.f;
   if(onLog)
     onLog((e.kind.empty() ? "person " : e.kind + " ") + e.name + ": " + (e.kind.empty() ? "head " + (animated ? headAnim : e.head) : e.body) + (ch->handSlot<0 ? ", no hand slot" : "") +
-          (ch->lip ? ", mouth moves" : ", no mouth") +
+          (ch->lip ? ", mouth moves" : ", no mouth") + (ch->gpu ? ", skinned on the graphics card" : ", skinned on the processor") +
           (log.empty() ? std::string() : "; " + log));
   return ch;
   }
@@ -9662,6 +9693,19 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     };
   auto stageC = [&](size_t i) {
     auto& c = *npcs[poseJobs[i].npc].ch;
+    if(c.gpu) {
+      // (Fix 1063) on the graphics card: only the matrices of the pose go up (3 rows a bone), not the vertices
+      const size_t slot = frame%c.frames.size();
+      const size_t nb = std::min(c.mats.size(),c.boneData.size()/12);
+      for(size_t b=0; b<nb; ++b) {
+        const auto& a = c.mats[b];
+        float* o = &c.boneData[b*12];
+        for(int r=0; r<3; ++r) { o[r*4+0] = a.r[r][0]; o[r*4+1] = a.r[r][1]; o[r*4+2] = a.r[r][2]; o[r*4+3] = a.t[r]; }
+        }
+      c.boneBuf[slot].update(c.boneData);
+      c.showFace(*c.frames[slot]);
+      return;
+      }
     g3::skin(c.bind,c.influences,c.mats,c.out);
     // (Fix 1044) the upload of the mesh on the same thread: Tempest's VBuffer::update of a host-visible buffer maps,
     // copies and unmaps under the lock of its memory page (VAllocator::update, mmapSync), so the copies of different
@@ -11886,8 +11930,12 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     Mat4 mvp = in.model*lvp;
     std::memcpy(push.mvp,mvp.m,64);
     std::memcpy(push.model,in.model.m,64);
+    if(in.mesh->skinBones!=nullptr) {      // (Fix 1063) skinned on the graphics card (the skin pipeline is set)
+      enc.setBinding(6,*in.mesh->skinInfl);
+      enc.setBinding(7,*in.mesh->skinBones);
+      }
     for(auto& part:in.mesh->parts) {
-      if(part.water || part.blend)
+      if(part.water || part.blend || part.count==0)
         continue;
       push.model[3]  = part.cutoff;
       push.model[7]  = 1.f;
@@ -12002,6 +12050,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
   for(auto& d:droppedItems)
     if(Instance in; droppedInstance(d,in))
       one(in);
+  std::vector<Instance> skinnedShadows;      // (Fix 1063) the people skinned on the graphics card: after the others
   for(auto& n:npcs)
     if(n.ch && n.ch->drawFrame>=0 && !hideNpcs) {
       Instance in;
@@ -12009,7 +12058,8 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       in.model  = n.model;
       in.center = n.model.transformPoint(in.mesh->center);
       in.radius = in.mesh->radius;
-      one(in);
+      if(in.mesh->skinBones!=nullptr && shadowSkinPso!=nullptr) skinnedShadows.push_back(in);
+      else one(in);
       if(n.weapon && (n.weaponInHand() ? n.ch->handSlot : n.ch->backSlot)>=0) {
         Instance w;
         w.mesh = n.weapon; w.model = n.weaponLocal*n.model;
@@ -12025,6 +12075,15 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
         one(w);
         }
       }
+  if(!skinnedShadows.empty()) {
+    enc.setPipeline(*shadowSkinPso);
+    enc.setBinding(2,scene);
+    bound = nullptr;
+    for(auto& in:skinnedShadows) one(in);
+    enc.setPipeline(pso);
+    enc.setBinding(2,scene);
+    bound = nullptr;
+    }
   }
 
 void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const RenderPipeline& waterPso,
@@ -12122,8 +12181,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     std::memcpy(push.mvp,mvp.m,64);
     std::memcpy(push.model,in.model.m,64);
     push.model[7] = drawDistance;
+    if(in.mesh->skinBones!=nullptr) {      // (Fix 1063) skinned on the graphics card (the skin pipeline is set)
+      enc.setBinding(6,*in.mesh->skinInfl);
+      enc.setBinding(7,*in.mesh->skinBones);
+      }
     for(auto& part:in.mesh->parts) {
-      if(part.water!=waterPass || (part.blend==3 ? 1 : part.blend)!=blendPass)
+      if(part.water!=waterPass || (part.blend==3 ? 1 : part.blend)!=blendPass || part.count==0)
         continue;
       push.model[3]  = part.cutoff;
       partLook(part);
@@ -12375,8 +12438,24 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
             people.push_back(w);
             }
           }
+      // (Fix 1063) the people skinned on the graphics card with their own pipeline (mesh_skin.vert), after the others
+      std::vector<Instance> skinned;
+      for(size_t i=0; i<people.size();)
+        if(people[i].mesh->skinBones!=nullptr) { skinned.push_back(people[i]); people[i] = people.back(); people.pop_back(); }
+        else ++i;
       if(!people.empty())
         drawList(people,false);
+      if(!skinned.empty() && skinPso!=nullptr) {
+        enc.setPipeline(*skinPso);
+        bound0 = bound1 = bound4 = nullptr;
+        enc.setBinding(2,scene);
+        enc.setBinding(3,shadowMap,shadowSampler);
+        drawList(skinned,false);
+        enc.setPipeline(pso);
+        bound0 = bound1 = bound4 = nullptr;
+        enc.setBinding(2,scene);
+        enc.setBinding(3,shadowMap,shadowSampler);
+        }
       // the parts blended by their material (cobwebs, flags; waterfalls, crystals adding light): after the solid
       // world, tested against its depth, not written
       for(uint8_t b=1; b<=2; ++b) {
