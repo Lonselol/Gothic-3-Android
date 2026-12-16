@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1072: Przycięcia w terenie `[nasze]`. (1) Budowa postaci (16–65 ms, z plikami czytanymi w tle): powiązania kilkuset ruchów ze
+  szkieletem (`Skeleton::bind`, za każdym razem z nową mapą nazw kości) liczone raz na układ węzłów i zestaw ruchów, potem
+  kopiowane; szkielet trzyma mapę nazw (`finish`), `find` bez przeszukiwania liniowego. W logu `profile: npc_build …
+  motions_bind_us=… buffers_us=… (Fix 1072)`. (2) Obiekty lokacji komórki (skrzynie, przedmioty, ogniska i światła, rzeczy
+  użytkowe) dokładane po kawałku jak pozostałe obiekty (do 4 ms na klatkę), nie naraz na końcu komórki (do 25 ms).
 - Fix 1071: Uproszczone modele z daleka i odcinanie małych obiektów jak w silniku (porównanie z loggerem PC: oryginał rysował
   3–5 razy mniej trójkątów). (1) Siatki `.xlmsh` wczytują wszystkie poziomy (`eCRenderLoDMesh::Prefetch` 0x101d96c0), także
   w tle. (2) Poziom wybierany jak w `eCRenderContextMesh::CalculateLoDStage` (0x101d9080): pole A = π·(r/głębokość)² w 0..1

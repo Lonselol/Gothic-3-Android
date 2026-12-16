@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 #include "mesh.h"
 
@@ -93,6 +94,8 @@ class Skeleton {
       std::vector<int>     order;         // the tracks, parents first
       };
     Bound                 bind(const Motion& m) const;
+    // (Fix 1072) the names and parents of its nodes in order: skeletons of the same layout bind motions alike
+    uint64_t              layoutHash() const;
 
     // the skinning matrices of a pose: motion a at time ta, blended towards motion b at time tb by weight wb
     void                  pose(const Bound& a, float ta, const Bound* b, float tb, float wb,
@@ -114,6 +117,7 @@ class Skeleton {
     std::vector<int>       parent;
     std::vector<int>       order;        // parents first
     std::vector<Affine>    bindGlobal, bindInverse;
+    std::unordered_map<std::string,int> nameIndex;   // (Fix 1072) built by finish(): bind and find without a map each
   };
 
 // bone influences of one vertex (skeleton node indices), weights summing to 1

@@ -220,7 +220,8 @@ std::vector<uint16_t> g3::Skeleton::addNodes(const std::vector<ActorNode>& add) 
   }
 
 void g3::Skeleton::finish() {
-  std::unordered_map<std::string,int> idx;
+  std::unordered_map<std::string,int>& idx = nameIndex;
+  idx.clear();
   for(size_t i=0; i<nodes.size(); ++i)
     idx[nodes[i].name] = int(i);
   parent.assign(nodes.size(),-1);
@@ -251,9 +252,11 @@ void g3::Skeleton::finish() {
 g3::Skeleton::Bound g3::Skeleton::bind(const Motion& m) const {
   Bound b;
   b.motion = &m;
-  std::unordered_map<std::string,int> idx;
-  for(size_t i=0; i<nodes.size(); ++i)
-    idx[nodes[i].name] = int(i);
+  std::unordered_map<std::string,int> local;
+  if(nameIndex.size()!=nodes.size())
+    for(size_t i=0; i<nodes.size(); ++i)
+      local[nodes[i].name] = int(i);
+  const auto& idx = nameIndex.size()==nodes.size() ? nameIndex : local;
   std::vector<int> trackOfNode(nodes.size(),-1);
   b.node.assign(m.tracks.size(),-1);
   for(size_t t=0; t<m.tracks.size(); ++t)
@@ -457,7 +460,18 @@ void g3::skin(const std::vector<Vertex>& bind, const std::vector<Influence>& inf
     }
   }
 
+uint64_t g3::Skeleton::layoutHash() const {
+  uint64_t h = 1469598103934665603ull;
+  auto mix = [&](const std::string& t) { for(char c:t) h = (h ^ uint8_t(c))*1099511628211ull; h = (h ^ 0xff)*1099511628211ull; };
+  for(auto& n:nodes) { mix(n.name); mix(n.parent); }
+  return h ^ nodes.size();
+  }
+
 int g3::Skeleton::find(const std::string& name) const {
+  if(nameIndex.size()==nodes.size()) {
+    auto it = nameIndex.find(name);
+    return it==nameIndex.end() ? -1 : it->second;
+    }
   for(size_t i=0; i<nodes.size(); ++i)
     if(nodes[i].name==name)
       return int(i);

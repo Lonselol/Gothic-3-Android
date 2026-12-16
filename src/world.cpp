@@ -4659,6 +4659,7 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
 
 std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   dbg::step("update: building a person");
+  buildBindUs = buildGpuUs = 0;
   dbg::who(e.name.c_str());
   if(npcMotions.empty())
     return nullptr;
@@ -4985,8 +4986,21 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
     onLog("head swap: " + plainFile + " drawn (" + std::to_string(ch->plainHeadParts.size()) + " parts), " + headFile +
           " only while talking (" + std::to_string(ch->animHeadParts.size()) + " parts) - StartFacialAnimation / StopFacialAnimation (Fix 1062)");
   ch->bind = vbo;
-  for(auto& m:*ch->motions)
-    ch->bound.push_back(ch->skeleton.bind(*m));
+  // (Fix 1072, ours) the motions bound to the skeleton: the same for every person of the same layout of nodes (the
+  // binding of the ~hundreds of motions was most of the building of a person) - kept by the layout and the motion set
+  const auto tBind = std::chrono::steady_clock::now();
+  {
+    const uint64_t key = ch->skeleton.layoutHash() ^ (uint64_t(reinterpret_cast<uintptr_t>(ch->motions))*0x9E3779B97F4A7C15ull);
+    auto it = boundCache.find(key);
+    if(it!=boundCache.end() && it->second.size()==ch->motions->size())
+      ch->bound = it->second;
+    else {
+      for(auto& m:*ch->motions)
+        ch->bound.push_back(ch->skeleton.bind(*m));
+      boundCache[key] = ch->bound;
+      }
+  }
+  buildBindUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-tBind).count();
   if(animated) {
     auto data = readAhead(g3::lowerName(headAnim.substr(0,headAnim.size()-4)) + "_lipsync.xmot");
     if(!data.empty()) {
@@ -5026,6 +5040,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       }
     }
   ++(ch->gpu ? gpuSkinned : cpuSkinned);
+  const auto tGpu = std::chrono::steady_clock::now();
   // (Fix 1062/1067) the triangle counts of all parts (showFace hides one head by giving its parts none); the head with
   // the bones of the face hidden until the person talks
   ch->partCount.resize(parts.size());
@@ -5041,6 +5056,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
     fr->ibo    = device.ibo(ibo);
     if(ch->gpu) { fr->skinInfl = &ch->inflBuf; fr->skinBones = &ch->boneBuf[k]; }
     }
+  buildGpuUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-tGpu).count();
   ch->rng  = uint32_t(std::lround(std::fabs(e.m[12]*7.f+e.m[14]*13.f)))|1u;
   ch->t    = float(ch->rng%1000)/1000.f;
   ch->wait = 4.f+float(ch->rng%900)/100.f;
@@ -9321,6 +9337,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       if(onLog && buildUs>=16000)
         onLog("profile: npc_build name=" + n.e.name + " kind=" +
               (n.e.kind.empty() ? std::string("human") : n.e.kind) + " total_us=" + std::to_string(buildUs) +
+              " motions_bind_us=" + std::to_string(buildBindUs) + " buffers_us=" + std::to_string(buildGpuUs) + " (Fix 1072)" +
               (n.ch ? " result=ok" : " result=failed"));
       n.failed = !n.ch;
       if(n.ch && heroVisible && inRaid(n) && d<1500.f) {
@@ -11835,6 +11852,8 @@ void World::loadCellBegin(int64_t key, Cell& c, CellFile&& f) {
   c.workUs      = 0;
   c.frames      = 0;
   loadingKey    = key;
+  c.locNext     = 0;
+  c.chestsNew   = c.chestsLocked = 0;
   // (Fix 1069) the files read ahead for its meshes (what the cell before left unused is let go)
   preRead.clear();
   preMesh.clear();
@@ -11882,11 +11901,150 @@ bool World::loadCellStep(int64_t key, Cell& c, int64_t budgetUs) {
           if(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count()>=budgetUs)
       break;
     }
+  // (Fix 1072) then the objects of its locations, in the same budget
+  if(c.pendingNext>=c.pending.size()) {
+    while(c.locNext<c.locations.size()) {
+      if(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count()>=budgetUs)
+        break;
+      addLocationObject(c,c.locations[c.locNext++]);
+      }
+    }
   c.workUs += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();
-  if(c.pendingNext<c.pending.size())
+  if(c.pendingNext<c.pending.size() || c.locNext<c.locations.size())
     return false;
   loadCellEnd(key,c);
   return true;
+  }
+
+// (Fix 1072) an object of the locations of a cell (chests, items, fires and lights, the useful things), put in a few
+// milliseconds a frame as the other objects (before Fix 1072 all at once at the end of the cell: up to 25 ms)
+void World::addLocationObject(Cell& c, const g3::PlacedObject& o) {
+  if(o.useType==64 || o.useType==99)   // Bookstand, Stoneplate (PS_Interact 0x1006da40: the same way)
+    addBookstand(c,o);
+  if(o.useType==57 || o.useType==59 || o.useType==60 || o.useType==62)
+    addAnvil(c,o);
+  if(isUseType(o.useType))
+    addUse(c,o);
+  if(o.useType==74 || o.useType==75)
+    addBed(c,o);
+  if(o.useType==107)
+    addShrine(c,o);
+  if(o.useType==102 || (o.useFunc && g3::lowerName(*o.useFunc).starts_with("ob_")))
+    addBoulder(c,o);
+  if(o.useType==106) {
+    // a chest: the same number in every build (saved games keep it): FNV-1a of the model, then the place
+    uint64_t id = 1469598103934665603ull;
+    for(char ch:g3::lowerName(o.mesh))
+      id = (id ^ uint8_t(ch))*1099511628211ull;
+    for(int k=12; k<15; ++k)
+      id = id*1000003u ^ uint64_t(int64_t(std::lround(o.m[k])));
+    c.chests.push_back({Float3{o.m[12],o.m[13],o.m[14]},id,size_t(&o-c.locations.data())});
+    ++c.chestsNew;
+    if(o.lockStatus==0) ++c.chestsLocked;
+    if(onLog && chestLogged<40) {
+      ++chestLogged;
+      std::string ts;
+      for(auto& t:o.treasure) ts += " " + t;
+      onLog("chest " + o.mesh + " at " + std::to_string(int(o.m[12])) + "," + std::to_string(int(o.m[13])) + "," +
+            std::to_string(int(o.m[14])) + ": lock " + (o.lockStatus<0 ? std::string("none") : o.lockStatus==0 ? std::string("locked") : std::string("open")) +
+            ", difficulty " + std::to_string(o.lockDifficulty) + (o.key.empty() ? std::string() : ", key " + o.key) +
+            ", treasure sets" + (ts.empty() ? std::string(" -") : ts) + ", own stacks " + std::to_string(o.stacks.size()) +
+            "; in its record:" + (o.note.empty() ? std::string(" -") : o.note) + [&]{
+              // the nearest other object with a model (the chest may be drawn by another entity at its place)
+              float bd = 150.f; std::string bm;
+              for(auto& q:c.locations) {
+                if(&q==&o || q.mesh.empty()) continue;
+                const float dx = q.m[12]-o.m[12], dy = q.m[13]-o.m[13], dz = q.m[14]-o.m[14];
+                const float dd = std::sqrt(dx*dx+dy*dy+dz*dz);
+                if(dd<bd) { bd = dd; bm = q.mesh; }
+                }
+              return bm.empty() ? std::string("; nothing with a model within 150 cm")
+                                : "; nearest model " + bm + " " + std::to_string(int(bd)) + " cm away";
+              }());
+      }
+    }
+  if(!o.mesh.empty()) {
+    auto it = itemsByMesh.find(g3::lowerName(o.mesh));
+    if(it!=itemsByMesh.end()) {
+      // Fix 972: the template of its entity by its name (the teleport stones share one model: by the model all were
+      // the one template that model gave - It_Teleport_AlShedim, stacked as one); the model's when the name is none
+      if(itemsByNameIdx.empty())
+        for(auto* m:{&itemsByMesh,&itemsByGuid}) for(auto& [k,t]:*m) itemsByNameIdx.emplace(g3::lowerName(t.name),&t);
+      const g3::ItemTemplate* tmpl = &it->second;
+      if(!o.name.empty()) {
+        auto byName = itemsByNameIdx.find(g3::lowerName(o.name));
+        if(byName!=itemsByNameIdx.end() && byName->second!=tmpl) {
+          if(onLog && itemNameLogged.insert(g3::lowerName(o.name)).second)
+            onLog("item " + o.name + ": its own template (the model " + o.mesh + " gives " + it->second.name + ")");
+          tmpl = byName->second;
+          }
+        }
+      // an item: not when it was taken; remember which instance it is
+      // the same number in every build (saved games keep it): FNV-1a of the model, then the place
+      uint64_t id = 1469598103934665603ull;
+      for(char ch:it->first)
+        id = (id ^ uint8_t(ch))*1099511628211ull;
+      for(int k=12; k<15; ++k)
+        id = id*1000003u ^ uint64_t(int64_t(std::lround(o.m[k])));
+      if(taken.count(id))
+        return;
+      const size_t before = c.instances.size();
+      addObject(c,o.mesh,o.m);
+      if(c.instances.size()>before) {
+        c.instances[before].smallCull = false;      // (Fix 1071) an item: by its range, not its size [zgad]
+        c.items.push_back({before,tmpl,Float3{o.m[12],o.m[13],o.m[14]},id});
+        }
+      return;
+      }
+    const size_t before = c.instances.size();
+    addObject(c,o.mesh,o.m,0.f,o.shapeMaterial);
+    if(o.useType==106 && c.instances.size()>before && !c.chests.empty() && c.chests.back().loc==size_t(&o-c.locations.data()))
+      c.chests.back().inst = before;      // its model: the lid moves when it is opened
+    if(o.useType==101)
+      addDoor(c,o,c.instances.size()>before ? before : SIZE_MAX);
+    }
+  else if(o.useType==101)
+    addDoor(c,o,SIZE_MAX);
+  addEntityExtras(c,o);
+  if(!o.light && o.effect.empty())
+    return;
+  // fires and lights: by the kind of the effect; the flame on the top of the mesh (torch, candle) or in the
+  // middle of a fireplace
+  const std::string e = g3::lowerName(o.effect);
+  Cell::Fire f;
+  float flame = 0, radius = 0;
+  if(e.find("campfire")!=std::string::npos || e.find("fireplace")!=std::string::npos) { radius = 1100; flame = 85; }
+  else if(e.find("torch")!=std::string::npos)      { radius = 750;  flame = 38; }
+  else if(e.find("candle")!=std::string::npos)     { radius = 300;  flame = 9;  }
+  else if(e.find("fire")!=std::string::npos)       { radius = 700;  flame = 30; }
+  else if(e.find("glow")!=std::string::npos)       { radius = 350;  flame = 0;  }
+  else if(o.light && e.empty())                     { radius = 600;  flame = 0;  }
+  else
+    return;    // flies and other effects that give no light
+  const Mat4  m  = Mat4::fromRaw(o.m);
+  float       up = 0;
+  if(const GpuMesh* gm = o.mesh.empty() ? nullptr : mesh(o.mesh)) {
+    const bool fireplace = e.find("campfire")!=std::string::npos || e.find("fireplace")!=std::string::npos;
+    up = fireplace ? std::min(gm->top,40.f)*0.5f : gm->top - flame*0.25f;
+    }
+  f.pos    = m.transformPoint(Float3{0,up,0});
+  f.radius = radius;
+  f.flame  = flame;
+  for(int i=0; i<3; ++i)
+    f.color[i] = o.light ? o.lightColor[i] : (i==0 ? 1.f : i==1 ? 0.75f : 0.5f);
+  // the light of the entity itself (eCPointLight_PS Range, Intensity) over the guess by the name of the effect
+  if(o.light && o.lightRange>0) { f.radius = o.lightRange; f.read = true; }
+  if(o.light && o.lightIntensity>0) { f.intensity = o.lightIntensity; f.hasIntensity = true; f.read = true; }
+  if(f.read) ++lightsRead; else ++lightsGuessed;
+  if(f.read && onLog && lightsLogged<12) {
+    ++lightsLogged;
+    char b[160];
+    std::snprintf(b,sizeof(b),"light %s at %d,%d,%d: Range %.0f, Intensity %.2f, Color %.2f %.2f %.2f",
+                  o.effect.empty() ? "(no effect)" : o.effect.c_str(),int(f.pos.x),int(f.pos.y),int(f.pos.z),
+                  double(o.lightRange),double(o.lightIntensity),double(f.color[0]),double(f.color[1]),double(f.color[2]));
+    onLog(b);
+    }
+  c.fires.push_back(f);
   }
 
 void World::loadCellEnd(int64_t key, Cell& c) {
@@ -11920,135 +12078,6 @@ void World::loadCellEnd(int64_t key, Cell& c) {
   std::vector<uint8_t>().swap(c.pendingData);
   c.loading  = false;
   loadingKey = INT64_MIN;
-  size_t chestsNew = 0, chestsLocked = 0;
-  for(auto& o:c.locations) {
-    if(o.useType==64 || o.useType==99)   // Bookstand, Stoneplate (PS_Interact 0x1006da40: the same way)
-      addBookstand(c,o);
-    if(o.useType==57 || o.useType==59 || o.useType==60 || o.useType==62)
-      addAnvil(c,o);
-    if(isUseType(o.useType))
-      addUse(c,o);
-    if(o.useType==74 || o.useType==75)
-      addBed(c,o);
-    if(o.useType==107)
-      addShrine(c,o);
-    if(o.useType==102 || (o.useFunc && g3::lowerName(*o.useFunc).starts_with("ob_")))
-      addBoulder(c,o);
-    if(o.useType==106) {
-      // a chest: the same number in every build (saved games keep it): FNV-1a of the model, then the place
-      uint64_t id = 1469598103934665603ull;
-      for(char ch:g3::lowerName(o.mesh))
-        id = (id ^ uint8_t(ch))*1099511628211ull;
-      for(int k=12; k<15; ++k)
-        id = id*1000003u ^ uint64_t(int64_t(std::lround(o.m[k])));
-      c.chests.push_back({Float3{o.m[12],o.m[13],o.m[14]},id,size_t(&o-c.locations.data())});
-      ++chestsNew;
-      if(o.lockStatus==0) ++chestsLocked;
-      if(onLog && chestLogged<40) {
-        ++chestLogged;
-        std::string ts;
-        for(auto& t:o.treasure) ts += " " + t;
-        onLog("chest " + o.mesh + " at " + std::to_string(int(o.m[12])) + "," + std::to_string(int(o.m[13])) + "," +
-              std::to_string(int(o.m[14])) + ": lock " + (o.lockStatus<0 ? std::string("none") : o.lockStatus==0 ? std::string("locked") : std::string("open")) +
-              ", difficulty " + std::to_string(o.lockDifficulty) + (o.key.empty() ? std::string() : ", key " + o.key) +
-              ", treasure sets" + (ts.empty() ? std::string(" -") : ts) + ", own stacks " + std::to_string(o.stacks.size()) +
-              "; in its record:" + (o.note.empty() ? std::string(" -") : o.note) + [&]{
-                // the nearest other object with a model (the chest may be drawn by another entity at its place)
-                float bd = 150.f; std::string bm;
-                for(auto& q:c.locations) {
-                  if(&q==&o || q.mesh.empty()) continue;
-                  const float dx = q.m[12]-o.m[12], dy = q.m[13]-o.m[13], dz = q.m[14]-o.m[14];
-                  const float dd = std::sqrt(dx*dx+dy*dy+dz*dz);
-                  if(dd<bd) { bd = dd; bm = q.mesh; }
-                  }
-                return bm.empty() ? std::string("; nothing with a model within 150 cm")
-                                  : "; nearest model " + bm + " " + std::to_string(int(bd)) + " cm away";
-                }());
-        }
-      }
-    if(!o.mesh.empty()) {
-      auto it = itemsByMesh.find(g3::lowerName(o.mesh));
-      if(it!=itemsByMesh.end()) {
-        // Fix 972: the template of its entity by its name (the teleport stones share one model: by the model all were
-        // the one template that model gave - It_Teleport_AlShedim, stacked as one); the model's when the name is none
-        if(itemsByNameIdx.empty())
-          for(auto* m:{&itemsByMesh,&itemsByGuid}) for(auto& [k,t]:*m) itemsByNameIdx.emplace(g3::lowerName(t.name),&t);
-        const g3::ItemTemplate* tmpl = &it->second;
-        if(!o.name.empty()) {
-          auto byName = itemsByNameIdx.find(g3::lowerName(o.name));
-          if(byName!=itemsByNameIdx.end() && byName->second!=tmpl) {
-            if(onLog && itemNameLogged.insert(g3::lowerName(o.name)).second)
-              onLog("item " + o.name + ": its own template (the model " + o.mesh + " gives " + it->second.name + ")");
-            tmpl = byName->second;
-            }
-          }
-        // an item: not when it was taken; remember which instance it is
-        // the same number in every build (saved games keep it): FNV-1a of the model, then the place
-        uint64_t id = 1469598103934665603ull;
-        for(char ch:it->first)
-          id = (id ^ uint8_t(ch))*1099511628211ull;
-        for(int k=12; k<15; ++k)
-          id = id*1000003u ^ uint64_t(int64_t(std::lround(o.m[k])));
-        if(taken.count(id))
-          continue;
-        const size_t before = c.instances.size();
-        addObject(c,o.mesh,o.m);
-        if(c.instances.size()>before) {
-          c.instances[before].smallCull = false;      // (Fix 1071) an item: by its range, not its size [zgad]
-          c.items.push_back({before,tmpl,Float3{o.m[12],o.m[13],o.m[14]},id});
-          }
-        continue;
-        }
-      const size_t before = c.instances.size();
-      addObject(c,o.mesh,o.m,0.f,o.shapeMaterial);
-      if(o.useType==106 && c.instances.size()>before && !c.chests.empty() && c.chests.back().loc==size_t(&o-c.locations.data()))
-        c.chests.back().inst = before;      // its model: the lid moves when it is opened
-      if(o.useType==101)
-        addDoor(c,o,c.instances.size()>before ? before : SIZE_MAX);
-      }
-    else if(o.useType==101)
-      addDoor(c,o,SIZE_MAX);
-    addEntityExtras(c,o);
-    if(!o.light && o.effect.empty())
-      continue;
-    // fires and lights: by the kind of the effect; the flame on the top of the mesh (torch, candle) or in the
-    // middle of a fireplace
-    const std::string e = g3::lowerName(o.effect);
-    Cell::Fire f;
-    float flame = 0, radius = 0;
-    if(e.find("campfire")!=std::string::npos || e.find("fireplace")!=std::string::npos) { radius = 1100; flame = 85; }
-    else if(e.find("torch")!=std::string::npos)      { radius = 750;  flame = 38; }
-    else if(e.find("candle")!=std::string::npos)     { radius = 300;  flame = 9;  }
-    else if(e.find("fire")!=std::string::npos)       { radius = 700;  flame = 30; }
-    else if(e.find("glow")!=std::string::npos)       { radius = 350;  flame = 0;  }
-    else if(o.light && e.empty())                     { radius = 600;  flame = 0;  }
-    else
-      continue;    // flies and other effects that give no light
-    const Mat4  m  = Mat4::fromRaw(o.m);
-    float       up = 0;
-    if(const GpuMesh* gm = o.mesh.empty() ? nullptr : mesh(o.mesh)) {
-      const bool fireplace = e.find("campfire")!=std::string::npos || e.find("fireplace")!=std::string::npos;
-      up = fireplace ? std::min(gm->top,40.f)*0.5f : gm->top - flame*0.25f;
-      }
-    f.pos    = m.transformPoint(Float3{0,up,0});
-    f.radius = radius;
-    f.flame  = flame;
-    for(int i=0; i<3; ++i)
-      f.color[i] = o.light ? o.lightColor[i] : (i==0 ? 1.f : i==1 ? 0.75f : 0.5f);
-    // the light of the entity itself (eCPointLight_PS Range, Intensity) over the guess by the name of the effect
-    if(o.light && o.lightRange>0) { f.radius = o.lightRange; f.read = true; }
-    if(o.light && o.lightIntensity>0) { f.intensity = o.lightIntensity; f.hasIntensity = true; f.read = true; }
-    if(f.read) ++lightsRead; else ++lightsGuessed;
-    if(f.read && onLog && lightsLogged<12) {
-      ++lightsLogged;
-      char b[160];
-      std::snprintf(b,sizeof(b),"light %s at %d,%d,%d: Range %.0f, Intensity %.2f, Color %.2f %.2f %.2f",
-                    o.effect.empty() ? "(no effect)" : o.effect.c_str(),int(f.pos.x),int(f.pos.y),int(f.pos.z),
-                    double(o.lightRange),double(o.lightIntensity),double(f.color[0]),double(f.color[1]),double(f.color[2]));
-      onLog(b);
-      }
-    c.fires.push_back(f);
-    }
   for(auto& l:landed)
     if(cellKey(cellCentre(l.m.m[12]),cellCentre(l.m.m[14]))==key)
       placeLanded(c,l);
@@ -12060,7 +12089,7 @@ void World::loadCellEnd(int64_t key, Cell& c) {
     onLog("cell " + std::to_string(c.x) + "," + std::to_string(c.z) + ": " + std::to_string(c.instances.size()) + " objects" +
           ", lights " + std::to_string(c.fires.size()) + " (all cells: " + std::to_string(lightsRead) + " with Range/Intensity, " +
           std::to_string(lightsGuessed) + " guessed by the effect)" +
-          (chestsNew>0 ? ", chests " + std::to_string(chestsNew) + " (locked " + std::to_string(chestsLocked) + ")" : std::string()));
+          (c.chestsNew>0 ? ", chests " + std::to_string(c.chestsNew) + " (locked " + std::to_string(c.chestsLocked) + ")" : std::string()));
   if(onLog) {
     const auto totalUs = c.workUs + std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now()-endStart).count();

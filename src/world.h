@@ -2042,10 +2042,13 @@ class World {
     size_t                    npcPrefetchIdx = SIZE_MAX;
     int                       npcFilesLogged = 0;
     int                       lodMeshesLogged = 0;   // (Fix 1071)
+    std::unordered_map<uint64_t,std::vector<g3::Skeleton::Bound>> boundCache;   // (Fix 1072)
+    int64_t                   buildBindUs = 0, buildGpuUs = 0;
     int64_t                   loadingKey = INT64_MIN;
     void                      loadCellBegin(int64_t key, Cell& cell, CellFile&& f);
     bool                      loadCellStep(int64_t key, Cell& cell, int64_t budgetUs);   // true: the cell is done
     void                      loadCellEnd(int64_t key, Cell& cell);
+    void                      addLocationObject(Cell& cell, const g3::PlacedObject& o);
     void                      addBookstand(Cell& cell, const g3::PlacedObject& o);
     void                      addAnvil(Cell& cell, const g3::PlacedObject& o);
     void                      addUse(Cell& cell, const g3::PlacedObject& o);
@@ -2228,6 +2231,7 @@ class World {
       int64_t                          readUs = 0, parseUs = 0, workUs = 0;
       int                              frames = 0;
       size_t                           rawBytes = 0;
+      size_t                           locNext = 0, chestsNew = 0, chestsLocked = 0;   // (Fix 1072) its locations in steps
       int64_t                          filesUs = 0;     // (Fix 1069) the files of its meshes read ahead
       size_t                           filesRead = 0;
       uint32_t                         vegCount = 0;   // (Fix 1056) plants numbered so far
