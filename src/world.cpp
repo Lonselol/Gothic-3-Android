@@ -3472,9 +3472,6 @@ void World::startChestAnim(Cell& c, const Cell::Chest& chest, const g3::PlacedOb
     for(int n:ch->bound.back().node) if(n>=0) ++matched;
     }
   const auto& still = c.instances[chest.inst];
-  ch->partCount.resize(parts.size());
-  for(size_t i=0; i<parts.size(); ++i) ch->partCount[i] = parts[i].count;
-  for(auto i:ch->animHeadParts) parts[i].count = 0;     // (Fix 1062) not talking yet: the plain head shown
   for(auto& fr:ch->frames) {
     fr = std::make_unique<GpuMesh>();
     fr->parts  = parts;
@@ -5025,6 +5022,11 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       }
     }
   ++(ch->gpu ? gpuSkinned : cpuSkinned);
+  // (Fix 1062/1067) the triangle counts of all parts (showFace hides one head by giving its parts none); the head with
+  // the bones of the face hidden until the person talks
+  ch->partCount.resize(parts.size());
+  for(size_t i=0; i<parts.size(); ++i) ch->partCount[i] = parts[i].count;
+  for(auto i:ch->animHeadParts) if(i<parts.size()) parts[i].count = 0;
   for(size_t k=0; k<ch->frames.size(); ++k) {
     auto& fr = ch->frames[k];
     fr = std::make_unique<GpuMesh>();

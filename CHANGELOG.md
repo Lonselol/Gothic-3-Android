@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1067: Przyczyna upadków od Fix 1062: zapis liczby trójkątów części (`partCount`) i ukrycie głowy z kośćmi twarzy trafiły
+  do budowania skrzyń zamiast postaci (zamiana tekstu złapała pierwsze pasujące miejsce). Postać z dwiema głowami miała pustą
+  tablicę `partCount`, a `showFace` czytało z niej przy pierwszej pozie – upadek przy starcie (start bez podwójnej głowy,
+  Fix 1066, działał). Teraz liczby są zapisywane przy budowie postaci, a `showFace` nic nie robi, gdy ich brakuje. Upadek przy
+  animacji na karcie graficznej (Fix 1063) miał tę samą przyczynę.
 - Fix 1066: Upadek przy starcie trwa także z animacją na procesorze (`skinned on the processor`, `step: update: people,
   skinning (stage C)`), więc przyczyną nie jest karta graficzna; od działającej wersji (Fix 1061) jedyna zmiana w tej drodze to dwie
   głowy z Fix 1062. (1) Linia upadku podaje stos wywołań (`CRASH: thread …, N calls:` i `#NN biblioteka+przesunięcie

@@ -1298,7 +1298,7 @@ class World {
       std::array<Tempest::StorageBuffer,2>  boneBuf;
       std::vector<float>                    boneData;
       void showFace(GpuMesh& fr) const {
-        if(animHeadParts.empty()) return;
+        if(animHeadParts.empty() || partCount.size()<fr.parts.size()) return;     // (Fix 1067) counts kept
         for(auto i:plainHeadParts) if(i<fr.parts.size()) fr.parts[i].count = speaking ? 0 : partCount[i];
         for(auto i:animHeadParts)  if(i<fr.parts.size()) fr.parts[i].count = speaking ? partCount[i] : 0;
         }
