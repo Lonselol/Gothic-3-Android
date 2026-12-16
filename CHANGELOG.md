@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1068: Płynniejsze wczytywanie świata `[nasze]`. (1) Plik następnej komórki (`_CStat.node`) jest czytany i rozbierany na
+  osobnym wątku (dotąd 4–18 ms w klatce gry). (2) Obiekty komórki (wczytanie ich siatek i obrazków, dotąd 10–40 ms naraz) są
+  dokładane po kawałku: najwyżej ok. 4 ms na klatkę (`streamBudgetUs`), komórka kończy się w kilku klatkach; ekran ładowania
+  czeka, aż komórki będą całe. (3) Jedna nowa postać na klatkę zamiast dwóch (17–66 ms każda). (4) Pytanie systemu o
+  temperaturę (`AThermal_getCurrentThermalStatus`) idzie na osobnym wątku – klatki po ok. 1 s wypadały zaraz po raporcie
+  co 10 s; w raporcie nowe pole `device_report_us`. Ślad w logu: `profile: cell_node … frames=N (read and parse on a thread,
+  the objects in steps: Fix 1068)`; `total_us` to teraz praca na wątku głównym.
 - Fix 1067: Przyczyna upadków od Fix 1062: zapis liczby trójkątów części (`partCount`) i ukrycie głowy z kośćmi twarzy trafiły
   do budowania skrzyń zamiast postaci (zamiana tekstu złapała pierwsze pasujące miejsce). Postać z dwiema głowami miała pustą
   tablicę `partCount`, a `showFace` czytało z niej przy pierwszej pozie – upadek przy starcie (start bez podwójnej głowy,

@@ -1,6 +1,8 @@
 #include "performance.h"
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <chrono>
 #include <fstream>
 #include <limits>
@@ -105,8 +107,14 @@ std::string deviceReport() {
   if(memory.peakKiB>=0) s << memory.peakKiB; else s << "unavailable";
 #if defined(__ANDROID__)
   static Thermal thermal;
+  // (Fix 1068) the status asked on a thread of its own (a call into the system service, a frame of a second was
+  // seen right after this report): the answer of the last question is written
+  static std::atomic<int>  lastStatus{-1};
+  static std::atomic<bool> asking{false};
+  if(thermal.manager && !asking.exchange(true))
+    std::thread([]{ lastStatus = thermal.status(thermal.manager); asking = false; }).detach();
   s << " android_thermal_status=";
-  const int status = thermal.manager ? thermal.status(thermal.manager) : -1;
+  const int status = lastStatus.load();
   if(status>=0 && status<=6) s << status; else s << "unavailable";
   s << " battery_temp_c=unavailable";
 #else

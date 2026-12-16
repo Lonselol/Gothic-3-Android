@@ -12,6 +12,8 @@
 #include <Tempest/VertexBuffer>
 
 #include <array>
+#include <chrono>
+#include <future>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -2006,6 +2008,23 @@ class World {
     std::unordered_set<std::string> bonesLogged;   // the kinds whose bone capsules are in the log (Fix 491)
     void                      addObject(Cell& cell, const std::string& mesh, const float* m, float maxDist = 0, int material = -1);
     void                      loadCell(int64_t key, Cell& cell);
+    // (Fix 1068) the streaming in steps: the file of the next cell read and parsed on a thread (prefetch), its
+    // objects put in within streamBudgetUs a call
+  public:
+    struct CellFile {
+      std::vector<uint8_t>          data;
+      std::vector<g3::PlacedObject> objects;
+      g3::SectorScan                scan;
+      int64_t                       readUs = 0, parseUs = 0;
+      };
+    int64_t                   streamBudgetUs = 4000;   // (Fix 1068) of putting in the objects of a cell, a call of update
+  private:
+    int64_t                   prefetchKey = INT64_MIN;
+    std::future<CellFile>     prefetch;
+    int64_t                   loadingKey = INT64_MIN;
+    void                      loadCellBegin(int64_t key, Cell& cell, CellFile&& f);
+    bool                      loadCellStep(int64_t key, Cell& cell, int64_t budgetUs);   // true: the cell is done
+    void                      loadCellEnd(int64_t key, Cell& cell);
     void                      addBookstand(Cell& cell, const g3::PlacedObject& o);
     void                      addAnvil(Cell& cell, const g3::PlacedObject& o);
     void                      addUse(Cell& cell, const g3::PlacedObject& o);
@@ -2174,6 +2193,18 @@ class World {
       std::string                      file;       // _CStat.node, may be empty
       std::vector<g3::PlacedObject>    locations;  // objects of the locations (cities, camps) in this cell
       std::vector<Instance>            instances;
+      // (Fix 1068, ours) a cell being loaded over several frames: its file read and parsed on a thread, then its objects
+      // put in a few milliseconds a frame (their meshes and pictures loaded then); the rest when all are in
+      bool                             loading = false;
+      std::vector<g3::PlacedObject>    pending;
+      size_t                           pendingNext = 0;
+      std::vector<uint8_t>             pendingData;
+      g3::SectorScan                   pendingScan;
+      std::string                      pendingOdd;
+      int                              pendingOddN = 0;
+      int64_t                          readUs = 0, parseUs = 0, workUs = 0;
+      int                              frames = 0;
+      size_t                           rawBytes = 0;
       uint32_t                         vegCount = 0;   // (Fix 1056) plants numbered so far
       // (Fix 1058, ours) the instances in squares of 1250 cm (plants apart from the rest), each with a sphere round
       // the centres (rc), the largest radius (rMax), the largest maxDist: a whole square out of reach, out of sight or

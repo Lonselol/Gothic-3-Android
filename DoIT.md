@@ -451,6 +451,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[nasze]** Fix 914: po powaleniu bohatera (`ZS_Unconscious`) wszyscy, także z `HasAttackReasonToKill`, kończą walkę i wracają
   do rutyny (na PC nikt go nie dobija, nagrania użytkownika). Port nie ma `FinishingAttack` na bohaterze; powód, dla którego
   `HasAttackReasonToKill` wychodzi tu na tak (nastawienie stref?), nieustalony.
+- **[nasze]** Fix 1068: wczytywanie komórek po kawałku (ok. 4 ms na klatkę) i jedna postać na klatkę. Pojedyncza duża siatka
+  albo tekstura nadal wczytuje się w jednej klatce; budowanie postaci (do 66 ms) nadal na wątku głównym.
 - **[brak]** Fix 1063: bohater, skrzynie i drzwi nadal animowane na procesorze (tylko NPC na karcie graficznej).
 - **[zgad]** Fix 1062: głowa z kośćmi twarzy pokazywana na czas kwestii (ruch ust), nie od `StartFacialAnimation` gry
   (kiedy dokładnie skrypty ją wołają – nieodczytane). Bohater nadal ma zawsze głowę animowaną (`makeHero`). Zgadywanie głowy animowanej z nazw (Fix 1014, 1026) i numeru wariantu z nazwy części

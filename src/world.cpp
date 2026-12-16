@@ -9253,7 +9253,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // Entity.ROI of ge3.ini (40 m): people and animals within it move and fight; the fighters of the raid live
     // over the whole village
     const float near = inRaid(n) ? 9000.f : roi;
-    if(!n.ch && !n.failed && d<std::max(4500.f,near) && built<2) {
+    if(!n.ch && !n.failed && d<std::max(4500.f,near) && built<1) {   // (Fix 1068, ours: one a frame, 17-66 ms each - before two)
       // at most two new people a frame: no stutter while walking into a town
       const auto buildStart = std::chrono::steady_clock::now();
       n.ch = buildNpc(n.e);
@@ -11576,25 +11576,51 @@ void World::addShrine(Cell& c, const g3::PlacedObject& o) {
     }
   }
 
+// (Fix 1068, ours) the file of a cell read and parsed (on a thread of its own: the archives have a lock each, the
+// parse touches nothing of the world)
+static World::CellFile readCellFile(const g3::Vfs& vfs, const std::string& file) {
+  World::CellFile f;
+  if(file.empty()) return f;
+  const auto t0 = std::chrono::steady_clock::now();
+  f.data = vfs.read(file);
+  const auto t1 = std::chrono::steady_clock::now();
+  f.objects = g3::loadSectorObjects(f.data,&f.scan);
+  const auto t2 = std::chrono::steady_clock::now();
+  f.readUs  = std::chrono::duration_cast<std::chrono::microseconds>(t1-t0).count();
+  f.parseUs = std::chrono::duration_cast<std::chrono::microseconds>(t2-t1).count();
+  return f;
+  }
+
 void World::loadCell(int64_t key, Cell& c) {
-  const auto cellStart = std::chrono::steady_clock::now();
-  int64_t readUs = 0, parseUs = 0;
-  size_t rawBytes = 0;
-  c.loaded = true;
-  if(!c.file.empty()) {
-    auto data = vfs.read(c.file);
-    const auto parseStart = std::chrono::steady_clock::now();
-    rawBytes = data.size();
-    g3::SectorScan scan;
-    auto objects = g3::loadSectorObjects(data,&scan);
-    const auto parseEnd = std::chrono::steady_clock::now();
-    readUs = std::chrono::duration_cast<std::chrono::microseconds>(parseStart-cellStart).count();
-    parseUs = std::chrono::duration_cast<std::chrono::microseconds>(parseEnd-parseStart).count();
-    // objects that look misplaced (the world showed holes and ground upside down over the head in Varant): the
-    // up axis pointing down, mirrored, or far outside the cell - by name in the log, a few per cell
-    std::string odd;
-    int oddN = 0;
-    for(auto& o:objects) {
+  // all at once (as before Fix 1068)
+  loadCellBegin(key,c,readCellFile(vfs,c.file));
+  loadCellStep(key,c,INT64_MAX);
+  }
+
+void World::loadCellBegin(int64_t key, Cell& c, CellFile&& f) {
+  c.loaded      = true;
+  c.loading     = true;
+  c.pending     = std::move(f.objects);
+  c.pendingNext = 0;
+  c.pendingData = std::move(f.data);
+  c.pendingScan = f.scan;
+  c.pendingOdd.clear();
+  c.pendingOddN = 0;
+  c.readUs      = f.readUs;
+  c.parseUs     = f.parseUs;
+  c.rawBytes    = c.pendingData.size();
+  c.workUs      = 0;
+  c.frames      = 0;
+  loadingKey    = key;
+  }
+
+bool World::loadCellStep(int64_t key, Cell& c, int64_t budgetUs) {
+  const auto t0 = std::chrono::steady_clock::now();
+  ++c.frames;
+  // objects that look misplaced (the world showed holes and ground upside down over the head in Varant): the
+  // up axis pointing down, mirrored, or far outside the cell - by name in the log, a few per cell
+  while(c.pendingNext<c.pending.size()) {
+    const auto& o = c.pending[c.pendingNext++];
       const size_t instBefore = c.instances.size();
       addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial);
       if(o.useType==101)
@@ -11618,18 +11644,32 @@ void World::loadCell(int64_t key, Cell& c) {
       const float upY = m[5]/std::max(1e-6f,std::sqrt(m[4]*m[4]+m[5]*m[5]+m[6]*m[6]));
       const bool far = std::fabs(m[12]-float(c.x))>9000.f || std::fabs(m[14]-float(c.z))>9000.f;
       if(upY<-0.3f || det<0 || far) {
-        ++oddN;
-        if(oddN<=4)
-          odd += " " + o.mesh + "@" + std::to_string(int(m[12])) + "," + std::to_string(int(m[13])) + "," + std::to_string(int(m[14])) +
+        ++c.pendingOddN;
+        if(c.pendingOddN<=4)
+          c.pendingOdd += " " + o.mesh + "@" + std::to_string(int(m[12])) + "," + std::to_string(int(m[13])) + "," + std::to_string(int(m[14])) +
                  (upY<-0.3f ? " upside-down" : "") + (det<0 ? " mirrored" : "") + (far ? " outside" : "");
         }
-      }
-    std::vector<g3::PlacedObject>().swap(objects);
-    cellOwnerZones(data,key);                  // Fix 883
-    if(onLog && (oddN>0 || scan.empty*4>scan.entities+4))
+          if(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count()>=budgetUs)
+      break;
+    }
+  c.workUs += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();
+  if(c.pendingNext<c.pending.size())
+    return false;
+  loadCellEnd(key,c);
+  return true;
+  }
+
+void World::loadCellEnd(int64_t key, Cell& c) {
+  const auto endStart = std::chrono::steady_clock::now();
+  std::vector<g3::PlacedObject>().swap(c.pending);
+  c.pendingNext = 0;
+  if(!c.file.empty()) {
+    const auto& scan = c.pendingScan;
+    cellOwnerZones(c.pendingData,key);                  // Fix 883
+    if(onLog && (c.pendingOddN>0 || scan.empty*4>scan.entities+4))
       onLog("cell " + std::to_string(c.x) + "," + std::to_string(c.z) + " check: " + std::to_string(scan.entities) + " entities, " +
-            std::to_string(scan.empty) + " without anything, " + std::to_string(scan.meshBlocks) + " meshes, " + std::to_string(oddN) +
-            " odd:" + odd);
+            std::to_string(scan.empty) + " without anything, " + std::to_string(scan.meshBlocks) + " meshes, " + std::to_string(c.pendingOddN) +
+            " odd:" + c.pendingOdd);
     st.lostMeshes += scan.meshBlocks-std::min(scan.meshBlocks,scan.placed);
     for(auto& f:scan.notVisual) {
       const auto dot = f.find_last_of('.');
@@ -11638,15 +11678,18 @@ void World::loadCell(int64_t key, Cell& c) {
     // which kinds of things (classes *_PS) the cells hold: what is drawn and what is not read yet
     std::vector<std::string> S;
     size_t end = 0;
-    if(g3::readStringTable(data,S,end)) {
+    if(g3::readStringTable(c.pendingData,S,end)) {
       ++censusCells;
       for(auto& x:S)
         if(x.size()>4 && x.ends_with("_PS") && (x.starts_with("eC") || x.starts_with("gC")))
           ++cellClasses[x];
       }
-    if(data.empty())
+    if(c.pendingData.empty())
       loadProblem("cell " + std::to_string(c.x) + "," + std::to_string(c.z) + ": no file " + c.file);
     }
+  std::vector<uint8_t>().swap(c.pendingData);
+  c.loading  = false;
+  loadingKey = INT64_MIN;
   size_t chestsNew = 0, chestsLocked = 0;
   for(auto& o:c.locations) {
     if(o.useType==64 || o.useType==99)   // Bookstand, Stoneplate (PS_Interact 0x1006da40: the same way)
@@ -11787,14 +11830,15 @@ void World::loadCell(int64_t key, Cell& c) {
           std::to_string(lightsGuessed) + " guessed by the effect)" +
           (chestsNew>0 ? ", chests " + std::to_string(chestsNew) + " (locked " + std::to_string(chestsLocked) + ")" : std::string()));
   if(onLog) {
-    const auto totalUs = std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now()-cellStart).count();
+    const auto totalUs = c.workUs + std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-endStart).count();
     const std::string archive = c.file.empty() ? "none" : vfs.archiveName(c.file);
     onLog("profile: cell_node xz=" + std::to_string(c.x) + "," + std::to_string(c.z) +
           " file=" + (c.file.empty() ? std::string("none") : c.file) +
           " archive=" + (archive.empty() ? std::string("unavailable") : archive) +
-          " raw_bytes=" + std::to_string(rawBytes) + " read_us=" + std::to_string(readUs) +
-          " parse_us=" + std::to_string(parseUs) + " total_us=" + std::to_string(totalUs) +
+          " raw_bytes=" + std::to_string(c.rawBytes) + " read_us=" + std::to_string(c.readUs) +
+          " parse_us=" + std::to_string(c.parseUs) + " total_us=" + std::to_string(totalUs) +
+          " frames=" + std::to_string(c.frames) + " (read and parse on a thread, the objects in steps: Fix 1068)" +
           " instances=" + std::to_string(c.instances.size()) + " location_objects=" + std::to_string(c.locations.size()));
     }
   }
@@ -11806,6 +11850,14 @@ bool World::update(const Float3& cam) {
       continue;
     const float dx = float(c.x)-cam.x, dz = float(c.z)-cam.z;
     if(std::sqrt(dx*dx+dz*dz)>loadRadius+20000.f) {
+      if(c.loading) {          // (Fix 1068) left while still being put in
+        std::vector<g3::PlacedObject>().swap(c.pending);
+        std::vector<uint8_t>().swap(c.pendingData);
+        c.pendingNext = 0;
+        c.loading = false;
+        if(loadingKey==k) loadingKey = INT64_MIN;
+        ++st.cells;            // (taken off again below)
+        }
       st.objects -= c.instances.size();
       if(chestAnim.phase>=0 && chestAnim.cell==k) stopChestAnim();
       c.instances.clear();
@@ -11826,7 +11878,32 @@ bool World::update(const Float3& cam) {
       --st.cells;
       }
     }
-  // load the nearest missing cell
+  // (Fix 1068, ours) a cell being put in: its next objects, within the budget of this call
+  if(loadingKey!=INT64_MIN) {
+    auto it = cells.find(loadingKey);
+    if(it!=cells.end() && it->second.loading) {
+      loadCellStep(loadingKey,it->second,streamBudgetUs);
+      return true;
+      }
+    loadingKey = INT64_MIN;
+    }
+  // the file read and parsed on its thread: that cell is begun (when it is still wanted), else let go
+  if(prefetch.valid()) {
+    if(prefetch.wait_for(std::chrono::microseconds(200))!=std::future_status::ready)
+      return true;               // still reading: work is going on
+    CellFile f = prefetch.get();
+    auto it = cells.find(prefetchKey);
+    prefetchKey = INT64_MIN;
+    if(it!=cells.end() && !it->second.loaded) {
+      const float dx = float(it->second.x)-cam.x, dz = float(it->second.z)-cam.z;
+      if(std::sqrt(dx*dx+dz*dz)<loadRadius+7072.f+20000.f) {
+        loadCellBegin(it->first,it->second,std::move(f));
+        loadCellStep(it->first,it->second,streamBudgetUs);
+        return true;
+        }
+      }
+    }
+  // load the nearest missing cell: its file on a thread first
   Cell*   best  = nullptr;
   int64_t bestK = 0;
   float   bestD = loadRadius+7072.f;  // + half of the diagonal of a cell
@@ -11839,14 +11916,15 @@ bool World::update(const Float3& cam) {
     }
   if(best==nullptr)
     return false;
-  loadCell(bestK,*best);
+  prefetchKey = bestK;
+  prefetch = std::async(std::launch::async,[this,file = best->file]() { return readCellFile(vfs,file); });
   return true;
   }
 
 size_t World::pendingCellsNear(const Float3& at, float radius) const {
   size_t n = 0;
   for(auto& [k,c]:cells) {
-    if(c.loaded) continue;
+    if(c.loaded && !c.loading) continue;
     const float dx = float(c.x)-at.x, dz = float(c.z)-at.z;
     if(std::sqrt(dx*dx+dz*dz)<radius+7072.f) ++n;
     }
@@ -11856,7 +11934,7 @@ size_t World::pendingCellsNear(const Float3& at, float radius) const {
 size_t World::pendingCells(const Float3& cam) const {
   size_t n = 0;
   for(auto& [k,c]:cells) {
-    if(c.loaded)
+    if(c.loaded && !c.loading)
       continue;
     const float dx = float(c.x)-cam.x, dz = float(c.z)-cam.z;
     if(std::sqrt(dx*dx+dz*dz)<loadRadius+7072.f)

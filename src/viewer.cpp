@@ -1365,7 +1365,12 @@ void Viewer::render() {
         world->animPosed = world->animSkipped = world->lodSkipped = world->waterPassesLeftOut = 0;
         }
       profSplit = {};
-      world->onLog(performance::deviceReport());
+      {
+        const auto tR = std::chrono::steady_clock::now();
+        const std::string rep = performance::deviceReport();
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-tR).count();
+        world->onLog(rep + " device_report_us=" + std::to_string(us) + " (Fix 1068)");
+      }
       profileFrames = {};
       }
     // a frame held long in the menu or the game (not the loading screen, which loads on purpose): written down, a
