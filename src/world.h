@@ -2016,11 +2016,27 @@ class World {
       std::vector<g3::PlacedObject> objects;
       g3::SectorScan                scan;
       int64_t                       readUs = 0, parseUs = 0;
+      // (Fix 1069) the files its new meshes need, read (and unpacked) on the thread: the meshes parsed, their materials
+      // and pictures as bytes; the meshes, materials and pictures known already are left out
+      std::unordered_map<std::string,std::vector<uint8_t>> files;
+      std::unordered_map<std::string,g3::Mesh>             meshes;
+      int64_t                       filesUs = 0;
       };
+    using KnownFiles = std::shared_ptr<const std::unordered_set<std::string>>;
     int64_t                   streamBudgetUs = 4000;   // (Fix 1068) of putting in the objects of a cell, a call of update
   private:
     int64_t                   prefetchKey = INT64_MIN;
     std::future<CellFile>     prefetch;
+    // (Fix 1069) files read ahead on a thread, taken (once) instead of reading them on this one
+    std::unordered_map<std::string,std::vector<uint8_t>> preRead;
+    std::unordered_map<std::string,g3::Mesh>             preMesh;
+    size_t                    preReadHits = 0, preReadMisses = 0;
+    std::vector<uint8_t>      readAhead(const std::string& key);   // (Fix 1069) the file read ahead, else read now
+    KnownFiles                knownFiles() const;
+    struct NpcFiles { std::unordered_map<std::string,std::vector<uint8_t>> files; int64_t us = 0; };
+    std::future<NpcFiles>     npcPrefetch;
+    size_t                    npcPrefetchIdx = SIZE_MAX;
+    int                       npcFilesLogged = 0;
     int64_t                   loadingKey = INT64_MIN;
     void                      loadCellBegin(int64_t key, Cell& cell, CellFile&& f);
     bool                      loadCellStep(int64_t key, Cell& cell, int64_t budgetUs);   // true: the cell is done
@@ -2205,6 +2221,8 @@ class World {
       int64_t                          readUs = 0, parseUs = 0, workUs = 0;
       int                              frames = 0;
       size_t                           rawBytes = 0;
+      int64_t                          filesUs = 0;     // (Fix 1069) the files of its meshes read ahead
+      size_t                           filesRead = 0;
       uint32_t                         vegCount = 0;   // (Fix 1056) plants numbered so far
       // (Fix 1058, ours) the instances in squares of 1250 cm (plants apart from the rest), each with a sphere round
       // the centres (rc), the largest radius (rMax), the largest maxDist: a whole square out of reach, out of sight or

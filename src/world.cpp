@@ -10,6 +10,7 @@
 #include <random>
 #include <chrono>
 #include <future>
+#include <optional>
 #include <functional>
 #include <cstring>
 #include <map>
@@ -36,6 +37,9 @@ static double speechClock() {
 
 using namespace Tempest;
 
+// (Fix 1069) defined with the streaming of the cells
+static void readMaterialFiles(const g3::Vfs& vfs, const std::string& mk, const World::KnownFiles& known,
+                              std::unordered_set<std::string>& done, std::unordered_map<std::string,std::vector<uint8_t>>& out);
 namespace {
 
 // reading at a bookstand: how long he stands at it before he steps back (s; a guess, the game's state Bookstand
@@ -4749,7 +4753,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
     }
   // a creature with a skeleton of its own file (G3_Orc_Skeleton): its bones first
   if(!e.kind.empty()) {
-    auto sk = vfs.read("g3_" + e.kind + "_skeleton.xact");
+    auto sk = readAhead("g3_" + e.kind + "_skeleton.xact");
     if(!sk.empty())
       ch->skeleton.addNodes(g3::loadActorNodes(sk));
     }
@@ -4766,7 +4770,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       std::vector<Part>& parts; size_t from; std::vector<uint32_t>* to;
       ~MarkParts() { if(to) for(size_t i=from; i<parts.size(); ++i) to->push_back(uint32_t(i)); }
       } markParts{parts,partsBefore,!plainFile.empty() ? (f==plainFile ? &ch->plainHeadParts : f==headFile ? &ch->animHeadParts : nullptr) : nullptr};
-    auto data = vfs.read(f);
+    auto data = readAhead(f);
     if(data.empty()) { log += f + " missing; "; continue; }
     auto meshes = g3::loadActor(data);
     const auto map = ch->skeleton.addNodes(g3::loadActorNodes(data));
@@ -4847,7 +4851,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       // (doubled nose, mouth and brows on every face)
       std::string headTex = m.texture;
       if(head && !m.material.empty()) {
-        const auto md = vfs.read(g3::lowerName(m.material)+".xshmat");
+        const auto md = readAhead(g3::lowerName(m.material)+".xshmat");
         if(!md.empty()) {
           const auto info = g3::loadMaterial(md);
           // (Fix 1061) every picture of a head material, once: which one is its diffuse (the faces of slaves and fat
@@ -4984,7 +4988,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
   for(auto& m:*ch->motions)
     ch->bound.push_back(ch->skeleton.bind(*m));
   if(animated) {
-    auto data = vfs.read(g3::lowerName(headAnim.substr(0,headAnim.size()-4)) + "_lipsync.xmot");
+    auto data = readAhead(g3::lowerName(headAnim.substr(0,headAnim.size()-4)) + "_lipsync.xmot");
     if(!data.empty()) {
       ch->lip = std::make_unique<g3::Motion>(g3::loadMotion(data));
       if(ch->lip->tracks.empty())
@@ -9253,8 +9257,63 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // Entity.ROI of ge3.ini (40 m): people and animals within it move and fight; the fighters of the raid live
     // over the whole village
     const float near = inRaid(n) ? 9000.f : roi;
-    if(!n.ch && !n.failed && d<std::max(4500.f,near) && built<1) {   // (Fix 1068, ours: one a frame, 17-66 ms each - before two)
-      // at most two new people a frame: no stutter while walking into a town
+    // (Fix 1069, ours) its files first read on a thread (the actors, their materials and pictures, the mouth): the
+    // building waits for them, then takes them instead of reading them on this thread
+    bool filesReady = false;
+    if(!n.ch && !n.failed && d<std::max(4500.f,near) && built<1) {
+      const size_t idx = size_t(&n-npcs.data());
+      if(npcPrefetch.valid() && npcPrefetch.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+        NpcFiles nf;
+        try { nf = npcPrefetch.get(); } catch(...) {}       // (then read here, as before)
+        if(npcPrefetchIdx==idx) {
+          for(auto& [k,dd]:nf.files) preRead[k] = std::move(dd);
+          filesReady = true;
+          if(onLog && npcFilesLogged<20) {
+            ++npcFilesLogged;
+            onLog("npc files ahead: " + n.e.name + " " + std::to_string(nf.files.size()) + " files read on a thread in " +
+                  std::to_string(nf.us) + " us (Fix 1069)");
+            }
+          }
+        npcPrefetchIdx = SIZE_MAX;
+        }
+      if(!filesReady && !npcPrefetch.valid()) {
+        std::vector<std::string> actors;
+        auto fileOf = [](const std::string& fxa) { return fxa.size()>4 ? g3::lowerName(fxa.substr(0,fxa.size()-4)) + ".xact" : std::string(); };
+        if(!n.e.kind.empty()) actors.push_back("g3_" + n.e.kind + "_skeleton.xact");
+        actors.push_back(fileOf(n.e.body));
+        actors.push_back(fileOf(n.e.head));
+        actors.push_back(fileOf(n.e.headAnim));
+        std::string lip = n.e.headAnim.size()>4 ? g3::lowerName(n.e.headAnim.substr(0,n.e.headAnim.size()-4)) + "_lipsync.xmot" : std::string();
+        npcPrefetchIdx = idx;
+        npcPrefetch = std::async(std::launch::async,[this,actors = std::move(actors),lip = std::move(lip),known = knownFiles()]() {
+          NpcFiles r;
+          const auto t0 = std::chrono::steady_clock::now();
+          std::unordered_set<std::string> done;
+          for(auto& a:actors) {
+            if(a.empty() || !done.insert(a).second) continue;
+            auto data = vfs.read(a);
+            if(data.empty()) continue;
+            try {
+              for(auto& m:g3::loadActor(data)) {
+                if(!m.material.empty()) readMaterialFiles(vfs,g3::lowerName(m.material)+".xshmat",known,done,r.files);
+                const std::string tk = g3::lowerName(m.texture);
+                if(!tk.empty() && !(known && known->count("tex:"+tk)) && done.insert("tex:"+tk).second) {
+                  auto b = vfs.read(tk+".ximg");
+                  if(!b.empty()) r.files[tk+".ximg"] = std::move(b);
+                  }
+                }
+              }
+            catch(...) {}
+            r.files[a] = std::move(data);
+            }
+          if(!lip.empty()) { auto b = vfs.read(lip); if(!b.empty()) r.files[lip] = std::move(b); }
+          r.us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();
+          return r;
+          });
+        }
+      }
+    if(filesReady) {   // (Fix 1068, ours: one a frame, 17-66 ms each - before two)
+      // at most one new person a frame: no stutter while walking into a town
       const auto buildStart = std::chrono::steady_clock::now();
       n.ch = buildNpc(n.e);
       const auto buildUs = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -10881,7 +10940,7 @@ const Texture2d* World::texture(const std::string& name) {
   std::unique_ptr<Texture2d> tex;
   try {
     g3::Image img;
-    auto data = vfs.read(key + ".ximg");
+    auto data = readAhead(key + ".ximg");
     const TexQ* q = texQualityOf(key);
     // As the game: eCImageCache::IsMipmapStageAllowed (Engine.dll 0x101f1f80) applies imagequality.ini per folder only
     // (the ini has no per-file sections), so the faces (G3_Animation / MasterHuman) are cut like every other picture
@@ -11054,13 +11113,16 @@ const World::GpuMesh* World::mesh(const std::string& name) {
     }
 
   std::unique_ptr<GpuMesh> gm;
-  auto data = vfs.read(key);
-  if(!data.empty() && key.ends_with(".xlmsh")) {
+  // (Fix 1069) read and parsed ahead on the thread of the cell
+  std::optional<g3::Mesh> pre;
+  if(auto pm = preMesh.find(key); pm!=preMesh.end()) { pre = std::move(pm->second); preMesh.erase(pm); ++preReadHits; }
+  auto data = pre ? std::vector<uint8_t>(1,0) : readAhead(key);
+  if(!pre && !data.empty() && key.ends_with(".xlmsh")) {
     // level of detail: the most detailed .xcmsh of the list
     auto lods = g3::loadLodList(data);
     data.clear();
     for(auto& l:lods) {
-      data = vfs.read(l);
+      data = readAhead(g3::lowerName(l));
       if(!data.empty())
         break;
       }
@@ -11100,6 +11162,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         if(m.subMeshes.empty())
           throw std::runtime_error("no meshes in the actor");
         }
+      else if(pre)
+        m = std::move(*pre);
       else
         m = g3::loadMesh(data);
       if(m.fileBoxOff>100.f && onLog && boxLogged<20) {
@@ -11132,7 +11196,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         auto mt = materials.find(mk);
         if(mt==materials.end()) {
           g3::MaterialInfo info;
-          auto md = vfs.read(mk);
+          auto md = readAhead(mk);
           if(!md.empty())
             info = g3::loadMaterial(md);
           // water: the shaders of water are not decoded, the name tells it (lakes, rivers, waterfalls)
@@ -11578,17 +11642,93 @@ void World::addShrine(Cell& c, const g3::PlacedObject& o) {
 
 // (Fix 1068, ours) the file of a cell read and parsed (on a thread of its own: the archives have a lock each, the
 // parse touches nothing of the world)
-static World::CellFile readCellFile(const g3::Vfs& vfs, const std::string& file) {
+// (Fix 1069) the files of the meshes not known yet: each mesh read and parsed, its materials and their pictures read
+// (unpacked by the archive) - what World::mesh / texture would read on the main thread
+static std::string stripExt(const std::string& s) {
+  const auto dot = s.rfind('.');
+  return dot==std::string::npos ? s : s.substr(0,dot);
+  }
+static void readMaterialFiles(const g3::Vfs& vfs, const std::string& mk, const World::KnownFiles& known,
+                              std::unordered_set<std::string>& done, std::unordered_map<std::string,std::vector<uint8_t>>& out) {
+  if(mk.empty() || (known && known->count("mat:"+mk)) || !done.insert("mat:"+mk).second) return;
+  auto md = vfs.read(mk);
+  if(md.empty()) return;
+  g3::MaterialInfo info;
+  try { info = g3::loadMaterial(md); } catch(...) { return; }
+  out[mk] = std::move(md);
+  for(auto& img:info.images) {
+    const std::string tk = g3::lowerName(stripExt(img));
+    if(tk.empty() || (known && known->count("tex:"+tk)) || !done.insert("tex:"+tk).second) continue;
+    auto b = vfs.read(tk+".ximg");
+    if(!b.empty()) out[tk+".ximg"] = std::move(b);
+    }
+  }
+static void readMeshFiles(const g3::Vfs& vfs, const std::vector<std::string>& names, const World::KnownFiles& known,
+                          World::CellFile& f) {
+  std::unordered_set<std::string> done;
+  for(auto& n:names) {
+    const std::string key = g3::lowerName(n);
+    if(key.empty() || key.ends_with(".spt") || key.ends_with(".xact")) continue;
+    if((known && known->count(key)) || !done.insert(key).second) continue;
+    auto data = vfs.read(key);
+    if(!data.empty() && key.ends_with(".xlmsh")) {
+      auto lods = g3::loadLodList(data);
+      data.clear();
+      for(auto& l:lods) { data = vfs.read(l); if(!data.empty()) break; }
+      }
+    if(data.empty()) continue;
+    g3::Mesh m;
+    try { m = g3::loadMesh(data); } catch(...) { continue; }
+    for(auto& sm:m.subMeshes)
+      readMaterialFiles(vfs,g3::lowerName(sm.material),known,done,f.files);
+    f.meshes[key] = std::move(m);
+    }
+  }
+
+static World::CellFile readCellFile(const g3::Vfs& vfs, const std::string& file, const World::KnownFiles& known = nullptr,
+                                    const std::vector<std::string>& more = {}) {
   World::CellFile f;
-  if(file.empty()) return f;
+  if(file.empty() && more.empty()) return f;
   const auto t0 = std::chrono::steady_clock::now();
-  f.data = vfs.read(file);
+  if(!file.empty()) f.data = vfs.read(file);
   const auto t1 = std::chrono::steady_clock::now();
-  f.objects = g3::loadSectorObjects(f.data,&f.scan);
+  if(!f.data.empty()) f.objects = g3::loadSectorObjects(f.data,&f.scan);
   const auto t2 = std::chrono::steady_clock::now();
   f.readUs  = std::chrono::duration_cast<std::chrono::microseconds>(t1-t0).count();
   f.parseUs = std::chrono::duration_cast<std::chrono::microseconds>(t2-t1).count();
+  if(known) {
+    std::vector<std::string> names = more;
+    for(auto& o:f.objects) if(!o.mesh.empty() && !o.vegetation) names.push_back(o.mesh);
+    for(auto& o:f.objects) if(!o.mesh.empty() && o.vegetation)  names.push_back(o.mesh);
+    readMeshFiles(vfs,names,known,f);
+    f.filesUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t2).count();
+    }
   return f;
+  }
+
+std::vector<uint8_t> World::readAhead(const std::string& key) {
+  if(auto it = preRead.find(key); it!=preRead.end()) {
+    auto d = std::move(it->second);
+    preRead.erase(it);
+    ++preReadHits;
+    return d;
+    }
+  ++preReadMisses;
+  return vfs.read(key);
+  }
+
+World::KnownFiles World::knownFiles() const {
+  auto k = std::make_shared<std::unordered_set<std::string>>();
+  k->reserve(meshes.size()+materials.size()+textures.size()+preMesh.size()+preRead.size());
+  for(auto& [n,m]:meshes)    k->insert(n);
+  for(auto& [n,m]:preMesh)   k->insert(n);
+  for(auto& [n,m]:materials) k->insert("mat:"+n);
+  for(auto& [n,t]:textures)  k->insert("tex:"+n);
+  for(auto& [n,d]:preRead) {
+    if(n.ends_with(".ximg")) k->insert("tex:"+n.substr(0,n.size()-5));
+    else if(n.ends_with(".xshmat")) k->insert("mat:"+n);
+    }
+  return k;
   }
 
 void World::loadCell(int64_t key, Cell& c) {
@@ -11612,6 +11752,13 @@ void World::loadCellBegin(int64_t key, Cell& c, CellFile&& f) {
   c.workUs      = 0;
   c.frames      = 0;
   loadingKey    = key;
+  // (Fix 1069) the files read ahead for its meshes (what the cell before left unused is let go)
+  preRead.clear();
+  preMesh.clear();
+  for(auto& [k,d]:f.files)  preRead.emplace(k,std::move(d));
+  for(auto& [k,m]:f.meshes) preMesh.emplace(k,std::move(m));
+  c.filesUs   = f.filesUs;
+  c.filesRead = f.files.size()+f.meshes.size();
   }
 
 bool World::loadCellStep(int64_t key, Cell& c, int64_t budgetUs) {
@@ -11839,6 +11986,8 @@ void World::loadCellEnd(int64_t key, Cell& c) {
           " raw_bytes=" + std::to_string(c.rawBytes) + " read_us=" + std::to_string(c.readUs) +
           " parse_us=" + std::to_string(c.parseUs) + " total_us=" + std::to_string(totalUs) +
           " frames=" + std::to_string(c.frames) + " (read and parse on a thread, the objects in steps: Fix 1068)" +
+          " files_ahead=" + std::to_string(c.filesRead) + " files_us=" + std::to_string(c.filesUs) +
+          " taken=" + std::to_string(preReadHits) + " read_here=" + std::to_string(preReadMisses) + " left=" + std::to_string(preRead.size()+preMesh.size()) + " (Fix 1069)" +
           " instances=" + std::to_string(c.instances.size()) + " location_objects=" + std::to_string(c.locations.size()));
     }
   }
@@ -11891,11 +12040,15 @@ bool World::update(const Float3& cam) {
   if(prefetch.valid()) {
     if(prefetch.wait_for(std::chrono::microseconds(200))!=std::future_status::ready)
       return true;               // still reading: work is going on
-    CellFile f = prefetch.get();
+    CellFile f;
+    bool failed = false;
+    try { f = prefetch.get(); }
+    catch(const std::exception& e) { failed = true; if(onLog) onLog(std::string("streaming: the thread of a cell failed (") + e.what() + "), read here (Fix 1069)"); }
     auto it = cells.find(prefetchKey);
     prefetchKey = INT64_MIN;
     if(it!=cells.end() && !it->second.loaded) {
       const float dx = float(it->second.x)-cam.x, dz = float(it->second.z)-cam.z;
+      if(failed) { loadCell(it->first,it->second); return true; }
       if(std::sqrt(dx*dx+dz*dz)<loadRadius+7072.f+20000.f) {
         loadCellBegin(it->first,it->second,std::move(f));
         loadCellStep(it->first,it->second,streamBudgetUs);
@@ -11917,7 +12070,13 @@ bool World::update(const Float3& cam) {
   if(best==nullptr)
     return false;
   prefetchKey = bestK;
-  prefetch = std::async(std::launch::async,[this,file = best->file]() { return readCellFile(vfs,file); });
+  {
+    std::vector<std::string> more;
+    for(auto& o:best->locations) if(!o.mesh.empty()) more.push_back(o.mesh);
+    prefetch = std::async(std::launch::async,[this,file = best->file,known = knownFiles(),more = std::move(more)]() {
+      return readCellFile(vfs,file,known,more);
+      });
+  }
   return true;
   }
 

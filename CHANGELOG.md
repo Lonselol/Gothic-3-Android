@@ -13,6 +13,12 @@
 
 ## Historia
 
+- Fix 1069: Reszta wczytywania świata w tle `[nasze]`. (1) Wątek, który czyta plik komórki, czyta też (i rozpakowuje z archiwum)
+  pliki jej nowych siatek: siatkę od razu rozbiera, a jej materiały i obrazki zostawia jako bajty; siatki, materiały i obrazki
+  już wczytane pomija. `World::mesh` i `texture` biorą te gotowe dane (`readAhead`), na wątku głównym zostaje budowa buforów
+  i wysłanie do karty. (2) Przed budową postaci jej pliki (aktorzy ciała i głów, ich materiały i obrazki, ruch ust) są czytane
+  na osobnym wątku; postać jest budowana klatkę później, z gotowych danych. Błąd odczytu w tle: wczytanie po staremu. Ślad
+  w logu: `profile: cell_node … files_ahead=N files_us=… taken=… read_here=… left=… (Fix 1069)`, `npc files ahead: …`.
 - Fix 1068: Płynniejsze wczytywanie świata `[nasze]`. (1) Plik następnej komórki (`_CStat.node`) jest czytany i rozbierany na
   osobnym wątku (dotąd 4–18 ms w klatce gry). (2) Obiekty komórki (wczytanie ich siatek i obrazków, dotąd 10–40 ms naraz) są
   dokładane po kawałku: najwyżej ok. 4 ms na klatkę (`streamBudgetUs`), komórka kończy się w kilku klatkach; ekran ładowania
