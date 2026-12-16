@@ -694,6 +694,10 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Interfejs i ustawienia
 
+- **[zgad]** Chód z runą (Fix 1077): bez ruchów `Hero_Stand_None_Cast_P0_Move_*` ręka z runą nałożona na chód bez broni
+  (nasze); czy gra ma ten zestaw – sprawdzić linię logu `hero moving with a rune`.
+- **[nasze]** Łupienie ciała (Fix 1078): broń chowana, przyklęknięcie, potem okno; kolejność i limit 3 s nasze.
+
 - **[częściowo] Interfejs gry:** natywne strony portu blokują sterowanie i walkę podczas ekwipunku, mapy, dziennika
   i handlu; kategoria kupca oraz pojedynczy/hurtowy handel są obsługiwane. HUD aktualizuje paski z atrybutów bohatera,
   pokazuje celownik przy celowaniu, nazwę fokusu i pasek życia przeciwnika w walce. Komunikaty `PrintGameMessage`

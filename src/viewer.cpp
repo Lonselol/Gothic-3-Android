@@ -1562,7 +1562,31 @@ void Viewer::render() {
           menuAction(2800);
           }
         }
-      if(screen!=Screen::Loot)
+      if(bodyPending.stage>=0) {
+        // (Fix 1078) the body: the weapon away (stage 0), kneeling down (stage 1), then its window (each at most 3 s)
+        const uint64_t now = Application::tickCount();
+        auto open = [&](const char* how) {
+          lootNpcI  = bodyPending.npc;
+          lootChest = false;
+          lootList  = world->lootNpc(bodyPending.npc);
+          if(screen==Screen::Game) screen = Screen::Loot;
+          if(world->onLog) world->onLog(std::string("loot body: the window opens (") + how + ", " +
+                                        std::to_string(int(now-bodyPending.at)) + " ms)");
+          bodyPending.stage = -1;
+          };
+        if(screen!=Screen::Game) bodyPending.stage = -1;           // something else came between: no window
+        else if(bodyPending.stage==0) {
+          if(!world->heroArmed() && !world->heroBusy()) {
+            bodyPending.at = now;
+            if(world->startHeroKneel(1)) bodyPending.stage = 1;
+            else open("no kneeling motion");
+            }
+          else if(now-bodyPending.at>3000) { world->heroHolsterNow(); }
+          }
+        else if(bodyPending.stage==1 && (world->heroKneelDown() || now-bodyPending.at>3000))
+          open(world->heroKneelDown() ? "knelt down" : "kneeling timed out");
+        }
+      if(screen!=Screen::Loot && bodyPending.stage<0)
         world->endHeroKneel(1);
       if(screen!=Screen::Dialog && screen!=Screen::Trade)
         world->endHeroKneel(3);     // the talk with the statue over: he gets up     // the window of a body gone some other way (a loaded game): he gets up
@@ -2363,12 +2387,16 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         }
       else if(walk && focus.valid && focus.corpse && !world->heroBusy()) {
         // a fallen enemy: the window of what it carries
+        // (Fix 1078) he kneels down first and the window opens when he is down - before, it opened at once over the
+        // beginning of the kneeling (and with a weapon in the hand he did not kneel at all). A drawn weapon goes away
+        // first (OURS: the order of the game's plundering of a body not read; it kneels as at a chest)
         heroYaw  = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
-        lootNpcI = focus.npc;
-        lootChest = false;
-        lootList = world->lootNpc(focus.npc);
-        screen   = Screen::Loot;
-        world->startHeroKneel(1);      // he kneels at it while its window is open
+        bodyPending.npc   = focus.npc;
+        bodyPending.at    = Application::tickCount();
+        bodyPending.stage = 0;
+        if(world->heroArmed()) world->heroToggleWeapon();
+        if(world->onLog) world->onLog(std::string("loot body: ") + world->npcEntity(focus.npc) + ": " +
+                                      (world->heroArmed() ? "the weapon put away, then kneeling" : "kneeling") + ", the window after it");
         for(auto& tt:touches) tt = Touch{};
         return;
         }

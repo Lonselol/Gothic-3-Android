@@ -13,6 +13,18 @@
 
 ## Historia
 
+- Fix 1078: przeszukiwanie ciała zabitego lub powalonego zaczyna się od przyklęknięcia: okno łupu otwiera się dopiero,
+  gdy bohater klęczy (koniec ruchu przyklęknięcia, najwyżej po 3 s). Wcześniej okno otwierało się od razu, a z bronią
+  w ręku bohater w ogóle nie klękał – teraz najpierw chowa broń. Kolejność (broń, przyklęknięcie, okno) jest nasza –
+  łupienia ciała w skryptach gry nie odczytano. Log: `loot body: X: kneeling, the window after it` i
+  `loot body: the window opens (knelt down, N ms)`.
+- Fix 1077: bohater z runą w ręku chodzi krokami. Po wyjęciu runy zostawał ruch `HoldRight_Begin` (grany raz) jako ruch
+  walki, który miał pierwszeństwo przed chodzeniem – bohater stał w jego ostatniej klatce i sunął po ziemi w każdą
+  stronę. Teraz, gdy wyjmowanie się skończy, stanie i chód (przód, tył, boki, bieg) idą zestawem `Hero_Stand_None_Cast_P0_Move_*`,
+  gdy gra go ma; gdy nie – ruchami bez broni, z ręką trzymającą runę (koniec `HoldRight_Begin`) nałożoną na górną
+  część ciała, jak przy chodzie z paradą (to nałożenie zgadywane). Log przy wczytaniu: `hero moving with a rune …: N
+  moving motions of its own`, w grze: `hero movement mode: rune in the hand` / `hero walk with a rune: …`.
+
 - Fix 1076: Usypianie postaci poza zasięgiem jak w silniku: poza kulą `Entity.ROI` (ge3.ini, 40 m) wokół bohatera postać i
   stworzenie nie są przetwarzane ani rysowane – `gCNPC_PS::OnExitProcessingRange` (Game.dll 0x10145060) zdejmuje je z listy
   przetwarzanych `gCNPCAdmin`, `gCNavigation_PS::OnExitProcessingRange` (0x1010dbc0) zatrzymuje ruch; po powrocie

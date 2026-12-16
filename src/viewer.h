@@ -495,6 +495,9 @@ class Viewer final : public Tempest::Window {
     bool                     sprintCostLogged = false;
     float                    sprintCostLast = 0.f;
     std::set<std::string>    deadlyLogged;       // IsDeadlyDamage of the script: the pairs already in the log
+    // (Fix 1078) a body to search: its window waits for the weapon put away (stage 0) and the kneeling down (stage 1)
+    struct BodyPending { size_t npc = 0; uint64_t at = 0; int stage = -1; };
+    BodyPending              bodyPending;
     uint64_t                 chestPending = 0;  // a chest opened: when (its window waits for the kneeling and the lid)
     std::map<std::string,uint64_t> guardTalkAt;   // guard/info: when it last began the talk itself (20 s apart)
     void                     storyUpdate();      // Ardea after the battle: the friends come to speak; leading

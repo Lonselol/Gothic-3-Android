@@ -761,6 +761,22 @@ void World::loadHeroMotions() {
       heroLog += std::string("hero sneak with a ") + (k==0 ? "staff" : "torch") + ": stand " + std::to_string(ss.stand) + " walk " + std::to_string(ss.walk[0]) + "\n";
       }
   }
+  // (Fix 1077) moving with a rune in the right hand (PS_Magic_Loop): the set of the Cast use type, Hero_Stand_None_Cast_P0_
+  // (Move_Stand, Move_Walk / Run_N_<way>, Move_Turn90) by the names of the other sets; what it lacks: the unarmed ones
+  {
+    auto& cs = a.cast;
+    loadSet("hero_stand_none_cast_p0_",cs);
+    for(int d=0; d<4; ++d) a.castOwn += int(cs.walk[d]>=0)+int(cs.run[d]>=0);
+    a.castStandOwn = cs.stand>=0;
+    auto fill = [](int& x, int y) { if(x<0) x = y; };
+    const auto& s0 = a.sets[0];
+    fill(cs.stand,s0.stand); fill(cs.sprint,s0.sprint); fill(cs.jump,s0.jump); fill(cs.fall,s0.fall); fill(cs.land,s0.land);
+    for(int d=0; d<4; ++d) { fill(cs.walk[d],s0.walk[d]); fill(cs.run[d],s0.run[d]); }
+    for(int d=0; d<2; ++d) fill(cs.turn[d],s0.turn[d]);
+    if(cs.idles.empty()) cs.idles = s0.idles;
+    heroLog += "hero moving with a rune (Hero_Stand_None_Cast_P0_Move_*): " + std::to_string(a.castOwn) +
+               " moving motions of its own" + (a.castOwn==0 ? " - the unarmed walk with the arm of HoldRight over it" : "") + "\n";
+  }
   // the orc boulder: the motions of TiltOrcBoulder, HoldOrcBoulder, LiftOrcBoulder (gEAction 110-112) by name, each
   // action in the order of its phases Begin, Loop, End (played once each; the order of the phases a guess)
   {
@@ -1444,12 +1460,14 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       if(sneakSet) wm = 3;
       }
     heroSneaking = st.sneak && w==0;
+    // (Fix 1077) the rune in the hand (PS_Magic): the moving motions of the Cast set
+    if(wm==0 && w==0 && heroRuneShown && a.stance==0 && !a.inHand && a.drawing==0 && a.castOwn>0) wm = 4;
     const int modeKey = wm*100+sneakKey;
     if(modeKey!=a.waterMode) {
       a.waterMode = modeKey;
       useSet(a,a.stance);
       if(wm>0) {
-        const auto& s = wm==3 ? *sneakSet : a.water[wm-1];
+        const auto& s = wm==4 ? a.cast : wm==3 ? *sneakSet : a.water[wm-1];
         auto f = [](int& x, int y) { if(y>=0) x = y; };
         f(a.stand,s.stand);
         for(int d=0; d<4; ++d) { f(a.walk[d],s.walk[d]); f(a.run[d],s.run[d]); }
@@ -1457,7 +1475,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         a.sprint = s.sprint>=0 ? s.sprint : a.run[0];
         a.idles  = s.idles;
         }
-      if(onLog) onLog(std::string("hero movement mode: ") + (wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
+      if(onLog) onLog(std::string("hero movement mode: ") + (wm==4 ? "rune in the hand (PS_Magic, Hero_Stand_None_Cast_P0_Move_*)" : wm==3 ? "sneak (gEAniState 3)" : wm==2 ? "swim (7)" : wm==1 ? "wade (10)" : "land") +
                       (wm==3 ? std::string(", set ") + (sneakKey==1 ? "Hero_Sneak_None_None" : sneakKey==2 ? "Hero_Sneak_Bow_None" :
                        sneakKey==3 ? "Hero_Sneak_Bow_Arrow" : sneakKey==4 ? "Hero_Sneak_CrossBow_None" : sneakKey==5 ? "Hero_Sneak_CrossBow_Bolt" : sneakKey==6 ? "Hero_Sneak_Staff_None" : "Hero_Sneak_Torch_None") : std::string()) +
                       ", motions stand " + std::to_string(a.stand) + " fwd " + std::to_string(a.walk[0]));
@@ -1470,7 +1488,22 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   }
   int  want    = -1;
   bool restart = false;
-  const bool fightMotion = a.fightClip>=0 && size_t(a.fightClip)<a.motions.size() && a.drawing==0;
+  // (Fix 1077) the rune drawn (HoldRight_Begin, played once, no loop) and held there: when he moves, the motions of
+  // moving play - before, the last pose of drawing it stayed and he slid over the ground with no steps. Once it has
+  // played to its end, standing and walking go by the moving motions (the Cast set, else the unarmed one with the arm
+  // of the rune over it), not by drawing it again
+  int runeHold = -1;
+  if(heroRuneShown) {
+    auto hr = heroCastClips.find("holdright");
+    if(hr!=heroCastClips.end()) { auto b = hr->second.find("begin"); if(b!=hr->second.end()) runeHold = b->second; }
+    }
+  if(runeHold>=0 && a.fightClip==runeHold && a.fightShown==a.fightSeq && a.cur==runeHold && a.t>=dur(runeHold))
+    a.runeDoneSeq = a.fightSeq;
+  const bool runeHeld = runeHold>=0 && a.fightClip==runeHold && !a.fightLoop && a.fightHold<=0.f && a.runeDoneSeq==a.fightSeq &&
+                        a.fightShown==a.fightSeq;
+  // (held: standing and walking by the moving motions from now on; the arm of the rune over them below)
+  const bool runeWalk = runeHeld && !st.air;
+  const bool fightMotion = a.fightClip>=0 && size_t(a.fightClip)<a.motions.size() && a.drawing==0 && !runeWalk;
   const bool fightHeld = a.fightHold>0.f;
   a.fightHold = std::max(0.f,a.fightHold-dt);
   // walking holding the parade: the steps of Parade_..._Move_Walk_N_<way> where the game has them, else the legs of
@@ -1773,6 +1806,24 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     a.skeleton.pose(a.bound[size_t(a.cur)],tc,&a.bound[size_t(a.prev)],tp,1.f-a.fade,a.mats);
   else
     a.skeleton.pose(a.bound[size_t(a.cur)],tc,nullptr,0,0,a.mats);
+  // (Fix 1077) walking with the rune and no moving motions of the Cast set: the arm of the end of HoldRight_Begin (the
+  // rune held up) over the legs of the unarmed walk, faded in and out as the parade's (GUESSED: how the game holds the
+  // arm without a Cast walk is not read; with the Cast set the motions are the game's own)
+  {
+    const bool standing = st.speed<=20.f;
+    const bool on = runeWalk && (standing ? !a.castStandOwn : a.castOwn==0) && runeHold>=0 && size_t(runeHold)<a.bound.size();
+    a.runeUpperW = std::clamp(a.runeUpperW+(on ? dt : -dt)/0.15f,0.f,1.f);
+    if(a.runeUpperW>0.f && runeHold>=0 && size_t(runeHold)<a.bound.size()) {
+      if(a.upperMask.size()!=a.skeleton.size()) a.upperMask = a.skeleton.upperBody();
+      a.skeleton.overlayMasked(a.bound[size_t(runeHold)],dur(runeHold),a.upperMask,a.runeUpperW,a.mats);
+      }
+    if(runeWalk && !standing && onLog && a.runeWalkLogged!=(a.castOwn>0 ? 1 : 2)) {
+      a.runeWalkLogged = a.castOwn>0 ? 1 : 2;
+      onLog(std::string("hero walk with a rune: ") + (a.castOwn>0 ? "Hero_Stand_None_Cast_P0_Move motions" :
+            "legs of the unarmed walk under the arm of HoldRight (no Cast moving motions)") + ", way " +
+            std::to_string(std::clamp(st.dir,0,3)) + ", " + std::to_string(int(st.speed)) + " cm/s");
+      }
+  }
   // the arms of holding the parade over the legs of walking (faded in and out in a sixth of a second)
   a.paradeUpperW = std::clamp(a.paradeUpperW+(paradeUpper ? dt : -dt)/0.15f,0.f,1.f);
   if(a.paradeUpperW>0.f && heroMoves.paradeHold.valid && size_t(heroMoves.paradeHold.clip)<a.bound.size()) {

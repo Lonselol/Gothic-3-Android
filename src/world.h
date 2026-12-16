@@ -913,6 +913,8 @@ class World {
     bool startHeroInteract(const std::string& word, int kind, std::string* why = nullptr, const std::string& base = {});
     int  heroKneelKind() const { return heroAnim && heroAnim->kneel!=0 ? heroAnim->kneelKind : -1; }
     // the door's Begin done (once): the door turns now
+    // knelt down (the Begin of kneeling played to its end, in its loop): the window of a body opens then (Fix 1078)
+    bool heroKneelDown() const { return heroAnim && heroAnim->kneel==2; }
     bool heroKneelMid() { if(!heroAnim || !heroAnim->kneelMid) return false; heroAnim->kneelMid = false; return true; }
     // the Ambient motion for the loop of the stations (kneelKind 4..6) by their action (PS_Interact_Loop)
     int  heroKneelPhase() const;     // 0 none, 1 going down, 2 in the middle (lying, kneeling), 3 getting up
@@ -1184,6 +1186,14 @@ class World {
       Set                                   water[2];
       // sneaking (Fix 644): the set of Hero_Sneak_None_None_P0_... (waterMode 3 while it plays)
       Set                                   sneak;
+      // a rune drawn (PS_Magic, gEUseType Cast in the right hand): Hero_Stand_None_Cast_P0_Move_* where the game has
+      // them (castOwn: how many of its moving motions are its own, not the unarmed ones filled in)
+      Set                                   cast;
+      int                                   castOwn = 0;
+      bool                                  castStandOwn = false;
+      uint32_t                              runeDoneSeq = 0;    // the fightSeq whose HoldRight_Begin has played to its end
+      float                                 runeUpperW = 0;     // the arm holding the rune over the legs of walking (0..1)
+      int                                   runeWalkLogged = 0;
       Set                                   sneakStaff, sneakTorch;   // Hero_Sneak_Staff_None, Hero_Sneak_Torch_None (a staff / a torch in the hand)
       int                                   waterMode = 0;
       float                                 swimFeet = 0;    // feet under the surface while swimming (cm)
