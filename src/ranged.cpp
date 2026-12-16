@@ -209,6 +209,31 @@ bool World::rangedLockedPoint(Float3& point) const {
   return rangedTargetLocked() && rangedTargetPoint(size_t(ranged.lock),point);
   }
 
+// (Fix 1104) the focus of a spell in the hand without a lock: the living person best placed in the middle of the view
+// (rangedLockScore: within 4000 cm, at most ~25 deg off the view; free line of sight), not one of the hero's party.
+// The game's PSFocus of PS_Magic (camera mode 2) is not read: the port takes the score of its target button [zgad]
+void World::updateSpellFocus(const Float3& camPos, const Float3& camDir) {
+  const int before = spellFocus;
+  spellFocus = -1;
+  if(!heroSpellAim || ranged.lock>=0) return;
+  const Float3 dir = normalize(camDir);
+  const Float3 origin = translationOf(heroModel);
+  float best = 0.f;
+  for(size_t i=0; i<npcs.size(); ++i) {
+    const auto& n = npcs[i];
+    if(n.down() || n.knocked || n.follow!=0 || (n.hp<=0.f && n.hpMax>0.f)) continue;
+    const Float3 offset = n.pos + Float3{0,110.f,0} - camPos;
+    const float distance = offset.length();
+    if(distance<=1.f) continue;
+    const float score = g3::rules::rangedLockScore(dot(dir,offset)*(1.f/distance),(n.pos-origin).length());
+    Float3 point;
+    if(score<=best || !rangedTargetPoint(i,point)) continue;
+    best = score;
+    spellFocus = int(i);
+    }
+  if(onLog && spellFocus!=before && spellFocus>=0) onLog("magic: focus " + npcEntity(size_t(spellFocus)) + " (Fix 1104)");
+  }
+
 void World::toggleRangedTarget(const Float3& camPos, const Float3& camDir) {
   if(ranged.lock>=0 || (!heroRangedDrawn() && !heroSpellAim)) { ranged.lock = -1; return; }
   const Float3 dir = normalize(camDir);
@@ -387,7 +412,7 @@ void World::rangedShoot(const RangedTick& in) {
   Float3 aim = ranged.pick;
   if(rangedLockedPoint(aim)) {
     const float distance = std::hypot(aim.x-hand.x,aim.z-hand.z);
-    const float flight = std::max(0.f,distance-c.muzzle)/std::max(1.f,ranged.mult*c.shootVelocity*100.f);
+    const float flight = std::max(0.f,distance-c.muzzle)/std::max(1.f,ranged.mult*c.shootVelocity*(100.f/3.6f));
     aim.y += 0.5f*981.f*flight*flight;
     }
   Float3 dir = normalize(aim-hand);
@@ -398,9 +423,10 @@ void World::rangedShoot(const RangedTick& in) {
   p.mesh    = ranged.ammo.mesh.empty() ? nullptr : mesh(ranged.ammo.mesh);
   p.pos     = start;
   p.dir     = dir;
-  // gCProjectile_PS ShootVelocity = HitMultiplier x 200 (0x10107418). Its unit: taken as m/s (x100 cm/s) - GUESSED,
-  // where Game.dll turns it into the speed of the body is not read
-  p.vel     = dir*(ranged.mult*c.shootVelocity*100.f);
+  // gCProjectile_PS ShootVelocity = HitMultiplier x 200 (0x10107418), in km/h (Fix 1102): gCProjectile_PS::GetDirection
+  // (Game.dll 0x10151e30) makes the velocity of the body the direction x ShootVelocity x 0.2777778 (0x10308178) x 100
+  // (0x10308028) - cm/s. Before taken as m/s (x100), 3.6 times too fast
+  p.vel     = dir*(ranged.mult*c.shootVelocity*(100.f/3.6f));
   p.mult    = ranged.mult;
   // DamageAmount = the projectile's own + the DamageAmount of the bow; Quality = the stack's
   p.damage  = ranged.ammo.damage + rangedWeapon.damage;
@@ -412,7 +438,7 @@ void World::rangedShoot(const RangedTick& in) {
   startEffect("eff_ani_fight_bow_shoot_01",hand,"Shoot",false);
   if(onLog)
     onLog("ranged: Shoot 0x10086450 #" + std::to_string(ranged.shots) + ": " + p.name + " from " + rangedWeapon.name + ", HitMultiplier " +
-          f2(p.mult) + ", ShootVelocity " + f2(p.mult*c.shootVelocity) + " (x100 cm/s guessed), DamageAmount " + std::to_string(ranged.ammo.damage) +
+          f2(p.mult) + ", ShootVelocity " + f2(p.mult*c.shootVelocity) + " km/h (x100/3.6 cm/s, Game.dll 0x10151e30), DamageAmount " + std::to_string(ranged.ammo.damage) +
           " + " + std::to_string(rangedWeapon.damage) + " = " + std::to_string(p.damage) + ", damage type " + std::to_string(p.damageType) +
           ", quality " + std::to_string(p.quality) + ", aim angle " + f2(ranged.pitch) + ", pick point " + std::to_string(int(ranged.pickDist)) + " cm" +
           (p.mesh ? "" : ", model " + ranged.ammo.mesh + " missing"));

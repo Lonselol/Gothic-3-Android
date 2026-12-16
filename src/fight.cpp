@@ -403,6 +403,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     void play(int clip, float rate, bool loop) override {
       if(!w.heroAnim) return;
       auto& a = *w.heroAnim;
+      // (Fix 1105) the fight going back to standing (no motion of its own, clip -1) does not end a cast in its motion
+      // (src/magic.cpp, heroCast): before, the hero among foes stood still while the spell went off by its timer
+      if(clip<0 && w.heroCast.phase!=0) return;
       a.fightClip = clip; a.fightRate = rate; a.fightLoop = loop; ++a.fightSeq;
       }
     void hold(float s) override { if(w.heroAnim) w.heroAnim->fightHold = std::max(w.heroAnim->fightHold,s); }
@@ -2270,8 +2273,10 @@ bool World::enemyBar(std::string& name, float& life, Float3& head) const {
     }
   // (Fix 1083) the target locked with a bow, a crossbow, a rune or a scroll (ranged.lock): its bar and name too - before,
   // only the foe of the melee fight had them (the HUD of src/combat), aiming showed nothing
-  if((heroRangedDrawn() || heroSpellAim) && ranged.lock>=0 && size_t(ranged.lock)<npcs.size()) {
-    const Npc& n = npcs[size_t(ranged.lock)];
+  // (Fix 1104) with a spell in the hand and nothing locked: the person in the middle of the view (spellFocus)
+  const int shown = ranged.lock>=0 ? ranged.lock : (heroSpellAim ? spellFocus : -1);
+  if((heroRangedDrawn() || heroSpellAim) && shown>=0 && size_t(shown)<npcs.size()) {
+    const Npc& n = npcs[size_t(shown)];
     float hp = n.hp, hpMax = n.hpMax;
     if(fightImpl && n.fid!=combat::kNone) {
       const auto v = fightImpl->cs->view(n.fid);

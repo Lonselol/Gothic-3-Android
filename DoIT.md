@@ -38,7 +38,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   bańkę czasu (także dla bohatera), sen i ogłuszenie z potknięciem, pogodę `Wth_Hailstorm`, stan `PS_Magic` / `_Jump` / `_Sneak`,
   `PS_Magic_Summon_Abort`, rzucanie z księgi zaklęć; Fix 892 dodał brakujące cele bohatera czarów obszarowych i warunek
   parady kosturem NPC, a Fix 895 rozszerzył parę bohatera na `UseType` 0xc/0xf).** Zrobione w Fix 954–955: przywoływanie stworzeń przez NPC (powód ataku `Enemy` zgadywany), ochrony żywiołowe NPC (wszystkie sześć rodzajów, ±10 poziomu wg trudności), podpalenie/zamrożenie bohatera czarami NPC i `MagicBurn`/`MagicFreeze` (z `Perk_ResistHeat`/`Perk_ResistCold`), `ZS_Misted` (obrót ku rzucającemu). **Brak:** `_AI_StandUp` w `ZS_Misted` (port nie ma pozy siedzącej NPC tu), wybór sojusznika dla `MagicHealOther` przez NPC – **w DLL go nie ma** (jedyne użycie `Spl_HealOther` w SI to warunek celu bohatera 0x100aa4a0, reszta to zestawy debugowe); `ZS_Freeze` bohatera tylko wstrzymuje ruch i animację (zgadywane: efekt `eff_magic_icespell_target_01`, rozmrożenie bez efektu rozbicia); obrażenia palenia bohatera 5/s jak u NPC (zgadywane). Przemiany i wędrówka duszy: Fix 724–743, czary NPC: Fix 776, 781.
-  **[zgad]**: `ShootVelocity` x100 cm/s (bez niej 2000); `FindSpawnPose` (miejsce przywołania: 2 m od bohatera, kilku w kole);
+  **[zgad]**: bez `ShootVelocity` 2000 cm/s (sama jednostka z `Game.dll`, Fix 1102); `FindSpawnPose` (miejsce przywołania: 2 m od bohatera, kilku w kole);
   stan `ZS_*` encji czaru szukany wśród napisów jej szablonu; ciało przywołańca z postaci świata o tej nazwie albo
   `G3_<Słowo>_Body_01`; promień mgły (1000 cm, gdy DLL nie podaje `DAT_10107680`); tor światła (50 cm, 220 cm nad bohaterem);
   bańka czasu: działa na postacie (nie na bohatera), skala liniowo od `MinDistance` do `MaxDistance`, w walce i w planie
@@ -693,6 +693,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Interfejs i ustawienia
 
+- **[zgad]** Fokus czaru bez namierzenia (Fix 1104): osoba najbliżej środka widoku według miary przycisku celu
+  (`rangedLockScore`); fokus gry w `PS_Magic` (`PSFocus`, tryb kamery 2) nieodczytany.
+
 - **[zgad]** Chód z runą (Fix 1077): bez ruchów `Hero_Stand_None_Cast_P0_Move_*` ręka z runą nałożona na chód bez broni
   (nasze); czy gra ma ten zestaw – sprawdzić linię logu `hero moving with a rune`.
 - **[nasze]** Łupienie ciała (Fix 1078): broń chowana, przyklęknięcie, potem okno; kolejność i limit 3 s nasze.
@@ -815,8 +818,6 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Łuk i kusza (Fix 658–661)
 
-- **[zgad]** Jednostka `ShootVelocity` (mnożnik × 200, 0x10107418): port przyjmuje m/s (× 100 cm/s), więc pełny naciąg
-  to 200 m/s. Gdzie Game.dll zamienia ją na prędkość ciała PhysX – nieodczytane.
 - **[zgad]** Grawitacja lotu 981 cm/s² (scena PhysX gry nieodczytana); tłumienie 0,01 z gry. Lot najwyżej 10 s (nasze).
 - **[zgad]** Strzała wbita w świat zostaje 60 s (gra: 60000 ms dla przyczepienia do ciała; dla świata nieodczytane).
   W ciele postaci trzyma się w układzie jej korzenia (gra: na kości), najwyżej 8, nie w głowie.

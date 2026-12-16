@@ -6096,7 +6096,8 @@ bool Viewer::useItem(size_t at) {
   if(!e.tmpl.spell.empty() && e.tmpl.category!=4 && world!=nullptr) {
     std::string why;
     // (Fix 1018) the person locked with the target button first (a spell in the hand), else the one in the focus
-    const int focusNpc = world->lockedTarget()>=0 ? world->lockedTarget() : focus.valid && focus.talk ? int(focus.npc) : -1;
+    const int focusNpc = world->lockedTarget()>=0 ? world->lockedTarget() : world->spellFocus>=0 ? world->spellFocus :
+                         focus.valid && focus.talk ? int(focus.npc) : -1;
     if(!world->heroManaNow) {
       world->heroManaNow = [this]() { return int(stats.mana); };
       // hero forms, the soul travel, PS_DuskToDawn (src/transform.cpp)
@@ -10726,6 +10727,7 @@ void Viewer::fightTick(float dt) {
   // PS_Ranged (src/ranged.cpp): aiming at the middle of the screen, the draw, the shot, the projectiles in flight
   {
     world->heroSpellAim = attackCasts();   // (Fix 1018) the target lock kept for a spell in the hand
+    world->updateSpellFocus(camPos,forward());   // (Fix 1104) the person in the middle of the view, when nothing is locked
     World::RangedTick rt;
     rt.camPos = camPos; rt.camDir = forward(); rt.camYaw = yaw;
     rt.perk2 = heroFightIn.crossbow2; rt.perk3 = heroFightIn.crossbow3;

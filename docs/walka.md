@@ -3275,7 +3275,11 @@ o nazwie szablonu (albo `<nazwa>_NN`), inaczej `G3_<Słowo>_Body_01`.
 - `src/magic.cpp`: `heroCastStart` (z paska: runa albo zwój), fazy 2 i 5, ruch `Hero_Stand_…_P0_<akcja>_<faza>` (wczytywany przy starcie, log `hero cast motions:`), pocisk czaru (bez grawitacji, naprowadzanie przy PowerCast).
 - `FuncOnTargetHit` i inne funkcje efektu uruchamiane w interpreterze `Script_Game.dll` (`World::spellScript`). Nowe funkcje silnika: `PSNpc::Enable/Is{Burning,Frozen,Poisoned,Diseased}`, `EnableStatusEffects`; `SetTask` `ZS_MagicSleep` / `ZS_Stunned`.
 - **Zgadywane:**
-  - `ShootVelocity` × 100 cm/s jak przy strzałach, bez niej 2000 cm/s;
+  - bez `ShootVelocity` 2000 cm/s. Jednostka `ShootVelocity` odczytana (Fix 1102): km/h – `gCProjectile_PS::GetDirection`
+    (`Game.dll` 0x10151e30) daje prędkość ciała = kierunek × `ShootVelocity` × 0,2777778 (0x10308178, 1/3,6) × 100
+    (0x10308028), w cm/s; `ShootIteration` (0x101523a0) wpisuje ją do ciała. Kula ognia (100) leci 2778 cm/s, strzała
+    przy pełnym naciągu (200) 5556 cm/s. Efekt lotu: napis `eff_*` szablonu pocisku inny niż `EffectPointImpact` /
+    `EffectTargetHit`, które gra pokazuje przy trafieniu (Fix 1103);
   - (wymóg many ≥ `MinManaCost` nie jest zgadywany: sprawdza go `CanCast` 0x100798d0, Fix 744);
   - ruch rzucania wybierany po nazwie;
   - sen jako powalenie, ogłuszenie jako bezruch;

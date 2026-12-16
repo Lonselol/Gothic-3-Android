@@ -428,6 +428,10 @@ class World {
     // (Fix 1018) the lock of the target button for a spell in the hand too (the viewer sets heroSpellAim each frame):
     // the person locked, -1 none
     bool heroSpellAim = false;
+    // (Fix 1104) with a spell in the hand and nothing locked: the person in the middle of the view (the score of the lock
+    // of the target button), its name and life on the HUD and the target of the cast; -1 none
+    int  spellFocus = -1;
+    void updateSpellFocus(const Float3& camPos, const Float3& camDir);
     int  lockedTarget() const { return rangedTargetLocked() ? ranged.lock : -1; }
     bool rangedLockedPoint(Float3& point) const;
     bool rangedCrosshair(float& size) const;  // the cross-hair is shown (GUI2::ShowCrossHair) and its size (OnGetAimAngle)
@@ -1675,6 +1679,7 @@ class World {
       bool           deityPerk = false;    // the hero has the perk of the spell's deity (GetPlayerSkillDamageBonus)
       int            homing = -1;
       std::string    onHit;
+      std::string    impactFx;     // (Fix 1103) EffectPointImpact of the spawned template: where it strikes
       std::vector<uint32_t> fx;
       // the damage of an area spell (MagicAreaDamageTick -> gCEntity::DoDamage): the damager is the spawned entity,
       // no projectile (0x1002af20 false: no min(blow,100) x2), Fire / Ice burn and freeze (CanBurn / CanFreeze)
@@ -1715,6 +1720,7 @@ class World {
       int         damage = 0, damageType = 0;   // gCDamage_PS of the spawned template
       float       hitMult = 1.f, velocity = 0.f;
       std::string projectileFx;        // an eff_* string of the spawned template (its look in flight)
+      std::string impactFx;            // (Fix 1103) its EffectPointImpact / EffectTargetHit (where it strikes)
       std::string spawnState;          // a ZS_* string of the spawned template (its routine: ZS_Meteor, ZS_Firerain ...)
       };
     const SpellInfo* spellInfo(const std::string& guid);

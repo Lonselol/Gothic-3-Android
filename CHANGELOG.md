@@ -13,6 +13,22 @@
 
 ## Historia
 
+- Fix 1105: Rzucanie czaru jest widać. (1) Nauczony czar (`It_Spell_<nazwa>`, szablon bez modelu) nie wchodził w postawę
+  runy: port pomijał `HoldRight_Begin` i zestaw ruchów `Cast`, gdy przedmiot nie miał modelu – teraz `PS_Magic` trzyma go
+  tak samo, tylko w dłoni nic nie jest rysowane. (2) Walka, wracając bohatera do stania (ruch -1), kasowała ruch
+  rzucania w trakcie – bohater wśród wrogów stał, a czar szedł po samym czasie; ruch rzucania zostaje do końca.
+- Fix 1104: Fokus przy czarze w ręku bez namierzenia: osoba najbliżej środka widoku (do 40 m, ok. 25° od osi widoku,
+  widoczna, nie z drużyny) ma imię nad głową i pasek życia u góry ekranu, i jest celem czaru (wcześniej `target none` –
+  pasek i cel tylko po przycisku celu). Miara z przycisku celu, fokus gry `PS_Magic` nieodczytany [zgad]. Log:
+  `magic: focus X (Fix 1104)`.
+- Fix 1103: Wygląd lecącego pocisku czaru: port brał pierwszy napis `eff_*` szablonu pocisku, a to `EffectPointImpact`
+  (`eff_magic_fireball_impact_01` leciał jako kula ognia). Teraz efekt lotu to inny `eff_*` szablonu (bez niego efekty
+  `ItemCast` / `ItemHold` czaru), a `EffectPointImpact` gra w miejscu trafienia w postać i w świat. Log: `magic: the
+  strings of <pocisk>: …` (wszystkie napisy szablonu, raz).
+- Fix 1102: Prędkość pocisków z `Game.dll`: `ShootVelocity` jest w km/h – `gCProjectile_PS::GetDirection` (0x10151e30)
+  mnoży ją przez 0,2777778 (1/3,6) i 100, wynik w cm/s. Port mnożył przez 100, więc pociski leciały 3,6 raza za szybko:
+  kula ognia 10 000 zamiast 2778 cm/s (prawie niewidoczna), strzały przy pełnym naciągu 20 000 zamiast 5556 cm/s.
+
 - Fix 1101: Komunikaty gry w rozmowie (np. „Za mało punktów nauki!”) stoją nad oknem wyborów, większe i na ciemnym pasku.
   Dotąd były na wysokości strony PC (524 z 768), a okno rozmowy portu jest wyższe: napis leżał na pierwszym wyborze i
   przepływał przez kolejne, jakby dotyczył innej kwestii niż wybrana.

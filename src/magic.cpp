@@ -84,8 +84,18 @@ const World::SpellInfo* World::spellInfo(const std::string& guid) {
       s.damageType = std::max(0,g3::npcTemplateEnum(d,"DamageType"));
       s.hitMult    = g3::templateFloatOr(d,"DamageHitMultiplier",1.f);
       s.velocity   = g3::templateFloatOr(d,"ShootVelocity",0.f);
+      // (Fix 1103) the look in flight: an eff_* of the template that is not where it strikes - EffectPointImpact and
+      // EffectTargetHit (gCProjectile_PS) are the effects of the impact; before, the first eff_* was taken and that was
+      // EffectPointImpact (eff_magic_fireball_impact_01 flew as the fireball). All its strings go to the log once
+      std::string all;
       for(auto& [k,v]:g3::templateStrings(d)) {
-        if(s.projectileFx.empty() && v.rfind("eff_",0)==0) s.projectileFx = v;
+        all += " " + k + "=" + v;
+        if(v.rfind("eff_",0)!=0) { if(s.spawnState.empty() && v.rfind("ZS_",0)==0) s.spawnState = v; continue; }
+        if(k=="EffectPointImpact" || k=="EffectTargetHit") { if(s.impactFx.empty() || k=="EffectPointImpact") s.impactFx = v; continue; }
+        if(s.projectileFx.empty()) s.projectileFx = v;
+        }
+      if(onLog) onLog("magic: the strings of " + s.spawnName + ":" + (all.empty() ? std::string(" none") : all) + " (Fix 1103)");
+      for(auto& [k,v]:g3::templateStrings(d)) {
         // its routine state (gCScriptRoutine_PS of the spawned entity: ZS_Meteor, ZS_Firerain ...)
         if(s.spawnState.empty() && v.rfind("ZS_",0)==0) s.spawnState = v;
         }
@@ -182,7 +192,9 @@ bool World::heroCastStart(const std::string& item, const std::string& spellGuid,
     const std::string mn = itemMeshName(item);
     if(!mn.empty()) heroRuneMesh = mesh(mn);
     }
-  const bool drawRune = !heroRuneShown && heroRuneMesh!=nullptr;
+  // (Fix 1105) also a learned spell (It_Spell_<name>: a template with no model) is held in the right hand by PS_Magic: the
+  // stance of the Cast set and HoldRight_Begin, only nothing drawn in the hand
+  const bool drawRune = !heroRuneShown;
   heroCast = HeroCast{};
   heroCast.phase = 2;
   heroCast.s = s;
@@ -286,10 +298,14 @@ void World::heroCastFire() {
     if(tgtNpc) dir = normalize(npcs[size_t(heroCast.target)].pos+Float3{0,120,0}-(at+Float3{0,140,0}));
     p.pos = at+Float3{0,140,0}+dir*60.f;
     p.dir = dir;
-    // ShootVelocity of the spawned template (x100 cm/s as the arrows - GUESSED); none: 2000 cm/s (ours)
-    const float speed = s->velocity>0.f ? s->velocity*100.f : 2000.f;
+    // (Fix 1102) ShootVelocity of the spawned template is in km/h: gCProjectile_PS::GetDirection (Game.dll 0x10151e30) gives
+    // the velocity as the direction x ShootVelocity x 0.2777778 (0x10308178, 1/3.6) x 100 (0x10308028) - cm/s; the
+    // fireball's 100 is 2778 cm/s (before x100: 10000 cm/s, too fast to be seen). None: 2000 cm/s (ours)
+    const float speed = s->velocity>0.f ? s->velocity*(100.f/3.6f) : 2000.f;
     p.vel = dir*speed;
-    const std::string look = !s->projectileFx.empty() ? s->projectileFx : !s->t.itemCast.empty() ? s->t.itemCast : s->t.itemHold;
+    p.impactFx = s->impactFx;
+    const std::string look = !s->projectileFx.empty() ? s->projectileFx : !s->t.itemCast.empty() ? s->t.itemCast :
+                             !s->t.itemHold.empty() ? s->t.itemHold : s->impactFx;
     if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx);
     projectiles.push_back(p);
     res = "projectile " + p.name + " at " + std::to_string(int(speed)) + " cm/s, damage " + std::to_string(p.damage) + " type " +
@@ -338,6 +354,7 @@ void World::spellProjectileStep(Projectile& p, float dt) {
   if(rayPerson(p.pos,d,wall ? tw : len,tp,who,head,p.shooter)) {
     const Float3 at = p.pos+d*tp;
     p.dir = d;
+    if(!p.impactFx.empty()) startEffect(p.impactFx,at,"spell impact",false);
     missileStrike(size_t(who),p,at,head);
     if(!p.onHit.empty() && spellScript && p.shooter<0) {
       const bool ran = spellScript(p.onHit,who);
@@ -347,6 +364,7 @@ void World::spellProjectileStep(Projectile& p, float dt) {
     return;
     }
   if(wall) {
+    if(!p.impactFx.empty()) startEffect(p.impactFx,p.pos+d*tw,"spell impact",false);
     if(onLog) onLog("magic: " + p.name + " met the world after " + std::to_string(p.life).substr(0,4) + " s");
     p.life = 99.f;
     return;
@@ -376,7 +394,7 @@ void World::heroRuneDraw(const std::string& item) {
     const std::string mn = itemMeshName(item);
     if(!mn.empty()) heroRuneMesh = mesh(mn);
     }
-  if(heroRuneShown || heroRuneMesh==nullptr || !heroAnim) return;
+  if(heroRuneShown || !heroAnim) return;      // (Fix 1105) no model: the stance and the motion still
   heroRuneShown = true;
   heroRuneHideLeft = 0;
   auto it = heroCastClips.find("holdright");
@@ -563,7 +581,8 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
       // keeps the status till the new mist's tick lets it go
       for(auto& o:areaSpells) if(o.kind==1 && o.t>=0.f) { o.t = -1.f; if(onLog) onLog("magic: ZS_Mist: the earlier " + o.state + " decayed (ZS_Decay)"); }
       }
-    if(!s.projectileFx.empty()) startEffect(s.projectileFx,a.pos,"area spell " + a.name,true,&a.fx);
+    if(!s.projectileFx.empty() || !s.impactFx.empty())
+      startEffect(!s.projectileFx.empty() ? s.projectileFx : s.impactFx,a.pos,"area spell " + a.name,true,&a.fx);
     if(a.kind==1)
       res += ": " + a.state + " (ZS_Mist_Loop 0x1005cc50: MagicMistTick" + std::string(a.aggro ? "" : "NoAggro") + " each second for " + std::to_string(int(a.duration)) +
              " s" + (perk ? " (deity perk: +50%, 0x100580c0)" : "") + ", radius^2 " + std::to_string(int(a.mistR2)) + ")";
