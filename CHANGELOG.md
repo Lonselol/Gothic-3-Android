@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1096: Handel jak na PC: po obu stronach dowolne towary, „Dołóż złoto” wyrównuje różnicę złotem tej strony, której
+  oferta jest mniej warta (bohatera albo kupca), i dopiero przy równych ofertach „Handluj” jest dostępny. Zmiana oferty
+  zeruje dołożone złoto. W księdze przy nienauczonym czarze wiersz „Nauka u nauczyciela: N PN” (`LearnPoints` szablonu
+  czaru; czar uczy nauczyciel – `LearnSpell` – sam atrybut go nie odblokowuje). Log: `trade: Dołóż złoto - …`.
 - Fix 1095: Nauczone zaklęcie to w grze stos `It_Spell_<nazwa>` w ekwipunku bohatera (szablon bez modelu, z `Spell`). Port
   trzymał tylko nazwę, więc nauczonego czaru nie dało się dać na pasek ani rzucić. Teraz każdy nauczony czar dostaje
   swój stos (przy nauce i przy wczytaniu zapisu), w księdze jest przycisk „Na pasek” / „Zdejmij z paska”, a drugie

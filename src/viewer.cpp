@@ -4383,6 +4383,9 @@ void Viewer::paintInventory(Painter& p) {
       if(!t.reqSkill.empty())
         if(const auto* rq = world->skillByGuid(t.reqSkill)) rows.push_back({text("HUD_Req_Skill","Wymaga"),text("FO_It_"+rq->name,rq->name.c_str())});
       if(spells && t.manaCost>0) rows.push_back({text("HUD_Req_MP","Mana"),std::to_string(t.manaCost)});
+      // (Fix 1096) a spell not learned yet: the cost of its lesson at a teacher (gCMagic_PS LearnPoints; LearnSpell of the
+      // teacher's TeachSkill - the attribute alone does not teach it) [nasze: the row]
+      if(spells && !learned(t) && t.learnPoints>0) rows.push_back({"Nauka u nauczyciela",std::to_string(t.learnPoints) + " " + text("G3A_LP","PN")});
       const float px = spells ? 15.f : 14.f;
       fontItem.setPixelSize(px*S);
       std::vector<std::string> lines;
@@ -14464,7 +14467,7 @@ void Viewer::openTrade() {
                  (itemCount("Perk_Barter")>0 ? ", Perk_Barter" : "") + " - prices of OnPlayerGetGoldCost (Fix 674)");
   for(auto& s:tradeScroll) s = 0;
   tradeOffer[0].clear(); tradeOffer[1].clear();
-  tradeGold = 0;
+  tradeGold = 0; tradeGoldTrader = 0;
   tradeSelected.clear();
   tradeSelectedFromHero = false;
   auto& goods = world->tradeGoods(tradeNpc);
@@ -14487,6 +14490,7 @@ void Viewer::tradeAction(int a) {
     };
   auto addOffer = [&](int side, const std::string& n, int d) {
     auto& v = tradeOffer[side];
+    tradeGold = 0; tradeGoldTrader = 0;   // (Fix 1096) the offers changed: the gold to be put in again (Dołóż złoto)
     for(size_t k=0; k<v.size(); ++k)
       if(v[k].first==n) { v[k].second += d; if(v[k].second<=0) v.erase(v.begin()+long(k)); return; }
     if(d>0) v.emplace_back(n,d);
@@ -14496,7 +14500,7 @@ void Viewer::tradeAction(int a) {
   // what the trader gives at the buying price, what the hero gives at the selling price (Fix 674)
   auto sum = [&](int side) { int v = 0; for(auto& o:tradeOffer[side]) v += tradePrice(o.first,side==0)*o.second; return v; };
   if(a==5400) {                     // close: the offers back, to the talk
-    tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0;
+    tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0; tradeGoldTrader = 0;
     screen = Screen::Dialog;
     if(talk.waitTrade) {
       // IS_Idle_Trade (0x100b6320): no page open any more - IS_Running_ProcessInfo, OnCommandCompleted(false)
@@ -14515,15 +14519,24 @@ void Viewer::tradeAction(int a) {
     }
   if(a>=5420 && a<5425) { tradeTab = a-5420; tradeScroll[1] = 0; return; }
   if(a==5412) { tradeOffer[0].clear(); return; }
-  if(a==5413) { tradeOffer[1].clear(); tradeGold = 0; return; }
-  if(a==5414) { tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0; return; }
+  if(a==5413) { tradeOffer[1].clear(); tradeGold = 0; tradeGoldTrader = 0; return; }
+  if(a==5414) { tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0; tradeGoldTrader = 0; return; }
   if(a==5410) {                     // the gold that is missing on the hero's side
-    const int need = sum(0)-sum(1)-tradeGold;
-    const int has  = itemCount("It_Gold")-tradeGold;
-    if(need>0) tradeGold += std::min(need,std::max(0,has));
-    if(world->onLog) world->onLog("trade: gold put in " + std::to_string(tradeGold) + " (the trader's offer " + std::to_string(sum(0)) +
-                                  ", the hero's things " + std::to_string(sum(1)) + ", Fix 1091)");
-    if(need>has) { toast = "Za mało złota"; toastUntil = Application::tickCount()+2500; }
+    // (Fix 1096) as the PC window: the side worth less gets the gold of the difference - the hero's when the trader's
+    // offer is worth more, the trader's when the hero's is; then the two are even and the deal can be made
+    const int diff = sum(0)-sum(1);
+    tradeGold = 0; tradeGoldTrader = 0;
+    if(diff>0) {
+      const int has = itemCount("It_Gold");
+      tradeGold = std::min(diff,std::max(0,has));
+      if(diff>has) { toast = "Za mało złota"; toastUntil = Application::tickCount()+2500; }
+      }
+    else if(diff<0) {
+      tradeGoldTrader = traderGold<0 ? -diff : std::min(-diff,std::max(0,traderGold));
+      if(traderGold>=0 && -diff>traderGold) { toast = "Kupiec ma za mało złota"; toastUntil = Application::tickCount()+2500; }
+      }
+    if(world->onLog) world->onLog("trade: Dołóż złoto - the hero puts in " + std::to_string(tradeGold) + ", the trader " + std::to_string(tradeGoldTrader) +
+                                  " (the trader's things " + std::to_string(sum(0)) + ", the hero's " + std::to_string(sum(1)) + ", Fix 1096)");
     return;
     }
   if(a==5415 || a==5416) {          // (Fix 1091) the selected stack: one piece into its side's offer / out of it
@@ -14543,7 +14556,8 @@ void Viewer::tradeAction(int a) {
   if(a==5411) {                     // the deal
     const int get = sum(0), give = sum(1)+tradeGold, rest = give-get;
     if(get==0 && give==0) return;
-    if(rest<0) { toast = "Dołóż złoto: brakuje " + std::to_string(-rest); toastUntil = Application::tickCount()+2500; return; }
+    // (Fix 1096) only an even exchange (the gold put in by Dołóż złoto): else first that button
+    if(rest!=tradeGoldTrader) { toast = "Najpierw dołóż złoto"; toastUntil = Application::tickCount()+2500; return; }
     if(world->onLog) world->onLog("trade: the deal (Fix 1091): the trader gives " + std::to_string(tradeOffer[0].size()) + " stacks worth " +
                                   std::to_string(get) + ", the hero " + std::to_string(tradeOffer[1].size()) + " stacks worth " +
                                   std::to_string(sum(1)) + " and " + std::to_string(tradeGold) + " gold");
@@ -14583,7 +14597,7 @@ void Viewer::tradeAction(int a) {
         refused = true;
         it = tradeOffer[0].erase(it);
         }
-      if(refused) { if(tradeOffer[0].empty()) tradeGold = 0; svmQueue.push_back({voice,"NoArmor",long(tradeNpc)}); return; }
+      if(refused) { if(tradeOffer[0].empty()) tradeGold = 0; tradeGoldTrader = 0; svmQueue.push_back({voice,"NoArmor",long(tradeNpc)}); return; }
       if(sold) svmQueue.push_back({voice,"Friend",long(tradeNpc)});
     }
     const int pay = traderGold<0 ? rest : std::min(rest,traderGold);
@@ -14609,7 +14623,7 @@ void Viewer::tradeAction(int a) {
     const int goldDelta = pay-tradeGold;          // to the hero
     giveItem("It_Gold",goldDelta);
     for(auto& g:goods) if(g3::lowerName(g.first)=="it_gold") g.second -= goldDelta;
-    tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0;
+    tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0; tradeGoldTrader = 0;
     toast = goldDelta>0 ? "Handel: +" + std::to_string(goldDelta) + " złota" : (goldDelta<0 ? "Handel: " + std::to_string(goldDelta) + " złota" : std::string("Handel"));
     if(pay<rest) toast += " (kupiec nie miał więcej złota)";
     toastUntil = Application::tickCount()+2500;
@@ -14630,7 +14644,7 @@ void Viewer::tradeAction(int a) {
     tradeOffer[0].clear();
     tradeOffer[0].emplace_back(tradeSelected,quantity);
     tradeOffer[1].clear();
-    tradeGold = price*quantity;
+    tradeGold = price*quantity; tradeGoldTrader = 0;
     tradeAction(5411);
     return;
     }
@@ -14868,7 +14882,7 @@ void Viewer::paintTrade(Painter& p) {
   // of the panels; a tap on one takes a piece of it back (5300+ / 5350+)
   {
     const float goldY = panelY+panelH*0.895f;
-    put(fontItem,17,"Kupujesz",traderX+pad,goldY,head);
+    put(fontItem,17,"Kupujesz"+(tradeGoldTrader>0 ? "  (+" + thousands(tradeGoldTrader) + " złota od kupca)" : std::string()),traderX+pad,goldY,head);
     put(fontItem,17,"Sprzedajesz"+(tradeGold>0 ? "  (+" + thousands(tradeGold) + " złota)" : std::string()),heroX+pad,goldY,head);
     const float fy = panelY+panelH*0.912f, fh = panelH*0.058f;
     for(int side=0; side<2; ++side) {
@@ -14959,9 +14973,11 @@ void Viewer::paintTrade(Painter& p) {
   const int selLeft = (tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock)-selOffered;
   const bool canOffer = selectedItem!=nullptr && selLeft>0 && (!tradeSelectedFromHero || canSell);
   const bool canUnoffer = selectedItem!=nullptr && selOffered>0;
-  const bool anyOffer = !tradeOffer[0].empty() || !tradeOffer[1].empty() || tradeGold>0;
-  const bool canAddGold = offerTheirs-offerMine-tradeGold>0 && itemCount("It_Gold")-tradeGold>0;
-  const bool canDeal = anyOffer && offerMine+tradeGold>=offerTheirs;
+  const bool anyOffer = !tradeOffer[0].empty() || !tradeOffer[1].empty();
+  // (Fix 1096) unequal: Dołóż złoto evens it (either side); even: Handluj
+  const bool even = offerMine+tradeGold==offerTheirs+tradeGoldTrader;
+  const bool canAddGold = anyOffer && !even;
+  const bool canDeal = anyOffer && even;
   {
     auto right = [&](Font& f, float px, const std::string& t, float xr, float base, Color c) {
       f.setPixelSize(px*scale);
@@ -14969,11 +14985,11 @@ void Viewer::paintTrade(Painter& p) {
       };
     const Color ic(0.12f,0.10f,0.08f,1.f);
     const float oy = panelY+panelH*0.585f;
-    put(fontItem,16,"Oferta kupca",detailX+detailPad,oy,ic);
-    right(fontItem,16,thousands(offerTheirs),detailRight,oy,Color(0.30f,0.22f,0.08f,1.f));
+    put(fontItem,16,"Oferta kupca" + (tradeGoldTrader>0 ? " (+" + thousands(tradeGoldTrader) + " złota)" : std::string()),detailX+detailPad,oy,ic);
+    right(fontItem,16,thousands(offerTheirs+tradeGoldTrader),detailRight,oy,Color(0.30f,0.22f,0.08f,1.f));
     put(fontItem,16,"Twoja oferta" + (tradeGold>0 ? " (+" + thousands(tradeGold) + " złota)" : std::string()),detailX+detailPad,oy+22.f*scale,ic);
     right(fontItem,16,thousands(offerMine+tradeGold),detailRight,oy+22.f*scale,
-          offerMine+tradeGold>=offerTheirs ? Color(0.20f,0.36f,0.10f,1.f) : Color(0.55f,0.12f,0.08f,1.f));
+          offerMine+tradeGold==offerTheirs+tradeGoldTrader ? Color(0.20f,0.36f,0.10f,1.f) : Color(0.55f,0.12f,0.08f,1.f));
   }
   const float step = buttonH+detailPad*0.18f;
   const float row1 = panelY+panelH*0.655f;
