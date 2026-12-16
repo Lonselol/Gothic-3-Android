@@ -2157,7 +2157,7 @@ class World {
     // shadow map; gpuSkin: the people built from now on are skinned there (else on the processor, g3::skin)
     const Tempest::RenderPipeline*  skinPso = nullptr;
     const Tempest::RenderPipeline*  shadowSkinPso = nullptr;
-    bool                            gpuSkin = true;
+    bool                            gpuSkin = false;   // (set by the options: Viewer::applySettings)
     size_t                          gpuSkinned = 0, cpuSkinned = 0;   // people built each way (log)
     void setSkinPipelines(const Tempest::RenderPipeline* p, const Tempest::RenderPipeline* sh) { skinPso = p; shadowSkinPso = sh; }
     uint8_t instSlot = 0;

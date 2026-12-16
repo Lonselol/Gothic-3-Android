@@ -1,4 +1,5 @@
 #include "world.h"
+#include "debuglog.h"
 
 #include <Tempest/Log>
 #include <Tempest/MemReader>
@@ -4656,6 +4657,7 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
   }
 
 std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
+  dbg::step("update: building a person");
   if(npcMotions.empty())
     return nullptr;
   const MotionSet* kindSet = nullptr;
@@ -9660,6 +9662,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   // look into the collision and the world) and D (weapon and tools in the hands, the upload of the mesh, the hands
   // dropping their things) stay on this thread, in the order of the people as before
   auto stageA = [&](size_t i) {
+    dbg::step("update: people, pose (stage A)");
     const PoseJob& j = poseJobs[i];
     Npc& n = npcs[j.npc];
     auto& c = *n.ch;
@@ -9693,6 +9696,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     };
   auto stageC = [&](size_t i) {
     auto& c = *npcs[poseJobs[i].npc].ch;
+    dbg::step(c.gpu ? "update: people, bones to the graphics card (stage C, Fix 1063)" : "update: people, skinning (stage C)");
     if(c.gpu) {
       // (Fix 1063) on the graphics card: only the matrices of the pose go up (3 rows a bone), not the vertices
       const size_t slot = frame%c.frames.size();
@@ -12076,6 +12080,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
         }
       }
   if(!skinnedShadows.empty()) {
+    dbg::step("draw: shadows of the people skinned on the graphics card (Fix 1063)");
     enc.setPipeline(*shadowSkinPso);
     enc.setBinding(2,scene);
     bound = nullptr;
@@ -12446,6 +12451,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(!people.empty())
         drawList(people,false);
       if(!skinned.empty() && skinPso!=nullptr) {
+        dbg::step("draw: people skinned on the graphics card (Fix 1063)");
         enc.setPipeline(*skinPso);
         bound0 = bound1 = bound4 = nullptr;
         enc.setBinding(2,scene);

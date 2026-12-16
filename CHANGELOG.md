@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1064: Upadek po Fix 1063 (`CRASH: signal 11 during: rendering` zaraz po zbudowaniu pierwszych postaci liczonych na
+  karcie graficznej, przed menu). (1) Zabezpieczenie `[nasze]`: przy pierwszej narysowanej takiej postaci zapisywany jest
+  znacznik `settings.ini.gpuskin_trial`, usuwany po 300 dobrych klatkach; gdy po upadku zostanie, następny start sam
+  wraca do liczenia na procesorze (log: `gpu skinning: the last start crashed …`). (2) Linia upadku podaje dokładny etap
+  (`step: update: people, pose …`, `draw: people skinned on the graphics card …`, `submit and present` …) – „rendering”
+  obejmowało całą pętlę gry. (3) Shader `mesh_skin.vert` bez `length()` tablic i bez stałych z odczytanych wartości
+  (sterowniki telefonów). Domyślnie świat zaczyna z liczeniem na procesorze, dopóki opcje nie zostaną wczytane.
 - Fix 1063: Animacja postaci na karcie graficznej. Dotąd każdy wierzchołek każdej postaci był co klatkę przeliczany
   na procesorze (`g3::skin`) i wysyłany do karty (w osadzie `pose_skin` 2,9–4,6 ms na 4 wątkach). Teraz procesor liczy
   tylko pozę (macierze kości, 48 B na kość), a wierzchołki układa shader `mesh_skin.vert` według wszystkich wpływów

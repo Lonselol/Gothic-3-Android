@@ -1487,6 +1487,7 @@ void Viewer::render() {
       }
     else if(world!=nullptr) {
       const auto streamStart = std::chrono::steady_clock::now();
+      dbg::step("update: streaming");
       bool loaded = world->update(camPos);   // streaming: at most one cell per frame
       // Fix 974: just after a teleport, cells round the new place as many as fit in 30 ms (Fix 989: whether or not the
       // camera's streaming had work - with nothing left round the camera the place never loaded and the hero waited
@@ -1519,6 +1520,7 @@ void Viewer::render() {
       const auto tNpc = pclk::now();
       // (Fix 1051) the test "sam świat": the people stand still (no day, no poses), not drawn
       if(settings.worldOnly==0)
+        dbg::step("update: people");
         world->updateNpcs(walk ? heroPos : camPos,(screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint) ? dt : 0.f,frame);
       profSplit.npcs += usSince(tNpc);
       profSplit.pose += world->takePoseUs();
@@ -1614,6 +1616,7 @@ void Viewer::render() {
         }
       else if(!shouts.empty() && world->onLog)
         world->onLog("shouts: discarded " + std::to_string(shouts.size()) + " while the world is paused");
+      dbg::step("update: fight");
       if(walk && worldRunning && settings.worldOnly==0) { const auto tF = pclk::now(); fightTick(dt); profSplit.fight += usSince(tF); }
       else if(walk && worldRunning) world->setHero(true,heroPos,heroYaw);   // (Fix 1051) without the fight: the hero still where he is
       // the sounds of effects started outside the walk (a level reached in a talk): played at once
@@ -1661,8 +1664,10 @@ void Viewer::render() {
       video->update(enc,frame,psoBink);
     renderThumbnails(enc);
     auto tD = pclk::now();     // (Fix 1049) the parts of the draw
+    dbg::step("draw: shadows");
     if(!film)
       drawShadows(enc,scene);
+    dbg::step("draw: world");
     profSplit.shadows += usSince(tD); tD = pclk::now();
     if(world!=nullptr)
       world->nearLights(walk ? heroPos : camPos,1.f-lighting().day,scene);
@@ -1728,11 +1733,29 @@ void Viewer::render() {
     profSplit.draw += usSince(tPhase); tPhase = pclk::now();
     paceFrame();
     profSplit.pace += usSince(tPhase); tPhase = pclk::now();
+    dbg::step("submit and present");
     fence = device.submit(cmd);
     device.present(swapchain);
+    dbg::step("between frames");
     performanceHint(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(pclk::now()-workStart).count()));
     profSplit.present += usSince(tPhase);
     ++profSplit.n;
+    // (Fix 1064) the trial of the skinning on the graphics card (see setSettingsFile)
+    if(world!=nullptr && world->gpuSkinned>0 && gpuSkinTrial<300 && !settingsFile.empty()) {
+      if(gpuSkinTrial==0) {
+        if(FILE* f = std::fopen((settingsFile+".gpuskin_trial").c_str(),"w")) { std::fputs("1\n",f); std::fclose(f); }
+        if(world->onLog) world->onLog("gpu skinning: trial begun (a crash before 300 frames puts the people back on the processor, Fix 1064)");
+        }
+      if(++gpuSkinTrial==300) {
+        std::error_code ec;
+        std::filesystem::remove(settingsFile+".gpuskin_trial",ec);
+        if(world->onLog) world->onLog("gpu skinning: 300 frames drawn with " + std::to_string(world->gpuSkinned) + " people skinned on the graphics card - trial passed (Fix 1064)");
+        }
+      }
+    if(gpuSkinFellBack && world!=nullptr && world->onLog) {
+      gpuSkinFellBack = false;
+      world->onLog("gpu skinning: the last start crashed during the trial - the people are skinned on the processor again (option: Wydajność, Fix 1064)");
+      }
     if(screen==Screen::Video && (!video || !video->playing()))
       nextVideo();
     frame = uint8_t((frame+1)%MaxFramesInFlight);
@@ -2703,6 +2726,18 @@ void Viewer::setSettingsFile(const std::string& file) {
       }
     }
   if(settings.renderScale!=0) { device.waitIdle(); resizeBuffers(); }   // (Fix 1047) the 3D picture's size
+  // (Fix 1064, ours) the trial of the skinning on the graphics card: the mark is made when the first person skinned
+  // there is drawn and taken away after 300 good frames - a mark left means the last start crashed with it: back to
+  // the processor (the menu could not be reached to switch it)
+  {
+    std::error_code ec;
+    if(settings.gpuSkin!=0 && std::filesystem::exists(settingsFile+".gpuskin_trial",ec)) {
+      settings.gpuSkin = 0;
+      std::filesystem::remove(settingsFile+".gpuskin_trial",ec);
+      gpuSkinFellBack = true;
+      saveSettings();
+      }
+  }
   applySettings();
   }
 

@@ -48,10 +48,10 @@ const char* step = "start";
 
 void onCrash(int sig) {
   if(logFile!=nullptr) {
-    std::fprintf(logFile,"CRASH: signal %d during: %s\n",sig,step);
+    std::fprintf(logFile,"CRASH: signal %d during: %s, step: %s\n",sig,step,dbg::crashStep);
     std::fflush(logFile);
     }
-  Log::e("crash: signal ",sig," during: ",step);
+  Log::e("crash: signal ",sig," during: ",step,", step: ",dbg::crashStep);
   std::signal(sig,SIG_DFL);
   std::raise(sig);
   }

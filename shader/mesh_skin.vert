@@ -44,22 +44,23 @@ layout(location = 7) out vec3  outWorld;
 layout(location = 8) out float outGhost;
 
 void main() {
-  const uint h     = infl[gl_VertexIndex];
-  const uint start = h >> 8;
-  const uint cnt   = h & 255u;
-  const uint nb    = uint(bone.length()) / 3u;
+  // (Fix 1064) plain loads only (no length() of the arrays, no const locals of loaded values): the drivers of the
+  // phones are touchy with those. The bones of the influences are always in the skeleton (World::buildNpc)
+  uint h     = infl[gl_VertexIndex];
+  uint start = h >> 8;
+  uint cnt   = min(h & 255u, 17u);
+  vec4 v     = vec4(inPos, 1.0);
   vec3 p = vec3(0.0), n = vec3(0.0);
   for(uint k=0u; k<cnt; ++k) {
-    const uint  b = infl[start + 2u*k];
-    const float w = uintBitsToFloat(infl[start + 2u*k + 1u]);
-    if(w <= 0.0 || b >= nb)
-      continue;
-    const vec4 r0 = bone[3u*b], r1 = bone[3u*b+1u], r2 = bone[3u*b+2u];
-    const vec4 v  = vec4(inPos, 1.0);
+    uint  b = infl[start + 2u*k];
+    float w = uintBitsToFloat(infl[start + 2u*k + 1u]);
+    vec4 r0 = bone[3u*b];
+    vec4 r1 = bone[3u*b+1u];
+    vec4 r2 = bone[3u*b+2u];
     p += w * vec3(dot(r0, v), dot(r1, v), dot(r2, v));
     n += w * vec3(dot(r0.xyz, inNormal), dot(r1.xyz, inNormal), dot(r2.xyz, inNormal));
     }
-  const float ln = length(n);
+  float ln = length(n);
   n = ln > 1e-6 ? n / ln : inNormal;
 
   float mode = push.model[3][3];     // -1: actor material normal map in DXT5nm

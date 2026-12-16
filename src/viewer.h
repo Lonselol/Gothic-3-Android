@@ -887,6 +887,8 @@ class Viewer final : public Tempest::Window {
     std::vector<std::string> thumbWanted;
     void                     updateMusic();
     std::string              settingsFile;
+    int                      gpuSkinTrial = 0;      // (Fix 1064) frames drawn with people skinned on the graphics card
+    bool                     gpuSkinFellBack = false;
     std::string              saveDir;
     void                     saveSettings() const;
     void                     applySettings();

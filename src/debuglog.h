@@ -14,6 +14,11 @@
 
 namespace dbg {
 
+// (Fix 1064) the finer step of the frame, written with the crash (main.cpp onCrash): set by the viewer and the world
+// (from the worker threads too: the last one written wins)
+extern const char* volatile crashStep;
+inline void step(const char* s) { crashStep = s; }
+
 // How much of the log goes to the file Gothic3-log.txt (setting "Logowanie"): 0 off (only a crash is written), 1 normal (the
 // lines of the scripts - Level::Debug: Script_Game.dll, the interpreter, the console - left out; errors always stay),
 // 2 full (every line). The panel of the console keeps all lines in memory in any mode.
