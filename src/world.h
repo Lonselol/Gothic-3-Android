@@ -241,6 +241,7 @@ class World {
     mutable std::unordered_map<std::string,std::pair<bool,Float3>> entityPosCache;
     mutable std::vector<g3::SkillTemplate>                         skillTemplates;
     mutable std::unordered_map<std::string,size_t>                 skillGuid;     // GUID -> skillTemplates
+    mutable std::unordered_set<std::string>                        skillGuidMiss; // (Fix 1100) GUIDs resolved to no skill
     mutable int                                                    skillsLoaded = 0;   // 1: perks and spells, 2: all templates
     void                                                           loadSkills(bool all) const;
     bool           entityPosFind(const std::string& name, const std::string& town, Float3& out) const;

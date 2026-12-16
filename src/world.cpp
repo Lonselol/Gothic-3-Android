@@ -2643,7 +2643,25 @@ const g3::SkillTemplate* World::skillByGuid(const std::string& guid) const {
   loadSkills(false);
   auto it = skillGuid.find(guid);
   if(it==skillGuid.end() && skillsLoaded<2) { loadSkills(true); it = skillGuid.find(guid); }
-  return it==skillGuid.end() ? nullptr : &skillTemplates[it->second];
+  if(it!=skillGuid.end()) return &skillTemplates[it->second];
+  // (Fix 1100) a GUID not among the skills' own (only those of the first 400 bytes of each template are kept: a spell
+  // template has more before its GUID than a perk's) or one of the item of the skill (It_Spell_<name> / It_Perk_<name>,
+  // gCItem_PS Skill): the template it belongs to, by the GUIDs of all the templates (resolveHeroTemplate), and the skill
+  // of that name. Before, a lesson of a spell (TeachSkill of the statue of Innos) found nothing: its price became
+  // 999999 points ("not enough learning points") and the price shown had no points
+  if(skillGuidMiss.count(guid)) return nullptr;
+  skillGuidMiss.insert(guid);          // (templateOfGuid asks skillByGuid again: no second search meanwhile)
+  std::string kind, file;
+  const std::string nm = const_cast<World*>(this)->templateOfGuid(guid,kind,&file);
+  const g3::SkillTemplate* r = nullptr;
+  if(kind=="skill") r = skillByName(nm);
+  else if(kind=="item" && g3::lowerName(nm).rfind("it_",0)==0) r = skillByName(nm.substr(3));
+  if(onLog) onLog("skills: GUID " + guid + " -> " + kind + " " + (nm.empty() ? std::string("?") : nm) +
+                  (file.empty() ? std::string() : " (" + file + ")") + ": " + (r ? "the skill " + r->name : std::string("no skill")) + " (Fix 1100)");
+  if(r==nullptr) return nullptr;
+  skillGuidMiss.erase(guid);
+  skillGuid.emplace(guid,size_t(r-skillTemplates.data()));
+  return r;
   }
 
 const g3::SkillTemplate* World::skillByName(const std::string& name) const {

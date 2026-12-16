@@ -12569,16 +12569,23 @@ void Viewer::paintGameMessages(Painter& p) {
     while(i.hasData()) x += float(f.letterGeometry(char16_t(i.next())).advance.x);
     return x;
     };
+  // (Fix 1101) above the window of the choices, not at the height of the PC page (524 of 768): the port's window is
+  // larger and reaches higher, so a refusal ("Za mało punktów nauki") lay over the first choice and drifted through
+  // the others as if it were about that one. Larger, on a dark band, the newest lowest; still the fade and the drift
+  fontSmall.setPixelSize(H*0.036f*uiScale());
   p.setFont(fontSmall);
-  const float k = H/768.f, lineH = 20.f*k;
-  const int shown = int(std::min<size_t>(gameMessages.size(),10));
+  const float k = H/768.f, lineH = H*0.036f*uiScale()*1.35f;
+  const float base = dialogChoicesTop>0.f ? std::min(524.f*k,dialogChoicesTop-lineH*0.45f) : 524.f*k;
+  const int shown = int(std::min<size_t>(gameMessages.size(),6));
   for(int n=0; n<shown; ++n) {
     const GameMessage& m = gameMessages[gameMessages.size()-1-size_t(n)];
     const float age = float(now-m.at)/1000.f;
     const float a = std::min({1.f,age/0.3f,(3.f-age)/1.f});
     const float tw = textW(fontSmall,m.text);
-    const float y = 524.f*k-lineH*float(n)-20.f*k*age;
-    p.setBrush(Brush(Color(0,0,0,0.7f*a)));
+    const float y = base-lineH*float(n)-8.f*k*age;
+    p.setBrush(Brush(Color(0,0,0,0.55f*a)));
+    p.drawRect(int(W*0.5f-tw*0.5f-12.f*k),int(y-lineH*0.78f),int(tw+24.f*k),int(lineH));
+    p.setBrush(Brush(Color(0,0,0,0.8f*a)));
     p.drawText(int(W*0.5f-tw*0.5f)+1,int(y)+1,m.text);
     p.setBrush(Brush(messageColor(m.tone,a)));
     p.drawText(int(W*0.5f-tw*0.5f),int(y),m.text);
@@ -12685,6 +12692,7 @@ void Viewer::paintDialog(Painter& p) {
     wp = std::clamp(longest+60.f+62.f+(arrows ? 40.f : 0.f)+12.f,360.f,980.f);
   }
   vx0 = 22; vy0 = 534; sx0 = (W-wp*S)*0.5f; sy0 = H-213.f*S-H*0.015f;
+  dialogChoicesTop = sy0;     // (Fix 1101) the messages of the game go above it
   {
     const float e = std::floor(std::min(120.f,wp*0.5f));
     sprite(p,HudSprite{"g3_hud_backgrounds_17.dds",1.f,1.f,e,213.f},X(22),Y(534),e*S,213*S);

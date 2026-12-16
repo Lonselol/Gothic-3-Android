@@ -835,6 +835,7 @@ class Viewer final : public Tempest::Window {
     uint64_t                 toastUntil = 0;
     struct GameMessage { std::string text; int tone; uint64_t at; };   // tone: 0 gold, 1 green, 2 red, 3 orange
     std::vector<GameMessage> gameMessages;
+    float                    dialogChoicesTop = 0;   // (Fix 1101) the top of the window of the talk on screen (px)
     void                     printGameMessage(const std::string& line, int tone);
     void                     takeFocused();
     void                     takeItem(const World::Focus& what);

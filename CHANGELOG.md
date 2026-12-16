@@ -13,6 +13,17 @@
 
 ## Historia
 
+- Fix 1101: Komunikaty gry w rozmowie (np. „Za mało punktów nauki!”) stoją nad oknem wyborów, większe i na ciemnym pasku.
+  Dotąd były na wysokości strony PC (524 z 768), a okno rozmowy portu jest wyższe: napis leżał na pierwszym wyborze i
+  przepływał przez kolejne, jakby dotyczył innej kwestii niż wybrana.
+- Fix 1100: Nauka czarów u nauczyciela i przy posągach. `TeachSkill` kwestii wskazuje szablon czaru GUID-em, którego
+  port nie znał (z szablonu zapamiętywał tylko GUID-y z pierwszych 400 bajtów; szablon czaru ma przed swoim GUID-em
+  więcej niż szablon perku) – czar „nie istniał”, cena wychodziła 999999 PN (wartość gry dla „nie ma czego uczyć”),
+  więc zawsze „Za mało punktów nauki”, a w nawiasie ceny nie było PN. Teraz nieznany GUID jest szukany wśród GUID-ów
+  wszystkich szablonów: szablon umiejętności / czaru albo przedmiot `It_Spell_<nazwa>` / `It_Perk_<nazwa>` daje
+  umiejętność tej nazwy. Dotyczy wszystkich czarów (kula ognia, uleczenia i inne). Log: `skills: GUID … -> skill
+  Spell_Fireball (…) : the skill Spell_Fireball (Fix 1100)`.
+
 - Fix 1099: Okno handlu (po Fix 1097) bez grafik okien handlu z gry: te mają wbudowane pola układu z PC (zielone pasy
   tytułu i ofert, ramki widoku przedmiotu), które rozciągnięte leżały pod siatkami i ofertami. Teraz trzy zwykłe panele
   (ciemny kamień i złota ramka motywu). Kratki stoją ciasno (kwadratowe miejsca, tyle rzędów, ile się zmieści) zamiast
