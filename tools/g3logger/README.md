@@ -34,6 +34,19 @@ Jeżeli brakuje `Script_Game_orig.dll`, w logu jest linia `ERROR`, a gra nie ma 
 logu widać, ile funkcji silnika i wywołań udało się podpiąć (`engine functions`, `engine calls watched`,
 `scripts watched`).
 
+## Co rysuje silnik (porównanie wydajności z portem)
+
+Co `RenderStatsEverySeconds` s (domyślnie 5) linia:
+
+```
+  65.000 render: 118.3 frames/s (engine GetFPS 118.0), per frame: draw calls 640 (max 702), visual triangles 410k (max 480k), visual vertices 300k - eCDX9Device counters
+```
+
+Liczniki `eCDX9Device::ms_u32NumDrawCalls` / `ms_u32DrawnVisualIndices` / `ms_u32DrawnVisualVertices` (`Engine.dll`), zerowane przez
+`SwapScreen` na końcu każdej klatki; osobny wątek loggera zagląda do nich co 1 ms i bierze wartość tuż przed wyzerowaniem
+(pełna klatka, bez rzeczy narysowanych w jej ostatniej milisekundzie). Odpowiedniki w logu portu: `world_calls` i
+`world_tris` w linii `profile: draw_binds`.
+
 ## Format logu
 
 ```

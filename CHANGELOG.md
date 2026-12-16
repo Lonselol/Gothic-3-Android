@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1070: Logger PC (`tools/g3logger`): co 5 s linia `render: … frames/s, draw calls …, visual triangles …k` – ile wywołań
+  rysowania i trójkątów na klatkę rysuje oryginalny silnik (eksportowane liczniki `eCDX9Device`, zerowane w `SwapScreen`
+  0x1009d220; FPS z `eCApplication::GetFPS` 0x10015650). Do porównania z `world_calls` / `world_tris` portu w tych samych
+  miejscach (Reddock, teren). Ustawienie `RenderStatsEverySeconds` w `g3logger.ini`.
 - Fix 1069: Reszta wczytywania świata w tle `[nasze]`. (1) Wątek, który czyta plik komórki, czyta też (i rozpakowuje z archiwum)
   pliki jej nowych siatek: siatkę od razu rozbiera, a jej materiały i obrazki zostawia jako bajty; siatki, materiały i obrazki
   już wczytane pomija. `World::mesh` i `texture` biorą te gotowe dane (`readAhead`), na wątku głównym zostaje budowa buforów

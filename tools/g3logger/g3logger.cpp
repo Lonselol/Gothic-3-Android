@@ -56,6 +56,8 @@ struct Settings {
   char importExclude[512] = "SetState,SetTask,SetCurrentTarget,SetRoutine,StartGoto,StartSaySVM";
   int  statsEvery    = 60;       // s: how many times each script and engine function was called (0: never)
   int  infoCommands  = 1;        // the commands of the scripts of the talks (PSInfoScriptCommand: command, IDs)
+  // what the engine draws (to compare with the port): the counters of eCDX9Device, per frame, every renderEvery s
+  int  renderEvery   = 5;        // s (0: off)
   };
 
 Settings    S;
@@ -690,11 +692,61 @@ void loadSettings() {
   S.imports      = int(GetPrivateProfileIntA(sec,"ImportCalls",S.imports,ini.c_str()));
   S.statsEvery   = int(GetPrivateProfileIntA(sec,"StatsEverySeconds",S.statsEvery,ini.c_str()));
   S.infoCommands = int(GetPrivateProfileIntA(sec,"InfoCommands",S.infoCommands,ini.c_str()));
+  S.renderEvery  = int(GetPrivateProfileIntA(sec,"RenderStatsEverySeconds",S.renderEvery,ini.c_str()));
   char buf[1024];
   GetPrivateProfileStringA(sec,"ImportInclude","\x01",buf,sizeof(buf),ini.c_str());
   if(buf[0]!=1 && buf[0]) std::snprintf(S.importInclude,sizeof(S.importInclude),"%s",buf);
   GetPrivateProfileStringA(sec,"ImportExclude","\x01",buf,sizeof(buf),ini.c_str());
   if(buf[0]!=1 && buf[0]) std::snprintf(S.importExclude,sizeof(S.importExclude),"%s",buf);
+  }
+
+// ---------------------------------------------------------------------------------------------------------------
+// what the engine draws: eCDX9Device counts its draw calls and the indices / vertices of the visuals it draws
+// (ms_u32NumDrawCalls, ms_u32DrawnVisualIndices, ms_u32DrawnVisualVertices, Engine.dll exports) and SwapScreen
+// (0x1009d220) sets them to 0 at the end of each frame. A thread of its own looks at them every millisecond: the
+// last value before they drop is the count of a whole frame (missing at most what was drawn in the last ms).
+// eCApplication::GetFPS (0x10015650) reads ms_pApplication+0x5ac.
+
+struct RenderCounters {
+  volatile const uint32_t* calls = nullptr;
+  volatile const uint32_t* indices = nullptr;
+  volatile const uint32_t* vertices = nullptr;
+  void** app = nullptr;
+  };
+RenderCounters RC;
+
+DWORD WINAPI renderStatsThread(LPVOID) {
+  typedef UINT (WINAPI *FnPeriod)(UINT);
+  HMODULE winmm = LoadLibraryA("winmm.dll");
+  FnPeriod begin = winmm ? reinterpret_cast<FnPeriod>(GetProcAddress(winmm,"timeBeginPeriod")) : nullptr;
+  if(begin) begin(1);
+  uint32_t lastCalls = 0, lastIdx = 0, lastVtx = 0;
+  uint64_t sumCalls = 0, sumTris = 0, sumVtx = 0;
+  uint32_t maxCalls = 0, maxTris = 0, frames = 0;
+  DWORD windowStart = GetTickCount();
+  for(;;) {
+    Sleep(1);
+    const uint32_t c = *RC.calls, i = *RC.indices, v = RC.vertices ? *RC.vertices : 0;
+    if(c<lastCalls || i<lastIdx) {       // set to 0 by SwapScreen: the values before were one frame
+      ++frames;
+      sumCalls += lastCalls; sumTris += lastIdx/3; sumVtx += lastVtx;
+      maxCalls = std::max(maxCalls,lastCalls); maxTris = std::max(maxTris,lastIdx/3);
+      }
+    lastCalls = c; lastIdx = i; lastVtx = v;
+    const DWORD now = GetTickCount();
+    if(now-windowStart>=DWORD(S.renderEvery*1000)) {
+      float fps = 0;
+      if(RC.app && *RC.app) fps = *reinterpret_cast<const float*>(static_cast<const uint8_t*>(*RC.app)+0x5ac);
+      if(frames>0)
+        logf("render: %.1f frames/s (engine GetFPS %.1f), per frame: draw calls %u (max %u), visual triangles %uk (max %uk), "
+             "visual vertices %uk - eCDX9Device counters",
+             frames*1000.0/double(now-windowStart),double(fps),unsigned(sumCalls/frames),unsigned(maxCalls),
+             unsigned(sumTris/frames/1000),unsigned(maxTris/1000),unsigned(sumVtx/frames/1000));
+      sumCalls = sumTris = sumVtx = 0; maxCalls = maxTris = frames = 0;
+      windowStart = now;
+      }
+    }
+  return 0;
   }
 
 typedef void* (__stdcall *FnScriptInit)();
@@ -736,6 +788,16 @@ extern "C" void* __stdcall ScriptInit() {
   psEntity   = reinterpret_cast<FnPsEntity>(proc("Engine.dll","?GetEntity@eCEntityPropertySet@@UAEPAVeCEntity@@XZ"));
   getPlayer  = reinterpret_cast<FnGetPlayer>(proc("Script.dll","?GetPlayer@Entity@@SG?AV1@XZ"));
   entityDtor = reinterpret_cast<FnEntityDtor>(proc("Script.dll","??1Entity@@QAE@XZ"));
+  if(S.renderEvery>0) {
+    RC.calls    = static_cast<volatile const uint32_t*>(proc("Engine.dll","?ms_u32NumDrawCalls@eCDX9Device@@1KA"));
+    RC.indices  = static_cast<volatile const uint32_t*>(proc("Engine.dll","?ms_u32DrawnVisualIndices@eCDX9Device@@1KA"));
+    RC.vertices = static_cast<volatile const uint32_t*>(proc("Engine.dll","?ms_u32DrawnVisualVertices@eCDX9Device@@1KA"));
+    RC.app      = static_cast<void**>(proc("Engine.dll","?ms_pApplication@eCApplication@@1PAV1@A"));
+    logf("render counters: draw calls %d, indices %d, vertices %d, application %d (every %d s)",
+         RC.calls!=nullptr,RC.indices!=nullptr,RC.vertices!=nullptr,RC.app!=nullptr,S.renderEvery);
+    if(RC.calls && RC.indices)
+      CreateThread(nullptr,0,renderStatsThread,nullptr,0,nullptr);
+    }
   logf("engine functions: GetSelfEntity %d, GetName %d, GetWorldPosition %d, PropertySet::GetEntity %d, GetPlayer %d",
        spuSelf!=nullptr,entName!=nullptr,entPos!=nullptr,psEntity!=nullptr,getPlayer!=nullptr);
 
