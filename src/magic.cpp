@@ -409,7 +409,7 @@ void World::heroRuneDraw(const std::string& item) {
   }
 
 void World::heroMagicLeave(const char* why, bool holster) {
-  if(!heroMagic) return;
+  if(!heroMagic && !heroRuneShown) return;   // (Fix 1107) also the rune still shown in the hand with the state left
   heroMagic = false;
   bool played = false;
   if(holster && heroAnim && heroRuneShown) {

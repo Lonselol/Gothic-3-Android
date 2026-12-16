@@ -2296,9 +2296,11 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         // drawn again in the water is ours - the game's key handler in PS_Swim_Loop not read)
         if(world->onLog) world->onLog("weapon: not while swimming (PS_Swim)");
         }
-      else if(walk && world!=nullptr && world->heroMagicActive()) {
-        // PS_Magic: the key of the weapon puts the rune away (HoldRight_End), PS_Normal (GUESSED key: the handler was not read)
-        world->heroMagicLeave("the weapon key",true);
+      else if(walk && world!=nullptr && (world->heroRuneInHand() || !magicSel.empty())) {
+        // PS_Magic: the key of the weapon puts the rune away (HoldRight_End), PS_Normal (GUESSED key: the handler was not read).
+        // (Fix 1107) the chosen spell too (before it stayed chosen: the blow button drew it into the hand again), and in
+        // the middle of a cast once the cast is over (before: nothing, or the weapon drawn)
+        runePutAway("the weapon key");
         }
       else if(walk && world!=nullptr) {
         const bool armed = world->heroArmed();
@@ -3262,8 +3264,7 @@ void Viewer::menuAction(int a) {
       if(invSel>=0 && size_t(invSel)<inventory.size() && world!=nullptr) {
         const auto& e = inventory[size_t(invSel)];
         if(magicSel==e.tmpl.name) {
-          magicSel.clear();
-          if(world->heroMagicActive() && !world->heroCasting()) world->heroMagicLeave("the rune put away",true);
+          runePutAway("the rune put away (inventory)");
           }
         else if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,nullptr)) {
           toast = "Nie znasz tego zaklęcia"; toastUntil = Application::tickCount()+1500;
@@ -6448,6 +6449,23 @@ bool Viewer::attackCasts() const {
   return false;
   }
 
+// Fix 1107: the rune / the learned spell out of the hand: no longer chosen (the blow button does not cast it), PS_Magic
+// left with HoldRight_End; during a cast once it is over (runePutAwayPending, checked every frame)
+void Viewer::runePutAway(const char* why) {
+  magicSel.clear();
+  if(world==nullptr) return;
+  if(world->heroCasting()) {
+    runePutAwayPending = true;
+    if(world->onLog) world->onLog(std::string("magic: put away (") + why + ") after the cast (Fix 1107)");
+    return;
+    }
+  runePutAwayPending = false;
+  if(world->heroRuneInHand()) {
+    world->heroMagicLeave(why,true);
+    }
+  if(world->onLog) world->onLog(std::string("magic: put away (") + why + ", Fix 1107)");
+  }
+
 void Viewer::castSelected() {
   if(magicSel.empty()) return;
   for(size_t k=0; k<inventory.size(); ++k)
@@ -6501,8 +6519,7 @@ void Viewer::useQuick(int i) {
       if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,&spell)) { log("- nothing, the spell " + spell + " not learned"); return; }
       // (Fix 973, [ours]) chosen here, cast with the magic button: the same slot again puts it away
       if(magicSel==name) {
-        magicSel.clear();
-        if(world->heroMagicActive() && !world->heroCasting()) world->heroMagicLeave("the rune put away",true);
+        runePutAway("the rune put away (the same quick slot)");
         log("-> put away (the magic button hidden)");
         }
       else {
@@ -10737,6 +10754,7 @@ void Viewer::fightTick(float dt) {
     rt.camPos = camPos; rt.camDir = forward(); rt.camYaw = yaw;
     rt.perk2 = heroFightIn.crossbow2; rt.perk3 = heroFightIn.crossbow3;
     world->magicUpdate(dt,heroPos,heroYaw);      // the hero's cast (src/magic.cpp), before the projectiles fly
+    if(runePutAwayPending && !world->heroCasting()) runePutAway("after the cast");   // Fix 1107
     // the timers MagicSpeedUp / MagicKeepStamina set: OnTick (0x100b0ef0) of the hero, once a second (gCNPCAdmin::TickNPCs
     // 0x10142ab0: 1.0 x 1000 ms), runs 0x100b0dc0: while UsedByPlayer is set SecondsTransformRemain falls by DAT_101074d8
     // (to 0, then UsedByPlayer false); while GuardStatus is 0 LastDistToGuardPoint falls the same (then GuardStatus 3)
@@ -13416,7 +13434,11 @@ void Viewer::updateSounds(float dt) {
     }
   const bool worldOn = screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Inventory ||
                        screen==Screen::Loot || screen==Screen::Trade || screen==Screen::Smithing ||
-                       screen==Screen::Hint || (started && screen==Screen::Pause);
+                       screen==Screen::Hint ||
+                       // (Fix 1108) the menus opened from the game (the pause, loading / saving a game, the options): the music
+                       // of the world goes on there as in the pause (before: it faded out - silent in the menu of loading)
+                       (started && (screen==Screen::Pause || screen==Screen::Load || screen==Screen::Save ||
+                                    screen==Screen::Options || screen==Screen::About));
   // the music of the place: looked at now and then (a town, else the land)
   if(!musicSeq && world!=nullptr && worldOn && (musicPlaceT -= dt)<=0) {
     musicPlaceT = 3.f;
@@ -13523,8 +13545,10 @@ void Viewer::updateMusic() {
   // the piece of the title: in the main menu and the menus around it before a game is played; in the game (the bag,
   // a loot, a talk, the pause) the music of the world goes on
   const bool inGame = started && screen!=Screen::Main;
-  const bool want = settings.music && !inGame && screen!=Screen::Game && screen!=Screen::Dialog &&
-                    screen!=Screen::Video && screen!=Screen::Loading && world!=nullptr;
+  // (Fix 1108) and on the loading screen (before: silent there) - the title piece goes on while a game loads, also one
+  // loaded from the game [zgad: what the game plays while loading was not read]
+  const bool want = settings.music && world!=nullptr &&
+                    (screen==Screen::Loading || (!inGame && screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video));
   if(want && !musicTried) {
     musicTried = true;
     try {

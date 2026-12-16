@@ -13,6 +13,13 @@
 
 ## Historia
 
+- Fix 1108: Muzyka tytułowa gra też na ekranie wczytywania (wcześniej był tam wyłączony), także przy wczytaniu z gry;
+  po wejściu do świata milknie jak dotąd. W menu otwartych z gry (wczytaj, zapisz, opcje, o grze) muzyka świata gra dalej
+  jak w pauzie – wcześniej cichła [zgad: czego gra używa przy wczytywaniu i w menu z gry, nieodczytane].
+- Fix 1107: Chowanie runy / nauczonego czaru: przycisk broni (i ten sam slot paska, i „Schowaj” w ekwipunku) chowa czar
+  i odznacza go – wcześniej czar zostawał wybrany, więc przycisk ciosu wyjmował go znowu, a gdy stan `PS_Magic` był już
+  opuszczony, przycisk broni wyjmował miecz. W trakcie rzucania czar chowa się po jego końcu. `heroMagicLeave` chowa
+  też czar widoczny w ręce po wyjściu ze stanu. Log: `magic: put away (…, Fix 1107)`.
 - Fix 1106: Skrzynie losują łup jak w `Game.dll` (`gCTreasureSet_PS::GeneratePlunderInventory` 0x101b4d90), według
   `TreasureDistribution` zestawu. Plunder: MinTransferStacks..MaxTransferStacks losowań stosu (ten sam może wypaść
   znowu), ilość n/2..n. Unique (ciężkie skrzynie `…_Chest_Unique_Weapon`): najtańszy (`GoldValue`) jeszcze niewydany
