@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 1117: `tools/skan.py` i `tools/probki.py` czytają też archiwa modów (`.mod`, `.m00`…) po archiwach gry, jak port
+  (Fix 1116). Raport ma nową sekcję „1b. mods”: co każde archiwum moda zastąpiło z plików gry i co dodało (liczby według
+  rozszerzeń i same nazwy nowych plików).
 - Fix 1116: Archiwa modów (`.mod` i ich łatki `.m00`…, np. Quest Pack, Content Pack) są czytane z folderu `Data`, po
   wszystkich archiwach gry (`.pak` → `.p00…` → `.mod` → `.m00…`), dowolnej nazwy: plik moda zastępuje plik gry o tej
   samej nazwie albo dochodzi jako nowy. Log: `mod archive <nazwa>: N files, M replacing the game's, K new (Fix 1116)`

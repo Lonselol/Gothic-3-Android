@@ -160,10 +160,14 @@ def main():
     out = out or (STORAGE + "/Download/skan.txt" if os.path.isdir(STORAGE + "/Download") else "skan.txt")
     t0 = time.time()
 
-    archives = [] if loose else sorted(f for f in os.listdir(data_dir) if re.search(r"\.(pak|p\d\d)$", f, re.I))
-    archives.sort(key=lambda f: (f.rsplit(".", 1)[0].lower(), not f.lower().endswith(".pak"), f.lower()))
+    # the game's archives (.pak, then its patches .p00...), then the mods' (.mod, then .m00...: Quest Pack, Content Pack),
+    # in the order of the port (Fix 1116): a later archive replaces a file of an earlier one
+    archives = [] if loose else sorted(f for f in os.listdir(data_dir) if re.search(r"\.(pak|p\d\d|mod|m\d\d)$", f, re.I))
+    is_mod = lambda f: bool(re.search(r"\.(mod|m\d\d)$", f, re.I))
+    archives.sort(key=lambda f: (is_mod(f), f.rsplit(".", 1)[0].lower(), not f.lower().endswith((".pak", ".mod")), f.lower()))
     files = {}                                       # name -> (archive, data, entry): a later archive replaces
     inventory = collections.OrderedDict()
+    mods = collections.OrderedDict()                 # mod archive -> [replaced Counter by ext, new Counter by ext, new names]
     for a in archives:
         try:
             data, entries = g3pak.open_pak(os.path.join(data_dir, a))
@@ -173,7 +177,16 @@ def main():
         exts = collections.Counter(os.path.splitext(e["name"])[1].lower() or "(none)" for e in entries)
         inventory[a] = (len(entries), exts)
         for e in entries:
-            files[e["name"].replace("\\", "/").lower()] = (a, data, e)
+            key = e["name"].replace("\\", "/").lower()
+            if is_mod(a):
+                m = mods.setdefault(a, [collections.Counter(), collections.Counter(), []])
+                x = os.path.splitext(key)[1] or "(none)"
+                if key in files:
+                    m[0][x] += 1
+                else:
+                    m[1][x] += 1
+                    m[2].append(os.path.basename(key))
+            files[key] = (a, data, e)
     if loose:
         for root, _dirs, names in os.walk(loose):
             for nm in names:
@@ -263,6 +276,17 @@ def main():
                 w(f"{a}: {v}\n")
             else:
                 w(f"{a}: {v[0]} files: " + ", ".join(f"{x} {c}" for x, c in v[1].most_common()) + "\n")
+        # the mods: what each replaced of the game's and what it brought new (names only)
+        if mods:
+            w("\n== 1b. mods (.mod / .m00...): replaced files and new files by extension\n")
+            for a, (rep, new, names) in mods.items():
+                w(f"{a}: replaced " + (", ".join(f"{x} {c}" for x, c in rep.most_common()) or "none") +
+                  "; new " + (", ".join(f"{x} {c}" for x, c in new.most_common()) or "none") + "\n")
+                for x in sorted(set(os.path.splitext(nm)[1] for nm in names)):
+                    sel = sorted(nm for nm in names if os.path.splitext(nm)[1] == x)
+                    w(f"  new {x or '(none)'} ({len(sel)}): " + " ".join(sel[:60]) + (" ..." if len(sel) > 60 else "") + "\n")
+        else:
+            w("\n== 1b. mods: no .mod archives in the Data folder\n")
         w("\n== 2. classes by kind of file (objects; property: types, count, values)\n")
         enums = collections.defaultdict(collections.Counter)
         for ext in sorted(classes):

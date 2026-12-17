@@ -56,9 +56,11 @@ def main():
         sys.exit(__doc__)
     name, patterns = args[0], [re.compile(p, re.I) for p in args[1:]]
     data_dir = find_data(data_dir)
-    archives = sorted(f for f in os.listdir(data_dir) if re.search(r"\.(pak|p\d\d)$", f, re.I))
-    # .pak first, then the patches .p00, .p01...: a later archive replaces a file of an earlier one
-    archives.sort(key=lambda f: (os.path.splitext(f)[0].lower(), not f.lower().endswith(".pak"), f.lower()))
+    archives = sorted(f for f in os.listdir(data_dir) if re.search(r"\.(pak|p\d\d|mod|m\d\d)$", f, re.I))
+    # .pak first, then the patches .p00, .p01..., then the mods .mod, .m00... (Fix 1116): a later archive replaces a file of
+    # an earlier one
+    is_mod = lambda f: bool(re.search(r"\.(mod|m\d\d)$", f, re.I))
+    archives.sort(key=lambda f: (is_mod(f), os.path.splitext(f)[0].lower(), not f.lower().endswith((".pak", ".mod")), f.lower()))
     found = {}
     for a in archives:
         try:
