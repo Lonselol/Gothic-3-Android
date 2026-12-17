@@ -1,56 +1,68 @@
 # Gothic-3-Android
 
 Otwarta, pisana od zera reimplementacja silnika Genome pozwalająca uruchomić
-**Gothic 3** na Androidzie (Vulkan, sterowanie dotykowe). Gra jest już grywalna w dużej części: cały świat,
-postacie, rozmowy, zadania i walka mieczem; logika oryginału jest odtwarzana z odczytanych wzorów.
+**Gothic 3** na Androidzie (Vulkan, sterowanie dotykowe). Gra jest grywalna od początku: cały świat, postacie
+z planem dnia, rozmowy z dubbingiem, zadania, walka wręcz i na odległość, magia, handel, nauka i zapis gry. Logika
+oryginału jest odtwarzana z odczytanych wzorów `Script_Game.dll` / `Game.dll` / `Engine.dll`, część skryptów biegnie
+w interpreterze kodu x86 z oryginalnej biblioteki.
 
 > Wymagana własna kopia Gothic 3. Repozytorium nie zawiera żadnych danych gry – zobacz [NOTICE.md](NOTICE.md).
 
 ## Stan prac
 
-*Stan na 6 grudnia 2026, po Fix 293 (szczegóły w [CHANGELOG.md](CHANGELOG.md)).*
+*Stan na 17 grudnia 2026, po Fix 1127 (szczegóły w [CHANGELOG.md](CHANGELOG.md), braki i wartości zgadywane
+w [DoIT.md](DoIT.md)).*
 
 ### Formaty danych gry
 
 | Element | Format | Stan |
 |---|---|---|
-| Archiwa | `.pak` (G3V0) | ✅ odczyt i rozpakowywanie |
-| Teksty / dialogi | `stringtable.ini` (UTF-16) | ✅ |
-| Szablony obiektów | `.tple` (GENOMFLE) | ✅ większość; ⏳ wariant `GENOMETP` (115 plików) nieczytany |
-| Siatki statyczne | `.xcmsh` | ✅ geometria, UV, normalne; ⏳ kilka modeli z nietypowym nagłówkiem (szubienica, bariera magiczna, trybuna areny) |
-| Materiały | `.xshmat` | ✅ właściwości, tryb mieszania (`BlendMode`), próg wycinania (`MaskReference`); ⏳ połączenia węzłów |
-| Tekstury | `.ximg` (DXT1/DXT5) | ✅ |
-| Świat / sektory | `.node`, `.sec`, `.lrent` | ✅ obiekty, postacie, skrzynie, światła; ⏳ `.lrentdat` w wariancie `GENOMEDL` (9 plików) |
-| Postacie | `.xact` | ✅ szkielety, skórowanie, głowy, pancerze, sloty broni i tarczy |
-| Animacje | `.xmot` | ✅ ruchy postaci i przedmiotów (wieka skrzyń), ruch ust w rozmowach |
-| Logika gry | `Script_Game.dll` | ⏳ odtwarzana ze wzorów odczytanych z DLL ([docs/walka.md](docs/walka.md)) |
+| Archiwa | `.pak` (G3V0), łatki `.p00`…, mody `.mod` / `.m00`… (np. Quest Pack, Content Pack) | ✅ |
+| Teksty / dialogi | `stringtable.ini` (UTF-16), tabela Quest Packa | ✅ |
+| Szablony obiektów | `.tple` (GENOMFLE) | ✅ większość; ⏳ wariant `GENOMETP` |
+| Siatki statyczne | `.xcmsh` | ✅ geometria, UV, normalne, uproszczone modele na odległość |
+| Materiały | `.xshmat` | ✅ właściwości, mieszanie, wycinanie, mapy normalnych; ⏳ połączenia węzłów shaderów |
+| Tekstury | `.ximg`, DDS interfejsu (DXT1/3/5) | ✅ (na Adreno zostają w DXT) |
+| Drzewa | `.spt` (SpeedTree) | ✅ pnie, gałęzie, liście, poziomy szczegółów z pliku |
+| Świat / sektory | `.node`, `.sec`, `.lrent`, `.lrentdat` | ✅ obiekty, postacie, skrzynie, światła, warstwy fabularne |
+| Postacie | `.xact` | ✅ szkielety, skórowanie (na karcie graficznej), głowy z mimiką, warianty strojów |
+| Animacje | `.xmot` | ✅ ruchy postaci, przedmiotów i drzwi, ruch ust w rozmowach |
+| Filmy | `.bik` (Bink) | ✅ loga i intro (dekoder z OpenGothic) |
+| Logika gry | `Script_Game.dll` | ⏳ odtwarzana ze wzorów i interpretowana ([docs/walka.md](docs/walka.md)) |
 
 ### Rozgrywka
 
 | System | Stan |
 |---|---|
-| Świat | ✅ cały świat z doczytywaniem komórek, pora dnia, niebo, woda, ogień i światła nocą, przezroczyste i świecące materiały (pajęczyny, wodospady) |
-| Bohater | ✅ chód, bieg, sprint, skok, upadek, podnoszenie przedmiotów, jedzenie i picie, klękanie przy skrzyni |
-| Walka wręcz | ✅ miecz jednoręczny: dobywanie i chowanie, kombinacja trzech ciosów, parada, trafienia tylko przy zetknięciu ostrza z ciałem; ⏳ odczucie trafienia stroimy z nagrań z PC (Fix 280–293); ❌ broń dwuręczna bohatera, łuk, kusza, magia |
-| Tarcza | ⏳ zakładanie, na plecach i na ręce, wspólne dobycie z mieczem (Fix 281, 283); brak ochrony przy bloku |
-| SI postaci | ✅ plan dnia, rozmowy, walka (wybór ruchu jak w `Script_Game.dll`), bitwy o miasta, nieumarli; ⏳ stany `ZS_*` poza walką |
-| Rozmowy i zadania | ✅ dialogi gry z dubbingiem, warunki, dziennik, nauczyciele, początek historii |
-| Ekwipunek i handel | ✅ ekwipunek jak w oryginale, pancerze, biżuteria, pasek szybkiego wyboru, handel |
-| Skrzynie i zamki | ✅ zawartość, klucze, animacja wieka; ❌ minigra wytrycha |
-| Rozwój postaci | ✅ doświadczenie, poziomy, atrybuty, perki z nauki; ⏳ działanie części perków |
-| Zapis gry | ✅ 5 miejsc z miniaturami |
-| Jeszcze nie ma | drzwi, książki i listy, rzemiosło (przepisy), stada zwierząt, cząsteczki (krew, smuga za mieczem) |
+| Świat | ✅ cały świat z doczytywaniem w tle, pora dnia, pogoda, niebo, woda, ogień, światła, cienie, trawa, świat niskiej szczegółowości do 1 km |
+| Bohater | ✅ chód, bieg, sprint, skok, upadek z wysokości, brodzenie i pływanie, skradanie, siadanie, spanie, jedzenie i picie |
+| Walka wręcz | ✅ broń jedno- i dwuręczna, kombinacje, silny cios, parada, tarcza, powalenie, dobijanie, ogłuszenie; ⏳ część wartości stroiona z nagrań PC |
+| Łuk i kusza | ✅ bohater i NPC, amunicja; ⏳ szczegóły przeładowania i balansu |
+| Magia | ✅ runy, zwoje, księga zaklęć, nauka czarów, pociski, czary obszarowe, przywołania, PowerCast, parada kosturem; ⏳ części efektów (np. telekineza na mechanizmy) |
+| SI postaci | ✅ plan dnia, percepcja, straże, przestępstwa i strefy, bitwy o miasta, drużyna i towarzysze, arena; ⏳ niektóre stany `ZS_*` |
+| Rozmowy i zadania | ✅ dialogi z dubbingiem (lektor syntezatora dla kwestii bez nagrań), warunki, dziennik, nauczyciele, historia |
+| Ekwipunek i handel | ✅ ekwipunek jak w oryginale, pancerze, biżuteria, pasek szybkiego wyboru, handel z wymianą jak na PC, kradzież kieszonkowa |
+| Skrzynie, drzwi, zamki | ✅ łup losowany jak w `Game.dll`, klucze, wytrychy, drzwi z animacją, przeszukiwanie ciał |
+| Rozwój postaci | ✅ doświadczenie, poziomy, atrybuty, perki, rzemiosło (kowadło, alchemia), odnawianie życia i many jak w skryptach |
+| Zapis gry | ✅ miejsca z miniaturami; ⏳ import zapisu z PC (pierwszy etap: bohater) |
+| Interfejs | ✅ HUD i menu z grafik gry, sterowanie dotykowe z edytorem układu, profile jakości z `ge3.ini` |
 
-## Aplikacja na Androida (przeglądarka świata, wersja 0.2)
+### Wydajność
 
-Wczytuje świat prosto z archiwów `.pak` gry i pozwala swobodnie latać kamerą. Start jest pod Geldern, komórki świata
-doładowują się wokół kamery w trakcie lotu, a dalej widać uproszczony świat.
+Na Snapdragonie 8 Elite (ekran 120 Hz) poza miastem do ok. 100+ fps, w dużych miastach mniej (dużo postaci).
+Świat jest rysowany instancyjnie z poziomami szczegółów drzew, trawy i modeli; animacja postaci liczona na karcie
+graficznej; postacie poza zasięgiem `Entity.ROI` usypiane jak w silniku. Plan dalszych kroków:
+[docs/plan_rysowania_swiata.md](docs/plan_rysowania_swiata.md).
 
-**Sterowanie:** lewa połowa ekranu – wirtualna gałka ruchu (dalej od środka = szybciej), prawa połowa – rozglądanie.
-Na PC to samo myszą oraz W/A/S/D, Q/E (dół/góra), Shift (szybciej).
+## Aplikacja na Androida
 
-**Dane gry:** skopiuj na telefon folder `Data` z Gothic 3 (wystarczą `Projects_compiled.*`, `_compiledMesh.*`,
-`_compiledMaterial.*`, `_compiledImage.*`, razem z plikami `.p00`, `.p01`…) w dowolne miejsce. Pierwszy ekran aplikacji
+Gra wczytuje dane prosto z archiwów `.pak` gry (i modów `.mod`), po filmach startowych pokazuje menu główne.
+
+**Sterowanie:** gałka ruchu po lewej, rozglądanie przesunięciem palca, przyciski akcji (atak, parada, skok, sprint,
+broń, ekwipunek, pasek szybkiego wyboru) – układ do zmiany w opcjach. Na PC mysz i klawiatura.
+
+**Dane gry:** skopiuj na telefon cały folder `Data` z Gothic 3 (z łatkami `.p00`, `.p01`… i ewentualnymi modami
+`.mod`; filmy z `Data/Video`) w dowolne miejsce. Pierwszy ekran aplikacji
 prosi o dostęp do plików i pozwala wskazać folder gry albo jego folder `Data` (foldery z danymi oznaczone ★).
 Wybór zapisuje się w `g3path.txt` w folderze aplikacji. Czerwony ekran = nie znaleziono danych;
 log jest w `<folder Gothic 3>/Gothic3Android/Gothic3-log.txt` (obok `Data`, tam też zapisy gry w `saves/`); gdy tego folderu nie da się zapisać – w `Download/Gothic3-log.txt`.
@@ -85,11 +97,11 @@ python tools/g3world.py --meshes meshout --materials mat --images img --out geld
 
 ## Plan
 
-1. ✅ Loader świata i podgląd mapy.
-2. ✅ Aplikacja na Androida: renderer Vulkan, sterowanie dotykowe.
-3. ✅ Postacie i animacje.
-4. ⏳ Rozgrywka: walka (strojenie trafień, tarcza, inne bronie), SI, interakcje (drzwi, książki, rzemiosło, wytrych).
-5. Dekompilacja `Script_Game.dll` / `Game.dll` (angr) dla brakujących systemów.
+1. ✅ Loader świata, renderer Vulkan, sterowanie dotykowe.
+2. ✅ Postacie, animacje, rozmowy, zadania.
+3. ✅ Walka (wręcz, łuk, kusza), magia, handel, rzemiosło, drzwi i zamki.
+4. ⏳ Dopracowanie: brakujące stany SI i efekty czarów, wartości zgadywane zastępowane odczytanymi z DLL ([DoIT.md](DoIT.md)).
+5. ⏳ Wydajność w miastach, import zapisu z PC (dalsze etapy).
 
 ## Licencja
 

@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1128: `README.md` zaktualizowany do faktycznego stanu portu (17.12.2026, po Fix 1127): formaty, systemy rozgrywki (walka, łuk i kusza, magia, handel, rzemiosło, drzwi), wydajność, plan i opis aplikacji.
 - Fix 1127: ekran wczytywania – obrazek w okienku bez czarnych pasów u góry i u dołu. Slajdy (i obrazki z arkuszy Quest Packa) to szerokie obrazy z czarnymi pasami; port znajduje wiersze z obrazem (pas = wiersz czarny w poprzek) i rozciąga sam obraz na okienko, przycinając boki do jego kształtu. Log: `gui slide …: the picture in rows A..B of N`. [nasze]
 - Fix 1126: Arkusze miniatur wśród slajdów (np. `g3_hud_slides_40/42.dds`, po 6 obrazków w siatce 3 × 3 w górnych
   1024 × 768) nie są już pomijane: ekran wczytywania pokazuje jeden losowy obrazek arkusza na całe okno (kratki inne niż
