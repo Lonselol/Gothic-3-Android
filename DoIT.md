@@ -572,7 +572,6 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[brak]** Przedmioty w rękach bohatera (miecz i młot, chochla, mikstura) nie są rysowane; od Fix 1158 rysowane
     są mięso i kij przy ognisku oraz łopata przy skarbie pirata (`HoldStacks`).
   - **[brak]** Kamera 5 i AIMode 6 interakcji.
-  - **[brak]** Ponowne skradanie po `PS_Interact_End`.
   - **[brak]** Bohater nie zamyka drzwi (tak samo w DLL: otwartych nie używa).
   - **Drzwi a NPC (Fix 1161):** w DLL żaden skrypt NPC nie otwiera drzwi (`PSDoor::Open` wołają tylko `PS_Interact_Door`
     bohatera, `OpenDoor` z rozmów i telekineza). Nawigacja omija ścieżkę pod zamkniętymi drzwiami (`OpenStatus`), a
@@ -633,7 +632,6 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[brak]** Strony umiejętności/zaklęć tylko pokazują – nauka nadal u nauczyciela; zaklęć nie da się stąd rzucić
   ani położyć na pasek.
-- **[brak]** Limity atrybutów (`Cap=` w `skilladmin.txt`) przy nauce nie sprawdzane.
 - **[częściowo] Interfejs gry:** natywne strony portu blokują sterowanie i walkę podczas ekwipunku, mapy, dziennika
   i handlu; kategoria kupca oraz pojedynczy/hurtowy handel są obsługiwane. HUD aktualizuje paski z atrybutów bohatera,
   pokazuje celownik przy celowaniu, nazwę fokusu i pasek życia przeciwnika w walce. Komunikaty `PrintGameMessage`
@@ -721,8 +719,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[brak]** Osobne okno mapy (`PlayerOpenMap`, strona 1): port otwiera Dokumenty; mapa jest widoczna na stronie
     zadań, ale jej osobny układ wymaga porównania ze zrzutem z PC.
   - **[częściowo]** `OnToggleQuickSlots` (0x1006ca70: tylko `GUI2::ToggleQuickSlots`): od Fix 1003 opcja „Pasek szybki: widoczny/ukryty” (Sterowanie, `quickbar=` w `settings.ini`) chowa pasek i jego dotyk; na PC jest to klawisz, na telefonie nie ma przycisku na ekranie (decyzja o układzie – do ustalenia).
-  - **[brak]** Klawisze mikstur 0x2d–0x2f: `potionQuickUse` jest tylko w konsoli (`OnPlayerPotionQuickUse 0..2`), bez
-    przycisku na ekranie.
+  - **[nasze]** Przyciski mikstur (Fix 1162) zamiast klawiszy 0x2d–0x2f: położenie obok torby, obrazek i liczba sztuk,
+    ukrywanie bez mikstury i opcja „Przyciski mikstur” – na PC są tylko klawisze.
   - **[brak]** `IsFrozen` bohatera w bramce okien (port nie ma zamrożenia bohatera), `PS_StopForMenu` bez czekania
     500 ms (ekran i tak zatrzymuje bohatera), kamera w trybie 5 i `AIMode` 6.
   - **[brak]** `PS_HUD_Equip` / `PS_HUD_UnEquip` (`LastWeaponConfig`, `_AI_EquipInventoryWeapons`), kostur w slocie 1

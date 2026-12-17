@@ -166,7 +166,8 @@ class Viewer final : public Tempest::Window {
 
     // touch controls (as in OpenGothic): a stick at the bottom left, buttons at the bottom right
     enum Button { BtnNone=-1, BtnJump=0, BtnRun=1, BtnMode=2, BtnTime=3, BtnPause=4, BtnAction=5, BtnSprint=6, BtnBag=7,
-                  BtnGear=8, BtnWeapon=9, BtnAttack=10, BtnParry=11, BtnFinish=12, BtnTarget=13, BtnMagic=14, BtnPierce=15, BtnCount=16 };   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
+                  BtnGear=8, BtnWeapon=9, BtnAttack=10, BtnParry=11, BtnFinish=12, BtnTarget=13, BtnMagic=14, BtnPierce=15,
+                  BtnPotionHealth=16, BtnPotionMana=17, BtnPotionStamina=18, BtnCount=19 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
     // where the player put a control (fractions of the screen, -1: the default place) and its size
     struct Place { float x = -1, y = -1, scale = 1; };
     // places of the stick and the quick bar: fixed numbers (saved in settings.ini), after room for more buttons
@@ -200,6 +201,7 @@ class Viewer final : public Tempest::Window {
     std::string              docWant;   // the item the documents page selects when it is drawn next
     // Fix 859: OnPlayerPotionQuickUse (0x10064b50): 0 It_Potion_Health, 1 It_Potion_Mana, 2 It_Potion_Stamina
     bool                     potionQuickUse(int kind);
+    int                      potionStack(int kind) const;   // Fix 1162: the bag's stack of that potion, -1 none
     void                     equipShield(const std::string& name);
     void                     dropHeroHandItems(const char* why);
     std::array<std::string,3> jewels;              // worn: the amulet, two rings (their ModAttrib while worn)
@@ -650,6 +652,7 @@ class Viewer final : public Tempest::Window {
       int ui      = 1;   // size of the controls: 0 small, 1 medium, 2 large, 3 very large
       int speed   = 1;   // fast-forward: 0 x1.5, 1 x2, 2 x2.5, 3 x3
       int test    = 0;   // test mode: the strongest sword and a paladin armour
+      int potionButtons = 1; // Fix 1162 (ours): the three potion buttons (OnPlayerPotionQuickUse 0..2) shown (1) or hidden (0)
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)

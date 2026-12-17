@@ -4538,7 +4538,9 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
   - `EnableCollisionWith(cel)`, `ChangeAction`;
   - `HoldInventoryItems -1 -1` (chyba że `FUN_10002dd0` == 2);
   - `MergeStacks`, `_AI_StandUp`, `ContinueRoutine`;
-  - przy ustawionym `DAT_10118b42` znów skradanie (0x4d).
+  - `DAT_10118b42` (stan klawisza skradania zapisany przez `OnPlayerSneak` 0x10063a00, zerowany w `OnInit` 0x100ad820):
+    ustawiony → `ContinueRoutine` i akcja 0x4d Sneak (`FUN_10007940`), znów skradanie; wyczyszczony → `FUN_10001e20(0)`
+    (skradanie wyłączone) i `ContinueRoutine`. Port: stan klawisza = przełącznik przycisku chodu (Fix 1163).
 
 ### Drzwi (Fix 832)
 

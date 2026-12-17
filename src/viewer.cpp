@@ -1932,6 +1932,10 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnFinish: return { W-r*4.4f, H-r*4.4f, r*1.1f };   // finish the focused unconscious NPC
     case BtnMagic:  return { W-r*7.1f, H-r*7.1f, r*1.1f };   // cast the rune chosen on the quick bar (Fix 973)
     case BtnPierce: return { W-r*7.1f, H-r*7.1f, r };        // (Fix 1032) the thrust: above the blow (the magic button's place)
+    // (Fix 1162, ours: the PC has only the keys 0x2d..0x2f) the potions of life, mana, stamina right of the bag
+    case BtnPotionHealth:  return { r*3.4f, r*4.2f, r*0.7f };
+    case BtnPotionMana:    return { r*5.0f, r*4.2f, r*0.7f };
+    case BtnPotionStamina: return { r*6.6f, r*4.2f, r*0.7f };
     }
   return {};
   }
@@ -1979,6 +1983,12 @@ bool Viewer::buttonShown(int b) const {
     return (walk && world!=nullptr && world->heroArmed() && !world->heroRangedDrawn() && !world->heroSitting()) || editLayout;
   if(b==BtnWeapon)
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
+  if(b>=BtnPotionHealth && b<=BtnPotionStamina) {
+    // (Fix 1162, ours) shown with the option on and a stack of that potion in the bag (FindStackIndex of 0x10064b50)
+    if(editLayout) return true;
+    if(!walk || !settings.potionButtons) return false;
+    return potionStack(b-BtnPotionHealth)>=0;
+    }
   if(b==BtnMagic) {
     return false;     // (Fix 1018) gone: the attack button casts (held: PowerCast)
     if(editLayout) return true;
@@ -2321,6 +2331,13 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         const bool armed = world->heroArmed();
         if(world->heroToggleWeapon())
           drawEffects(!armed);
+        }
+      } else if(t.button>=BtnPotionHealth && t.button<=BtnPotionStamina) {
+      // (Fix 1162) the touch stands for the keys 0x2d..0x2f (the session actions 0x8d..0x8f -> OnPlayerPotionQuickUse)
+      if(walk) {
+        const int kind = t.button-BtnPotionHealth;
+        if(world!=nullptr && world->onLog) world->onLog("potion button " + std::to_string(kind) + ": OnPlayerPotionQuickUse(" + std::to_string(kind) + ")");
+        potionQuickUse(kind);
         }
       } else if(t.button==BtnSprint) {
       sprintOn = !sprintOn;
@@ -2787,6 +2804,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
     if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
+    if(k=="potionbuttons") settings.potionButtons = std::clamp(v,0,1);
     if(k=="logmode") { settings.logMode = std::clamp(v,0,2); dbg::setLogMode(settings.logMode); }
     if(k=="videos")  settings.videos  = std::clamp(v,0,1);
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
@@ -2868,6 +2886,7 @@ void Viewer::saveSettings() const {
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
       << "quickbar=" << settings.quickBar << "\n"
+      << "potionbuttons=" << settings.potionButtons << "\n"
       << "logmode=" << settings.logMode << "\n"
       << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
@@ -3061,7 +3080,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3502,6 +3521,11 @@ void Viewer::menuAction(int a) {
     case ActBright:   settings.bright   = (settings.bright+1)%5;   saveSettings(); logGammaRamp(); break;
     case ActContrast: settings.contrast = (settings.contrast+1)%3; saveSettings(); logGammaRamp(); break;
     case ActEffects:  settings.effects  = (settings.effects+1)%3;  saveSettings(); logGammaRamp(); break;
+    case ActPotionButtons:
+      settings.potionButtons = 1-settings.potionButtons;
+      dbg::log(std::string("potion buttons: ") + (settings.potionButtons ? "shown" : "hidden") + " (option Przyciski mikstur, ours: the keys 0x2d..0x2f of OnPlayerPotionQuickUse 0x10064b50)");
+      saveSettings();
+      break;
     case ActQuickBar:
       settings.quickBar = 1-settings.quickBar;
       dbg::log(std::string("quick bar: ") + (settings.quickBar ? "shown" : "hidden") + " (option Pasek szybki = GUI2::ToggleQuickSlots of OnToggleQuickSlots 0x1006ca70)");
@@ -6627,6 +6651,15 @@ void Viewer::useQuick(int i) {
 // Fix 859: OnPlayerPotionQuickUse (Script_Game.dll 0x10064b50; the session keys 0x2d..0x2f queue the actions 0x8d..0x8f):
 // nothing while transformed or in Sneak / Parade; else the first stack of It_Potion_Health (0), It_Potion_Mana (1) or
 // It_Potion_Stamina (2) - FindStackIndex(template, -1, true) - goes to PS_QuickUse
+// the first stack of the bag of the potion of the key (FindStackIndex(template, -1, true) of 0x10064b50), -1 none
+int Viewer::potionStack(int kind) const {
+  static const char* names[3] = {"It_Potion_Health","It_Potion_Mana","It_Potion_Stamina"};
+  if(kind<0 || kind>2) return -1;
+  for(size_t k=0; k<inventory.size(); ++k)
+    if(inventory[k].tmpl.name==names[kind] && inventory[k].count>0) return int(k);
+  return -1;
+  }
+
 bool Viewer::potionQuickUse(int kind) {
   static const char* names[3] = {"It_Potion_Health","It_Potion_Mana","It_Potion_Stamina"};
   if(kind<0 || kind>2) return false;
@@ -6635,11 +6668,10 @@ bool Viewer::potionQuickUse(int kind) {
     };
   if(world!=nullptr && world->heroTransformed() && !world->heroGhost()) { log("nothing, IsTransformed"); return false; }
   if(sneakOn || (world!=nullptr && world->heroFightBlocking()))       { log("nothing in Sneak / Parade"); return false; }
-  for(size_t k=0; k<inventory.size(); ++k)
-    if(inventory[k].tmpl.name==names[kind]) {
-      log("-> PS_QuickUse");
-      return useItem(k);
-      }
+  if(const int k = potionStack(kind); k>=0) {
+    log("-> PS_QuickUse");
+    return useItem(size_t(k));
+    }
   log("none in the bag");
   return false;
   }
@@ -7146,6 +7178,37 @@ void Viewer::paintHud(Painter& p) {
       const float  a  = (b==BtnAction && !focus.valid) ? 0.4f : 0.95f;
       p.setBrush(Brush(*tex,Color(1,1,1,a),PaintDevice::Alpha,ClampMode::ClampToEdge));
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
+      }
+    }
+  // (Fix 1162) the potion buttons: the potion's picture (its model's thumbnail, as on the quick bar) and the count; in
+  // the layout editor without one a dot of the colour of its bar (life, mana, stamina)
+  for(int b=BtnPotionHealth; b<=BtnPotionStamina; ++b) {
+    if(!buttonShown(b))
+      continue;
+    const Float3 bp = buttonPos(b);
+    const float  s  = bp.z*1.3f;
+    const int    k  = potionStack(b-BtnPotionHealth);
+    bool drawn = false;
+    if(k>=0) {
+      const auto& e = inventory[size_t(k)];
+      HudSprite ip;
+      auto it = thumbs.find(e.tmpl.mesh);
+      if(itemPicture(e.tmpl,ip)) { sprite(p,ip,bp.x-s*0.5f,bp.y-s*0.5f,s,s); drawn = true; }
+      else if(it==thumbs.end()) thumbWanted.push_back(e.tmpl.mesh);
+      else {
+        p.setBrush(Brush(textureCast<const Texture2d&>(it->second),PaintDevice::Alpha,ClampMode::ClampToEdge));
+        p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,128.f,128.f);
+        drawn = true;
+        }
+      const std::string n = std::to_string(e.count);
+      p.setFont(fontSmall);
+      p.setBrush(Brush(goldC));
+      p.drawText(int(bp.x+bp.z*0.75f-textW(fontSmall,n)),int(bp.y+bp.z*0.95f),n);
+      }
+    if(!drawn) {
+      static const Color dot[3] = {Color(0.85f,0.15f,0.10f,0.9f),Color(0.20f,0.35f,0.90f,0.9f),Color(0.90f,0.75f,0.15f,0.9f)};
+      p.setBrush(Brush(dot[b-BtnPotionHealth]));
+      p.drawRect(int(bp.x-bp.z*0.3f),int(bp.y-bp.z*0.3f),int(bp.z*0.6f),int(bp.z*0.6f));
       }
     }
   if((walk && settings.quickBar) || editLayout) {
@@ -7868,12 +7931,17 @@ void Viewer::interactUpdate(float dt) {
 
 void Viewer::interactEnd(const std::string& why) {
   // PS_Interact_End (0x1006f880): EnableCollisionWith the thing, _AI_ChangeAction, _AI_HoldInventoryItems -1 -1,
-  // MergeStacks, _AI_StandUp, ContinueRoutine (sneaking again when he sneaked before - the port keeps his mode)
+  // MergeStacks, _AI_StandUp, then (Fix 1163) by DAT_10118b42 - the sneak key's PSCharacterControl::IsPressed as
+  // OnPlayerSneak (0x10063a00) last stored it: set -> ContinueRoutine and the action 0x4d Sneak queued (FUN_10007940),
+  // he sneaks again; clear -> FUN_10001e20(0) (the sneak flag off, AniState Stand) and ContinueRoutine. The port's
+  // "key pressed" is the toggle of the walk button (sneakOn)
   if(heroUse.type==0) return;
   if(world!=nullptr) {
     world->setHeroHeld(nullptr,nullptr);         // _AI_HoldInventoryItems -1 -1
     if(world->heroKneelKind()==8) world->endHeroKneel(8);
-    if(world->onLog) world->onLog("PS_Interact_End: " + heroUse.state + " (" + why + "), _AI_StandUp, ContinueRoutine");
+    if(world->onLog) world->onLog("PS_Interact_End: " + heroUse.state + " (" + why + "), _AI_StandUp, ContinueRoutine" +
+                                  (sneakOn ? std::string(", sneak key held (DAT_10118b42): action 0x4d Sneak again (gEAniState 3)")
+                                           : std::string(", sneak key not held: FUN_10001e20(0), AniState Stand")));
     }
   heroUse = HeroUse{};
   }
@@ -13598,6 +13666,7 @@ void Viewer::paintMenu(Painter& p) {
             }
             item(std::string("Przewijanie: ")+speeds[settings.speed],y,ActSpeed); y += dy;
             item(std::string("Pasek szybki: ")+(settings.quickBar ? "widoczny" : "ukryty"),y,ActQuickBar); y += dy;
+            item(std::string("Przyciski mikstur: ")+(settings.potionButtons ? "widoczne" : "ukryte"),y,ActPotionButtons); y += dy;
             break;
           case 5:
             item(std::string("Doba: ")+day[settings.day],y,ActDay); y += dy;
