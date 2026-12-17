@@ -13,6 +13,8 @@
 
 ## Historia
 
+- Fix 1122: Ślad lektora w logu: zmiana opcji (`tts: the reader of the talks … (<gdzie syntezator>)`) i, w trybie „linie bez
+  nagrań”, każda pominięta linia z nagraniem (`tts: not read, the line … has its recording`).
 - Fix 1121: Lektor nie czytał w aplikacji OpenGothic-Android (log: `tts: not read (the synthesizer not ready)`): tam
   `libgothic3.so` otwiera sam NativeActivity (`Gothic3GameActivity`), więc `JNI_OnLoad` portu nie był wołany i port nie
   znał klasy syntezatora. Teraz port sam znajduje maszynę Javy (`JNI_GetCreatedJavaVMs`) i klasę przez class loader

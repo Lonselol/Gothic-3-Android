@@ -3496,7 +3496,13 @@ void Viewer::menuAction(int a) {
       break;
     case ActLook:     settings.look    = (settings.look+1)%4;    saveSettings(); break;
     case ActMusic:    settings.music   = (settings.music+1)%2;   saveSettings(); break;
-    case ActTts:      settings.tts     = (settings.tts+1)%3; if(settings.tts==0) Tts::stop(); else Tts::start(); saveSettings(); break;
+    case ActTts:
+      settings.tts = (settings.tts+1)%3;
+      if(settings.tts==0) Tts::stop(); else Tts::start();
+      if(world!=nullptr && world->onLog)
+        world->onLog(std::string("tts: the reader of the talks ") + (settings.tts==0 ? "off" : settings.tts==1 ? "on for the lines without a recording" :
+                     "on for all the lines") + " (" + Tts::status() + ", Fix 1122)");
+      saveSettings(); break;
     case ActTtsSpeed: settings.ttsSpeed = (settings.ttsSpeed+1)%6; saveSettings(); break;
     case ActUi:       settings.ui      = (settings.ui+1)%4;      saveSettings(); break;
     case ActSpeed:    settings.speed   = (settings.speed+1)%4;   saveSettings(); break;
@@ -12247,6 +12253,9 @@ void Viewer::talkNext() {
       // (Fix 1120) the reader of the talks: a line without a recording (option 1) or every line (2, the recording silent) read by
       // the speech synthesizer of the phone; the line lasts as long as it is read (talkUpdate)
       talkTts = false;
+      // (Fix 1122) the mode 1 and a line with its recording: not read - said in the log, so a test shows which lines have none
+      if(settings.tts==1 && !talk.voice.isEmpty() && world->onLog)
+        world->onLog("tts: not read, the line " + l.text + " has its recording (mode 1: only the lines without one, Fix 1122)");
       if(settings.tts>0 && (settings.tts==2 || talk.voice.isEmpty())) {
         static const int spd[] = {70,85,100,115,130,150};
         const bool hero = lowerEq(l.entity1,"player");
