@@ -51,7 +51,7 @@ Użytkownik gra na telefonie (Adreno 840) i odsyła:
   liczbami, przyczyną), żeby po jednym teście było wiadomo, co zadziałało;
 - **zrzuty ekranu i nagrania** (także z PC przez Winlator do porównań). Duże nagrania nie przejdą przez Dysk
   Google (pobieranie jako tekst) – lepiej klatki z `ffmpeg` albo krótkie części wysłane w rozmowie;
-- **listy nazw plików gry** z `tools/probki.py` w Termux (uruchamiane w `~/Gothic-3-Android/tools`):
+- **listy nazw plików gry** z `tools/probki.py` w Termux (uruchamiane w `~/Gothic/g3/tools`):
 
   ```
   python probki.py NAZWA "REGEX" [REGEX...] --list
@@ -67,7 +67,7 @@ Użytkownik gra na telefonie (Adreno 840) i odsyła:
 Cel: w jednej turze przenieść cały system gry (kilka–kilkanaście poprawek w jednym commicie), a nie jedną rzecz na
 jeden test. Kolejność:
 
-1. **Raport danych gry – `tools/skan.py`** (Termux: `cd ~/Gothic-3-Android/tools && python skan.py`, wynik
+1. **Raport danych gry – `tools/skan.py`** (Termux: `cd ~/Gothic/g3/tools && python skan.py`, wynik
    `Download/skan.txt`; szybka próba `--only REGEX`, luźne pliki `--dir FOLDER`). Jeden przebieg po wszystkich
    archiwach: klasy `*_PS` z właściwościami, typami i wartościami (szablony, encje, materiały), wszystkie wartości
    wyliczeń, klasy encji według regionu, materiały według `BlendMode`/`MaskReference`, ruchy według aktora, nagłówki

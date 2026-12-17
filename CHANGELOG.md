@@ -13,6 +13,8 @@
 
 ## Historia
 
+- Fix 1118: W `CLAUDE.md` i `README.md` ścieżka narzędzi w Termux to `~/Gothic/g3/tools` (nowy katalog repozytorium na
+  telefonie, aktualizowany przez `cd ~/Gothic/g3 && git pull`).
 - Fix 1117: `tools/skan.py` i `tools/probki.py` czytają też archiwa modów (`.mod`, `.m00`…) po archiwach gry, jak port
   (Fix 1116). Raport ma nową sekcję „1b. mods”: co każde archiwum moda zastąpiło z plików gry i co dodało (liczby według
   rozszerzeń i same nazwy nowych plików).

@@ -100,7 +100,7 @@ Kod źródłowy: [MIT](LICENSE). Gothic 3 i jego dane należą do THQ Nordic –
 ```
 termux-setup-storage            # raz: dostęp do pamięci telefonu
 pkg install python
-cd ~/Gothic-3-Android/tools
+cd ~/Gothic/g3/tools
 python probki.py NAZWA "WZORZEC" ["WZORZEC" ...]
 ```
 
