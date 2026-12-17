@@ -59,6 +59,182 @@ void pickNormal(const std::vector<std::string>& images, MaterialInfo& ret) {
     }
   }
 
+// (Fix 1159) a property block of the material file (string table or inline serialization) and what the gloss needs
+struct MatBlock {
+  size_t      start = 0, end = 0;
+  std::string image;                 // ImageFilePath (eCColorSrcSampler)
+  bool        hasColor = false, hasAlpha = false;
+  float       color[3] = {1,1,1};
+  float       alpha = 1;
+  int         enableSpec = -1;       // EnableSpecular (the shader): -1 not in this block
+  std::string names;                 // its first property names (log)
+  };
+
+void notePropName(MatBlock& b, std::string_view n) {
+  if(std::count(b.names.begin(),b.names.end(),',')<3) { if(!b.names.empty()) b.names += ","; b.names += std::string(n); }
+  }
+
+void notePropValue(MatBlock& b, std::string_view name, const uint8_t* data, uint32_t size) {
+  notePropName(b,name);
+  if(name=="EnableSpecular" && size>=1)  b.enableSpec = data[0]!=0 ? 1 : 0;
+  else if(name=="Color" && size>=12)     { std::memcpy(b.color,data+(size>=16 && size!=12 ? size-12 : 0),12); b.hasColor = true; }
+  else if(name=="Alpha" && size==4)      { std::memcpy(&b.alpha,data,4); b.hasAlpha = true; }
+  }
+
+// (Fix 1159) the gloss of the shader: its proxies (eCShaderDefault::Read 0x10243ca0, eCShaderSkin::Read 0x10255ce0,
+// eCShaderLeaf::Read 0x10257c40) right after its property block - u16 version, then one proxy per colour source
+// (eCColorSrcProxy::Read 0x1025f220: u32 eEShaderColorSrcComponent, the bCGuid of the source). How many bytes a bCGuid
+// takes in the stream (SharedBase.dll) is not read: 16 and 16 + 4 are both tried, and a proxy layout is taken only
+// when every GUID set in it is found again as the token of a source (eCShaderEllementBase::Read 0x102404f0: u16 1,
+// the GUID, its rectangle) right after the properties of that source.
+void readSpecular(const std::vector<uint8_t>& d, const std::vector<MatBlock>& blocks, MaterialInfo& ret) {
+  auto has = [&](const char* s) { return std::search(d.begin(),d.end(),s,s+std::strlen(s))!=d.end(); };
+  ret.shaderClass = has("eCShaderSkin") ? "eCShaderSkin" : has("eCShaderLeaf") ? "eCShaderLeaf" :
+                    has("eCShaderDefault") ? "eCShaderDefault" : "";
+  const MatBlock* shader = nullptr;
+  for(auto& b:blocks) if(b.enableSpec>=0) { shader = &b; break; }
+  if(shader==nullptr) return;
+  ret.hasEnableSpecular = true;
+  ret.enableSpecular    = shader->enableSpec==1;
+  // the proxy indices of Specular and SpecularPower (GetProxyNameAt: eCShaderDefault 0x102437b0 and eCShaderSkin
+  // 0x10255690: 3, 4 of 7; eCShaderLeaf 0x102578a0: 1, 2 of 4)
+  const bool leaf = ret.shaderClass=="eCShaderLeaf";
+  const int  iSpec = leaf ? 1 : 3, iPow = leaf ? 2 : 4;
+  auto u32at = [&](size_t at) { uint32_t v = 0; if(at+4<=d.size()) std::memcpy(&v,d.data()+at,4); return v; };
+  // the token of a GUID: another place where it stands after u16 1
+  auto tokenOf = [&](const uint8_t* g, size_t self) -> size_t {
+    for(auto it = d.begin(); ; ++it) {
+      it = std::search(it,d.end(),g,g+16);
+      if(it==d.end()) return SIZE_MAX;
+      const size_t q = size_t(it-d.begin());
+      if(q!=self && q>=2 && d[q-2]==1 && d[q-1]==0) return q;
+      }
+    };
+  struct Found { size_t at = 0; int stride = 0, count = 0; };
+  auto tryAt = [&](size_t at, int stride) -> int {
+    if(at+2>d.size()) return 0;
+    const uint16_t ver = uint16_t(d[at] | d[at+1]<<8);
+    if(ver<1 || ver>2) return 0;
+    const int n = leaf ? 4 : (ret.shaderClass=="eCShaderDefault" && ver<2 ? 6 : 7);
+    if(at+2+size_t(n)*size_t(stride)>d.size()) return 0;
+    int set = 0;
+    for(int k=0; k<n; ++k) {
+      const size_t x = at+2+size_t(k)*size_t(stride);
+      if(u32at(x)>5) return 0;
+      if(stride==24 && u32at(x+20)>1) return 0;
+      const uint8_t* g = d.data()+x+4;
+      bool zero = true;
+      for(int i=0;i<16;++i) zero &= g[i]==0;
+      if(zero) continue;
+      if(tokenOf(g,x+4)==SIZE_MAX) return 0;
+      ++set;
+      }
+    return set>0 ? n : 0;
+    };
+  Found f;
+  for(size_t off=0; off<64 && f.count==0; ++off)
+    for(int stride:{20,24})
+      if(int n = tryAt(shader->end+off,stride)) { f = {shader->end+off,stride,n}; break; }
+  for(size_t at=shader->end; at+2<d.size() && f.count==0; ++at)   // farther on (the layout not as expected)
+    for(int stride:{20,24})
+      if(int n = tryAt(at,stride)) { f = {at,stride,n}; break; }
+  if(f.count==0) return;
+  ret.proxyStride = f.stride;
+  auto source = [&](int idx, MaterialInfo::ColorSrc& out) {
+    const size_t x = f.at+2+size_t(idx)*size_t(f.stride);
+    const uint8_t* g = d.data()+x+4;
+    bool zero = true;
+    for(int i=0;i<16;++i) zero &= g[i]==0;
+    if(zero) return;
+    out.comp = u32at(x);
+    const size_t tok = tokenOf(g,x+4);
+    const MatBlock* own = nullptr;
+    for(auto& b:blocks)
+      if(b.end<=tok && tok-b.end<=96 && (own==nullptr || b.end>own->end)) own = &b;
+    if(own==nullptr) { out.kind = 4; return; }
+    if(!own->image.empty()) { out.kind = 1; out.image = stem(own->image); }
+    else if(own->hasColor || own->hasAlpha) {
+      out.kind = 2;
+      std::memcpy(out.color,own->color,12);
+      out.alpha = own->alpha;
+      }
+    else { out.kind = 3; out.note = own->names; }
+    };
+  if(iSpec<f.count) source(iSpec,ret.specular);
+  if(iPow<f.count)  source(iPow,ret.specularPower);
+  }
+
+}
+
+std::string g3::describeSpecular(const MaterialInfo& m) {
+  static const char* sw[] = {"","rgb","r","g","b","a"};
+  auto src = [&](const MaterialInfo::ColorSrc& s) {
+    char b[160];
+    const char* c = s.comp<=5 ? sw[s.comp] : "?";
+    switch(s.kind) {
+      case 1: return "sampler " + s.image + (s.comp ? std::string(".") + c : std::string());
+      case 2: std::snprintf(b,sizeof(b),"constant %.3f %.3f %.3f a %.3f%s%s",s.color[0],s.color[1],s.color[2],s.alpha,s.comp ? "." : "",c);
+              return std::string(b);
+      case 3: return "other source (" + s.note + ")";
+      case 4: return std::string("source not found");
+      default: return std::string("-");
+      }
+    };
+  return std::string(m.shaderClass.empty() ? "shader ?" : m.shaderClass) + " EnableSpecular " + (m.hasEnableSpecular ? (m.enableSpecular ? "1" : "0") : "-") +
+         ", proxies " + (m.proxyStride ? std::to_string(m.proxyStride) + " B" : std::string("not found")) +
+         ", Specular " + src(m.specular) + ", SpecularPower " + src(m.specularPower);
+  }
+
+namespace {
+// (Fix 1159) the properties of the inline serialization (u16 length + name, u16 length + type, u16 0x1E, u32 size,
+// data), grouped into blocks of properties that follow one another
+std::vector<MatBlock> inlineBlocks(const std::vector<uint8_t>& d) {
+  std::vector<MatBlock> out;
+  auto word = [&](size_t at, size_t len) {
+    if(len==0 || len>64 || at+len>d.size()) return false;
+    for(size_t i=0;i<len;++i) { const uint8_t c = d[at+i]; if(!(std::isalnum(c) || c=='_' || c==':' || c=='<' || c=='>' || c==' ')) return false; }
+    return true;
+    };
+  for(size_t i=0; i+12<d.size(); ) {
+    const size_t nl = size_t(d[i]) | size_t(d[i+1])<<8;
+    if(!word(i+2,nl) || !std::isalpha(d[i+2])) { ++i; continue; }
+    size_t q = i+2+nl;
+    if(q+2>d.size()) break;
+    const size_t tl = size_t(d[q]) | size_t(d[q+1])<<8;
+    if(!word(q+2,tl)) { ++i; continue; }
+    q += 2+tl;
+    if(q+6>d.size() || d[q]!=0x1E || d[q+1]!=0) { ++i; continue; }
+    uint32_t sz = 0;
+    std::memcpy(&sz,d.data()+q+2,4);
+    const size_t data = q+6;
+    if(data+sz>d.size()) { ++i; continue; }
+    if(out.empty() || out.back().end!=i) { out.emplace_back(); out.back().start = i; }
+    MatBlock& b = out.back();
+    const std::string_view name(reinterpret_cast<const char*>(d.data()+i+2),nl);
+    notePropValue(b,name,d.data()+data,sz);
+    if(name=="ImageFilePath") {
+      std::string s;
+      if(sz>=2) {
+        const size_t l = size_t(d[data]) | size_t(d[data+1])<<8;
+        if(l+2==sz) s.assign(reinterpret_cast<const char*>(d.data()+data+2),l);
+        }
+      if(s.empty()) {   // the name somewhere in its data
+        std::string cur;
+        for(size_t k=data; k<data+sz; ++k) {
+          const uint8_t c = d[k];
+          if(std::isalnum(c) || c=='_' || c=='-' || c=='.') { cur.push_back(char(c)); continue; }
+          if(cur.size()>4) { auto l = lower(cur); if(l.ends_with(".tga") || l.ends_with(".dds")) s = cur; }
+          cur.clear();
+          }
+        if(s.empty() && cur.size()>4) s = cur;
+        }
+      b.image = s;
+      }
+    b.end = data+sz;
+    i = b.end;
+    }
+  return out;
+  }
 }
 
 MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
@@ -98,13 +274,27 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
     if(const uint8_t* b = prop("MaskReference"); b && b+7<=d.data()+d.size() && b[0]==0x1E && b[2]==1)
       ret.mask = b[6];
     ret.alphaCutoff = ret.mask>0 ? float(ret.mask)/255.f : (ret.blendMode!=0 ? 0.5f : 0.f);
+    readSpecular(d,inlineBlocks(d),ret);
     return ret;
     }
 
   std::vector<std::string> images;
   uint32_t blend = 0, mask = 0;
   float    scale = 0;
-  scanPropertyBlocks(d,S,14,end,[&](size_t, const std::vector<Property>& props){
+  std::vector<MatBlock> blocks;   // (Fix 1159) for the gloss
+  scanPropertyBlocks(d,S,14,end,[&](size_t at, const std::vector<Property>& props){
+    {
+      MatBlock b;
+      b.start = at;
+      b.end   = at+6;
+      for(auto& p:props) {
+        b.end += 10+p.size;
+        notePropValue(b,p.name,p.data,p.size);
+        uint16_t id = 0;
+        if(p.name=="ImageFilePath" && p.u16(id) && id<S.size()) b.image = S[id];
+        }
+      blocks.push_back(std::move(b));
+    }
     {   // (Fix 1016) the sampler's SwitchRepeat in the same block as its ImageFilePath
       std::string img; int rep = -1;
       for(auto& p:props) {
@@ -163,6 +353,7 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
   ret.mask        = mask;
   ret.alphaCutoff = mask>0 ? float(mask)/255.f : (blend!=0 ? 0.5f : 0.f);
   ret.uvScale     = scale>0 ? scale : 1.f;
+  readSpecular(d,blocks,ret);
   return ret;
   }
 

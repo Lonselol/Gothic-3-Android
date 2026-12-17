@@ -4,6 +4,13 @@
 layout(binding = 0) uniform sampler2D diffuse;
 layout(binding = 1) uniform sampler2D diffuse2;   // blended terrain: second texture
 layout(binding = 4) uniform sampler2D normalMap;  // relief of the picture (flat when it has none)
+// (Fix 1159) the gloss of the material (src/world.h SpecUbo): its map and its values
+layout(binding = 8) uniform sampler2D specMap;
+layout(binding = 9, std140) uniform Spec {
+  vec4 color;   // rgb: constant colour (1 with a map), w: 1 on
+  vec4 power;   // x: exponent, y: channel of the map for the colour (-1 rgb, 0..3, -2 no map), z: channel for the
+                // exponent (-1: x), w: scale of a map channel to the exponent
+  } spec;
 
 layout(location = 0) in vec3  inNormal;
 layout(location = 1) in vec2  inUV;
@@ -86,6 +93,8 @@ void main() {
     tex.rgb = clamp(tex.rgb / max(tex.a, 0.3), 0.0, 1.0);
     }
   vec3  n     = normalize(inNormal);
+  vec3  nGeo  = n;        // the normal of the surface (before the relief)
+  bool  relief = false;   // a real normal map was applied (the flat one is 1 x 1)
   float cavity = 1.0;     // the relief also in the shade: where the normal map leans away, darker
   // the normal map of the game (no tangents in our vertices: the frame comes from the derivatives of the position
   // and of the texture coordinates). DXT5 normal maps keep x in the alpha; DirectX y points down the picture
@@ -108,6 +117,7 @@ void main() {
         vec3 ng = n;
         vec3 nr = normalize(mat3(T * inversesqrt(m), B * inversesqrt(m), n) * tn);
         n = normalize(mix(nr, ng, farK));
+        relief = textureSize(normalMap, 0).x > 1;
         float c = clamp(dot(nr, ng), 0.0, 1.0);
         cavity = mix(1.0, mix(1.0, c * c, 0.7), 1.0 - farK);
         }
@@ -121,8 +131,32 @@ void main() {
   float shadow = farK < 1.0 ? mix(sunShadow(inWorld, n), 1.0, farK) : 1.0;   // beyond the zone: no shadow lookups
   float dens   = clamp(scene.backLight.w, 0.0, 1.0);
   float lit    = max(0.0, shadow * dens + (1.0 - dens));
+  // (Fix 1159) ge_default.fx: with a normal map the shadow x saturate(4 N.L) of the surface itself, so the relief does
+  // not light the side turned away from the sun
+  if(relief)
+    lit *= clamp(4.0 * dot(nGeo, sunDir), 0.0, 1.0);
   vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n) * (1.0 - farK) : vec3(0.0));
-  vec3  color  = mix(tex.rgb * light, skyColor, inFog);
+  vec3  color  = tex.rgb * light;
+  // (Fix 1159) the gloss (XFX_SPECULAR, CalcPhongSpecular of the game's shader): the colour of the material (its map or
+  // a constant) x the specular colour of the sun (eCDirectionalLight_PS SpecularColor = LightSpecularColor of the
+  // weather, scene.sunSpec) x (R.E)^exponent, R the light mirrored on the normal, in the light and the shadow of the
+  // sun. Phong by the name of the function; the shader text was not at hand - see DoIT.md. Not in the far zone.
+  if(spec.color.w > 0.5 && farK < 1.0 && nl > 0.0) {
+    vec3  sc  = spec.color.rgb;
+    float pw  = spec.power.x;
+    if(spec.power.y > -1.5 || spec.power.z > -0.5) {
+      vec4 sm = texture(specMap, inUV, farBias);
+      if(spec.power.y > -1.5)
+        sc *= spec.power.y < -0.5 ? sm.rgb : vec3(sm[int(spec.power.y)]);
+      if(spec.power.z > -0.5)
+        pw = max(1.0, sm[int(spec.power.z)] * spec.power.w);
+      }
+    vec3  e  = normalize(scene.camera.xyz - inWorld);
+    vec3  r  = reflect(-sunDir, n);
+    float ph = pow(max(dot(r, e), 0.0), pw);
+    color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
+    }
+  color = mix(color, skyColor, inFog);
   color = toneMapFrag(color);
   color = gammaRamp(color);   // the options Jasność / Kontrast
   if(scene.lightInfo.w < 0.0)   // the option Podgląd: the far zone tinted (magenta), the border band half

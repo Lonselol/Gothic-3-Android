@@ -26,8 +26,29 @@ struct MaterialInfo {
   // (Fix 1016) eCColorSrcSampler SwitchRepeat of the sampler of an image (lower-case ImageFilePath without extension):
   // 0 Repeat, 1 Clamp, 2 PingPong - only the samplers whose block has the property
   std::map<std::string,uint32_t> switchRepeat;
+  // (Fix 1159) the gloss of the material. The shader of the material (eCShaderDefault / eCShaderSkin / eCShaderLeaf,
+  // Engine.dll) has the property EnableSpecular (XFX_SPECULAR of GetDeclarations 0x10242cb0) and proxies to its
+  // colour sources (eCShaderDefault::Read 0x10243ca0: u16 version, then Diffuse, Opacity, SelfIllumination, Specular,
+  // SpecularPower, Normal, Distortion - each eCColorSrcProxy::Read 0x1025f220: u32 component, the GUID of the source).
+  // A source is found by its token (eCShaderEllementBase::Read 0x102404f0: u16 1, the GUID) after its properties:
+  // eCColorSrcSampler (ImageFilePath) or eCColorSrcConstant (Color, Alpha).
+  struct ColorSrc {
+    int         kind = 0;          // 0 none (no proxy), 1 sampler, 2 constant, 3 another source, 4 not found
+    uint32_t    comp = 0;          // eEShaderColorSrcComponent (GetSwizzle 0x102635e0): 0 all, 1 .rgb, 2 .r, 3 .g, 4 .b, 5 .a
+    std::string image;             // sampler: its ImageFilePath without extension
+    float       color[3] = {1,1,1};
+    float       alpha = 1;
+    std::string note;              // another source: the names of its first properties (log)
+    };
+  bool        enableSpecular = false;
+  bool        hasEnableSpecular = false;   // the property was found at all
+  std::string shaderClass;                 // eCShaderDefault / eCShaderSkin / eCShaderLeaf ("" not found)
+  ColorSrc    specular, specularPower;
+  int         proxyStride = 0;             // bytes of a proxy in the file (0: the proxies were not found)
   };
 MaterialInfo loadMaterial(const std::vector<uint8_t>& data);
+// (Fix 1159) one line about the gloss of a material for the log
+std::string describeSpecular(const MaterialInfo& m);
 
 // Texture (.ximg): DXT data with mip levels, returned as an in-memory DDS file.
 struct Image {

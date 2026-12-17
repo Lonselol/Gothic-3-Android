@@ -812,7 +812,7 @@ rozmiaru zewnętrznego (gra: pudełko encji). Stan bazowy strefy bez środowiska
 port bierze jako stan krainy – odczyt niepewny.
 Słońce = LightDiffuse × LightIntensity × 0,4, otoczenie = AmbientGeneral × AmbientIntensity × 0,4 (0,4 – nasze:
 shader portu nie ma HDR gry), niebo: SkyColor w zenicie, HazeColor przy horyzoncie (też mgła portu). Kształt łuku
-słońca – portu. Nieużywane jeszcze: specular, FogStart/End, chmury, Glow.
+słońca – portu. Nieużywane jeszcze: FogStart/End, chmury, Glow (specular od Fix 1159).
 
 **Światło dnia (Fix 547–549, asembler `eCWeatherAdmin::Process`):** kąt słońca (księżyca) na łuku
 g = łuk × π − π/2; zanik E = (π/2 − |g|)/(π/2 − 60°) w 0..1 (0x10488700 = 60) – pełne światło dalej niż 30° od
@@ -838,6 +838,23 @@ po `bCVector::Invert` (od słońca), GroundLight z (0, −1, 0). Domyślne pół
   (`XFX_INSTANCELIGHTMAP`, 4 na obiekt, w wierzchołkach): max(AO − d²/r², 0) × N·L; siatki świata mają światło
   wypalone w kolorze wierzchołka (`vCol1.rgb × 4`, `XFX_VERTEXLIGHTMAP`) – port go nie czyta. Potem mgła
   lerp(colFog, kolor, mgła).
+- Połysk materiału (Fix 1159, `Engine.dll`): `eCShaderDefault::GetDeclarations` (0x10242cb0) definiuje `XFX_SPECULAR`
+  tylko przy `EnableSpecular` (bajt +0xc8), zawsze `XFX_PS_RIMLIGHT`, a `XFX_PS_SPECULAR` / `XFX_PS_SPECULARPOWER` /
+  `XFX_PS_NORMAL` – gdy pośrednik ma źródło (kod HLSL źródła z jego metody +0x98 ze składową). Pośredniki
+  (`GetProxyNameAt`): `eCShaderDefault` 0x102437b0 – Diffuse, Opacity, SelfIllumination, Specular, SpecularPower,
+  Normal, Distortion; `eCShaderSkin` 0x10255690 – jak wyżej, 6 = SubSurface; `eCShaderLeaf` 0x102578a0 – Diffuse,
+  Specular, SpecularPower, Normal; `eCShaderWater` 0x1024fd70 – StaticBump, FlowingBump, Specular, SpecularPower,
+  Diffuse, Reflection, Distortion. Zapis (`eCShaderDefault::Read` 0x10243ca0): u16 wersja (2; Distortion od 2), po
+  kolei pośredniki `eCColorSrcProxy::Read` (0x1025f220: u32 składowa, `bCGuid`), potem `eCShaderBase::Read`
+  (0x1023d9e0: u16, element bazowy, u32 liczba elementów i elementy jako obiekty z właściwościami). Element
+  (`eCShaderEllementBase::Read` 0x102404f0): u16 1, GUID (token), prostokąt edytora. `eCColorSrcSampler::Read`
+  (0x1026a530): u16, pośrednik współrzędnych, u32, potem element; `eCColorSrcConstant::Read` (0x1026d9d0): u16, u16,
+  element; właściwości stałej `Color` (+0x48) i `Alpha` (+0x54). Składowa `eEShaderColorSrcComponent`
+  (`GetSwizzle` 0x102635e0): 0 całość, 1 .rgb, 2 .r, 3 .g, 4 .b, 5 .a. Światło kierunkowe w shaderze: `colDiffuse`,
+  `colSpecular`, `vecInvDir` (punktowe: `colDiffuse`, `colSpecular`, `vecPosAndInvRange`). Pogoda
+  (`eCWeatherAdmin::Process` 0x1028d070): `SpecularColor` (+0x34) światła = `LightSpecularColor` stanu bez mnożenia,
+  `Intensity` (+0x44) osobno. Port: `g3::loadMaterial` (`MaterialInfo::specular`, `specularPower`),
+  `World::specularOf`, `shader/mesh.frag` (wzór Phonga – zgadywany, patrz `DoIT.md`).
 - `IP_HDRI.fx` `PS_HDRIBloom` (cały obraz): c = 1 − exp(−fExposure·c); lum = c·(0,212 0,715 0,072); a =
   saturate((lum·fBSThreshold)²); c = lerp((1 1 1,6)·lum·fBSIntensity, c, a); winieta c × (1 − |uv − 0,5|²)^fVignette;
   c = c^fGamma; bloom dodawany c += bloom·(1 − c). Wartości: `ge3.ini` `Render.HDRExposure`, `HDRGamma`,

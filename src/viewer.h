@@ -125,6 +125,7 @@ class Viewer final : public Tempest::Window {
       Float3 sun, light;        // direction to the sun; to the light (the sun, or the moon at night)
       float  sunColor[3], ambient[3], horizon[3], zenith[3];
       float  backLight[3] = {}, sunLight[3] = {};   // eCHemisphere_PS BackLight / SunLight (x AmbientIntensity)
+      float  sunSpec[3] = {};                        // (Fix 1159) the specular colour of the sun (none without weather)
       float  shadowDensity = 0.65f;                  // how much of the sun the shadow takes (the port's 0.65 without weather)
       float  sunFade = 1;                            // the fade of the light at the horizon (eCWeatherAdmin::Process)
       float  day = 1;
@@ -660,6 +661,7 @@ class Viewer final : public Tempest::Window {
       int threads  = 1;    // (Fix 1041) the worker threads for posing and skinning the people: 0 off, 1 on (auto count)
       int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off
+      int specular = 1;    // (Fix 1159, ours: the game has no such option) the gloss of the materials on/off
       int textures = 2;    // texture quality 0 low, 1 medium, 2 high: imagequality.ini of the game, from the next start
       int texFilter = 1;   // (Fix 1057) TextureFilter of the game's options: 0 Linear (Low), 1 anisotropic (Medium and up)
       int hints    = 1;    // the hints of the game (its tutorial windows, TUT_*); off with "Nie pokazuj wskazówek"

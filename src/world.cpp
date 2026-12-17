@@ -106,6 +106,9 @@ Texture2d solid(Device& device, uint8_t r, uint8_t g, uint8_t b) {
 World::World(Device& device, const g3::Vfs& vfs) : device(device), vfs(vfs) {
   white  = solid(device,128,128,128);
   flatNormal = solid(device,128,128,255);
+  noSpec = std::make_unique<SpecMat>();   // (Fix 1159) bound for the materials without gloss
+  noSpec->map = &white;
+  noSpec->ubo = device.ubo(SpecUbo{});
   bark   = solid(device,92,70,52);
   leaves = solid(device,58,82,38);
   cloth  = solid(device,96,74,52);
@@ -481,6 +484,7 @@ std::unique_ptr<World::GpuMesh> World::makeHero(const std::string& bodyFile, int
           heroLog += "\n";
           }
         part.normal = actorNormal(m);
+        part.spec   = materialSpecular(m.material);
         gm->parts.push_back(part);
         }
       }
@@ -4217,6 +4221,101 @@ std::string World::switchTexture(const std::string& image, int sw, uint32_t repe
   return prefix + std::to_string(k+1);
   }
 
+// (Fix 1159) the gloss of a material (g3::loadMaterial reads EnableSpecular and the sources of the proxies Specular and
+// SpecularPower of its shader). Read from Engine.dll: XFX_SPECULAR only with EnableSpecular (GetDeclarations 0x10242cb0),
+// XFX_PS_SPECULAR / XFX_PS_SPECULARPOWER from the sources of the proxies, the swizzle of the component (GetSwizzle
+// 0x102635e0). NOT read (the shader files of the game, ge_default.fx / ge_globals.fx, are not at hand): how the
+// exponent is made from a value of 0..1 and the exponent without a SpecularPower source - kSpecScale and kSpecDefault
+// are guesses; and the gloss without a Specular source (none drawn).
+namespace {
+constexpr float kSpecScale   = 64.f;   // GUESS: exponent = value x 64 for a value of 0..1 (a map channel, a constant <= 1)
+constexpr float kSpecDefault = 16.f;   // GUESS: the exponent when the material has no SpecularPower source
+float channelOf(uint32_t comp) { return comp>=2 && comp<=5 ? float(comp-2) : -1.f; }   // .r .g .b .a -> 0..3, else rgb
+}
+
+const SpecMat* World::specularOf(const std::string& key, const g3::MaterialInfo& info) {
+  if(auto it = specOfMaterial.find(key); it!=specOfMaterial.end())
+    return it->second;
+  ++specMaterials;
+  const auto& sc = info.specular;
+  const auto& sp = info.specularPower;
+  std::string why;
+  if(!info.hasEnableSpecular)   why = "no EnableSpecular";
+  else if(!info.enableSpecular) why = "EnableSpecular 0";
+  else if(info.proxyStride==0)  why = "EnableSpecular 1, proxies not found";
+  else if(sc.kind==0)           why = "EnableSpecular 1, no Specular source";
+  else if(sc.kind>=3)           why = sc.kind==3 ? "Specular from another source" : "Specular source not found";
+  const SpecMat* ret = nullptr;
+  if(why.empty()) {
+    SpecUbo u = {};
+    u.color[0] = u.color[1] = u.color[2] = 1.f; u.color[3] = 1.f;
+    u.power[0] = kSpecDefault; u.power[1] = -2.f; u.power[2] = -1.f; u.power[3] = kSpecScale;
+    std::string mapName;
+    if(sc.kind==1) { mapName = sc.image; u.power[1] = channelOf(sc.comp); }
+    else           { std::memcpy(u.color,sc.color,12); if(sc.comp==5) u.color[0] = u.color[1] = u.color[2] = sc.alpha; }
+    const char* powFrom = "default (guess)";
+    if(sp.kind==1 && (mapName.empty() || g3::lowerName(mapName)==g3::lowerName(sp.image))) {
+      mapName = sp.image;
+      u.power[2] = sp.comp>=2 && sp.comp<=5 ? float(sp.comp-2) : 0.f;
+      powFrom = "map";
+      }
+    else if(sp.kind==2) {
+      const float v = sp.comp==5 ? sp.alpha : sp.comp==3 ? sp.color[1] : sp.comp==4 ? sp.color[2] : sp.color[0];
+      u.power[0] = v<=1.f ? std::max(1.f,v*kSpecScale) : v;
+      powFrom = "constant";
+      }
+    else if(sp.kind!=0) powFrom = "default (its source not usable)";
+    auto sm = std::make_unique<SpecMat>();
+    sm->map = mapName.empty() ? &white : texture(mapName);
+    if(!mapName.empty() && sm->map==&white) why = "its map " + mapName + " not found";
+    else {
+      sm->ubo = device.ubo(u);
+      ret = sm.get();
+      specMats[key] = std::move(sm);
+      ++specStats[std::string("on: colour ") + (sc.kind==1 ? "map" : "constant") + ", exponent " + powFrom];
+      if(onLog && specLogged<40) {
+        ++specLogged;
+        char b[160];
+        std::snprintf(b,sizeof(b)," -> colour %s, exponent %s %.1f (x%.0f of a map channel)",sc.kind==1 ? "map" : "constant",powFrom,
+                      double(u.power[0]),double(kSpecScale));
+        onLog("specular material " + key + ": " + g3::describeSpecular(info) + b);
+        }
+      }
+    }
+  if(ret==nullptr) {
+    ++specStats["off: " + why];
+    if(onLog && specLogged<40 && info.hasEnableSpecular && info.enableSpecular) {
+      ++specLogged;
+      onLog("specular material " + key + ": " + g3::describeSpecular(info) + " -> none (" + why + ")");
+      }
+    }
+  specOfMaterial[key] = ret;
+  if(onLog && (specMaterials==100 || specMaterials==1000 || specMaterials==3000)) {
+    std::string l = "specular (Fix 1159): " + std::to_string(specMaterials) + " materials, " + std::to_string(specMats.size()) + " with gloss;";
+    for(auto& [k,n]:specStats) l += " [" + k + ": " + std::to_string(n) + "]";
+    onLog(l);
+    }
+  return ret;
+  }
+
+const SpecMat* World::materialSpecular(const std::string& material) {
+  if(material.empty())
+    return nullptr;
+  const auto key = g3::lowerName(material);
+  if(auto it = specOfMaterial.find(key); it!=specOfMaterial.end())
+    return it->second;
+  const auto data = vfs.read(key+".xshmat");
+  if(data.empty()) { specOfMaterial[key] = nullptr; return nullptr; }
+  return specularOf(key,g3::loadMaterial(data));
+  }
+
+void World::setSpecular(bool on) {
+  if(specularOn!=on && onLog)
+    onLog(std::string("specular (Fix 1159): the gloss of the materials ") + (on ? "on" : "off") + ", " +
+          std::to_string(specMats.size()) + " materials with gloss loaded");
+  specularOn = on;
+  }
+
 const Tempest::Texture2d* World::actorNormal(const g3::ActorMesh& m) {
   if(m.material.empty())
     return nullptr;
@@ -5162,6 +5261,7 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
           onLog("face variant " + e.headVariant + " from " + m.texture + ": no such picture, the head keeps its own");
         }
       part.normal = actorNormal(m);
+      part.spec   = materialSpecular(m.material);
       // (Fix 1015) the normal map of a face goes with its picture: G3_Animation_Head_Main_01_Normal_S1 has the relief of
       // the face of _S1; with the picture of another face (the variant _S18) its nose, brows and mouth were lit beside
       // those of the picture - the doubled faces. The normal map of the same variant when there is one
@@ -12047,7 +12147,8 @@ const World::GpuMesh* World::mesh(const std::string& name) {
           // water: the shaders of water are not decoded, the name tells it (lakes, rivers, waterfalls)
           const bool water = mk.find("water")!=std::string::npos || mk.find("ocean")!=std::string::npos ||
                              (mk.find("river")!=std::string::npos && mk.find("riverstone")==std::string::npos);
-          mt = materials.emplace(mk,MaterialRef{info.diffuse,info.alphaCutoff,info.uvScale,water,info.diffuse2,info.blendMode}).first;
+          mt = materials.emplace(mk,MaterialRef{info.diffuse,info.alphaCutoff,info.uvScale,water,info.diffuse2,info.blendMode,
+                                                water || md.empty() ? nullptr : specularOf(mk,info)}).first;
           if(onLog && landscape && !md.empty()) {
             std::string l = "terrain material " + mk + ": pictures";
             for(auto& i:info.images) l += " " + i;
@@ -12061,6 +12162,7 @@ const World::GpuMesh* World::mesh(const std::string& name) {
         part.cutoff  = mt->second.cutoff;
         part.uvScale = mt->second.uvScale;
         part.water   = mt->second.water;
+        part.spec    = mt->second.spec;
         if(!mt->second.texture2.empty()) {
           part.tex2 = texture(mt->second.texture2);
           if(part.tex2==&white)
@@ -13416,6 +13518,14 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   // Fix 968: the textures bound last - a binding is set again only when it changes (the parts of one mesh and the
   // meshes drawn one after another share them)
   const Texture2d* bound0 = nullptr; const Texture2d* bound1 = nullptr; const Texture2d* bound4 = nullptr;
+  const SpecMat*   bound9 = nullptr;   // (Fix 1159) the gloss: its map at 8, its values at 9 (shader/mesh.frag)
+  auto bindSpec = [&](const Part& part, bool noRelief) {
+    const SpecMat* sm = specularOn && !noRelief && part.spec!=nullptr ? part.spec : noSpec.get();
+    if(sm==bound9) return;
+    enc.setBinding(8,*sm->map,texSampler);
+    enc.setBinding(9,sm->ubo);
+    bound9 = sm;
+    };
   size_t bindsSkipped = 0, bindsSet = 0;
   // the normal map and the mode of a part (kept in the part: two lookups in maps of every part of every frame before)
   auto partLook = [&](const Part& part) {
@@ -13454,6 +13564,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(!waterPass) {     // (the water has no normal map)
         if(normal!=bound4) { enc.setBinding(4,*normal,texSampler); bound4 = normal; ++bindsSet; } else ++bindsSkipped;
         }
+      if(!waterPass) bindSpec(part,in.noRelief);   // (water.frag has no gloss bindings)
       enc.setPushData(push);
       enc.draw(in.mesh->vbo,in.mesh->ibo,part.first,part.count);
       ++st.calls; st.tris += part.count/3;
@@ -13471,7 +13582,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   auto drawInstanced = [&](uint8_t want, const RenderPipeline& restore) {
     const RenderPipeline* ip = blendPass==0 ? instPso : blendPass==1 ? instBlendPso : instAddPso;
     enc.setPipeline(*ip);
-    bound0 = bound1 = bound4 = nullptr;
+    bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     enc.setBinding(5,instBuf[instSlot]);
@@ -13490,6 +13601,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         if(part.tex!=bound0) { enc.setBinding(0,*part.tex,texSampler); bound0 = part.tex; ++bindsSet; } else ++bindsSkipped;
         if(t1!=bound1)       { enc.setBinding(1,*t1,texSampler);       bound1 = t1;       ++bindsSet; } else ++bindsSkipped;
         if(normal!=bound4)   { enc.setBinding(4,*normal,texSampler);   bound4 = normal;   ++bindsSet; } else ++bindsSkipped;
+        bindSpec(part,g.noRelief);
         enc.setPushData(push);
         const uint32_t cnt = part.countAt(g.lod);      // (Fix 1055) a prefix at a lower detail
         if(cnt==0) continue;
@@ -13500,7 +13612,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(blendPass==0) ++st.instGroups;
       }
     enc.setPipeline(restore);
-    bound0 = bound1 = bound4 = nullptr;
+    bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     for(const Instance* in:instOneByOne)
@@ -13643,7 +13755,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   for(int pass=(sceneDepth!=nullptr ? 1 : 0); pass<(sceneDepth!=nullptr ? 2 : 1); ++pass) {
     waterPass = pass==1;
     enc.setPipeline(waterPass ? waterPso : pso);
-    bound0 = bound1 = bound4 = nullptr;      // (a new pipeline: its bindings are set anew)
+    bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;    // (a new pipeline: its bindings are set anew)
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     if(waterPass)
@@ -13729,12 +13841,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(!skinned.empty() && skinPso!=nullptr) {
         dbg::step("draw: people skinned on the graphics card (Fix 1063)");
         enc.setPipeline(*skinPso);
-        bound0 = bound1 = bound4 = nullptr;
+        bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
         drawList(skinned,false);
         enc.setPipeline(pso);
-        bound0 = bound1 = bound4 = nullptr;
+        bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
         }
@@ -13746,7 +13858,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           continue;
         blendPass = b;
         enc.setPipeline(*bp);
-        bound0 = bound1 = bound4 = nullptr;
+        bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
         drawCells(*bp);

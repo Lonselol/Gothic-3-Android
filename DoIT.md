@@ -753,8 +753,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Światło wypalone w wierzchołkach siatek świata (`vCol1.rgb × 4`, `XFX_VERTEXLIGHTMAP`) i światła statyczne
   obiektów z AO wierzchołka – port liczy światła statyczne jak dynamiczne (spadek z `ge_default.fx`, AO = 1).
   Do sprawdzenia, który strumień koloru siatki to `vCol1`.
-- **[brak]** Cień własny przy mapach normalnych (`saturate(4·N·L)`), specular (`CalcPhongSpecular`), rim light.
-- **[brak]** Z `WeatherStates.g3ws` nieużywane: kolor odbić (specular), FogStart/FogEnd (mgła portu dalej od zasięgu
+- **[brak]** Rim light (`XFX_PS_RIMLIGHT`, zawsze w deklaracjach `eCShaderDefault`) – wzór w `ge_default.fx`
+  nieodczytany. Połysk od świateł punktowych (mają `colSpecular`) nierysowany – tylko od słońca.
+- **[zgad]** Połysk (Fix 1159): wzór Phonga (R·E)^wykładnik przyjęty z nazwy `CalcPhongSpecular` – tekstu
+  `ge_default.fx`/`ge_globals.fx` nie było pod ręką (poprosić o te pliki albo ich fragment ze wzorem). Zgadywane też:
+  wykładnik = wartość 0..1 (kanał mapy, stała ≤ 1) × 64, bez źródła `SpecularPower` 16; kolor odbić słońca
+  `LightSpecularColor` × `Intensity` × zanik (czy stała `colSpecular` jest mnożona przez `Intensity` – nieodczytane);
+  współrzędne mapy połysku = współrzędne mapy koloru (próbnik ma własny `eCTexCoordSrcProxy`); materiał z
+  `EnableSpecular` bez źródła `Specular` lub ze źródłem innym niż próbnik/stała (mieszanie, kombinator) – bez połysku.
+  Rozmiar `bCGuid` w strumieniu (16 albo 20 B) rozpoznawany z pliku. Opcja „Połysk powierzchni” – nasza.
+- **[brak]** Z `WeatherStates.g3ws` nieużywane: FogStart/FogEnd (mgła portu dalej od zasięgu
   rysowania), chmury (grubość, kolor), Glow.
 - **[brak]** Burza piaskowa Varantu i mgła: stany bez cząsteczek (tylko dźwięk wiatru) – gra ma tu pewnie mgłę i
   chmury, których port nie rysuje.

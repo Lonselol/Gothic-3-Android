@@ -499,6 +499,10 @@ Viewer::Light Viewer::lighting() const {
     for(int i=0; i<3; ++i) {
       const float ld = w.lightDiffuse[i]*w.lightIntensity;
       L.sunColor[i]  = ld*E;
+      // (Fix 1159) eCWeatherAdmin::Process (0x1028d070): the light's SpecularColor = LightSpecularColor of the state, as
+      // it is (its Intensity = LightIntensity x E apart). Whether the shader constant colSpecular is x Intensity is
+      // not read: taken like the diffuse colour (a guess)
+      L.sunSpec[i]   = w.lightSpecular[i]*w.lightIntensity*E;
       L.ambient[i]   = w.ambientGeneral[i]*w.ambientIntensity*k;
       L.backLight[i] = (w.ambientBackLight[i]*A + ld*(1.f-E)*(1.f-A))*w.ambientIntensity*k;
       L.sunLight[i]  = (w.ambientBackLight[i]*(1.f-A) + ld*(1.f-E)*A)*w.ambientIntensity*k;
@@ -1266,6 +1270,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
   for(int i=0; i<3; ++i) {
     s.sunColor[i] = L.sunColor[i]; s.ambient[i] = L.ambient[i]; s.horizon[i] = L.horizon[i]; s.zenith[i] = L.zenith[i];
     s.backLight[i] = L.backLight[i]; s.sunLight[i] = L.sunLight[i];
+    s.sunSpec[i] = L.sunSpec[i];
     }
   s.backLight[3] = L.shadowDensity;
   // IP_HDRI.fx (shader/common.glsl toneMap): with the light of the weather only - the port's own light (no
@@ -2763,6 +2768,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="shadows") settings.shadows = std::clamp(v,0,2);
     if(k=="distance") settings.distance = std::clamp(v,0,3);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
+    if(k=="specular") settings.specular = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     // (Fix 1084) the worker threads and the skinning on the graphics card always on (the options taken away); the values
     // saved before are not read
@@ -2843,6 +2849,7 @@ void Viewer::saveSettings() const {
       << "shadows=" << settings.shadows << "\n"
       << "distance=" << settings.distance << "\n"
       << "relief="  << settings.relief  << "\n"
+      << "specular=" << settings.specular << "\n"
       << "farzone=" << settings.farZone << "\n"
       << "threads=" << settings.threads << "\n"
       << "gpuskin=" << settings.gpuSkin << "\n"
@@ -2900,6 +2907,7 @@ void Viewer::applySettings() {
     }
   if(world!=nullptr)
     world->setRelief(settings.relief!=0);
+    world->setSpecular(settings.specular!=0);
   if(world!=nullptr) {
     // (Fix 1041, ours) the worker threads: the cores but two (this thread draws and runs the game, the system keeps
     // one), at most 3 - the people are posed and skinned side by side. Not pinned to cores: Android puts busy
@@ -3053,7 +3061,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3445,6 +3453,7 @@ void Viewer::menuAction(int a) {
     case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%4; applySettings(); saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
+    case ActSpecular: settings.specular = 1-settings.specular; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
     case ActGpuSkin:  settings.gpuSkin = 1-settings.gpuSkin; applySettings(); saveSettings();
       { std::error_code ec; std::filesystem::remove(settingsFile+".gpuskin_ok",ec); std::filesystem::remove(settingsFile+".gpuskin_trial",ec); }
@@ -3465,6 +3474,7 @@ void Viewer::menuAction(int a) {
       static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
       settings.distance = dist[settings.quality]; settings.textures = tex[settings.quality];
       settings.grass = grass[settings.quality]; settings.shadows = shad[settings.quality]; settings.relief = rel[settings.quality];
+      settings.specular = rel[settings.quality];   // (Fix 1159, ours) the gloss with the relief: off only on Low
       // (Fix 1057) and as the profiles of ge3.ini: Bloom 0 / 1 / 1 / 2 (off, Bloom, HDR), TextureFilter 0 / 1 / 2 / 4 (Linear,
       // anisotropic): ours off / on
       static const int fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
@@ -3480,7 +3490,8 @@ void Viewer::menuAction(int a) {
                      std::to_string(gVR[q]) + ", ShadowQuality " + std::to_string(gSQ[q]) + ", Bloom " + std::to_string(gBL[q]) + ", DepthOfField " +
                      std::to_string(gDOF[q]) + ") -> ours: distance " + std::to_string(settings.distance) + ", textures " + std::to_string(settings.textures) +
                      ", grass " + std::to_string(settings.grass) + ", shadows " + std::to_string(settings.shadows) + ", effects " + std::to_string(settings.effects) +
-                     ", texture filter " + std::to_string(settings.texFilter) + ", relief " + std::to_string(settings.relief));
+                     ", texture filter " + std::to_string(settings.texFilter) + ", relief " + std::to_string(settings.relief) +
+                     ", specular " + std::to_string(settings.specular));
         }
       // (Fix 1047, ours) the resolution of the 3D picture with the profile: low 70%, medium 85%, high and very high 100%
       static const int rscale[] = {2,1,0,0};
@@ -13505,6 +13516,7 @@ void Viewer::paintMenu(Painter& p) {
             item(std::string("Cienie: ")+shadows[settings.shadows],y,ActShadows); y += dy;
             item(std::string("Odległość widzenia: ")+dist[settings.distance],y,ActDistance); y += dy;
             item(std::string("Relief tekstur: ")+(settings.relief ? "włączony" : "wyłączony"),y,ActRelief); y += dy;
+            item(std::string("Połysk powierzchni: ")+(settings.specular ? "włączony" : "wyłączony"),y,ActSpecular); y += dy;
             {
               static const char* fz[] = {"wył.","włączona (40 m)","podgląd (kolor)"};
               item(std::string("Strefa daleka: ")+fz[settings.farZone],y,ActFarZone); y += dy;

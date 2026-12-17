@@ -17,6 +17,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 lightCol[16];  // rgb colour, w seed of the flicker
   vec4 lightInfo;    // x: count
   mat4 viewProj;     // (Fix 1053) world -> clip space, for the instanced world (shader/mesh_inst.vert)
+  vec4 sunSpec;      // (Fix 1159) rgb: the specular colour of the sun (LightSpecularColor of the weather)
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 
