@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1123: Ekran wczytywania pokazywał czasem sześć małych obrazków i czarny pas: Quest Pack (`gui.mod`) podmienia część
+  `g3_hud_slides_NN.dds` na arkusze miniatur. Slajd, którego prawa trzecia część jest czarna, uznawany jest za arkusz i
+  zastępowany kolejnym slajdem [zgad: gra bierze obrazy ekranu wczytywania inaczej – `G3_HUD_Slide_%02d.tga`
+  w `Game.dll` 0x1008ef0b, od 00 do pierwszego brakującego – nieprzeniesione]. Log: `gui slide … – a sheet of small pictures …`.
 - Fix 1122: Ślad lektora w logu: zmiana opcji (`tts: the reader of the talks … (<gdzie syntezator>)`) i, w trybie „linie bez
   nagrań”, każda pominięta linia z nagraniem (`tts: not read, the line … has its recording`).
 - Fix 1121: Lektor nie czytał w aplikacji OpenGothic-Android (log: `tts: not read (the synthesizer not ready)`): tam

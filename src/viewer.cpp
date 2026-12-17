@@ -6828,6 +6828,11 @@ void Viewer::paintLoading(Painter& p) {
   if(world!=nullptr) {
     char n[48];
     std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
+    // (Fix 1123) a sheet of small pictures (Quest Pack) is no picture of the loading screen: the next slide
+    for(int tries=0; tries<44 && world->uiSlideIsSheet(n); ++tries) {
+      loadSlide = (loadSlide+1)%44;
+      std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
+      }
     slide = world->uiTexture(n);
     }
   // the loading screen of the game (IDD_MENU_LOADING): its picture, the slide in its window (288,320 - 644,584),

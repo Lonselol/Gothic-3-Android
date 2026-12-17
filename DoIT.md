@@ -753,6 +753,10 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[zgad]** Fix 1119: separatory `;` na krawędziach tekstów tabeli napisów odcinane (podział kolumn w `eCLocAdmin::ReadUnicode`
   nieodczytany do końca).
 
+- **[zgad]** Fix 1123: slajdy ekranu wczytywania losowane z `g3_hud_slides_00..43.dds` (gui.pak), arkusze miniatur pomijane po
+  czarnej prawej części. Gra wylicza `G3_HUD_Slide_%02d.tga` od 00 do pierwszego brakującego (Game.dll 0x1008ef0b, strona
+  `HUD_Page_Slideshow`) – czy ekran wczytywania bierze te same, nieodczytane.
+
 ## Wydajność i grzanie (Fix 524–526, nasze)
 
 - **[nasze]** Odległości rysowania (Fix 1057, porównanie w `docs/plan_rysowania_swiata.md` pkt 8): gra – szczegółowe

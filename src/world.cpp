@@ -11331,6 +11331,34 @@ const Texture2d* World::texture(const std::string& name) {
   return ret;
   }
 
+// (Fix 1123) a slide of gui.pak that is a sheet of small pictures (the Quest Pack replaces some g3_hud_slides_NN.dds with
+// sheets of 3 x 3 thumbnails, the last column empty: the loading screen showed six small pictures and black) - not a
+// picture of the loading screen. A whole slide is 1024 x 768 in the top of its 1024 x 1024: its right third is not black
+bool World::uiSlideIsSheet(const std::string& name) {
+  const auto key = g3::lowerName(name);
+  if(auto it = slideSheet.find(key); it!=slideSheet.end()) return it->second;
+  bool sheet = false;
+  const auto data = vfs.read(key);
+  if(data.size()>128 && std::memcmp(data.data(),"DDS ",4)==0) {
+    g3::Image img;
+    std::memcpy(&img.height,data.data()+12,4);
+    std::memcpy(&img.width,data.data()+16,4);
+    std::memcpy(img.fourcc,data.data()+84,4);
+    const std::string fc = img.fourcc;
+    if((fc=="DXT1" || fc=="DXT3" || fc=="DXT5") && img.width>=256 && img.height>=256) {
+      img.dds = data;
+      const uint32_t x0 = img.width*2/3+8, y1 = img.height*3/4;
+      int n = 0, dark = 0;
+      for(uint32_t y=8; y<y1; y+=16) for(uint32_t x=x0; x<img.width; x+=16) { ++n; if(dxtLuma(img,x,y)<0.02f) ++dark; }
+      sheet = n>0 && dark*100>=n*97;
+      if(onLog) onLog("gui slide " + key + " (" + vfs.archiveName(key) + "): the right third " + std::to_string(dark*100/std::max(1,n)) +
+                      " % black - " + (sheet ? "a sheet of small pictures, not shown on the loading screen" : "a picture") + " (Fix 1123)");
+      }
+    }
+  slideSheet[key] = sheet;
+  return sheet;
+  }
+
 const Texture2d* World::uiTexture(const std::string& name) {
   const auto key = g3::lowerName(name);
   if(key.ends_with(".dds")) {
