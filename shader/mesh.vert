@@ -54,6 +54,7 @@ void main() {
   outWater    = mode;
   outGhost    = ghost;
   outBlend    = inBlend;
+  if(mode > 3.5 && mode < 4.5) outBlend = 0.0;   // (Fix 1113) the leaves: the mark of the level, no fading drawn one by one
   // the game matrix read as a GLSL matrix gives the world position in xyz (w holds flags, see src/world.cpp)
   outWorld    = (push.model * vec4(p, 1.0)).xyz;
   outCutoff   = push.model[0][3];

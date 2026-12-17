@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1113: Płynne przenikanie liści drzew między poziomami szczegółów, jak `RenderLeafs` silnika (0x10207510: każde
+  drzewo ma naraz dwa poziomy liści, każdy z własnym progiem alfy). Karty liści, które następny poziom pomija, mają znak
+  w wierzchołkach, a ich próg alfy rośnie do zniknięcia na ostatnich 10 % zakresu przed zmianą poziomu (szerokość pasma
+  nasza – w silniku nieodczytana). Wcześniej połowa koron znikała skokiem.
 - Fix 1112: Bohater posadzony ciosem (`ZS_SitKnockDown`) wstaje sam po 3 s; klawisz ciosu / parady nadal podnosi go od
   razu (z ciosem / paradą). Wcześniej siedział do naciśnięcia klawisza (`ZS_SitKnockDown_Loop` gry czeka na polecenie
   gracza; 3 s nasze – według użytkownika na PC wstaje sam). Nieprzytomny (`ZS_Unconscious`) jak dotąd: 5 s, +10 życia na

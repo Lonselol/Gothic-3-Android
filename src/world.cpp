@@ -10960,7 +10960,12 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       }
       const uint32_t leafFirst = uint32_t(bi.size());
       float top = 0;
+      size_t cardNo = 0;
       for(auto& c:cards) {
+        // (Fix 1113) which level drops the card: 0 none (the quarter), 1 the level 2 (the rest of the half), 2 the level 1
+        // (the other half) - in the blend of its vertices (unused by leaves), for the fading of the leaves (mesh.frag)
+        const float drop = cardNo<quarter ? 0.f : cardNo<half ? 1.f : 2.f;
+        ++cardNo;
         const auto& r = pick[size_t(rnd()*float(pick.size()))%pick.size()];
         const float a0 = rnd()*3.14159f, tilt = (rnd()-0.5f)*0.8f;
         for(int q=0; q<2; ++q) {
@@ -10975,6 +10980,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           vtx(c.c+ax-ay-tl, nn, r[2], r[3]);
           vtx(c.c+ax+ay-tl, nn, r[2], r[1]);
           vtx(c.c-ax+ay+tl, nn, r[0], r[1]);
+          for(size_t v=bv.size()-4; v<bv.size(); ++v) bv[v].blend = drop;
           bi.insert(bi.end(),{b,b+1,b+2, b,b+2,b+3});
           }
         top = std::max(top,c.c.y+c.s*0.5f);
@@ -12984,6 +12990,17 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           std::memcpy(d.model,in->model.m,sizeof(d.model));
           d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;
           d.extra[0] = d.extra[1] = d.extra[2] = d.extra[3] = 0.f;
+          // (Fix 1113) eCSpeedTreeRenderBuffer::RenderLeafs (Engine.dll 0x10207510): a tree has two levels of its leaves
+          // at once, each with its weight (the alpha test) - the leaves fade from one level into the next. Ours: the
+          // cards the next level drops (their mark in the vertices) fade out by the alpha test over the last 10 % of
+          // the range before the level changes [zgad: the width of the band of the engine not read]
+          if(gm->lodFar>gm->lodNear && gm->lodFar>0.f) {
+            const Float3 dd = in->center-camPos;
+            const float dist = std::sqrt(dd.x*dd.x+dd.y*dd.y+dd.z*dd.z);
+            const float band = std::max(100.f,(gm->lodFar-gm->lodNear)*0.1f);
+            if(lod==0) d.extra[0] = std::clamp((dist-(gm->lodNear-band))/band,0.f,1.f);
+            else if(lod==1) { d.extra[0] = 1.f; d.extra[1] = std::clamp((dist-(gm->lodFar-band))/band,0.f,1.f); }
+            }
           instData.push_back(d);
           ++instGroups.back().n;
           }

@@ -218,7 +218,8 @@ Porównanie loggerem PC (Fix 1070): oryginał na niskich 130–470 tys. trójką
   jednym wywołaniem (sprzętowy instancing D3D9, częstotliwość strumienia `0x40000000 | n`). Port robi to samo od
   Fix 1053–1055 (grupy instancji według LoD).
 - Liście (`RenderLeafs` 0x10207510): każda kopia ma dwa poziomy liści (+0x88/+0x90 i +0xc4/+0xcc) z wagą – przejście
-  między poziomami przez zanikanie alfą. Port przełącza poziomy skokowo.
+  między poziomami przez zanikanie alfą. Port od Fix 1113: karty pomijane przez następny poziom zanikają progiem alfy na
+  ostatnich 10 % zakresu (pasmo nasze).
 - Billboardy: `GetBillboardGeometry` (0x1020b140) woła tylko `eCVegetation_Mesh::SetResourceMesh` (0x10288d00) –
   rośliny systemu roślinności; drzewa jako encje billboardów nie mają.
 - `ComputeLodLevel` (0x102c5b80): odległość od kamery (0x10602e50) do drzewa, LoD = 1 − (d − [+0x44]) /

@@ -72,7 +72,14 @@ void main() {
     // smaller mip levels average the alpha away: leaves and fences would thin out in the distance
     float lod = textureQueryLod(diffuse, inUV).x;
     // (a mild lift only: too much turns the dark fringes of grass blades into black strokes)
-    if(tex.a * (1.0 + clamp(lod + farBias, 0.0, 4.0) * 0.12) < inCutoff)
+    // (Fix 1113) the leaves of a tree fading out before the next level of detail drops them: the alpha test rises with
+    // the weight (as RenderLeafs of the engine: each level with its own alpha test)
+    float cut = inCutoff;
+    if(inWater > 3.5 && inWater < 4.5 && inBlend > 0.0) {
+      if(inBlend >= 0.999) discard;
+      cut = mix(inCutoff, 1.0, inBlend);
+      }
+    if(tex.a * (1.0 + clamp(lod + farBias, 0.0, 4.0) * 0.12) < cut)
       discard;
     // the transparent texels of these textures are black: at the edges filtering mixes black into the colour,
     // which gave dark strokes along grass blades; undo that mix

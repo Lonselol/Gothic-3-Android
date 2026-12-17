@@ -78,6 +78,12 @@ void main() {
   outWater    = mode;
   outGhost    = ghost;
   outBlend    = inBlend;
+  // (Fix 1113) the leaves of a tree (mode 4): the fading of the cards the next level of detail drops - inBlend marks
+  // them (1: dropped at level 2, 2: dropped at level 1), the instance gives their weights (extra.y, extra.x)
+  if(mode > 3.5 && mode < 4.5) {
+    vec4 ex  = inst[gl_InstanceIndex].extra;
+    outBlend = inBlend > 1.5 ? ex.x : inBlend > 0.5 ? ex.y : 0.0;
+    }
   outWorld    = world.xyz;
   outCutoff   = push.model[0][3];
   float fogDist = max(push.model[1][3], 1.0);
