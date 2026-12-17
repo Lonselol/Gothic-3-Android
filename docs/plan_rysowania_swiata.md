@@ -209,3 +209,18 @@ Porównanie loggerem PC (Fix 1070): oryginał na niskich 130–470 tys. trójką
   „bardzo wysokimi” obiekt nawet na cały ekran ma co najwyżej poziom 1; `fScreenObjectDistanceCulling` 0,045 / 0,02 / 0,008 /
   0,002.
 
+## 11. Drzewa w silniku – instancing i LoD (Fix 1109, odczyt Engine.dll)
+
+- `eCRenderContextSpeedTree::Render` (0x101e78f0) tylko dopisuje drzewo do kolejki jego modelu
+  (`eCSpeedTreeRenderBuffer::AddToRenderQueue` 0x10206cd0). `eCSpeedTreeRenderBuffer::Render` (0x10206dd0) sortuje
+  kolejkę (`SortInstances` 0x10206d40: najpierw liczba całkowita +0xac kopii, potem jej LoD) i rysuje kolejno gałęzie,
+  liście-frondy i liście (`RenderBranches/Fronds/Leafs`) z `eEShaderMaterialInstancing` – kopie tego samego poziomu
+  jednym wywołaniem (sprzętowy instancing D3D9, częstotliwość strumienia `0x40000000 | n`). Port robi to samo od
+  Fix 1053–1055 (grupy instancji według LoD).
+- Liście (`RenderLeafs` 0x10207510): każda kopia ma dwa poziomy liści (+0x88/+0x90 i +0xc4/+0xcc) z wagą – przejście
+  między poziomami przez zanikanie alfą. Port przełącza poziomy skokowo.
+- Billboardy: `GetBillboardGeometry` (0x1020b140) woła tylko `eCVegetation_Mesh::SetResourceMesh` (0x10288d00) –
+  rośliny systemu roślinności; drzewa jako encje billboardów nie mają.
+- `ComputeLodLevel` (0x102c5b80): odległość od kamery (0x10602e50) do drzewa, LoD = 1 − (d − [+0x44]) /
+  ([+0x40] − [+0x44]), przycięte do 0..1. `+0x40` (daleka) z tokenu 16009, `+0x44` (bliska) z 16010 pliku `.spt`
+  (parser bloku 16000 w 0x102c76xx).

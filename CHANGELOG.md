@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1109: Odległości poziomów szczegółów drzew z pliku `.spt`, jak w silniku: `CSpeedTreeRT::ComputeLodLevel`
+  (Engine.dll 0x102c5b80) liczy LoD = 1 − (d − bliska) / (daleka − bliska), a parser pliku wpisuje bliską odległość z
+  tokenu 16010 i daleką z 16009 (blok 16000). Wcześniej port szukał ich w 9002/9003 (to nie odległości) i brał nasze
+  6000..20000 cm. Gdy pliku brak tych tokenów – jak dotąd nasze. Log: `tree LoD …: limits A..B cm (16010 near / 16009 far …)`.
 - Fix 1108: Muzyka tytułowa gra też na ekranie wczytywania (wcześniej był tam wyłączony), także przy wczytaniu z gry;
   po wejściu do świata milknie jak dotąd. W menu otwartych z gry (wczytaj, zapisz, opcje, o grze) muzyka świata gra dalej
   jak w pauzie – wcześniej cichła [zgad: czego gra używa przy wczytywaniu i w menu z gry, nieodczytane].

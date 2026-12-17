@@ -10824,6 +10824,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       size_t sz = tokenAt(p+4) ? 4 : (tokenAt(p+1) ? 1 : (tokenAt(p) ? 0 : 4));
       if(sz==4) {
         if(t>=9002 && t<=9014 && t!=9005) lodTok[t] = f32(p);
+        if(t>=16001 && t<=16012) lodTok[t] = f32(p);      // (Fix 1109) the block 16000 (Engine.dll 0x102c76xx)
         if(t==2001) size = f32(p);
         if(t==3000) leafSize = f32(p);
         if(!lv.empty()) {
@@ -10992,8 +10993,11 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
       // (Fix 1055) the limits of the LoD: the two distances of the LoD block of the file when they look like ones (cm),
       // else ours: 6000 and 20000 cm (docs/plan_rysowania_swiata.md)
       {
-        float a = lodTok.count(9002) ? lodTok[9002] : 0.f, b = lodTok.count(9003) ? lodTok[9003] : 0.f;
-        const bool fromFile = std::isfinite(a) && std::isfinite(b) && std::min(a,b)>=100.f && std::max(a,b)<1e6f && a!=b;
+        // (Fix 1109) CSpeedTreeRT::ComputeLodLevel (Engine.dll 0x102c5b80): LoD = 1 - (d - [+0x44]) / ([+0x40] - [+0x44]),
+        // 0..1, d from the camera (0x10602e50) to the tree; the parser of the file (0x102c76xx, the block 16000) puts the
+        // float after the token 16009 into +0x40 (far) and after 16010 into +0x44 (near). Before: 9002/9003 (not distances)
+        float a = lodTok.count(16010) ? lodTok[16010] : 0.f, b = lodTok.count(16009) ? lodTok[16009] : 0.f;
+        const bool fromFile = std::isfinite(a) && std::isfinite(b) && std::min(a,b)>=0.f && std::max(a,b)>=100.f && std::max(a,b)<1e6f && a!=b;
         gm->lodNear = fromFile ? std::min(a,b) : 6000.f;
         gm->lodFar  = fromFile ? std::max(a,b) : 20000.f;
         if(onLog && treeLodSeen.size()<12 && !treeLodSeen.count(n)) {
@@ -11002,7 +11006,7 @@ std::unique_ptr<World::GpuMesh> World::makeTree(const std::string& spt) {
           treeLodSeen[n] = l;
           onLog("tree LoD " + n + ": the LoD block of the file" + (l.empty() ? std::string(" none") : l) + "; limits " +
                 std::to_string(int(gm->lodNear)) + ".." + std::to_string(int(gm->lodFar)) + " cm " +
-                (fromFile ? "(9002/9003 of the file)" : "(ours: not found in the file)") + ", wood " + std::to_string(wood.count/3) + "/" +
+                (fromFile ? "(16010 near / 16009 far of the file, ComputeLodLevel 0x102c5b80, Fix 1109)" : "(ours: not found in the file)") + ", wood " + std::to_string(wood.count/3) + "/" +
                 std::to_string(wood.lodCount[1]/3) + "/" + std::to_string(wood.lodCount[2]/3) + " triangles, cards " +
                 std::to_string(cards.size()) + "/" + std::to_string(half) + "/" + std::to_string(quarter));
           }
