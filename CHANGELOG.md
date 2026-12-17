@@ -13,6 +13,12 @@
 
 ## Historia
 
+- Fix 1114: Przedmioty do podniesienia z pozostałych warstw świata. Port brał przedmioty tylko z warstw lokacji
+  `_shyb.node` o nazwach z „dynamic_objects” / „items” i z `sysdyn`; pozostałe warstwy (`_shyb.node` innych nazw,
+  dynamiczne `.lrentdat` regionów poza ludźmi, efektami i światłami – np. bryłki złota, kielichy magów ognia) nie trafiały
+  do świata. Teraz z tych warstw dochodzą encje o modelu przedmiotu (rośliny, złoto, łupy), bez powtórzeń tego samego
+  modelu w tym samym miejscu. Warstwy sektorów wyłączonych na starcie są pomijane [zgad: port nie dodaje ich, gdy
+  fabuła włączy sektor]. Log: `items of the other layers (Fix 1114): N placed from M files: … most: …`.
 - Fix 1113: Płynne przenikanie liści drzew między poziomami szczegółów, jak `RenderLeafs` silnika (0x10207510: każde
   drzewo ma naraz dwa poziomy liści, każdy z własnym progiem alfy). Karty liści, które następny poziom pomija, mają znak
   w wierzchołkach, a ich próg alfy rośnie do zniknięcia na ostatnich 10 % zakresu przed zmianą poziomu (szerokość pasma

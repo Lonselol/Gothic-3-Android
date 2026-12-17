@@ -11758,7 +11758,7 @@ void World::init() {
     return r;
     });
   using Located = std::vector<std::pair<std::string,std::vector<g3::PlacedObject>>>;
-  struct Locations { Located layers; LayerProfiles profiles; };
+  struct Locations { Located layers; LayerProfiles profiles; Located extra; };
   auto locJob = std::async(std::launch::async,[this]() {
     Locations r;
     for(auto& f:vfs.find("_shyb.node")) {
@@ -11776,6 +11776,26 @@ void World::init() {
       p.readUs += std::chrono::duration_cast<std::chrono::microseconds>(parseStart-readStart).count();
       p.parseUs += std::chrono::duration_cast<std::chrono::microseconds>(parseEnd-parseStart).count();
       r.layers.emplace_back(f,std::move(objects));
+      }
+    // (Fix 1114) the other layers of the locations (_shyb.node of other names, the dynamic entities .lrentdat of the
+    // regions but the people, effects and lights): only their items are taken (below, once the item templates are
+    // read) - the plants, gold nuggets and other things to pick up placed there were not in the world before
+    for(const char* ext:{"_shyb.node",".lrentdat"}) {
+      for(auto& f:vfs.find(ext)) {
+        const std::string l = g3::lowerName(f);
+        if(!l.ends_with(ext)) continue;
+        if(l.find("dynamic_objects")!=std::string::npos || l.find("items")!=std::string::npos) {
+          if(std::string(ext)=="_shyb.node") continue;     // read above
+          }
+        if(l.find("navzone")!=std::string::npos || l.find("_npc_")!=std::string::npos || l.starts_with("sysdyn_") ||
+           l.find("_vfx")!=std::string::npos || l.find("_lights")!=std::string::npos || l.find("teleport_points")!=std::string::npos ||
+           l.find("levelmesh")!=std::string::npos || l.find("_border_")!=std::string::npos || l.find("_map")!=std::string::npos ||
+           l.find("maps")!=std::string::npos || l.starts_with("{"))
+          continue;
+        auto objects = g3::loadSectorObjects(vfs.read(f));
+        objects.erase(std::remove_if(objects.begin(),objects.end(),[](const g3::PlacedObject& o) { return o.mesh.empty(); }),objects.end());
+        if(!objects.empty()) r.extra.emplace_back(f,std::move(objects));
+        }
       }
     return r;
     });
@@ -11820,6 +11840,51 @@ void World::init() {
       }
     ++st.sectors;
     }
+  // (Fix 1114) the items of the other layers: an entity whose model is the model of an item, not at a place where the
+  // same model stands already (a layer read above or sysdyn below holds it)
+  {
+    std::unordered_set<std::string> have;
+    auto keyOf = [](const g3::PlacedObject& o) {
+      char b[64]; std::snprintf(b,sizeof(b),"|%d|%d|%d",int(std::lround(o.m[12]/10.f)),int(std::lround(o.m[13]/10.f)),int(std::lround(o.m[14]/10.f)));
+      return g3::lowerName(o.mesh)+b;
+      };
+    for(auto& [k,c]:cells) for(auto& o:c.locations) if(!o.mesh.empty()) have.insert(keyOf(o));
+    {
+      auto dyn = vfs.read("sysdyn_{9a103cc2-4190-4db3-9618-0419e5445aad}.lrentdat");
+      for(auto& o:g3::loadSectorObjects(dyn)) if(!o.mesh.empty()) have.insert(keyOf(o));
+    }
+    size_t added = 0;
+    std::map<std::string,size_t> byFile;
+    std::map<std::string,size_t> byItem;
+    size_t sectorOff = 0;
+    for(auto& [f,objs]:locations.extra) {
+      // a dynamic layer of a sector switched off at the start (its story turns it on later): left out [zgad: the port
+      // does not add them when the sector is switched on later]
+      if(f.ends_with(".lrentdat") && !sectorOn(g3::lowerName(f.substr(0,f.size()-9)))) { ++sectorOff; continue; }
+      for(auto& o:objs) {
+        if(o.m[13]<-30000.f || o.m[13]>60000.f || std::fabs(o.m[12])>400000.f || std::fabs(o.m[14])>400000.f) continue;
+        auto it = itemsByMesh.find(g3::lowerName(o.mesh));
+        if(it==itemsByMesh.end()) continue;
+        if(!have.insert(keyOf(o)).second) continue;
+        ++byItem[it->second.name];
+        const int x = cellCentre(o.m[12]), z = cellCentre(o.m[14]);
+        auto& c = cells[cellKey(x,z)];
+        c.x = x; c.z = z;
+        c.locations.push_back(std::move(o));
+        ++byFile[f]; ++added;
+        }
+      }
+    if(onLog) {
+      std::string fl, il;
+      for(auto& [f,n]:byFile) fl += " " + f + " " + std::to_string(n);
+      std::vector<std::pair<size_t,std::string>> top;
+      for(auto& [n,k]:byItem) top.push_back({k,n});
+      std::sort(top.rbegin(),top.rend());
+      for(size_t k=0; k<top.size() && k<15; ++k) il += " " + top[k].second + " " + std::to_string(top[k].first);
+      onLog("items of the other layers (Fix 1114): " + std::to_string(added) + " placed from " + std::to_string(locations.extra.size()) +
+            " files:" + fl + "; most:" + il + "; " + std::to_string(sectorOff) + " files of sectors off at the start left out");
+      }
+  }
   }
   const std::string tLoc = ms();
   // items, weapons and other dynamic objects of the whole world
