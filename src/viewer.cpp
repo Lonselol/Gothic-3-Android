@@ -6850,7 +6850,7 @@ void Viewer::paintLoading(Painter& p) {
   // the part of the slide: the whole 1024 x 768, or one picture of a sheet (341 x 256)
   float u0 = 0, v0 = 0, uw = 1024.f, vh = 768.f;
   if(loadCell>=0) { uw = 1024.f/3.f; vh = 256.f; u0 = float(loadCell%3)*uw; v0 = float(loadCell/3)*vh; }
-  // (Fix 1127) without the black bands above and below the picture: its rows only, then cut at the sides to the shape of
+  // (Fix 1129) without the black bands above and below the picture: its rows only, then cut at the sides to the shape of
   // the window (356 x 264 of the page) - the picture fills the window as on the PC, no black at the top and the bottom
   float cropW = uw, cropH = vh, cropU = u0, cropV = v0;
   if(slide!=nullptr && world!=nullptr) {
@@ -8880,9 +8880,44 @@ void Viewer::scriptSelfTest() {
     const auto reason = attackReasons.find(n);
     return gateFightReinforcements.count(n) || (reason!=attackReasons.end() && reason->second==10);
     };
+  // Fix 1129: PSNpc DefeatedByPlayer kept in the talk state (saved with the game), by the person's entity name
+  world->npcDefeatedByPlayer = [this](size_t n) {
+    return talkState.nums.count("defeatedbyplayer."+g3::lowerName(world->npcEntity(n)))>0;
+    };
+  world->markDefeatedByPlayer = [this](size_t n) {
+    talkState.nums["defeatedbyplayer."+g3::lowerName(world->npcEntity(n))] = 1;
+    };
+  world->onRespawnedMemory = [this](size_t n) {
+    const std::string lo = g3::lowerName(world->npcEntity(n));
+    talkState.nums.erase("defeatedbyplayer."+lo);
+    talkState.nums.erase("lastcrime."+lo);
+    };
   world->onDefeat = [this](int a, int v) {
     if(v<0) gateFightReinforcements.clear();
     else    gateFightReinforcements.erase(size_t(v));
+    // Fix 1130: Defeat (0x10027510): the player beat a person that is not IsGuard (0x10010ce0) / IsBoss (0x10010bd0),
+    // not in a duel (AttackReason 17) or the arena (18) - MemorizePlayerCrime(player, the beaten one, 2): it keeps
+    // an Attack as its LastPlayerCrime. The game reads the reason of the attacker (the player); the port keeps no
+    // reason of the hero, so the reason of the beaten one stands for it [zgad]
+    if(a<0 && v>=0 && size_t(v)<world->npcCount() && world->npcPerson(size_t(v))) {
+      auto it = attackReasons.find(size_t(v));
+      const int reason = it==attackReasons.end() ? 0 : it->second;
+      int guard = 0, boss = 0;
+      if(scriptDll) {
+        scriptDll->callFunction("IsGuard",ScriptDll::npcHandle(size_t(v)),ScriptDll::kNone,0,guard);
+        scriptDll->callFunction("IsBoss", ScriptDll::npcHandle(size_t(v)),ScriptDll::kNone,0,boss);
+        }
+      if(guard==0 && boss==0 && reason!=17 && reason!=18) {
+        int& lc = talkState.nums["lastcrime."+g3::lowerName(world->npcEntity(size_t(v)))];
+        const int was = lc;
+        lc = std::max(lc,2);
+        if(world->onLog) world->onLog("Defeat (0x10027510): MemorizePlayerCrime(the hero, " + world->npcEntity(size_t(v)) + ", 2 Attack): LastPlayerCrime " +
+                                      std::to_string(was) + " -> " + std::to_string(lc) + " (Fix 1130)");
+        }
+      else if(world->onLog)
+        world->onLog("Defeat (0x10027510): " + world->npcEntity(size_t(v)) + " beaten by the hero - no crime (" +
+                     (guard ? "IsGuard" : boss ? "IsBoss" : reason==17 ? "duel, reason 17" : "arena, reason 18") + ")");
+      }
     // Defeat (0x10027510) ends with AttackReason 0 of the beaten one (Fix 862: the duel's 17 no longer stays)
     if(v>=0) {
       if(auto it = attackReasons.find(size_t(v)); it!=attackReasons.end() && it->second!=0) {

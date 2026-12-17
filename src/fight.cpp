@@ -9,6 +9,7 @@
 #include "g3/mesh.h"
 #include "combat/game_data.h"
 #include "combat/targeting.h"
+#include "combat/damage.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1431,6 +1432,20 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // Defeat (0x10027510): beaten by the player - LastFightAgainstPlayer Lost (1); the player beaten by it - Won (2)
     if(e.attacker==hero) { if(auto* v = slotOf(e.victim)) w.setNpcLastFight(v->npc,1); }
     else if(e.victim==hero) { if(auto* a = slotOf(e.attacker)) w.setNpcLastFight(a->npc,2); }
+    // Fix 1129: Defeat (0x10027510): the player or a member of his party beat a person whose DefeatedByPlayer is not
+    // set yet - GiveXP(the beaten one, the attacker, -1) (0x1004e160: ten a level, at least 50 / 25, as for a kill)
+    // and DefeatedByPlayer true; a kill afterwards (Kill 0x1001bc30) gives nothing more
+    if(auto* v = slotOf(e.victim)) {
+      const auto* a = slotOf(e.attacker);
+      const bool byPlayer = e.attacker==hero || (a && companion(w.npcs[a->npc]));
+      if(byPlayer && w.npcDefeatedByPlayer && w.markDefeatedByPlayer && !w.npcDefeatedByPlayer(v->npc)) {
+        const int xp = combat::killReward(dataOf(v->npc),cs->tuning().altBalance);
+        w.markDefeatedByPlayer(v->npc);
+        w.killXpPending += xp;
+        if(w.onLog) w.onLog("Defeat (0x10027510): " + w.npcs[v->npc].e.name + " beaten by " + (e.attacker==hero ? std::string("the hero") : w.npcs[a->npc].e.name) +
+                            " - DefeatedByPlayer, GiveXP " + std::to_string(xp) + " (Fix 1129)");
+        }
+      }
     // Defeat (0x10027510) calls RemoveNonCombatItems and DropHandItems: what the beaten one held falls
     if(e.victim==hero) { if(w.onHeroDropHands) w.onHeroDropHands("Defeat"); }
     else if(auto* v = slotOf(e.victim)) w.dropNpcHandsNow(v->npc,"Defeat");
@@ -1550,6 +1565,14 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       }
     }
   void onEnemyKilled(combat::FighterId victim, int xp) override {
+    // Fix 1129: Kill (0x1001bc30) gives GiveXP only while DefeatedByPlayer is not set (beaten before: nothing more)
+    if(auto* v = slotOf(victim); v && w.npcDefeatedByPlayer && w.markDefeatedByPlayer) {
+      if(w.npcDefeatedByPlayer(v->npc)) {
+        if(w.onLog) w.onLog("fight: OnEnemyKilled " + nameOf(victim) + ": DefeatedByPlayer already - no XP (Kill 0x1001bc30, Fix 1129)");
+        return;
+        }
+      w.markDefeatedByPlayer(v->npc);
+      }
     w.killXpPending += xp;
     if(w.onLog) w.onLog("fight: OnEnemyKilled " + nameOf(victim) + ", XP " + std::to_string(xp));
     }

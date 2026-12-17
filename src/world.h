@@ -618,6 +618,13 @@ class World {
     std::function<void(int, int, bool)> attackEnd;
     // Defeat (0x10027510) of every knock-out (attacker, victim; -1 the hero): gCQuest_PS::OnNPCDefeated - Fix 689
     std::function<void(int, int)> onDefeat;
+    // Fix 1129: PSNpc DefeatedByPlayer (Defeat 0x10027510, Kill 0x1001bc30): the first knock-out or kill of a person by
+    // the player or one of his party gives GiveXP (0x1004e160) once - later ones give nothing. Kept by the viewer
+    // (its talk state, so it is saved with the game)
+    std::function<bool(size_t)>   npcDefeatedByPlayer;
+    std::function<void(size_t)>   markDefeatedByPlayer;
+    // Respawn (0x100ac3c0) puts one up again with DefeatedByPlayer and LastPlayerCrime cleared (the viewer keeps both)
+    std::function<void(size_t)>   onRespawnedMemory;
     // Fix 882: the hero knocked out (ZS_Unconscious): of a person fighting him, HasAttackReasonToKill (0x100103b0) -
     // true: it would finish him (FinishingAttack, not in the port: it goes on); false: ZS_Attack_End, its fight is
     // over (the viewer: its AttackReason 0, StartSayAttackEnd)
@@ -891,7 +898,7 @@ class World {
     const Tempest::Texture2d* uiTexture(const std::string& name);
     bool           uiSlideIsSheet(const std::string& name);    // Fix 1123
     std::vector<int> uiSlideCells(const std::string& name);    // Fix 1126: the pictures (cells 0..8 of 3 x 3) of a sheet
-    // (Fix 1127) the rows of a slide (cell -1: the whole 1024 x 768) or of one cell of a sheet that hold the picture, not
+    // (Fix 1129) the rows of a slide (cell -1: the whole 1024 x 768) or of one cell of a sheet that hold the picture, not
     // its black bands above and below: first and last row in pixels of the texture; false when not read
     bool           uiSlideRows(const std::string& name, int cell, float& top, float& bottom);
     // any file of the archives (music of the menu); empty: not found
@@ -2594,7 +2601,7 @@ class World {
     std::unordered_map<std::string, g3::ItemTemplate> itemsByMesh;   // lower case model name -> item
     std::unordered_map<std::string,bool> slideSheet;                 // Fix 1123
     std::unordered_map<std::string,std::vector<int>> slideCells;     // Fix 1126
-    std::unordered_map<std::string,std::pair<float,float>> slideRows; // Fix 1127: name#cell -> picture rows
+    std::unordered_map<std::string,std::pair<float,float>> slideRows; // Fix 1129: name#cell -> picture rows
     // Fix 972: lower case template name -> item (built after loadItems): a world item by the name of its entity
     std::unordered_map<std::string, const g3::ItemTemplate*> itemsByNameIdx;
     std::unordered_set<std::string> itemNameLogged;

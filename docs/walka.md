@@ -4887,3 +4887,31 @@ a gdy go nie ma – 1 (zgadywane, log to mówi). Ruchy z pustą ręką po strzal
   (nieodczytane, czego dotyczy – port tego nie robi).
 
 Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>” → ilość), w zapisie linie `unique=`.
+
+## Pokonanie i percepcja (Fix 1129–1131)
+
+- `Defeat` (0x10027510), kolejność w grze: przy powodzie ataku napastnika 0/15/17/18 `EnableStatusEffects(4,false)`
+  pokonanego; `StopEffect`; `ResetCharacter` (0x100247f0), `ResetInteraction` (0x10024c20), `RemoveNonCombatItems`
+  (0x10024ef0), `DropHandItems` (0x10024d10); AIMode 8, `CanBePushedWhileIdle` false; gracz bije nie-`IsGuard`
+  (0x10010ce0) i nie-`IsBoss` (0x10010bd0) poza powodami 17/18 → `MemorizePlayerCrime(gracz, pokonany, 2)`;
+  `PSQuestManager::OnNPCDefeated`; napastnik gracz albo jego drużyna i `DefeatedByPlayer` false → `GiveXP(pokonany,
+  napastnik, -1)` i `DefeatedByPlayer` true, nieprzemieniony → `LastFightAgainstPlayer` 1; pokonany gracz →
+  napastnik `LastFightAgainstPlayer` 2, inaczej pokonany `CombatState` 0; `SetCurrentDestinationPoint` (0x100a7ca0),
+  `CleanUpPlunderInv` (0x1001c380); `AttackReason` 0.
+- `GiveXP` (0x1004e160): nic, gdy ofiarą jest gracz albo `PartyMemberType` 5; tylko napastnik gracz lub drużyna;
+  poziom × 10, co najmniej 50 (stworzenie otoczenia `FUN_10010140`: 25). `Kill` (0x1001bc30) woła `GiveXP` tylko przy
+  `DefeatedByPlayer` false – jedno XP za osobę.
+- Port: Fix 1129 – XP przy pierwszym ogłuszeniu (`combat::killReward`, ten sam wzór), zabicie pokonanego bez XP; flaga
+  `defeatedbyplayer.<encja>` w stanie rozmów (zapisywana), `Respawn` (0x100ac3c0) czyści ją z `LastPlayerCrime`.
+  Fix 1130 – `LastPlayerCrime` 2 pokonanego; **[zgad]** powód 17/18 brany z pokonanego, nie z bohatera.
+  Log: `Defeat (0x10027510): … DefeatedByPlayer, GiveXP N`, `OnEnemyKilled …: DefeatedByPlayer already - no XP`,
+  `Defeat (0x10027510): MemorizePlayerCrime(the hero, …, 2 Attack)`.
+- `StartSayDefeatComment` (0x10051040, z `AssessDefeat` 0x10029fb0) działa w interpreterze: komentarz według
+  `GetAttitude` (StupidMotherFucker / NotBad / FriendLost / FriendWon), `random(10) > 7` → bez komentarza. Log z testu
+  pokazał `StartSaySVM FriendLost`.
+- Percepcja (Fix 1131, tylko opis): `AssessPlayer`, `AssessCmdFollow`, `AssessPrey` → 0x10056a80, pusta funkcja.
+  `AssessAttack` (0x10031b70) wołane z `AssessTarget` (0x10031470) przy `CombatState` 1 celu; `AssessCmdAttack`
+  (0x10029e70) atakuje cel gracza (tryb 3, powód 0x10) dla NPC z liderem-graczem – nadawca `SendPerceptionCmdAttack`
+  (0x10031ff0) nieznany; `AssessPlayerEnterZone` (0x10030000) → `ZS_GotoPlayerZone` (port: Fix 811).
+  `AssessActivePerception` wołają `OnFollowPlayer`, `OnFollowNPC`, `OnGuidePlayer`, `OnRansackBody`, `OnReactToDamage`,
+  `OnGateGuard` (co `DAT_10107470` s), `OnGoto`/`OnWaitForPlayer` (każde wywołanie).

@@ -314,6 +314,10 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Percepcja i skradanie (Fix 643–648)
 
+- **[brak]** Fix 1131: percepcja NPC–NPC (kto widzi walkę dwóch NPC poza bohaterem) i harmonogram `AssessActivePerception` –
+  w `Game.dll` brak napisów harmonogramu; 0,5 s i 20 m portu są nasze. `AssessPlayer`/`AssessCmdFollow`/`AssessPrey` to pusta
+  funkcja 0x10056a80 – nie ma czego przenosić. Nadawca `SendPerceptionCmdAttack` (0x10031ff0) nieznany.
+
 - **[zgad]** Prędkość skradania 160 cm/s tylko awaryjnie, gdy brak plików ruchu. Z plikami: 150 cm/s z nazwy
   `Hero_Sneak_None_None_P0_Move_Walk_N_*_150` (nazwy potwierdzone listą `lista_SNEAK`).
 - **[brak]** Skradanie z zaklęciem w ręce (`Hero_Sneak_None_Cast`, `Staff_Cast`): port nie ma `PS_Magic` z dobyciem runy. Pochodni
@@ -462,7 +466,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   obrazu bazowego (próg: różnica udziału przezroczystych tekseli > max(2 pkt, ½ udziału bazowego)). Prawdziwa reguła
   gry (jak wariant dostaje oczy i brodę) nieodczytana; sprawdzić w logu liniami `face variant` i `head part:`.
 - **[brak]** Pełne `Defeat` (0x10027510) po ogłuszeniu: zresetowanie celu, odzyskiwanie broni, okrzyk `BattleWon`.
-- **[brak]** `OnNPCKilled`, `DefeatedByPlayer`, korekta lidera drużyny, wyjątek Talchefa przy `Kill`.
+- **[brak]** `OnNPCKilled`, korekta lidera drużyny, wyjątek Talchefa przy `Kill`. (`DefeatedByPlayer` i `GiveXP` przy ogłuszeniu: Fix 1129.)
+- **[zgad]** Fix 1130: `MemorizePlayerCrime(…, 2)` w `Defeat` sprawdza powód ataku pokonanego zamiast powodu bohatera (port go nie prowadzi).
+- **[brak]** Fix 1129: `Defeat` – `CombatState` 0 pokonanego, `CleanUpPlunderInv` (0x1001c380) po ogłuszeniu, `EnableStatusEffects(4,false)` przy powodach 0/15/17/18.
 - **[zgad]** Arena (Fix 683): 20 s leżenia i +15 życia na sekundę według `AttackReason` 18 z `SendToArena` (gra patrzy
   na `LastPlayerAR` 0x12, którego port nie prowadzi).
 - **[częściowo]** Fix 682: zwykły cios nie trafia leżącego nieprzytomnego (`ZS_Unconscious`), a `FinishingAttack`

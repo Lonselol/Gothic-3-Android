@@ -13649,6 +13649,7 @@ void World::respawnCheck(size_t i) {
   n.looted = false; n.lootMade = false; n.loot.clear(); n.ransacked = false;
   n.hostile = n.startHostile; n.ally = n.startAlly; n.militia = n.startMilitia; n.flee = 0; n.nonlethal = false;
   n.deathStamp = 0; n.lastFightVsHero = 0; n.armed = false;
+  if(onRespawnedMemory) onRespawnedMemory(i);   // Fix 1129: DefeatedByPlayer, LastPlayerCrime 0
   n.ch.reset();                            // put together again, standing
   if(onLog) onLog("Respawn (0x100ac3c0): " + n.e.name + " up again (chance " + std::to_string(chance) + ", roll " + std::to_string(roll) +
                   ") after " + std::to_string(int(wait)) + " hours of the game");
