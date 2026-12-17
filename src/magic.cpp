@@ -204,7 +204,8 @@ bool World::heroCastStart(const std::string& item, const std::string& spellGuid,
   heroCast.action = action;
   heroCast.powerAsked = powerAsked;
   // (the target of SpellTarget 1: the person in focus; else the lock of a chest in focus, -3 - MagicOpenLocks aims at it)
-  heroCast.target = s->t.spellTarget==0 ? -1 : (focusNpc>=0 ? focusNpc : castLockValid ? -3 : (castItemValid && s->t.funcOnTargetHit=="MagicTelekinesis") ? -4 : -2);
+  heroCast.target = s->t.spellTarget==0 ? -1 : (focusNpc>=0 ? focusNpc : castLockValid ? -3 : (castItemValid && s->t.funcOnTargetHit=="MagicTelekinesis") ? -4 :
+                    (castMoverValid && s->t.funcOnTargetHit=="MagicTelekinesis") ? -5 : -2);
   heroCast.category = itemCategory;
   // phase 2 Load: ManaUsed = MinManaCost, paid; the Load effects
   heroCast.manaUsed = s->t.minMana;
@@ -292,6 +293,7 @@ void World::heroCastFire() {
     p.onHit = s->t.funcOnTargetHit;
     p.deityPerk = perk;
     p.homing = heroCast.action==45 && tgtNpc ? heroCast.target : -1;
+    p.pathStyle3 = heroCast.action==45;
     const float yaw = heroCastYaw;
     Float3 dir = normalize(Float3{std::sin(yaw),0.01f,std::cos(yaw)});
     // (the caster faces its focus in PS_Magic_Loop: the projectile goes at it)
@@ -560,7 +562,9 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
   AreaSpell a;
   if(!s.spawnName.empty() && areaSpellFromState(s.spawnState,a,perk)) {
     a.name = s.spawnName;
-    a.pos = a.followHero ? heroCastAt : at;
+    // the spawned entity stands where MagicSummon put it; of the hailstorm only its weather zone (the User) goes with the
+    // player (ZS_Hailstorm_Loop 0x1005aad0: MoveTo of the User, the damage ticks around the entity itself) - Fix 1146
+    a.pos = at;
     a.manaUsed = manaUsed;
     a.perk = perk;
     a.mult = s.hitMult;
@@ -587,19 +591,19 @@ void World::magicSummon(const SpellInfo& s, int target, int manaUsed, bool perk,
       startEffect(!s.projectileFx.empty() ? s.projectileFx : s.impactFx,a.pos,"area spell " + a.name,true,&a.fx);
     if(a.kind==1)
       res += ": " + a.state + " (ZS_Mist_Loop 0x1005cc50: MagicMistTick" + std::string(a.aggro ? "" : "NoAggro") + " each second for " + std::to_string(int(a.duration)) +
-             " s" + (perk ? " (deity perk: +50%, 0x100580c0)" : "") + ", radius^2 " + std::to_string(int(a.mistR2)) + ")";
+             " s" + (perk ? " (the deity perk adds nothing: 0x100580c0 is given the spell and None)" : "") + ", radius^2 " + std::to_string(int(a.mistR2)) + ")";
     else if(a.kind==2)
-      res += ": " + a.state + " (ZS_Light_Loop 0x1005c190: follows the hero for " + std::to_string(int(a.duration)) + " s" + (perk ? " (deity perk: +50%)" : "") + ")";
+      res += ": " + a.state + " (ZS_Light_Loop 0x1005c190: follows the hero for " + std::to_string(int(a.duration)) + " s" + (perk ? " (the deity perk adds nothing: 0x100580c0)" : "") + ")";
     else if(a.kind==3)
       res += ": " + a.state + " (gCTimeZone_PS: TimeScale " + std::to_string(a.bubbleScale).substr(0,4) + ", " + std::to_string(int(a.bubbleMin)) + ".." +
-             std::to_string(int(a.bubbleMax)) + " cm, ZS_Timebubble_Loop 0x1005c690 for " + std::to_string(int(a.duration)) + " s" + (perk ? " (deity perk: +50%)" : "") + ")";
+             std::to_string(int(a.bubbleMax)) + " cm, ZS_Timebubble_Loop 0x1005c690 for " + std::to_string(int(a.duration)) + " s" + (perk ? " (the deity perk adds nothing: 0x100580c0)" : "") + ")";
     else
     res += ": " + a.state + " (MagicAreaDamageTick 0x1005a0a0: damage type " + std::to_string(a.damageType) + ", " +
            (a.wave ? "wave, radius " + std::to_string(int(a.radius)) + ", " + std::to_string(int(a.dmgCenter)) + " at the centre -> " +
                      std::to_string(int(a.dmgEdge)) + " at the edge" :
                      "rain, radius " + std::to_string(int(a.radius)) + ", " + std::to_string(a.base) + " + random(" + std::to_string(a.rnd) +
                      "), chance " + std::to_string(a.chance) + "% + 5 a target, " + std::to_string(int(a.duration)) + " s" +
-                     (perk ? " (deity perk: +50%, 0x100580c0)" : "")) + ", ManaUsed " + std::to_string(manaUsed) + ")";
+                     (perk ? " (the deity perk adds nothing: 0x100580c0)" : "")) + ", ManaUsed " + std::to_string(manaUsed) + ")";
     if(a.state=="ZS_Hailstorm") {
       // ZS_Hailstorm_FadeIn (0x1005a700): the entity Wth_Hailstorm (an eCWeatherZone_PS) is spawned at the player's pose and
       // set as the user of the state; FadeIn_Loop (0x1005a860) keeps it at the player's pose while the state lasts
@@ -830,27 +834,32 @@ bool World::areaSpellFromState(const std::string& state, AreaSpell& a, bool perk
   auto wave = [&](int type, float radius, float centre, float edge) {
     a.damageType = type; a.wave = true; a.radius = radius; a.dmgCenter = centre; a.dmgEdge = edge;
     };
-  // ZS_Firerain (0x1005af30) / ZS_Hailstorm_FadeIn_Loop (0x1005a860): TaskPosition = 8 + random(4) seconds, for the
-  // player's spell + half of it with the perk of its deity (0x100580c0: x0.5, 0x10107408)
-  auto rainTime = [&]() { const int d = 8 + std::rand()%4; return float(d + (perk ? int(float(d)*0.5f) : 0)); };
+  // ZS_Firerain (0x1005af30) / ZS_Hailstorm_FadeIn_Loop (0x1005a860): TaskPosition = 8 + random(4) seconds, and for the
+  // player's spell + GetPlayerSpellDurationBonus (0x100580c0). That function gives the perk's bonus only when its first
+  // entity is the player and its second a spell; the summoned states pass it the spell and None - so it is 0 there
+  // (read; the same in ZS_Mist, ZS_Light, ZS_Timebubble). Fix 1147: the port added +50 % with the perk before
+  (void)perk;
+  auto rainTime = [&]() { return float(8 + std::rand()%4); };
   auto rain = [&](int type) {
     a.damageType = type; a.wave = false; a.base = 50; a.rnd = 50; a.chance = 33;
     a.radius = 1000.f;                  // the default radius (0x100fcf48) - the rain gives none
     a.interval = 0.4f;                  // sAIWaitInstr 400 ms
     a.duration = rainTime();
     };
-  if(state=="ZS_Meteor")         { wave(4,500,1000,1); a.delay = 0.5f; }   // 0x1005b750: waits 500 ms; table 0x10117030
-  else if(state=="ZS_Lightning") { wave(6,500,1000,1); a.delay = 0.5f; }   // 0x1005ba70; table 0x10117054
-  else if(state=="ZS_IceBomb")   { wave(3,1000,600,1); }                    // 0x1005bd90; table 0x1011700c
-  else if(state=="ZS_Heatwave")  { wave(4,1000,400,1); }                    // 0x1005b230; table 0x10116fc4
-  else if(state=="ZS_Frostwave") { wave(5,1000,200,1); }                    // 0x1005b4c0; table 0x10116fe8
-  else if(state=="ZS_Firerain")  { rain(4); }                               // 0x1005af30; table 0x10117078
-  else if(state=="ZS_Hailstorm") { rain(6); a.fadeIn = 3.f; a.fadeOut = 3.f; a.followHero = true; }   // table 0x1011709c
+  // the wave loops (ZS_HeatWave_Loop 0x1005b2f0 ... ): MagicAreaDamageTick, then sAIWaitInstr 1 ms (HeatWave) or 0 ms -
+  // one tick a frame; no one left: ZS_Decay
+  if(state=="ZS_Meteor")         { wave(4,500,1000,1); a.delay = 0.5f; a.loop = "ZS_Meteor_Loop 0x1005b8a0"; }        // 0x1005b750: waits 500 ms; table 0x10117030
+  else if(state=="ZS_Lightning") { wave(6,500,1000,1); a.delay = 0.5f; a.loop = "ZS_Lightning_Loop 0x1005bbc0"; }     // 0x1005ba70; table 0x10117054
+  else if(state=="ZS_IceBomb")   { wave(3,1000,600,1); a.loop = "ZS_IceBomb_Loop 0x1005be50"; }                     // 0x1005bd90; table 0x1011700c
+  else if(state=="ZS_Heatwave")  { wave(4,1000,400,1); a.loop = "ZS_HeatWave_Loop 0x1005b2f0"; }                    // 0x1005b230; table 0x10116fc4
+  else if(state=="ZS_Frostwave") { wave(5,1000,200,1); a.loop = "ZS_FrostWave_Loop 0x1005b580"; }                   // 0x1005b4c0; table 0x10116fe8
+  else if(state=="ZS_Firerain")  { rain(4); a.loop = "ZS_Firerain_Loop 0x1005b0a0"; }                               // 0x1005af30; table 0x10117078
+  else if(state=="ZS_Hailstorm") { rain(6); a.fadeIn = 3.f; a.fadeOut = 3.f; a.followHero = true; a.loop = "ZS_Hailstorm_Loop 0x1005aad0"; }   // table 0x1011709c
   else if(state=="ZS_Mist" || state=="ZS_Mist_NoAggro") {
     // ZS_Mist (0x1005ca10): TaskPosition = 0x14 (20 s) + GetPlayerSpellDurationBonus (the perk of the deity: +50%);
     // ZS_Mist_Loop (0x1005cc50): MagicMistTick, then sAIWaitInstr 1000 ms, over when TaskTime passes TaskPosition (ZS_Mist_End)
     a.kind = 1; a.aggro = state=="ZS_Mist"; a.interval = 1.f;
-    a.duration = float(20 + (perk ? 10 : 0));
+    a.duration = 20.f;                  // GetPlayerSpellDurationBonus(spell, None): 0 (see above)
     // MagicMistTick (0x1005c820) compares the squared distance with DAT_10107680 (a double): read from the DLL when it is
     // there; the 1000 cm radius of the fallback is GUESSED
     double r2 = scriptConstant ? scriptConstant(0x10107680,true,0.0) : 0.0;
@@ -862,7 +871,7 @@ bool World::areaSpellFromState(const std::string& state, AreaSpell& a, bool perk
     // the Loop (0x1005c190 / 0x1005c690) ends it with ZS_Decay when TaskTime passes it
     const int d = (8 + std::rand()%4)*10;
     a.kind = state=="ZS_Light" ? 2 : 3;
-    a.duration = float(d + (perk ? d/2 : 0));
+    a.duration = float(d);              // GetPlayerSpellDurationBonus(spell, None): 0 (see above)
     if(a.kind==2) a.followHero = false;
     }
   else return false;
@@ -883,16 +892,13 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
     d.z.fade = a.t<a.delay ? 0.f : a.t<start ? (a.fadeIn>0.f ? (a.t-a.delay)/a.fadeIn : 1.f) :
                a.t<=endAt ? 1.f : a.fadeOut>0.f ? std::max(0.f,1.f-(a.t-endAt)/a.fadeOut) : 0.f;
     }
-  if(a.followHero) {
-    a.pos = hero;
-    for(uint32_t id:a.fx) particles.moveTo(id,{a.pos.x,a.pos.y,a.pos.z});
-    }
+  // (followHero: only the weather zone above follows the player - ZS_Hailstorm_Loop moves the User, not the entity)
   const float start = a.delay + a.fadeIn;
   if(a.t<start) return;
   if(a.duration>=0.f && a.t>start+a.duration) {
     // ZS_Hailstorm_FadeOut_Loop: 3 s more, no damage; then ZS_Decay
     if(a.t>start+a.duration+a.fadeOut) {
-      if(onLog) onLog("magic: " + a.name + " (" + a.state + ") over after " + std::to_string(int(a.t)) + " s, " + std::to_string(a.hits) + " hits (ZS_Decay)");
+      if(onLog) onLog("magic: " + a.name + " (" + a.state + ", " + a.loop + ") over after " + std::to_string(int(a.t)) + " s, " + std::to_string(a.hits) + " hits (TaskTime > TaskPosition: ZS_Decay)");
       a.t = -1.f;
       }
     return;
@@ -914,13 +920,23 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
     if(n0>0) a.hits += n0;
     return;
     }
-  // the candidates (GetEntitiesByDistance): people, alive, not of the owner's party (the hero's: his followers and
-  // summoned ones), within the radius; a wave: outside its inner ring
+  // MagicAreaDamageTick (0x1005a0a0, Fix 1145): the candidates (GetEntitiesByDistance from the spell's entity): people, not dead
+  // (IsDead), not the caster (PSInteraction::GetOwner), within the radius - a wave: outside its inner ring; and not of the
+  // caster's party as the DLL asks it: the candidate's party leader is the caster (its summoned ones, its followers), or
+  // the caster's leader is the candidate. No more than that: a person's spell strikes its friends too, an enemy's spell
+  // the hero's companions and summoned ones (before: the port spared everyone on the caster's side - ours)
+  const bool heroSpell = a.owner<0;
+  const bool ownerInHeroParty = !heroSpell && size_t(a.owner)<npcs.size() &&
+                                (npcPartyMember(size_t(a.owner)) || (npcs[size_t(a.owner)].summoned && npcs[size_t(a.owner)].summonOwner<0));
   std::vector<std::pair<size_t,float>> c;
   for(size_t i=0; i<npcs.size(); ++i) {
     const auto& n = npcs[i];
-    if(n.off || !n.ch || n.down() || npcPartyMember(i) || n.summoned) continue;
-    if(a.owner>=0 && (int(i)==a.owner || n.ally==npcs[size_t(a.owner)].ally)) continue;    // a person's spell: its enemies only
+    if(n.off || !n.ch || n.down()) continue;
+    if(int(i)==a.owner) continue;
+    // the candidate's leader is the caster
+    if(heroSpell ? (npcPartyMember(i) || (n.summoned && n.summonOwner<0)) : (n.summoned && n.summonOwner==a.owner)) continue;
+    // the caster's leader is the candidate (a summoned one's caster)
+    if(!heroSpell && npcs[size_t(a.owner)].summoned && npcs[size_t(a.owner)].summonOwner==int(i)) continue;
     const Float3 d = n.pos-a.pos;
     const float d2 = d.x*d.x+d.y*d.y+d.z*d.z;
     if(d2>a.radius*a.radius) continue;
@@ -928,8 +944,7 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
     c.emplace_back(i,std::sqrt(d2));
     }
   if(a.owner>=0 && size_t(a.owner)<npcs.size() && heroFightAlive() &&      // (Fix 896: FightImpl is known only in fight.cpp)
-     g3::rules::areaSpellMayHitHero(a.owner,npcs[size_t(a.owner)].ally || npcs[size_t(a.owner)].militia ||
-                                            npcPartyMember(size_t(a.owner)) || npcs[size_t(a.owner)].summoned)) {
+     g3::rules::areaSpellMayHitHero(a.owner,ownerInHeroParty)) {
     const Float3 d = hero-a.pos;
     const float d2 = d.x*d.x+d.y*d.y+d.z*d.z;
     if(d2<=a.radius*a.radius && (!a.wave || a.inner==0.f || d2>a.inner*a.inner))
@@ -937,8 +952,8 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
     }
   if(c.empty()) {
     if(a.wave) {
-      if(onLog) onLog("magic: " + a.name + " (" + a.state + ") no one left in " + std::to_string(int(a.radius)) + " cm after " +
-                      std::to_string(a.hits) + " hits (ZS_Decay)");
+      if(onLog) onLog("magic: " + a.name + " (" + a.state + ", " + a.loop + ") no one left in " + std::to_string(int(a.radius)) + " cm after " +
+                      std::to_string(a.hits) + " hits: MagicAreaDamageTick 0 -> ZS_Decay");
       a.t = -1.f;
       }
     return;
@@ -950,7 +965,8 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
     for(size_t k=1; k<c.size(); ++k) if(c[k].second<c[who].second) who = k;
     const float dist = c[who].second;
     dmg = int(std::lround(a.dmgCenter + dist/a.radius*(a.dmgEdge-a.dmgCenter)));
-    a.inner = dist + 5.f;
+    // the ring is kept in PropertyStatePosition (an integer) by the wave loop: dist + 5 rounded (Fix 1145)
+    a.inner = float(std::lround(dist + 5.f));
     }
   else {
     // the rain: chance % + 5 a candidate (at most 70) against random(100), then a random one, random(rand) + base
@@ -963,12 +979,12 @@ void World::areaSpellStep(AreaSpell& a, float dt, const Float3& hero) {
   const size_t i = c[who].first;
   ++a.hits;
   if(i==size_t(-1)) {
-    if(onLog) onLog("magic: " + a.name + " (" + a.state + ") strikes the hero " + std::to_string(int(c[who].second)) +
+    if(onLog) onLog("magic: " + a.name + " (" + a.loop + ": MagicAreaDamageTick 0x1005a0a0) strikes the hero " + std::to_string(int(c[who].second)) +
                     " cm from its centre: DoDamage " + std::to_string(dmg) + " type " + std::to_string(a.damageType));
     areaHitHero(a,dmg);
     return;
     }
-  if(onLog) onLog("magic: " + a.name + " (" + a.state + ") strikes " + npcs[i].e.name + " " + std::to_string(int(c[who].second)) +
+  if(onLog) onLog("magic: " + a.name + " (" + a.loop + ": MagicAreaDamageTick 0x1005a0a0) strikes " + npcs[i].e.name + " " + std::to_string(int(c[who].second)) +
                   " cm from its centre: DoDamage " + std::to_string(dmg) + " type " + std::to_string(a.damageType) +
                   (a.wave ? ", the ring now " + std::to_string(int(a.inner)) + " cm" : ", " + std::to_string(c.size()) + " in reach"));
   areaHit(i,a,dmg);
@@ -1194,9 +1210,20 @@ void World::decayAreaSpell(size_t i) {
 void World::setCastLock(const Focus& f) {
   castLockFocus = f;
   castLockValid = f.valid && f.chest;
+  castMoverValid = f.valid && f.door;
   // a plain item (not a person, chest, bookstand ...): what MagicTelekinesis lifts
   castItemValid = f.valid && !f.talk && !f.corpse && !f.chest && !f.bookstand && !f.anvil && !f.shrine && !f.boulder &&
                   !f.use && !f.bed;
+  }
+
+// PSMover::Toggle (Script.dll 0x9590 -> gCMover_PS::Toggle, Game.dll 0x101a7130): MoverState OPEN / OPENING -> Close, CLOSED /
+// CLOSING -> Open (virtual calls 0x170 / 0x16c), nothing else - no lock asked, no effect of PS_Interact_Door
+void World::castMoverToggle() {
+  if(!castMoverValid) return;
+  const bool wasOpen = doorIsOpen(castLockFocus);
+  if(onLog) onLog(std::string("magic: MagicTelekinesis 0x10056170 -> PSMover::Toggle (gCMover_PS::Toggle 0x101a7130): the door ") +
+                  castLockFocus.owner + " " + (wasOpen ? "closes" : "opens"));
+  doorToggle(castLockFocus,false);
   }
 
 bool World::castItemInfo(std::string& name, Float3& pos, int& useType) const {

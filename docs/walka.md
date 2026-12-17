@@ -3258,7 +3258,7 @@ promień, obrażenia w środku, na brzegu}`:
 | `ZS_IceBomb` (0x1005bd90) | 0x1011700c | 3 Missile | fala | 1000, 600 → 1 | co klatkę do pustki |
 | `ZS_Heatwave` (0x1005b230) | 0x10116fc4 | 4 Fire | fala | 1000, 400 → 1 | co klatkę (pierścień w `StatePosition`) |
 | `ZS_Frostwave` (0x1005b4c0) | 0x10116fe8 | 5 Ice | fala | 1000, 200 → 1 | jak wyżej |
-| `ZS_Firerain` (0x1005af30) | 0x10117078 | 4 Fire | deszcz | 50 + los(50), 33% | co 400 ms przez `TaskPosition` = 8 + los(4) s (+50% z perkiem) |
+| `ZS_Firerain` (0x1005af30) | 0x10117078 | 4 Fire | deszcz | 50 + los(50), 33% | co 400 ms przez `TaskPosition` = 8 + los(4) s (premia perka 0: Fix 1147) |
 | `ZS_Hailstorm` (0x1005a640) | 0x1011709c | 6 Lightning | deszcz | 50 + los(50), 33% | `Wth_Hailstorm`, 3 s narastania, 8 + los(4) s (+50%) co 400 ms w pozie gracza, 3 s wygasania |
 
 `ZS_Mist`, `ZS_Light`, `ZS_Timebubble` – Fix 744–753, sekcja „Stany czarów i PS_Magic” niżej.
@@ -3419,18 +3419,18 @@ Log: `creature <rodzaj> (gESpecies N, …): GetSpeciesAttitude to the hero …`,
 | `_AI_Cast` / `_Begin` / `_Execute` | 0x10038710 / 0x10038ae0 / 0x10039180 | fazy 0 → 2 → ruch fazy → 4 → 5; czar zmieniony w trakcie → faza 0 | odpowiednik w `magicUpdate` |
 
 **Stany encji czarów (`ZS_Summoned.cpp`).** Czas `TaskPosition` jest w sekundach; porównanie `TaskPosition < TaskTime` kończy stan
-(`ZS_Decay`). `GetPlayerSpellDurationBonus` (0x100580c0): z perkiem bóstwa czasu przybywa o połowę.
+(`ZS_Decay`). `GetPlayerSpellDurationBonus` (0x100580c0) dostaje tu encję czaru i `None`, więc zawsze daje 0 (Fix 1147).
 
 | Stan | Adres (`_Loop`) | Działanie | Czas |
 |---|---|---|---|
-| `ZS_Mist` | 0x1005ca10 (0x1005cc50) | najpierw inne encje `ZS_Mist` / `ZS_Mist_NoAggro` → `ZS_Decay`; pętla: `MagicMistTick` (0x1005c820) co 1000 ms | 0x14 = 20 s (+50% z perkiem) |
+| `ZS_Mist` | 0x1005ca10 (0x1005cc50) | najpierw inne encje `ZS_Mist` / `ZS_Mist_NoAggro` → `ZS_Decay`; pętla: `MagicMistTick` (0x1005c820) co 1000 ms | 0x14 = 20 s (premia perka 0: Fix 1147) |
 | `MagicMistTick` | 0x1005c820 | każda postać (`GetNPCs`): kwadrat odległości od mgły > `DAT_10107680` (double) i ma status 0x40 → status zdjęty; w środku i bez statusu → status 0x40 włączony po `AssessMist` | |
 | `AssessMist` | 0x1005d040 | `CanReceivePerceptionFrom` (0x10031c80) prawda i `AIMode` ≠ 4, ≠ 7; `AIMode` 3 → tylko `FullStop`; `GetAttitude` = 1 (Friendly) wobec rzucającego → `FullStop`, `SetCurrentTarget` = rzucający, `ZS_Misted`; inaczej `FullStop` i `AssessTarget(…, 9)` (ReactToDamage) | |
 | `ZS_Misted` / `_Loop` | 0x1005d1e0 / 0x1005d410 | `AIMode` 1, `_AI_StandUp`, `IsOnDestination` fałsz, `SetAlignmentTarget` = rzucający; pętla: status 0x40 zdjęty → `ContinueRoutine` | |
 | `FAI_Misted` | 0x10050a20 | wybór ruchu postaci ze statusem: magiczna broń (typ 3) w zasięgu 700 (0x101074c4) → akcja 44 Cast; dystansowa (2) → 41 Shoot; walka wręcz tylko w zasięgu ciosu (`FUN_1004e940`), inaczej 50 Wait | |
 | `ZS_Mist_End` | 0x1005cf40 | status 0x40 zdjęty u wszystkich postaci, `ZS_Decay` | |
 | `ZS_Mist_NoAggro` (+ `MagicMistTickNoAggro` 0x1005d4d0, `AssessMistNoAggro` 0x1005dbf0) | 0x1005d6c0 (0x1005d900) | to samo bez gałęzi `AssessTarget` (zostaje tylko `ZS_Misted` dla przyjaznych) | jak Mist |
-| `ZS_Light` | 0x1005c020 (0x1005c190) | pętla co klatkę: czas minął → `ZS_Decay`; inaczej `MoveTo` punktu przy pozie właściciela (sinus i cosinus `TaskTime`, pod sufitem – 0x10107548), przesunięcie o 2 × czas klatki drogi do niego | (8 + los(4)) × 10 s (+50% z perkiem) |
+| `ZS_Light` | 0x1005c020 (0x1005c190) | pętla co klatkę: czas minął → `ZS_Decay`; inaczej `MoveTo` punktu przy pozie właściciela (sinus i cosinus `TaskTime`, pod sufitem – 0x10107548), przesunięcie o 2 × czas klatki drogi do niego | (8 + los(4)) × 10 s (premia perka 0: Fix 1147) |
 | `ZS_Timebubble` | 0x1005c4e0 (0x1005c690) | skrypt tylko odlicza (co 1000 ms) i kończy `ZS_Decay`; bańką jest właściwość `gCTimeZone_PS` szablonu `Smn_Timebubble` (`TimeScale` 0,2, `MinDistance` 400, `MaxDistance` 1400) | jak Light |
 | `MagicTimeBubble` | 0x100566b0 | tylko odczyt nazw, zwraca 1 (nic nie robi) | |
 | `ZS_WaitForMeteor` | 0x1005a000 | pusty (zwraca 1) | |
@@ -3491,6 +3491,58 @@ Log: `creature <rodzaj> (gESpecies N, …): GetSpeciesAttitude to the hero …`,
 - `PS_Magic_Summon_Abort`: nic go nie wywołuje – w `Script_Game.dll` jest tylko wpis w tablicy stanów (0x100dcd90), nazwy nie ma w żadnym przejściu ani w `Game.dll` / `Engine.dll`; `PS_Magic_Summon` kończy się na `PS_Magic_Loop`, `PS_GhostSummoner`, `PS_DuskToDawn` albo `PS_Magic_Reload`. Port przerywa ładowanie czaru, gdy bohater oberwie, upadnie lub zginie (nasz dodatek);
 - `PS_Magic`: stan trwa od pierwszego rzutu do klawisza broni (chowa runę) albo dobycia broni; to, co kończy go w oryginale, nie odczytane; ułożenie runy w dłoni to pozycja slotu `Slot_RightHand_Weapon` bez własnego przesunięcia; rzucanie z księgi zaklęć (drugie dotknięcie wybranego) to nasz dodatek;
 - `_AI_Stumble` w ogłuszeniu gra tylko u humanoidów z ruchami StumbleL/R (reszta bez ruchu).
+### Pętle czarów obszarowych, skrypty czarów, mnożniki (Fix 1145–1149)
+
+**Pętle (`ZS_Summoned.cpp`).** Wejścia stanów ustawiają czas i przechodzą do pętli: `ZS_Meteor` (0x1005b750) i `ZS_Lightning`
+(0x1005ba70) czekają 500 ms, `ZS_Heatwave` / `ZS_Frostwave` / `ZS_IceBomb` od razu; pętle fal `ZS_HeatWave_Loop` 0x1005b2f0,
+`ZS_FrostWave_Loop` 0x1005b580, `ZS_Meteor_Loop` 0x1005b8a0, `ZS_Lightning_Loop` 0x1005bbc0, `ZS_IceBomb_Loop` 0x1005be50:
+pierścień wewnętrzny z `PropertyStatePosition` (liczba całkowita) do tabeli, `MagicAreaDamageTick`, wynik 0 → `ZS_Decay`,
+inaczej pierścień z powrotem do `StatePosition` (zaokrąglony) i `sAIWaitInstr` 1 ms (HeatWave) albo 0 ms – raz na klatkę.
+`ZS_Firerain_Loop` 0x1005b0a0: `TaskTime` > `TaskPosition` → `Decay`, inaczej tick i 400 ms. `ZS_Hailstorm_Loop` 0x1005aad0:
+`StateTime` > `TaskPosition` → `StopEffect`, `TaskPosition` 3, `ZS_Hailstorm_FadeOut_Loop`; inaczej tick wokół encji czaru,
+`MoveTo` strefy pogody (`User`) do pozy gracza, 400 ms. `ZS_WaitForMeteor` (0x1005a000) jest pusty.
+
+**`MagicAreaDamageTick` (0x1005a0a0):** kandydaci z `GetEntitiesByDistance` encji czaru: odpada sama encja, właściciel
+(`GetOwner`), encja bez zestawu postaci (+0x30), martwy (`IsDead`), kandydat, którego przywódca drużyny to właściciel, i
+kandydat będący przywódcą właściciela; dalej promień (fala: z tabeli, deszcz: 0x100fcf48) i pierścień fali. Fala: najbliższy,
+`round(środek + d / promień × (brzeg − środek))`, pierścień = d + 5,0 (0x10107540). Deszcz: szansa + min(5 × liczba, 70)
+wobec `GetRandomNumber(100)`, losowy kandydat, `GetRandomNumber(los) + baza`. `DoDamage(cel, encja czaru, obrażenia, typ)`.
+
+**`GetPlayerSpellDurationBonus` (0x100580c0):** premia (perk bóstwa) tylko, gdy pierwsza encja to gracz, a druga ma
+`PSMagic`; wszystkie sześć wywołań (`ZS_Firerain`, `ZS_Hailstorm_FadeIn_Loop`, `ZS_Mist`, `ZS_Light`, `ZS_Timebubble`, …)
+podaje encję czaru i `None` – zawsze 0 (przy obu możliwych kolejnościach argumentów).
+
+**Skrypty czarów z listy:** pusta funkcja 0x10056a80 (zwraca 1) to `MagicHeatWave`, `MagicFrostWave`, `MagicShockWave`,
+`MagicBlessWeapon`, `MagicDestroyEvil`, `MagicMeteor`, `MagicIceBomb`, `MagicSummonFlameSword` (oraz `MagicSummonLightning`,
+`MagicSummonMist`, `MagicDuskToDawn`) – działanie tych czarów daje `MagicSummon` / `MagicProjectile`, `PS_Magic_FlameSword`,
+`CanCast` (`Spl_DestroyEvil`) i przedmiot błogosławieństwa (viewer). `MagicTimeBubble` (0x100566b0) tylko czyta nazwy.
+W interpreterze biegną: `MagicCharm` (0x10056770: postawy wobec gracza, powód ataku, `StartSayDoesntWork`), `MagicCureDisease`
+(0x10053a90: `IsDiseased` / `EnableDiseased`), `MagicDisease` (0x10057160: `CanBeDiseased` 0x1002d370, `EnableStatusEffects(8)`,
+percepcja 9), `MagicFear` (0x10056010: `FullStop`, `SetTask`), `MagicPoison` (0x10057000: 0x1002d180, `EnableStatusEffects(4)`),
+`MagicRefresh` (0x100572d0: mana 0x10035d40 / 0x10036140) – ich importy są w `gamedll.cpp`. Na bohaterze port ma tylko
+podpalenie i zamrożenie (trucizna i choroba bohatera – `DoIT.md`).
+
+**Mana NPC:** `GetMana` (0x10035d40) bez `PSPlayerMemory` zwraca 1000, `FUN_10036140` dodaje manę tylko z `PSPlayerMemory` –
+NPC ma 1000 i nic nie traci (odczytane, nie nasze).
+
+**SI magów:** `ZS_HealSelf` (0x100a6820) → po `_AI_HoldItems It_Spell_Healing` i `FUN_10003240` = 3 (konfiguracja 6) →
+`ZS_HealSelf_Cast` (0x100a6cb0): cel = ona sama, `GetCastAction`, przy 0x2d tylko 20 % PowerCast, `_AI_Cast`, `ContinueRoutine`.
+`PS_GhostSummoner_Loop` (0x10067fa0) pusta.
+
+**`AssessHit` (0x1002b580) – mnożniki (Fix 1148):** `DoLogicalDamage` (0x100b4f50) przed nim: `FUN_10007250` = 0 → koniec bez
+obrażeń. W `AssessHit` cios = `ftol(DamageAmount × HitMultiplier)`, × 2 przy `FUN_10007250` = 2, × 2 głowa; atakujący nie-gracz
+(albo przemieniony) z `PSNpc`: cios = siła (`FUN_10033540`; w alternatywnym balansie od poziomu 2 osobne wzory), stwór na
+człowieka / 10 (przywołaniec / 2), pocisk czaru (0x1002af20) × 2; gracz: pocisk czaru min(cios, 100) × 2, premia many/INT,
+`GetQualityBonus`, `GetPlayerSkillDamageBonus`; potem dla wszystkich pocisk czaru ze ścieżką 3 × 2, ochrona.
+`FUN_10007250` (typ obrażeń / gatunek): Impact na 1 i 3 → 2; Missile na 1 i 49 → 0 (1, gdy nazwa ma Fire/Explosive), na 3 i
+48 → 0; Fire na 49 → 2, na 22 / 48 / 52 → dalej jak Ice (w DLL brak `return`); Ice: zamrożony → 0, 48 → 2, 49 → 0; Lightning
+na 3 → 2; None → 0; reszta 1. `IsDeadlyDamage` (0x1002db80): `CanBeKilled` (0x1002da00) fałsz → nie; boss, Xardas, damager
+z czarem (0x1002aeb0) → tak; pocisk Impact na humanoida → nie; inaczej postawy – jak w porcie.
+
+**Telekineza (Fix 1149):** `MagicTelekinesis` (0x10056170): cel z `PSMover` (+0x9c) → `PSMover::Toggle` i koniec;
+przedmiot nie w ekwipunku → `HoverTo`. `gCMover_PS::Toggle` (Game 0x101a7130): stan 0/1 → wirtualna 0x170, 2/3 → 0x16c
+(zamknij / otwórz), bez zamka. Port: drzwi w ognisku (`World::castMoverToggle` → `doorToggle` bez efektu interakcji).
+
 ## Magia: skrypty efektów czarów (Fix 704–708)
 
 Skrypty z `MagicAdanos.cpp`, `MagicBeliar.cpp`, `MagicInnos.cpp` i `MagicMisc.cpp` (`Script_Game.dll`) biegną w

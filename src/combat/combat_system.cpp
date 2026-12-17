@@ -1083,7 +1083,7 @@ bool CombatSystem::paradeMoveOk(const Fighter& att, const Fighter& vic) const {
 
 Outcome CombatSystem::missileHit(FighterId shooter, FighterId victim, const WeaponData& missile, float hitMultiplier, bool head,
                                  const Vec3& point, const Vec3& dir, bool spell, int manaUsed, bool deityPerk,
-                                 bool projectile) {
+                                 bool projectile, const MissileExtra& extra) {
   Fighter* a = find(shooter);
   Fighter* v = find(victim);
   if(a==nullptr || v==nullptr || a==v || v->state==State::Dead)
@@ -1096,7 +1096,7 @@ Outcome CombatSystem::missileHit(FighterId shooter, FighterId victim, const Weap
   const MoveData* keepM = a->move;
   const float keepT = a->t, keepD = a->dur;
   Missile m;
-  m.hitMultiplier = hitMultiplier; m.head = head; m.dir = dir; m.spell = spell; m.manaUsed = manaUsed; m.perk = deityPerk; m.projectile = projectile;
+  m.hitMultiplier = hitMultiplier; m.head = head; m.dir = dir; m.spell = spell; m.manaUsed = manaUsed; m.perk = deityPerk; m.projectile = projectile; m.x = extra;
   a->weapon = missile; a->weapon.fist = false;
   a->action = Action::Attack;
   a->move = nullptr; a->t = 0; a->dur = 0;
@@ -1158,6 +1158,18 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
     e.impulse = hitImpulse(ii,tuning_);
     push(vic,e.impulse,outcomeName(o));
     };
+  // DoLogicalDamage (Script_Game.dll 0x100b4f50), before AssessHit: FUN_10007250 of the damager's gEDamageType and the
+  // species of the one struck - 0 gives no damage at all (no AssessHit, no reaction), 2 doubles the blow below.
+  // A fist counts as Impact; the type None (0) is taken as 1 here: the port's weapons without a read DamageType carry 0
+  // or the default (GUESSED: not applied)
+  const int dmgType = att.weapon.fist ? 1 : att.weapon.damageType;
+  const int typeFactor = dmgType==0 ? 1 : g3::rules::damageTypeFactor(dmgType,vic.data.species,missile_ && missile_->x.victimFrozen,
+                                                                   missile_ && missile_->x.fireName);
+  if(typeFactor==0) {
+    log("fight: DoLogicalDamage 0x100b4f50: " + att.data.name + " -> " + vic.data.name + ": FUN_10007250 0 (damage type " +
+        std::to_string(dmgType) + " on species " + std::to_string(vic.data.species) + ") - no damage");
+    return Outcome::Dodged;
+    }
   att.sinceFought = vic.sinceFought = 0;
   vic.lastAttacker = att.id;
   if(vic.target==kNone) vic.target = att.id;
@@ -1170,7 +1182,9 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
   di.attacker = &att.data; di.weapon = &att.weapon; di.victim = &vic.data; di.action = att.action;
   di.phase = att.dur>0 && att.t/att.dur>0.5f ? 2 : 1;
   if(missile_) { di.missile = true; di.hitMultiplier = missile_->hitMultiplier; di.head = missile_->head; di.phase = 1;
-                 di.spell = missile_->spell; di.manaUsed = missile_->manaUsed; di.deityPerk = missile_->perk; di.projectile = missile_->projectile; }
+                 di.spell = missile_->spell; di.manaUsed = missile_->manaUsed; di.deityPerk = missile_->perk; di.projectile = missile_->projectile;
+                 di.pathStyle3 = missile_->x.pathStyle3; }
+  di.typeFactor = typeFactor;
   // AssessHit: the blow of the hero gets the bonus of his skills (0x1002e410, given the weapon's damage x its
   // multiplier and the quality bonus - the port keeps no quality: 0); without the script none (as before)
   if(att.data.hero && skillBonusScript && !(missile_ && missile_->spell)) {
@@ -1339,7 +1353,11 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
        r==Reel::None ? "no reel" : "stumble") + ")" + protectionNote(di,tuning_.altBalance) +
       (missile_ ? ", projectile damage " + std::to_string(att.weapon.damage) + " x HitMultiplier " + std::to_string(missile_->hitMultiplier).substr(0,4) +
                   (missile_->head ? ", head x2" : "") + (missile_->spell ? std::string(missile_->projectile ? ", a spell: min(blow,100) x2" : ", an area spell (DoDamage)") + " + blow x INT " + std::to_string(att.data.intelligence) +
-                  "/100 (ManaUsed " + std::to_string(missile_->manaUsed) + ")" : att.data.hero ? ", + DEX/2 " + std::to_string(att.data.dexterity/2) : std::string()) : std::string()));
+                  "/100 (ManaUsed " + std::to_string(missile_->manaUsed) + ")" : att.data.hero ? ", + DEX/2 " + std::to_string(att.data.dexterity/2) : std::string()) +
+                  (missile_->spell && !att.data.hero ? (missile_->projectile ? ", NPC: strength x2 (0x1002af20)" : ", NPC: strength") : std::string()) +
+                  (missile_->spell && missile_->projectile && missile_->x.pathStyle3 ? ", PathStyle 3 x2" : "") : std::string()) +
+      (typeFactor==2 ? std::string(", FUN_10007250 2: damage type ") + std::to_string(dmgType) + " on species " + std::to_string(vic.data.species) +
+                       (att.data.hero ? " x2" : " (an NPC's blow is its strength: no x2)") : std::string()));
   if(unconsciousHit) { knockOut(vic,att,e.dir,deadlyWhy); events_.onKnockedOut(e); }
   else {
     vic.sitByBlow = r==Reel::SitDown;

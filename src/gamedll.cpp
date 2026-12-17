@@ -222,6 +222,7 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   static const uint32_t area[]   = {0x1c,0x48};          // Fix 704: an area spell: Interaction (its owner), Damage
   static const uint32_t spell[]  = {0x1c,0x94};          // the spell being cast: Interaction, Magic
   static const uint32_t lock[]   = {0x1c,0x2c};          // a locked chest: Interaction, Lock
+  static const uint32_t mover[]  = {0x1c,0x9c};          // Fix 1149: a door: Interaction, Mover (MagicTelekinesis reads +0x9c)
   size_t n;
   const uint32_t* sets = nullptr; size_t count = 0;
   if(handle==kHero || isNpc(handle,n))           { sets = person; count = std::size(person); }
@@ -231,6 +232,7 @@ void ScriptDll::fillEntity(uint32_t addr, uint32_t handle) {
   else if((handle&0xFF000000u)==0x84000000u)     { sets = area;   count = std::size(area); }
   else if(handle==kSpell)                        { sets = spell;  count = std::size(spell); }
   else if(handle==kLock)                         { sets = lock;   count = std::size(lock); }
+  else if(handle==kMover)                        { sets = mover;  count = std::size(mover); }
   if(sets==nullptr || handle==kNone) {
     for(uint32_t k=0; k<0xa8; k+=4) m.mem.w32(addr+k,handle);
     return;
@@ -326,6 +328,7 @@ std::string ScriptDll::who(uint32_t h) const {
   if(h==kHero) return "PC_Hero";
   if(isNpc(h,n)) return host.name ? host.name(n) : std::to_string(n);
   if(h==kItem) return item.name;
+  if(h==kMover) return "the door (mover)";
   if((h&0xFF000000u)==0xB0000000u) return "weapon of " + who(weaponOwner(h));
   if((h&0xFF000000u)==0xB2000000u) return "slot " + std::to_string(h&0xff) + " of the hero";
   if((h&0xFF000000u)==0xB3000000u) { HeroStack s; return host.heroStack && host.heroStack(int(h&0xffffff),s) ? "stack " + std::to_string(h&0xffffff) + " (" + s.name + ") of the hero" : "stack of the hero"; }
@@ -2064,6 +2067,11 @@ void ScriptDll::bindEngine() {
     });
   // Fix 711: MagicTelekinesis (0x10056170): a thing lying about is not equipped; its collision is the engine's;
   // PSRigidBody::HoverTo (Script.dll 0x100128e0) floats it to a place (the item in focus; the port moves it)
+  // Fix 1149: MagicTelekinesis on a mover: PSMover::Toggle (Script.dll 0x9590 -> gCMover_PS::Toggle, Game.dll 0x101a7130)
+  M.bind("?Toggle@PSMover@@QAEXXZ", [this,self](Machine& c) {
+    change("Toggle " + who(self(c)));
+    if(!dry && host.moverToggle && self(c)==kMover) host.moverToggle();
+    });
   M.bind("?IsEquipped@PSItem@@QBE_NXZ", [self](Machine& c) { c.ret((self(c)&0xFF000000u)==0xB2000000u ? 1u : 0u); });
   M.bind("?EnableCollision@Entity@@QAEX_N@Z", [this,self](Machine& c) { change("EnableCollision " + who(self(c)) + " " + std::to_string(c.arg(0)&0xff)); });
   M.bind("?HoverTo@PSRigidBody@@QAEXABVbCVector@@M@Z", [this,self](Machine& c) {

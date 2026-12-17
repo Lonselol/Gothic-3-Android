@@ -999,7 +999,7 @@ class World {
     int   doorTry(const Focus& f, const std::function<int(const std::string&)>& count, std::string& msg, bool* lockpicked = nullptr);
     // PS_Interact_Door (0x10070970) between OpenDoor_Begin and _End: PSDoor::IsOpen ? Close : Open (gCMover_PS::Open
     // 0x101a7780 plays OpenAni, Close 0x101a7a70 CloseAni on its model), eff_ani_door_open_01
-    void  doorToggle(const Focus& f);
+    void  doorToggle(const Focus& f, bool interactEffect = true);
     bool  doorIsOpen(const Focus& f) const;
     void  updateDoors(float dt, uint8_t frame);
     void  doorsRefresh();                          // a game loaded: the doors as it has them
@@ -1710,6 +1710,7 @@ class World {
       int            manaUsed = 0;
       bool           deityPerk = false;    // the hero has the perk of the spell's deity (GetPlayerSkillDamageBonus)
       int            homing = -1;
+      bool           pathStyle3 = false;   // MagicProjectile of a PowerCast: PathStyle 3 (AssessHit x2, CanBurn / CanFreeze)
       std::string    onHit;
       std::string    impactFx;     // (Fix 1103) EffectPointImpact of the spawned template: where it strikes
       std::vector<uint32_t> fx;
@@ -1795,6 +1796,10 @@ class World {
     // the chest the hero aims a spell at (MagicOpenLocks: PSLock) and what the spell does to its lock
     void setCastLock(const Focus& f);
     bool castLockOn() const { return castLockValid; }
+    // Fix 1149: MagicTelekinesis (0x10056170) on a mover: the door in focus (gCMover_PS of a gCDoor_PS, the only movers the
+    // port reads); PSMover::Toggle of the script turns it (gCMover_PS::Toggle, Game.dll 0x101a7130)
+    bool castMoverOn() const { return castMoverValid; }
+    void castMoverToggle();
     bool lockInfo(int& status, int& difficulty, std::string& key);
     void setLockStatus(int status);
     // Fix 711: the item lying before the hero that MagicTelekinesis (0x10056170) aims at: its template name, place,
@@ -1885,6 +1890,7 @@ class World {
   private:
     Focus castLockFocus;
     bool  castLockValid = false;
+    bool  castMoverValid = false;                // the door in focus (Fix 1149)
     bool  castItemValid = false;                 // the plain item in focus (Fix 711)
     struct Hover { int64_t cell; uint64_t id; Float3 goal; float speed; float start; float travelled; };
     std::vector<Hover> hovers;                   // the items moving to their goal (SetMoverGoal)
@@ -1979,6 +1985,7 @@ class World {
       bool  recPlayers = true, recNpcs = true, recEnabled = true;   // gCTimeZone_PS IsEnabled, RecognizesPlayers / NPCs
       int   dynZone = -1;              // its weather zone (dynZones)
       std::string name, state;
+      std::string loop;                // its loop state in Script_Game.dll (ZS_HeatWave_Loop 0x1005b2f0 ...), for the log
       int   damageType = 0;
       bool  wave = false;              // the nearest outside a growing ring (else: rain, a random one)
       int   base = 0, rnd = 0, chance = 0;
@@ -1987,7 +1994,7 @@ class World {
       float t = 0, next = 0;           // since it began; the next tick
       float delay = 0, interval = 0;   // before the first tick; between the ticks (0: each frame)
       float fadeIn = 0, duration = -1, fadeOut = 0;   // rain: the time of the hits (-1: until no target - wave)
-      bool  followHero = false;        // ZS_Hailstorm: MoveTo the player's pose each tick
+      bool  followHero = false;        // ZS_Hailstorm: its weather zone (the User) MoveTo the player's pose each tick
       // the entity states that are no damage: 1 ZS_Mist (MagicMistTick), 2 ZS_Light, 3 ZS_Timebubble (a gCTimeZone_PS)
       int   kind = 0;
       bool  aggro = true;              // ZS_Mist (AssessMist) against ZS_Mist_NoAggro (AssessMistNoAggro)

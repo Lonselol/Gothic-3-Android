@@ -87,7 +87,7 @@ class CombatSystem {
     // and skills on it. A parade stops it only with a shield. point: where it struck (world), dir: its flight
     Outcome   missileHit(FighterId shooter, FighterId victim, const WeaponData& missile, float hitMultiplier, bool head,
                          const Vec3& point, const Vec3& dir, bool spell = false, int manaUsed = 0, bool deityPerk = false,
-                         bool projectile = true);                         // play down/hold/get-up when the fighter has the paired motions
+                         bool projectile = true, const MissileExtra& extra = MissileExtra());                         // play down/hold/get-up when the fighter has the paired motions
     FighterId target(FighterId id) const;   // the one it fights (the HUD bar of the hero, a lunge)
     void      setTuning(const Tuning& t) { tuning_ = t; }
     const Tuning& tuning() const { return tuning_; }
@@ -221,7 +221,7 @@ class CombatSystem {
     void  log(const std::string& s) { events_.onLog(s); }
 
     struct Missile { float hitMultiplier = 1.f; bool head = false; Vec3 dir; bool spell = false; int manaUsed = 0; bool perk = false;
-                     bool projectile = true; };   // projectile false: the damager of an area spell (DoDamage)
+                     bool projectile = true; MissileExtra x; };   // projectile false: the damager of an area spell (DoDamage)
     const Missile*     missile_ = nullptr;   // resolve() of a projectile (missileHit)
     ICombatWorldQuery& world_;
     ICombatEvents&     events_;

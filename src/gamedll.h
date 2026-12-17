@@ -37,6 +37,8 @@ class ScriptDll {
     // aims at (MagicOpenLocks: PSLock Status / Difficulty / GetKey)
     static uint32_t areaHandle(size_t i)          { return 0x84000000u | uint32_t(i+1); }
     static constexpr uint32_t kSpell = 0x88000001u, kLock = 0x86000001u;
+    // Fix 1149: the mover MagicTelekinesis aims at (the door in focus: PSMover at +0x9c of the Entity, PSMover::Toggle)
+    static constexpr uint32_t kMover = 0x87000001u;
     // a stack k (0..255) a person carries (PSInventory::GetTemplateItem of a person: its template, for IsMissionItem)
     static uint32_t npcStackHandle(size_t npc, int k) { return 0xA1000000u | (uint32_t(npc+1)<<8) | uint32_t(k&0xff); }
     static uint32_t weaponOwner(uint32_t w) {
@@ -279,6 +281,7 @@ class ScriptDll {
       std::function<void(const std::string&, float)> setHeroTimer;
       // the spell cast now calls for these: the hero's "other" is an item or a mover (MagicTelekinesis)
       std::function<void(uint32_t, uint32_t)> telekinesis;
+      std::function<void()>                   moverToggle;      // PSMover::Toggle of kMover (Fix 1149)
       // Fix 711: PSRigidBody::HoverTo of the item MagicTelekinesis lifts (goal, speed); Fix 712: Entity::CanGoto
       // between two places (a way on the navigation map); the processing range (Entity.ROI) in cm
       std::function<void(V3, float)>          hoverItem;

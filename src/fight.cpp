@@ -1931,19 +1931,22 @@ void World::npcCast(size_t i, bool power, const char* why) {
     p.shooter = int(i);
     p.onHit = "";
     p.homing = power && foeNpc>=0 ? foeNpc : -1;      // PathStyle 3 of a PowerCast (a person as the target)
+    p.pathStyle3 = power;                              // MagicProjectile 0x10052db0: PathStyle 3 for a PowerCast, the hero as the target too
     const Float3 target = foePos+Float3{0,120.f,0};
     const Float3 eye = at+Float3{0,140.f,0};
     Float3 dir = normalize(target-eye);
     if(dir.length()<0.5f) dir = Float3{std::sin(n.yaw),0.01f,std::cos(n.yaw)};
     p.pos = eye+dir*60.f;
     p.dir = dir;
-    const float speed = s->velocity>0.f ? s->velocity*100.f : 2000.f;
+    // ShootVelocity is in km/h as for the hero's (Fix 1102: gCProjectile_PS::GetDirection, Game.dll 0x10151e30, x 1/3.6 x 100):
+    // a person's projectile was 3.6 times too fast
+    const float speed = s->velocity>0.f ? s->velocity*(100.f/3.6f) : 2000.f;
     p.vel = dir*speed;
     const std::string look = !s->projectileFx.empty() ? s->projectileFx : !s->t.itemCast.empty() ? s->t.itemCast : s->t.itemHold;
     if(!look.empty()) startEffect(look,p.pos,"spell projectile",false,&p.fx);
     projectiles.push_back(p);
     res = "projectile " + p.name + " " + std::to_string(int(speed)) + " cm/s, damage " + std::to_string(p.damage) + " type " + std::to_string(p.damageType) +
-          ", ManaUsed " + std::to_string(manaUsed) + (p.homing>=0 ? ", homing (PathStyle 3)" : ", straight (PathStyle 0)");
+          ", ManaUsed " + std::to_string(manaUsed) + (p.pathStyle3 ? (p.homing>=0 ? ", homing (PathStyle 3)" : ", PathStyle 3 (at the hero: not steered by the port)") : ", straight (PathStyle 0)");
     }
   else if(func=="MagicInstant" || (func!="MagicSummon" && !func.empty() && func.rfind("MagicSummon",0)!=0)) {
     const std::string f = func=="MagicInstant" ? s->t.funcOnTargetHit : func;
@@ -2005,7 +2008,11 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   wd.fist = false; wd.damage = p.damage; wd.damageType = p.damageType; wd.useType = p.spell ? 0 : sh.rangedKind+4;
   F.missile.on = !p.spell; F.missile.quality = p.quality; F.missile.mult = p.mult; F.missile.name = p.name;
   const float hpBefore = F.cs->view(F.hero).hp;
-  const auto o = F.cs->missileHit(sh.fid,F.hero,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,false,true);
+  combat::MissileExtra mx;
+  mx.pathStyle3 = p.pathStyle3; mx.victimFrozen = heroFreezeLeft>0.f;
+  mx.fireName = p.name.find("Fire")!=std::string::npos || p.name.find("Explosive")!=std::string::npos;
+  // (an area spell's DoDamage has no projectile: 0x1002af20 false)
+  const auto o = F.cs->missileHit(sh.fid,F.hero,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,false,!p.area,mx);
   F.missile.on = false;
   if(onLog)
     onLog("ranged: " + p.name + " of " + sh.e.name + " struck the hero" + (head ? " in the head" : "") + ": " + combat::outcomeName(o) + ", life " +
@@ -2013,7 +2020,7 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   // CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) with the player as the victim: a Fire (4) / Ice (5) projectile of PathStyle 3
   // (a PowerCast: homing) or an area spell's damage; the player with Perk_ResistHeat / Perk_ResistCold never. A frozen one:
   // ZS_Freeze for max(5, blow/20) x 12 game seconds, only when he lives on (as AssessHit)
-  if(p.spell && (p.homing>=0 || p.area) && (o==combat::Outcome::Hit || o==combat::Outcome::Killed)) {
+  if(p.spell && (p.pathStyle3 || p.area) && (o==combat::Outcome::Hit || o==combat::Outcome::Killed)) {
     if(p.damageType==4) heroSetStatus("burning",true,p.name + " of " + sh.e.name + " (CanBurn)");
     else if(p.damageType==5 && o==combat::Outcome::Hit && F.cs->view(F.hero).hp>0.f)
       heroSetStatus("frozen",true,p.name + " of " + sh.e.name + " (CanFreeze)",int(std::max(0.f,hpBefore-F.cs->view(F.hero).hp)));
@@ -2083,13 +2090,16 @@ bool World::missileStrike(size_t i, const Projectile& p, const Float3& at, bool 
   F.missile.on = !p.spell; F.missile.quality = p.quality; F.missile.mult = p.mult; F.missile.name = p.name;
   const float hpBefore = F.cs->view(n.fid).hp;
   const combat::FighterId shooterId = p.shooter>=0 && size_t(p.shooter)<npcs.size() && npcs[size_t(p.shooter)].fid!=combat::kNone ? npcs[size_t(p.shooter)].fid : F.hero;
-  const auto o = F.cs->missileHit(shooterId,n.fid,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,p.deityPerk,!p.area);
+  combat::MissileExtra mx;
+  mx.pathStyle3 = p.pathStyle3; mx.victimFrozen = n.freezeLeft>0.f || n.frozenStatus;
+  mx.fireName = p.name.find("Fire")!=std::string::npos || p.name.find("Explosive")!=std::string::npos;
+  const auto o = F.cs->missileHit(shooterId,n.fid,wd,p.mult,head,cv(at),cv(p.dir),p.spell,p.manaUsed,p.deityPerk,!p.area,mx);
   F.missile.on = false;
   // CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) for a spell's projectile: DamageType Fire (4) / Ice (5) and
   // PathStyle 3 (the projectile of a PowerCast); the species 3, 4, 7, 48, 49, 52 never. A frozen one: ZS_Freeze for
   // max(5, blow/20) x 12 game seconds (as AssessHit), only when it lives on. The damage of an area spell (no
   // projectile: DoDamage of the spawned entity) burns and freezes by its DamageType alone
-  if(p.spell && (p.homing>=0 || p.area) && F.cs->has(n.fid) && (o==combat::Outcome::Hit || o==combat::Outcome::Killed) &&
+  if(p.spell && (p.pathStyle3 || p.area) && F.cs->has(n.fid) && (o==combat::Outcome::Hit || o==combat::Outcome::Killed) &&
      !g3::rules::burnFreezeImmune(n.species)) {
     const auto v = F.cs->view(n.fid);
     if(p.damageType==4) {

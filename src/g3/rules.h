@@ -105,8 +105,38 @@ inline int protectionKind(int damageType) {
 inline bool burnFreezeImmune(int species) {
   return species==3 || species==4 || species==7 || species==48 || species==49 || species==52;
   }
+// MagicAreaDamageTick (0x1005a0a0) of a person's area spell takes the player too, unless the caster is of his party
+// (the party leader of the caster is the player); ownerOnPlayerSide: the caster's leader is the player
 inline bool areaSpellMayHitHero(int owner, bool ownerOnPlayerSide) {
   return owner>=0 && !ownerOnPlayerSide;
+  }
+// FUN_10007250 (Script_Game.dll): how the gEDamageType of the damager meets the gESpecies of the one struck.
+// 0: nothing - DoLogicalDamage (0x100b4f50) gives no damage at all; 1: as it is; 2: AssessHit (0x1002b580) doubles
+// DamageAmount x HitMultiplier (before the head). As read: Impact on a skeleton (1) or a golem (3) 2; Missile on a
+// skeleton or an ice golem (49) 0 unless the damager's name has "Fire" or "Explosive", on a golem or a fire golem (48)
+// 0; Fire on an ice golem 2; Ice on a frozen one (status 2) 0, on a fire golem 2, on an ice golem 0; Lightning on a
+// golem 2. Fire on 22, 48 and 52 has no return of its own in the DLL and goes on into the Ice case (so Fire on a fire
+// golem is 2 there - read so, it looks like a missing break of the original). Blade and the others: 1; None (0): 0
+inline int damageTypeFactor(int type, int species, bool frozen, bool fireOrExplosive) {
+  switch(type) {
+    case 0: return 0;
+    case 1: return species==1 || species==3 ? 2 : 1;
+    case 3:
+      if(species==1 || species==0x31) return fireOrExplosive ? 1 : 0;
+      if(species==3 || species==0x30) return 0;
+      return 1;
+    case 4:
+      if(species==0x31) return 2;
+      if(species!=0x16 && species!=0x30 && species!=0x34) return 1;
+      [[fallthrough]];
+    case 5:
+      if(frozen) return 0;
+      if(species==0x30) return 2;
+      if(species==0x31) return 0;
+      return 1;
+    case 6: return species==3 ? 2 : 1;
+    default: return 1;
+    }
   }
 inline bool staffMagicParadeUseType(int useType) {
   return useType==0xc || useType==0xf;
@@ -725,8 +755,9 @@ inline const std::vector<std::string>& ammoOrder(bool crossbow) {
 // AssessHit (0x1002b580) with a projectile as the damager: its DamageAmount (Shoot: the projectile's own plus the
 // DamageAmount of the bow) x its HitMultiplier (ftol), x2 when the bone touched has "_Head" in its name; the hero adds
 // the bonus of his skills and half his dexterity (the damager an item: FUN_1002af70)
-inline int missileBlow(int damageAmount, float hitMultiplier, bool head, bool hero, int skillBonus, int dexterity) {
+inline int missileBlow(int damageAmount, float hitMultiplier, bool head, bool hero, int skillBonus, int dexterity, int typeFactor = 1) {
   int d = int(float(damageAmount)*hitMultiplier);
+  if(typeFactor==2) d *= 2;           // FUN_10007250 (damageTypeFactor)
   if(head) d *= 2;
   if(hero) d += skillBonus + std::max(0,dexterity/2);
   return std::max(0,d);
@@ -736,8 +767,10 @@ inline int missileBlow(int damageAmount, float hitMultiplier, bool head, bool he
 // spell (0x1002af20): at most 100, then x2; then + (ManaUsed 0 ? the blow x 2.0 (0x10107518) : the blow x INT / 100
 // (0x10107440)) + GetPlayerSkillDamageBonus (0x1002e410): for a spell the blow once more when the hero has the perk of
 // its deity (SpellDeity 2 Innos - Perk_Firemage, 0 Adanos - Perk_Watermage, 1 Beliar - Perk_Darkmage)
-inline int spellBlow(int damageAmount, float hitMultiplier, bool head, bool projectile, int manaUsed, int intelligence, bool deityPerk) {
+inline int spellBlow(int damageAmount, float hitMultiplier, bool head, bool projectile, int manaUsed, int intelligence, bool deityPerk,
+                     int typeFactor = 1) {
   int d = int(float(damageAmount)*hitMultiplier);
+  if(typeFactor==2) d *= 2;           // FUN_10007250 (damageTypeFactor)
   if(head) d *= 2;
   if(projectile) d = std::min(d,100)*2;
   const int bonus = manaUsed==0 ? int(float(d)*2.f) : int(float(d)*(float(intelligence)/100.f));

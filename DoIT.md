@@ -47,8 +47,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak] Efekty czarów (Fix 704–713, `docs/walka.md`):** skrypty `MagicPoison`, `MagicDisease`, `MagicFear`, `MagicCharm`,
   `MagicBloodlust`, `MagicWordOfControl`, `MagicTameAnimal`, `MagicHealOther`, `MagicOpenLocks`, `MagicRefresh`, `MagicDispel`,
   `MagicCallAnimals`, `MagicHypnosis`, `MagicTelekinesis` (przedmiot) i `MagicSpeedUp` / `MagicKeepStamina` biegną w
-  interpreterze (sprawdzone na oryginalnym `Script_Game.dll` w `x86check`) – w grze nie sprawdzone. Braki: telekineza na
-  mechanizm (`PSMover::Toggle`: port nie ma ruchomych mechanizmów); telekineza celuje tylko w przedmiot w ognisku (do
+  interpreterze (sprawdzone na oryginalnym `Script_Game.dll` w `x86check`) – w grze nie sprawdzone. Telekineza na
+  mechanizm: od Fix 1149 drzwi w ognisku (`PSMover::Toggle`); innych `gCMover_PS` (dźwignie, kraty) port nie czyta; telekineza celuje tylko w przedmiot w ognisku (do
   2,3 m), nie w dowolny przedmiot w polu widzenia; `MagicHypnosis`, `MagicSummonArmyOfCuteness`, `MagicSpeedUp`,
   `MagicKeepStamina` nie mają szablonu czaru w grze (woła je inny skrypt lub przedmiot) – port wywoła je tylko natywnie
   (króliki) albo gdy któryś przedmiot ich zażąda.
@@ -466,6 +466,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   gry (jak wariant dostaje oczy i brodę) nieodczytana; sprawdzić w logu liniami `face variant` i `head part:`.
 - **[brak]** Pełne `Defeat` (0x10027510) po ogłuszeniu: zresetowanie celu, odzyskiwanie broni, okrzyk `BattleWon`.
 - **[brak]** Korekta lidera drużyny, wyjątek Talchefa przy `Kill`. (`DefeatedByPlayer` i `GiveXP` przy ogłuszeniu: Fix 1129.)
+- **[brak]** Fix 1146: `ZS_Hailstorm_FadeIn` tworzy `Wth_Hailstorm` przy graczu także dla burzy rzuconej przez NPC –
+  port tworzy strefę pogody tylko dla czaru bohatera. Strefa w DLL zjeżdża w pionie (`MoveTo` pozy gracza przesuniętej o
+  wektor `DAT_1011977c` × pozostały czas); port przenika ją współczynnikiem mieszania (wektor nieodczytany).
 - **[zgad]** Fix 1130: `MemorizePlayerCrime(…, 2)` w `Defeat` sprawdza powód ataku pokonanego zamiast powodu bohatera (port go nie prowadzi).
 - **[brak]** Fix 1129: `Defeat` – `CombatState` 0 pokonanego, `CleanUpPlunderInv` (0x1001c380) po ogłuszeniu, `EnableStatusEffects(4,false)` przy powodach 0/15/17/18.
 - **[zgad]** Arena (Fix 683): 20 s leżenia i +15 życia na sekundę według `AttackReason` 18 z `SendToArena` (gra patrzy
@@ -475,9 +478,14 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   trafiają leżących.
 - **[brak]** Osobne animacje `ZS_Unconscious` (LieKnockOut), `ZS_LieKnockDown`, `ZS_PiercedKO` – port używa jednego
   powalenia (siadanie i wstawanie).
-- **[częściowo]** Czary bohatera i NPC w walce są obsługiwane, ale gałąź `IsDeadlyDamage` dla czaru oraz mnożniki
-  trudności Hard dla pocisków w `AssessHit` wymagają odrębnej weryfikacji i implementacji. Łuk i kusza bohatera są
-  od Fix 658–661 (sekcja niżej).
+- **[częściowo]** Czary w `AssessHit` (Fix 1148): `IsDeadlyDamage` dla czaru sprawdzone (0x1002aeb0: zabija, chyba że
+  `CanBeKilled` fałsz – jak w porcie); `FUN_10007250`, siła × 2 pocisku czaru NPC, ścieżka 3 × 2 – zrobione. Brak:
+  trudny poziom dla pocisków-przedmiotów (0x1002c7xx: `ftol` wartości nieodczytanej), wzór alternatywnego balansu dla
+  czaru obszarowego humanoida NPC od poziomu 2 (`DAT_10107768`, `DAT_101075a0`), `GetPlayerSkillDamageBonus` dostaje
+  w DLL cios już podwojony przez `FUN_10007250` (port liczy go od obrażeń broni). **[zgad]** typ obrażeń 0 (None)
+  traktowany jak 1 (DLL: 0 = brak obrażeń; broń portu bez odczytanego typu mogłaby stać się nieszkodliwa); ogień na
+  gatunki 22, 48, 52 wpada w DLL w gałąź lodu (brak `return` – czytane dosłownie: ogień na golema ognia × 2);
+  zamrożenie ofiary ciosu wręcz nie jest przekazywane (tylko pociski i czary).
 - **[zgad]** Nastawienie liczy `GetAttitude` z `Script_Game.dll` (Fix 561), ale z danych portu. Przybliżone są:
   miasto postaci (z nazwy sektora zamiast pola `Enclave` szablonu, GUID); dopasowanie encji `gCEnclave_PS` do miasta po
   nazwie; `GetCurrentTarget` postaci tylko gracz albo nikt (walki NPC między sobą skrypt widzi jako brak celu);
@@ -567,7 +575,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **[brak]** Pełne stany i animacje `CurrentTask` dla postaci z mniej niż dwoma punktami.
 - **[zgad]** Fix 1087: `ZS_HealSelf` po walce (`ContinueRoutine`, życie ≤ 60 %) leczy od razu, bez ruchu rzucania
   `It_Spell_Healing` ani picia mikstury; członek drużyny bez mikstury i nie klasy 1 / 2 – nic (co robi `_AI_UseItem` bez
-  przedmiotu, nieodczytane). `ZS_HealSelf_Cast` (gdy `FUN_10003240` = 3) nieprzeniesione.
+  przedmiotu, nieodczytane). `ZS_HealSelf_Cast` (0x100a6cb0: przy `FUN_10003240` = 3, czyli konfiguracji broni 6 =
+  magia po `_AI_HoldItems It_Spell_Healing`; cel = ona sama, `GetCastAction`, 0x2d tylko w 20 % jako PowerCast, `_AI_Cast`,
+  potem `ContinueRoutine`) – leczenie jest, ruchu rzucania NPC poza walką port nie gra.
 
 ## Skrypty gry w interpreterze: przestępstwa, kradzież, walka (Fix 558–562)
 

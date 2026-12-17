@@ -12,6 +12,15 @@
 
 namespace combat {
 
+// What AssessHit (Script_Game.dll 0x1002b580) asks of a projectile or a spell's damager beyond its damage: PathStyle 3
+// (a PowerCast: the blow x2 for a spell), the one struck frozen (status 2) and "Fire" / "Explosive" in the damager's
+// name (FUN_10007250, rules::damageTypeFactor)
+struct MissileExtra {
+  bool pathStyle3   = false;
+  bool victimFrozen = false;
+  bool fireName     = false;
+  };
+
 // The weapon in the hand. From its item template (.tple of Items): gCDamage_PS Damage and DamageType
 // (gEDamageType 1 Impact, 2 Blade), gCItem_PS UseType (gEUseType: one-handed, two-handed, staff, fist...). The blade
 // line in the model of the weapon: eCStrip_PS of the template (g3::ItemTemplate::bladeFrom/To in the port).

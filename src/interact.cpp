@@ -385,13 +385,14 @@ int World::doorTry(const Focus& f, const std::function<int(const std::string&)>&
   return r==1 ? 1 : 0;
   }
 
-void World::doorToggle(const Focus& f) {
+void World::doorToggle(const Focus& f, bool interactEffect) {
   Cell* c = nullptr;
   auto* d = doorOf(f,&c);
   if(d==nullptr) return;
   const Float3 at{d->o.m[12],d->o.m[13],d->o.m[14]};
-  // PS_Interact_Door (0x10070970): PSDoor::IsOpen ? Close(false) : Open(false), then eff_ani_door_open_01 (both ways)
-  startEffect("eff_ani_door_open_01",at,"PS_Interact_Door");
+  // PS_Interact_Door (0x10070970): PSDoor::IsOpen ? Close(false) : Open(false), then eff_ani_door_open_01 (both ways);
+  // PSMover::Toggle of MagicTelekinesis has no effect of its own
+  if(interactEffect) startEffect("eff_ani_door_open_01",at,"PS_Interact_Door");
   const bool opening = !d->open;
   const std::string& motion = opening ? d->o.openAni : d->o.closeAni;
   std::string why;

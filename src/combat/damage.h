@@ -28,6 +28,8 @@ struct DamageInput {
   bool   deityPerk   = false;      // the hero has the perk of the spell's deity (GetPlayerSkillDamageBonus)
   float  hitMultiplier = 1.f;
   bool   head        = false;
+  bool   pathStyle3  = false;      // a spell's projectile of PathStyle 3 (a PowerCast): AssessHit x2 (0x1002c1xx)
+  int    typeFactor  = 1;          // FUN_10007250: 2 doubles DamageAmount x HitMultiplier (the hero's blow; an NPC's is its strength)
   };
 
 // the life a blow takes before the parade: AssessHit (hero: weapon + half the strength; NPC: its strength, the

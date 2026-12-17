@@ -6154,7 +6154,7 @@ bool Viewer::useItem(size_t at) {
         if(func=="MagicTeleport") return teleportToSpellPlace(world->heroCastSpell(),"MagicTeleport (cast)");
         if(!scriptDll) return false;
         const uint32_t ho = target==-1 ? ScriptDll::kHero : target>=0 ? ScriptDll::npcHandle(size_t(target)) :
-                            target==-3 ? ScriptDll::kLock : target==-4 ? ScriptDll::kItem : ScriptDll::kNone;
+                            target==-3 ? ScriptDll::kLock : target==-4 ? ScriptDll::kItem : target==-5 ? ScriptDll::kMover : ScriptDll::kNone;
         // Fix 711: MagicTelekinesis: the item in focus is the "other" (its PSItem, PSRigidBody); SendPerceptionTakeItem,
         // which the script calls, reads it as the item the hero takes (PSNpc::GetCurrentTarget)
         if(target==-4) {
@@ -6173,7 +6173,8 @@ bool Viewer::useItem(size_t at) {
         for(auto& d:scriptDll->did) did += (did.empty() ? "" : ", ") + d;
         if(world->onLog)
           world->onLog("scriptdll: " + func + " (hero -> " + (target==-1 ? std::string("hero") : target>=0 ? world->npcEntity(size_t(target)) :
-                       target==-3 ? std::string("the lock") : target==-4 ? std::string("the item in focus") : std::string("none")) + ") = " + std::to_string(r) + (ok ? (scriptDll->missingInCall.empty() ? "" : ", missing " + scriptDll->missingInCall) :
+                       target==-3 ? std::string("the lock") : target==-4 ? std::string("the item in focus") :
+                       target==-5 ? std::string("the door in focus (PSMover)") : std::string("none")) + ") = " + std::to_string(r) + (ok ? (scriptDll->missingInCall.empty() ? "" : ", missing " + scriptDll->missingInCall) :
                        ", stopped") + (did.empty() ? "" : "; did: " + did));
         return ok;
         };
@@ -9252,6 +9253,7 @@ void Viewer::scriptSelfTest() {
   host.canGoto     = [this](ScriptDll::V3 a, ScriptDll::V3 b) { return world && world->canGoto(Float3{a.x,a.y,a.z},Float3{b.x,b.y,b.z}); };
   // MagicTelekinesis: the item the script lifts floats to the place it computed (Fix 711)
   host.hoverItem   = [this](ScriptDll::V3 g, float sp) { if(scriptActs && world) world->hoverCastItem(Float3{g.x,g.y,g.z},sp); };
+  host.moverToggle = [this]() { if(scriptActs && world) world->castMoverToggle(); };
   host.lockInfo    = [this](int& st, int& df, std::string& key) { return world && world->lockInfo(st,df,key); };
   host.setLockStatus = [this](int v) { if(scriptActs && world) world->setLockStatus(v); };
   // MagicSpeedUp 0x10058a30 / MagicKeepStamina 0x10058b70: the timers the OnTick of the engine (0x100b0ef0 -> 0x100b0dc0)
