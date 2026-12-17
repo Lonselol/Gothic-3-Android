@@ -3471,7 +3471,7 @@ Log: `creature <rodzaj> (gESpecies N, …): GetSpeciesAttitude to the hero …`,
 - Bańka czasu a bohater: `Smn_Timebubble` ma `IsEnabled` 1, `RecognizesPlayers` 1, `RecognizesNPCs` 1 (czytane przez `templateBool`), więc czas bohatera
   też płynie wolniej (`World::heroTimeScale`, `tickWalk(dt*...)`).
 - Promień mgły: `MagicMistTick` w wersji Community Patch czyta kwadrat 1000,0 (adres CP 0x10208bcc) – 1000 cm potwierdzone.
-- Przypisane promptowi 05 (nie ruszane tutaj): `CanParadeMagic`, `HasStaffMagicParade`, `PS_Magic_StaffParade`.
+- Nie ruszane tutaj (osobna praca): `CanParadeMagic`, `HasStaffMagicParade`, `PS_Magic_StaffParade`.
 - Log: `magic: PS_Magic 0x10079e20`, `PS_Magic_Jump`, `PS_Magic_Sneak`, `PS_Magic_Summon_Abort`, `magic: spell book - …`, `magic: Spl_DuskToDawn …`,
   `magic: CanCast … Spl_AnimalForm`, `magic: … ZS_Stunned_End`, `magic: … WhatWasThat + ZS_FetchWeapon`, `Smn_Timebubble time zone: IsEnabled …`.
 
@@ -3775,7 +3775,7 @@ chodzi (`heroBusy`), po 9:00 życie, wytrzymałość i mana pełne. **ZGADYWANE:
 ### `OnPlayerTransformStack` (0x1006a8d0)
 
 Mimo nazwy to nie przemiana magiczna: obsługa przeciągania stosu w oknie ekwipunku (`GUI2::GetActivePage` 0xe → 0x1006a740,
-inaczej 0x10068040, potem `ArrangeStacks`). Należy do HUD i ekwipunku (prompt 11), tu nieprzeniesiona.
+inaczej 0x10068040, potem `ArrangeStacks`). Należy do HUD i ekwipunku, tu nieprzeniesiona.
 
 ### Przywołańce: zapis i wczytanie (Fix 729)
 
