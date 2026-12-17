@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1115: Przedmioty warstw sektorów wyłączonych na starcie (np. warstwy fabularne `.lrentdat`) są trzymane osobno i
+  trafiają do świata, gdy fabuła włączy sektor (`SetSectorStatus` rozmów, skryptów, wczytany zapis): do wczytanych
+  komórek od razu, do pozostałych przy ich wczytaniu. Przedmioty już podniesione zostają podniesione. Wyłączenie sektora
+  ich nie zabiera [zgad]. Log: `sector … on: its N items into the world (… in loaded cells, Fix 1115)`.
 - Fix 1114: Przedmioty do podniesienia z pozostałych warstw świata. Port brał przedmioty tylko z warstw lokacji
   `_shyb.node` o nazwach z „dynamic_objects” / „items” i z `sysdyn`; pozostałe warstwy (`_shyb.node` innych nazw,
   dynamiczne `.lrentdat` regionów poza ludźmi, efektami i światłami – np. bryłki złota, kielichy magów ognia) nie trafiały

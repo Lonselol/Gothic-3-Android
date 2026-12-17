@@ -9188,6 +9188,26 @@ void World::setSector(const std::string& name, bool on) {
       }
   if(onLog)
     onLog("sector " + k + (on ? " on" : " off") + ": " + std::to_string(n) + " people");
+  if(on) placeSectorItems(k);
+  }
+
+// Fix 1115: the items of a layer of a sector that was off at the start (SetSectorStatus of the story turned it on): into
+// the cells under them; a cell loaded already gets them at once, the others when they load. Once per game run [zgad:
+// off again - they stay; taken ones stay taken by their number]
+void World::placeSectorItems(const std::string& sector) {
+  auto it = sectorItems.find(sector);
+  if(it==sectorItems.end() || !sectorItemsPlaced.insert(sector).second) return;
+  size_t now = 0;
+  for(auto& o:it->second) {
+    const int x = cellCentre(o.m[12]), z = cellCentre(o.m[14]);
+    auto& c = cells[cellKey(x,z)];
+    c.x = x; c.z = z;
+    const bool done = c.loaded && c.locNext==c.locations.size();
+    c.locations.push_back(o);
+    if(done) { addLocationObject(c,c.locations.back()); ++c.locNext; ++now; }
+    }
+  if(onLog) onLog("sector " + sector + " on: its " + std::to_string(it->second.size()) + " items into the world (" + std::to_string(now) +
+                  " in loaded cells, Fix 1115)");
   }
 
 void World::resetSectors() {
@@ -11858,14 +11878,17 @@ void World::init() {
     std::map<std::string,size_t> byItem;
     size_t sectorOff = 0;
     for(auto& [f,objs]:locations.extra) {
-      // a dynamic layer of a sector switched off at the start (its story turns it on later): left out [zgad: the port
-      // does not add them when the sector is switched on later]
-      if(f.ends_with(".lrentdat") && !sectorOn(g3::lowerName(f.substr(0,f.size()-9)))) { ++sectorOff; continue; }
+      // a dynamic layer of a sector switched off at the start: its items kept apart (Fix 1115), put into the world when
+      // the story turns the sector on (setSector -> placeSectorItems)
+      const std::string sector = f.ends_with(".lrentdat") ? g3::lowerName(f.substr(0,f.size()-9)) : std::string();
+      const bool off = !sector.empty() && !sectorOn(sector);
+      if(off) ++sectorOff;
       for(auto& o:objs) {
         if(o.m[13]<-30000.f || o.m[13]>60000.f || std::fabs(o.m[12])>400000.f || std::fabs(o.m[14])>400000.f) continue;
         auto it = itemsByMesh.find(g3::lowerName(o.mesh));
         if(it==itemsByMesh.end()) continue;
         if(!have.insert(keyOf(o)).second) continue;
+        if(off) { sectorItems[sector].push_back(std::move(o)); continue; }
         ++byItem[it->second.name];
         const int x = cellCentre(o.m[12]), z = cellCentre(o.m[14]);
         auto& c = cells[cellKey(x,z)];
@@ -11882,7 +11905,9 @@ void World::init() {
       std::sort(top.rbegin(),top.rend());
       for(size_t k=0; k<top.size() && k<15; ++k) il += " " + top[k].second + " " + std::to_string(top[k].first);
       onLog("items of the other layers (Fix 1114): " + std::to_string(added) + " placed from " + std::to_string(locations.extra.size()) +
-            " files:" + fl + "; most:" + il + "; " + std::to_string(sectorOff) + " files of sectors off at the start left out");
+            " files:" + fl + "; most:" + il + "; " + std::to_string(sectorOff) + " files of sectors off at the start: their items (" +
+            std::to_string([&]{ size_t n = 0; for(auto& [k,v]:sectorItems) n += v.size(); return n; }()) + " in " + std::to_string(sectorItems.size()) +
+            " sectors) come with the sector (Fix 1115)");
       }
   }
   }

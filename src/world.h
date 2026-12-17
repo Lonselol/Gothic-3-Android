@@ -739,6 +739,7 @@ class World {
       }
     // sectors switched on and off by the story (SetSectorStatus): their people come and go
     void           setSector(const std::string& name, bool on);
+    void           placeSectorItems(const std::string& lowerSector);   // Fix 1115
     void           resetSectors();
     const std::map<std::string,bool>& sectorChanges() const { return sectorChanged; }
     std::string itemDescription(const g3::ItemTemplate& t) const;
@@ -2599,6 +2600,9 @@ class World {
     // chests opened: what is left in them (made from their treasure sets and stacks when first opened)
     std::unordered_map<uint64_t,std::vector<std::pair<std::string,int>>> chestLoot;
     mutable std::map<std::string,int> uniqueTaken;      // Fix 1106
+    // (Fix 1115) the items of the layers of sectors off at the start, put into the world when the story turns the sector on
+    std::map<std::string,std::vector<g3::PlacedObject>> sectorItems;
+    std::set<std::string> sectorItemsPlaced;
     int                               chestLogged = 0;
     // the chest being opened or closed: its model skinned in the motions of the lid, drawn in place of its still model
     struct ChestAnim {

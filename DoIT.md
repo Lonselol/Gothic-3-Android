@@ -746,7 +746,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 - **[nasze]** Fix 1112: bohater posadzony ciosem wstaje sam po 3 s (w DLL czeka na polecenie gracza).
 
-- **[brak]** Fix 1114: przedmioty warstw `.lrentdat` sektorów wyłączonych na starcie nie pojawiają się po włączeniu sektora przez fabułę.
+- **[zgad]** Fix 1115: przedmioty sektora włączonego przez fabułę zostają w świecie po jego wyłączeniu (i po wczytaniu starszego zapisu w tej samej sesji).
 
 ## Wydajność i grzanie (Fix 524–526, nasze)
 
