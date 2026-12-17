@@ -631,7 +631,7 @@ class Viewer final : public Tempest::Window {
       int videos  = 1;   // the logos at the start and the intro of a new game
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)
       int difficulty = 1;  // the difficulty of the game's options: 0 Easy, 1 Medium, 2 Hard (GetCurrentDifficulty)
-      int distance = 2;    // how far the world is drawn: 0 300 m, 1 450 m, 2 600 m (Odległość widzenia)
+      int distance = 2;    // how far the world is drawn: 0 300 m, 1 450 m, 2 600 m, 3 1 km (Odległość widzenia)
       int worldOnly   = 0; // (Fix 1051, ours) test: the world alone - no people drawn, no people's or fight's logic (not saved)
       int renderScale = 0; // (Fix 1047) the resolution of the 3D picture: 0 100%, 1 85%, 2 70%, 3 55%
       int gpuSkin  = 1;    // (Fix 1063) the people skinned on the graphics card (1) or on the processor (0)
@@ -676,7 +676,9 @@ class Viewer final : public Tempest::Window {
     void                     wispUpdate(float dt);
     void                     addTaken(const g3::ItemTemplate& it, const char* by);
     float uiK() const { static const float k[] = {1.f,1.15f,1.3f,1.5f}; return k[std::clamp(settings.uiScale,0,3)]; }
-    float drawDistance() const { return settings.distance==0 ? 30000.f : settings.distance==1 ? 45000.f : 60000.f; }
+    // (Fix 1110) 3: the farthest of the game - ge3.ini DistanceLow 3 (VeryHigh) fFarClippingPlane 100000 cm: the low detail
+    // world to 1 km (the detailed cells as at 2)
+    float drawDistance() const { return settings.distance==0 ? 30000.f : settings.distance==1 ? 45000.f : settings.distance==2 ? 60000.f : 100000.f; }
     void                     testKit();
     void                     backKey();      // the back key of the phone: one step back
     // searching a fallen enemy: a small window with what it carries, "Weź wszystko", "Zamknij"

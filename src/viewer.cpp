@@ -2748,7 +2748,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="grass")   settings.grass   = std::clamp(v,0,2)+1;
     if(k=="vegetation") settings.grass = std::clamp(v,0,3);
     if(k=="shadows") settings.shadows = std::clamp(v,0,2);
-    if(k=="distance") settings.distance = std::clamp(v,0,2);
+    if(k=="distance") settings.distance = std::clamp(v,0,3);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     // (Fix 1084) the worker threads and the skinning on the graphics card always on (the options taken away); the values
@@ -2904,7 +2904,7 @@ void Viewer::applySettings() {
       const int od = settings.quality>=0 ? settings.quality+1 : settings.distance+1;
       if(world->objectDetails!=od) world->setObjectDetails(od);
     }
-    world->animDetail = settings.distance;   // (Fix 1046) the view distance also sets how often far people are posed
+    world->animDetail = std::min(settings.distance,2);   // (Fix 1046) the view distance also sets how often far people are posed
     world->setFarZone(settings.farZone);
     if(world->onLog) world->onLog(std::string("far zone: ") + (settings.farZone==0 ? "off" : settings.farZone==1 ? "on" : "on, tinted") +
                                   " (border 4000 cm = 40 m, band +-400 cm, +3 mip levels; no relief / shadow lookups / point lights beyond it)");
@@ -3413,7 +3413,7 @@ void Viewer::menuAction(int a) {
     case ActGrass:    settings.grass   = (settings.grass+1)%4; settings.quality = -1;   applySettings(); saveSettings(); break;
     case ActTexFilter: settings.texFilter = 1-settings.texFilter; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
-    case ActDistance: settings.distance = (settings.distance+1)%3; saveSettings(); break;
+    case ActDistance: settings.distance = (settings.distance+1)%4; applySettings(); saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
     case ActGpuSkin:  settings.gpuSkin = 1-settings.gpuSkin; applySettings(); saveSettings();
@@ -13173,7 +13173,7 @@ void Viewer::paintMenu(Painter& p) {
       // (Fix 1056) the profiles of the game: Low no plants, Medium every 4th to 50 m, High all to 65 m, VeryHigh to 75 m
       const char* grass[]   = {"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"};
       const char* shadows[] = {"wyłączone","średnie","wysokie"};
-      const char* dist[]    = {"mała","średnia","duża"};
+      const char* dist[]    = {"mała","średnia","duża","maksymalna (1 km)"};
       const char* day[]     = {"1 godz. / min","1 godz. / 2 min","zatrzymana"};
       const char* onoff[]   = {"wyłączony","włączony"};
       const char* look[]    = {"niska","średnia","wysoka","bardzo wysoka"};

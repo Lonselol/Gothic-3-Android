@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 1110: „Odległość widzenia” ma czwarty poziom „maksymalna (1 km)”: świat niskiej szczegółowości (horyzont) do
+  100000 cm, jak `DistanceLow` 3 (`fFarClippingPlane` 100000) profilu VeryHigh w `ge3.ini`; szczegółowe komórki jak przy
+  „duża”. Zmiana odległości od razu stosuje ustawienia.
 - Fix 1109: Odległości poziomów szczegółów drzew z pliku `.spt`, jak w silniku: `CSpeedTreeRT::ComputeLodLevel`
   (Engine.dll 0x102c5b80) liczy LoD = 1 − (d − bliska) / (daleka − bliska), a parser pliku wpisuje bliską odległość z
   tokenu 16010 i daleką z 16009 (blok 16000). Wcześniej port szukał ich w 9002/9003 (to nie odległości) i brał nasze
