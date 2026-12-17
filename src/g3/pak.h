@@ -46,7 +46,10 @@ class Vfs {
     // Adds every archive of the Data folder whose name starts with one of the prefixes
     // (e.g. "_compiledMesh" adds _compiledMesh.pak, _compiledMesh.p00 ...).
     size_t addDataFolder(const std::string& dataDir, const std::vector<std::string>& prefixes);
-    void   addArchive(const std::string& file);
+    // returns how many files it replaced (an archive added later wins)
+    size_t addArchive(const std::string& file);
+    // (Fix 1116) the mod archives read (.mod, .m00 ...): "name: N files, M replacing the game's"
+    std::vector<std::string> modReport;
 
     bool                 exists(std::string_view name) const;
     std::vector<uint8_t> read(std::string_view name) const;

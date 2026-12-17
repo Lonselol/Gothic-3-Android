@@ -237,6 +237,9 @@ int main(int argc, char** argv) {
       vfs.addDataFolder(data.string(),{"Projects_compiled","_compiledMesh","_compiledMaterial","_compiledImage","Speedtrees","gui","Music","_compiledAnimation","Sound","Templates","Strings","Speech*","Infos*","Quests*",
                                          "Library"});   // Library: g3.efm, the effects (Fix 495)
       log("archives: ",vfs.archives(),", files: ",vfs.files(),", voices (polish): ",vfs.find("_polish.ogg").size());
+      // (Fix 1116) the mods (.mod / .m00 ...): what each brought
+      if(vfs.modReport.empty()) log("mods: no .mod archives in Data");
+      for(auto& r:vfs.modReport) log("mod archive ",r," (Fix 1116)");
       // _compiledPhysic.pak: not decoded yet (the collision shapes of the fight come from the port: the capsules of
       // the people, the meshes of the world). What it holds, by the endings of its files, for the reader to come
       try {

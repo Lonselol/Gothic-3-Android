@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1116: Archiwa modów (`.mod` i ich łatki `.m00`…, np. Quest Pack, Content Pack) są czytane z folderu `Data`, po
+  wszystkich archiwach gry (`.pak` → `.p00…` → `.mod` → `.m00…`), dowolnej nazwy: plik moda zastępuje plik gry o tej
+  samej nazwie albo dochodzi jako nowy. Log: `mod archive <nazwa>: N files, M replacing the game's, K new (Fix 1116)`
+  albo `mods: no .mod archives in Data`.
 - Fix 1115: Przedmioty warstw sektorów wyłączonych na starcie (np. warstwy fabularne `.lrentdat`) są trzymane osobno i
   trafiają do świata, gdy fabuła włączy sektor (`SetSectorStatus` rozmów, skryptów, wczytany zapis): do wczytanych
   komórek od razu, do pozostałych przy ich wczytaniu. Przedmioty już podniesione zostają podniesione. Wyłączenie sektora

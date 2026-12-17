@@ -1127,3 +1127,10 @@ Postać w `*.lrentdat` to encja główna (jej `eCVisualAnimation_PS` ma `Resourc
 (0x102e4b00 → 0x102e4b50): węzeł o nazwie już obecnej zostaje z postaci, nowe są dopisywane pod rodzica. Głowa z
 kośćmi twarzy wchodzi zamiast zwykłej tylko na czas animacji twarzy (`StartFacialAnimation` 0x1003a780,
 `StopFacialAnimation` 0x1003a8d0).
+
+## Archiwa modów (Fix 1116)
+
+`.mod` (i łatki `.m00`…) mają ten sam format co `.pak`. Port dokłada je po wszystkich archiwach gry, więc plik moda
+zastępuje plik gry o tej samej nazwie. Kolejność `.pak` → `.p00…` → `.mod` → `.m00…` przyjęta [zgad: kolejność silnika
+dla modów nieodczytana]. Gdy mod podmienia `Script_Game.dll`, port czyta DLL gracza – adresy funkcji wpisane w port
+(z oryginalnej wersji) mogą wtedy wskazywać inne funkcje: do sprawdzenia w logu (`scriptdll: …`).

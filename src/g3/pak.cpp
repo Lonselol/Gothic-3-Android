@@ -141,11 +141,16 @@ std::vector<uint8_t> Pak::read(const PakEntry& e) const {
   return raw;
   }
 
-void Vfs::addArchive(const std::string& file) {
+size_t Vfs::addArchive(const std::string& file) {
   auto pak = std::make_unique<Pak>(file);
-  for(size_t i=0; i<pak->entries().size(); ++i)
-    index[lowerName(pak->entries()[i].path)] = Ref{pak.get(),i};
+  size_t replaced = 0;
+  for(size_t i=0; i<pak->entries().size(); ++i) {
+    auto [it,fresh] = index.insert_or_assign(lowerName(pak->entries()[i].path),Ref{pak.get(),i});
+    (void)it;
+    if(!fresh) ++replaced;
+    }
   paks.push_back(std::move(pak));
+  return replaced;
   }
 
 size_t Vfs::addDataFolder(const std::string& dataDir, const std::vector<std::string>& prefixes) {
@@ -162,6 +167,10 @@ size_t Vfs::addDataFolder(const std::string& dataDir, const std::vector<std::str
     std::string base = n.substr(0,dot), ext = n.substr(dot+1);
     // .pak first, then .p00, .p01 ... so that patches override
     bool isPak = ext=="pak" || (ext.size()==3 && ext[0]=='p' && std::isdigit(uint8_t(ext[1])) && std::isdigit(uint8_t(ext[2])));
+    // (Fix 1116) the archives of mods (Quest Pack, Content Pack: the same format): .mod and its patches .m00 ... - after
+    // all the game's, whatever their names (a mod may bring archives of names of its own)
+    const bool isMod = ext=="mod" || (ext.size()==3 && ext[0]=='m' && std::isdigit(uint8_t(ext[1])) && std::isdigit(uint8_t(ext[2])));
+    if(isMod) { found.push_back(it.path()); continue; }
     if(!isPak)
       continue;
     for(auto& p:prefixes) {
@@ -174,16 +183,26 @@ size_t Vfs::addDataFolder(const std::string& dataDir, const std::vector<std::str
         }
       }
     }
-  std::sort(found.begin(),found.end(),[](const fs::path& a, const fs::path& b){
+  auto modOf = [](const fs::path& p) { const auto e = lowerName(p.extension().string()); return e.size()==4 && e[1]=='m'; };
+  std::sort(found.begin(),found.end(),[&](const fs::path& a, const fs::path& b){
     auto ea = lowerName(a.extension().string()), eb = lowerName(b.extension().string());
+    // the game's archives first, the mods' after them: a file of a mod replaces the game's of the same name
+    if(modOf(a)!=modOf(b)) return !modOf(a);
+    if((ea==".mod")!=(eb==".mod") && modOf(a) && a.stem()==b.stem())
+      return ea==".mod";
     if(a.stem()!=b.stem())
       return a.stem()<b.stem();
     if((ea==".pak")!=(eb==".pak"))
       return ea==".pak";
     return ea<eb;
     });
-  for(auto& f:found)
-    addArchive(f.string());
+  for(auto& f:found) {
+    const size_t before = index.size();
+    const size_t replaced = addArchive(f.string());
+    if(modOf(f))
+      modReport.push_back(f.filename().string() + ": " + std::to_string(paks.back()->entries().size()) + " files, " +
+                          std::to_string(replaced) + " replacing the game's, " + std::to_string(index.size()-before) + " new");
+    }
   return found.size();
   }
 
