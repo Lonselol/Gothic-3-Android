@@ -495,7 +495,8 @@ class Viewer final : public Tempest::Window {
     int                      staTickLogged = 99;
     bool                     runePutAwayPending = false;   // Fix 1107: put away once the cast is over
     void                     runePutAway(const char* why);
-    void                     heroRegenTick();           // Fix 1085-1086: AddHitPoints / AddManaPoints of OnTick
+    void                     heroRegenTick();
+    bool                     talkTts = false;            // (Fix 1120) the line is being read by the synthesizer           // Fix 1085-1086: AddHitPoints / AddManaPoints of OnTick
     float                    hpTickDelta = 0.f, manaTickDelta = 0.f;
     int                      hpRegenLogged = -99, manaRegenLogged = -99;
     bool                     sprintCostLogged = false;
@@ -622,6 +623,8 @@ class Viewer final : public Tempest::Window {
       int fpsLimit = 0;  // frame limit: 0 none, 1 30, 2 45, 3 60 (ours: the PC game has no such option)
       int look    = 1;   // camera sensitivity 0..3
       int music   = 1;   // music of the menu on/off
+      int tts      = 0;   // (Fix 1120) the reader of the talks: 0 off, 1 the lines without a recording, 2 all (recordings silent)
+      int ttsSpeed = 2;   // its speed: 70 / 85 / 100 / 115 / 130 / 150 %
       int ui      = 1;   // size of the controls: 0 small, 1 medium, 2 large, 3 very large
       int speed   = 1;   // fast-forward: 0 x1.5, 1 x2, 2 x2.5, 3 x3
       int test    = 0;   // test mode: the strongest sword and a paladin armour

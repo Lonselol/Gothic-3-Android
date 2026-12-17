@@ -4,6 +4,7 @@
 #endif
 #include <sstream>
 #include <tuple>
+#include "tts.h"
 #include "viewer.h"
 #include "debuglog.h"
 #include "g3/rules.h"
@@ -2761,6 +2762,8 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="fpslimit") settings.fpsLimit = std::clamp(v,0,3);
     if(k=="look")    settings.look    = std::clamp(v,0,3);
     if(k=="music")   settings.music   = std::clamp(v,0,1);
+    if(k=="tts")     settings.tts     = std::clamp(v,0,2);
+    if(k=="tts_speed") settings.ttsSpeed = std::clamp(v,0,5);
     if(k=="ui")      settings.ui      = std::clamp(v,0,3);
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
@@ -2839,6 +2842,8 @@ void Viewer::saveSettings() const {
       << "fpslimit=" << settings.fpsLimit << "\n"
       << "look="    << settings.look    << "\n"
       << "music="   << settings.music   << "\n"
+      << "tts="     << settings.tts     << "\n"
+      << "tts_speed=" << settings.ttsSpeed << "\n"
       << "ui="      << settings.ui      << "\n"
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
@@ -2867,6 +2872,7 @@ void Viewer::saveSettings() const {
   }
 
 void Viewer::applySettings() {
+  if(settings.tts>0) Tts::start();     // (Fix 1120) the synthesizer needs a moment: started with the option
   if(world!=nullptr)
     {
     // (Fix 1056) the profiles of ge3.ini: Low (VegetationQuality 0, VegetationViewRange 1), Medium (1, 2), High (3, 3),
@@ -3034,7 +3040,7 @@ void Viewer::orbitCamera(float dt) {
 namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
-  ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
+  ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
   ActDistance, ActRelief, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
@@ -3101,6 +3107,7 @@ void Viewer::menuAction(int a) {
   if(a==2500) {
     // a tap during a line: the next one
     talk.voice = SoundEffect();
+    if(talkTts) { Tts::stop(); talkTts = false; }
     talkNext();
     return;
     }
@@ -3489,6 +3496,8 @@ void Viewer::menuAction(int a) {
       break;
     case ActLook:     settings.look    = (settings.look+1)%4;    saveSettings(); break;
     case ActMusic:    settings.music   = (settings.music+1)%2;   saveSettings(); break;
+    case ActTts:      settings.tts     = (settings.tts+1)%3; if(settings.tts==0) Tts::stop(); else Tts::start(); saveSettings(); break;
+    case ActTtsSpeed: settings.ttsSpeed = (settings.ttsSpeed+1)%6; saveSettings(); break;
     case ActUi:       settings.ui      = (settings.ui+1)%4;      saveSettings(); break;
     case ActSpeed:    settings.speed   = (settings.speed+1)%4;   saveSettings(); break;
     case ActWait: {
@@ -12235,6 +12244,24 @@ void Viewer::talkNext() {
         else
           world->npcSpeak(talk.npc,std::move(keys),true,true);
         }
+      // (Fix 1120) the reader of the talks: a line without a recording (option 1) or every line (2, the recording silent) read by
+      // the speech synthesizer of the phone; the line lasts as long as it is read (talkUpdate)
+      talkTts = false;
+      if(settings.tts>0 && (settings.tts==2 || talk.voice.isEmpty())) {
+        static const int spd[] = {70,85,100,115,130,150};
+        const bool hero = lowerEq(l.entity1,"player");
+        std::string voice = hero ? std::string("Player") : talk.npc!=SIZE_MAX ? world->npcVoice(talk.npc) : std::string();
+        const std::string lv = g3::lowerName(voice);
+        // [zgad] a woman by the name of the voice of the person (the game's voices: Woman, Babe ...)
+        const bool female = lv.find("woman")!=std::string::npos || lv.find("babe")!=std::string::npos || lv.find("girl")!=std::string::npos ||
+                            lv.find("female")!=std::string::npos;
+        int who = 0; for(char ch:voice) who = who*31+ch;
+        talkTts = Tts::speak(txt,hero ? 0 : who,female,spd[settings.ttsSpeed]);
+        if(talkTts) talk.voice = SoundEffect();      // option 2: the recording silent
+        if(world->onLog) world->onLog(std::string("tts: ") + (talkTts ? "reading" : "not read (the synthesizer not ready)") + " a line of " +
+                                      (voice.empty() ? std::string("?") : voice) + (female ? " (a woman's voice)" : "") + ", " +
+                                      std::to_string(txt.size()) + " bytes, mode " + std::to_string(settings.tts) + " (Fix 1120)");
+        }
       // the voice and the mouth begin at the same moment (the voice began before the movement of its mouth was read)
       if(!talk.voice.isEmpty())
         talk.voice.play();
@@ -12427,6 +12454,7 @@ void Viewer::dialogCamera(float dt) {
   }
 
 void Viewer::talkEnd() {
+  if(talkTts) { Tts::stop(); talkTts = false; }      // (Fix 1120)
   const g3::ItemTemplate* leeTeleport = nullptr;     // ZS_Lee_Teleport: the cast once the talk is closed
   infoAsked.clear();                                 // (told infos: asked anew - Fix 969)
   flushQuestLog();
@@ -12572,6 +12600,11 @@ void Viewer::talkUpdate(float dt) {
   if(!talk.speaking || !talkPicture.empty())
     return;
   talk.t += dt;
+  // (Fix 1120) read by the synthesizer: till it ends (at most 3x the time of the line + 4 s, as in OpenGothic-Android)
+  if(talkTts) {
+    if((!Tts::speaking() && talk.t>0.4f) || talk.t>talk.dur*3.f+4.f) { talkTts = false; talkNext(); }
+    return;
+    }
   const bool voiced = !talk.voice.isEmpty();
   if((voiced && talk.voice.isFinished() && talk.t>0.4f) || (!voiced && talk.t>talk.dur))
     talkNext();
@@ -13230,6 +13263,13 @@ void Viewer::paintMenu(Painter& p) {
           case 2:
             item(std::string("Muzyka: ")+(settings.music ? "włączona" : "wyłączona"),y,ActMusic); y += dy;
             item(std::string("Filmy: ")+(settings.videos ? "włączone" : "wyłączone"),y,ActVideos); y += dy;
+            {
+              // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [nasze, as in OpenGothic-Android]
+              static const char* rd[] = {"wyłączony","linie bez nagrań","wszystkie linie"};
+              static const char* sp[] = {"70%","85%","100%","115%","130%","150%"};
+              item(std::string("Lektor dialogów: ")+rd[settings.tts],y,ActTts); y += dy;
+              item(std::string("Tempo lektora: ")+sp[settings.ttsSpeed],y,ActTtsSpeed); y += dy;
+            }
             break;
           case 3:
             item(std::string("Licznik klatek: ")+onoff[settings.fps],y,ActFps); y += dy;

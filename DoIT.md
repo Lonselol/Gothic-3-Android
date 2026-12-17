@@ -748,6 +748,11 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 - **[zgad]** Fix 1115: przedmioty sektora włączonego przez fabułę zostają w świecie po jego wyłączeniu (i po wczytaniu starszego zapisu w tej samej sesji).
 
+- **[nasze]** Fix 1120: lektor dialogów (syntezator mowy telefonu); płeć głosu po nazwie głosu postaci `[zgad]`; okrzyki SVM
+  i rozmowy NPC między sobą nie są czytane.
+- **[zgad]** Fix 1119: separatory `;` na krawędziach tekstów tabeli napisów odcinane (podział kolumn w `eCLocAdmin::ReadUnicode`
+  nieodczytany do końca).
+
 ## Wydajność i grzanie (Fix 524–526, nasze)
 
 - **[nasze]** Odległości rysowania (Fix 1057, porównanie w `docs/plan_rysowania_swiata.md` pkt 8): gra – szczegółowe

@@ -12,8 +12,15 @@ import android.view.WindowManager;
 /** The engine (NativeActivity) over the whole screen: no status bar, no navigation buttons (a swipe from the
  *  edge shows them for a moment), drawn under the cut-out of the camera too. */
 public class GameActivity extends NativeActivity {
+  // (Fix 1120) the library loaded by Java first: its JNI_OnLoad finds the class Tts (the speech synthesizer of the talks)
+  // with the class loader of the application; NativeActivity then opens the same library
+  static {
+    try { System.loadLibrary("gothic3"); } catch(UnsatisfiedLinkError e) { }
+    }
+
   @Override
   protected void onCreate(Bundle state) {
+    Tts.init(this);
     super.onCreate(state);
     fullScreen(getWindow());
     }

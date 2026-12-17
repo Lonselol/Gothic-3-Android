@@ -13,6 +13,14 @@
 
 ## Historia
 
+- Fix 1120: Lektor dialogów – syntezator mowy telefonu czyta kwestie rozmów, jak w OpenGothic-Android (poprawka 320 tego
+  samego autora; mostek `Tts.java` i `src/tts.cpp` przeniesione stamtąd). Opcje w Dźwięku: „Lektor dialogów” wyłączony
+  (domyślnie) / linie bez nagrań / wszystkie linie (nagrania wtedy wyciszone) i „Tempo lektora” 70–150 %. Kwestia trwa,
+  dopóki jest czytana (najwyżej 3× czas linii + 4 s); stuknięcie i koniec rozmowy przerywają czytanie. Bohater i każda
+  postać mają własną wysokość głosu; głos kobiecy po nazwie głosu postaci (Woman, Babe… – zgadywane). Log:
+  `tts: reading a line of <głos> …`. Polski głos musi być zainstalowany w telefonie (Ustawienia → Zamiana tekstu na mowę).
+- Fix 1119: Teksty z tabeli Quest Packa (`Strings.mod`) kończyły się średnikiem („Pójdę z tobą.;”): separator kolumn na
+  krawędzi tekstu jest teraz odcinany.
 - Fix 1118: W `CLAUDE.md` i `README.md` ścieżka narzędzi w Termux to `~/Gothic/g3/tools` (nowy katalog repozytorium na
   telefonie, aktualizowany przez `cd ~/Gothic/g3 && git pull`).
 - Fix 1117: `tools/skan.py` i `tools/probki.py` czytają też archiwa modów (`.mod`, `.m00`…) po archiwach gry, jak port

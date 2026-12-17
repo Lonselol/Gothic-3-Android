@@ -259,6 +259,11 @@ void g3::StringTable::load(const std::vector<uint8_t>& d, const std::string& lan
       t = cols[size_t(col)];
     if(t.empty() && size_t(english)<cols.size())
       t = cols[size_t(english)];
+    // (Fix 1119) the string table of the Quest Pack (Strings.mod) has a separator more at the end of a text or before it:
+    // the Polish texts came with a ';' at their end ("Pójdę z tobą.;"). The separators at the edges of a text are dropped
+    // [zgad: how eCLocAdmin::ReadUnicode (Engine.dll 0x102ace10) splits the columns not read to the end]
+    while(!t.empty() && (t.back()==';' || t.back()==' ')) t.pop_back();
+    while(!t.empty() && t.front()==';') t.erase(t.begin());
     if(!t.empty())
       text[lowerAscii(key)] = t;
     }
