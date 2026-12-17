@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 // (Fix 1120) The speech synthesizer of the phone for the lines of the talks (android/java/.../Tts.java through JNI), as in
@@ -11,4 +12,6 @@ namespace Tts {
   bool speak(std::string_view text, int character, bool female, int speed);
   void stop();
   bool speaking();
+  // (Fix 1121) where the synthesizer was found, or why not (the log)
+  std::string status();
   }

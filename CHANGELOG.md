@@ -13,6 +13,11 @@
 
 ## Historia
 
+- Fix 1121: Lektor nie czytał w aplikacji OpenGothic-Android (log: `tts: not read (the synthesizer not ready)`): tam
+  `libgothic3.so` otwiera sam NativeActivity (`Gothic3GameActivity`), więc `JNI_OnLoad` portu nie był wołany i port nie
+  znał klasy syntezatora. Teraz port sam znajduje maszynę Javy (`JNI_GetCreatedJavaVMs`) i klasę przez class loader
+  aplikacji (`ActivityThread.currentApplication()`): najpierw `org.opengothic.app.Tts` aplikacji, inaczej własną
+  `org.gothic3.android.Tts`. Log przy nieprzeczytanej linii podaje przyczynę (`tts: not read (<gdzie szukano / dlaczego>)`).
 - Fix 1120: Lektor dialogów – syntezator mowy telefonu czyta kwestie rozmów, jak w OpenGothic-Android (poprawka 320 tego
   samego autora; mostek `Tts.java` i `src/tts.cpp` przeniesione stamtąd). Opcje w Dźwięku: „Lektor dialogów” wyłączony
   (domyślnie) / linie bez nagrań / wszystkie linie (nagrania wtedy wyciszone) i „Tempo lektora” 70–150 %. Kwestia trwa,

@@ -12258,7 +12258,7 @@ void Viewer::talkNext() {
         int who = 0; for(char ch:voice) who = who*31+ch;
         talkTts = Tts::speak(txt,hero ? 0 : who,female,spd[settings.ttsSpeed]);
         if(talkTts) talk.voice = SoundEffect();      // option 2: the recording silent
-        if(world->onLog) world->onLog(std::string("tts: ") + (talkTts ? "reading" : "not read (the synthesizer not ready)") + " a line of " +
+        if(world->onLog) world->onLog(std::string("tts: ") + (talkTts ? std::string("reading") : "not read (" + Tts::status() + (Tts::ready() ? "" : ", not ready") + ")") + " a line of " +
                                       (voice.empty() ? std::string("?") : voice) + (female ? " (a woman's voice)" : "") + ", " +
                                       std::to_string(txt.size()) + " bytes, mode " + std::to_string(settings.tts) + " (Fix 1120)");
         }
