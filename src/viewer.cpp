@@ -12224,6 +12224,16 @@ void Viewer::talkNext() {
             if(data.empty()) break;
             MemReader rd(data.data(),data.size());
             Sound snd(rd);
+            // (Fix 1124) the Quest Pack fills the lines it has no voice for with empty recordings (so the game does not
+            // stop on a missing file): a recording shorter than 0.3 s or of under 1500 bytes a second (silence packs to
+            // a few hundred) counts as none - the line goes by its length, the reader reads it [zgad: the thresholds]
+            const uint64_t ms = snd.timeLength();
+            const uint64_t bps = ms>0 ? uint64_t(data.size())*1000u/ms : 0;
+            if(snd.isEmpty() || ms<300 || bps<1500) {
+              if(world->onLog) world->onLog("voice " + f + ": an empty recording (" + std::to_string(ms) + " ms, " + std::to_string(data.size()) +
+                                            " bytes, " + std::to_string(bps) + " bytes/s) - taken as none (Fix 1124)");
+              break;
+              }
             talk.voice = sound->load(snd);      // it plays together with the mouth (below)
             }
           catch(const std::exception& e) {

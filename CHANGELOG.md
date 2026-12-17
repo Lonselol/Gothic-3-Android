@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1124: Puste nagrania Quest Packa (kwestie bez głosu wypełnione ciszą, np. `INFO_FanQ…`) liczą się jako brak nagrania:
+  krótsze niż 0,3 s albo poniżej 1500 bajtów na sekundę (cisza w Vorbisie to kilkaset) [zgad: progi]. Kwestia trwa wtedy
+  według długości tekstu, a lektor w trybie „linie bez nagrań” ją czyta. Log: `voice …: an empty recording (… ms, … bytes,
+  … bytes/s) - taken as none`. Lista plików potwierdza 44 slajdy ekranu wczytywania (`g3_hud_slides_00..43.dds`), jak losuje port.
 - Fix 1123: Ekran wczytywania pokazywał czasem sześć małych obrazków i czarny pas: Quest Pack (`gui.mod`) podmienia część
   `g3_hud_slides_NN.dds` na arkusze miniatur. Slajd, którego prawa trzecia część jest czarna, uznawany jest za arkusz i
   zastępowany kolejnym slajdem [zgad: gra bierze obrazy ekranu wczytywania inaczej – `G3_HUD_Slide_%02d.tga`
