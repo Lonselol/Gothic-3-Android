@@ -13,6 +13,7 @@
 
 ## Historia
 
+- Fix 1127: ekran wczytywania – obrazek w okienku bez czarnych pasów u góry i u dołu. Slajdy (i obrazki z arkuszy Quest Packa) to szerokie obrazy z czarnymi pasami; port znajduje wiersze z obrazem (pas = wiersz czarny w poprzek) i rozciąga sam obraz na okienko, przycinając boki do jego kształtu. Log: `gui slide …: the picture in rows A..B of N`. [nasze]
 - Fix 1126: Arkusze miniatur wśród slajdów (np. `g3_hud_slides_40/42.dds`, po 6 obrazków w siatce 3 × 3 w górnych
   1024 × 768) nie są już pomijane: ekran wczytywania pokazuje jeden losowy obrazek arkusza na całe okno (kratki inne niż
   czarne). Log: `gui slide …: N pictures in its grid of 3 x 3`, `loading screen: …, picture K of its sheet`.

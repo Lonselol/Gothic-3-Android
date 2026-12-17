@@ -6850,13 +6850,30 @@ void Viewer::paintLoading(Painter& p) {
   // the part of the slide: the whole 1024 x 768, or one picture of a sheet (341 x 256)
   float u0 = 0, v0 = 0, uw = 1024.f, vh = 768.f;
   if(loadCell>=0) { uw = 1024.f/3.f; vh = 256.f; u0 = float(loadCell%3)*uw; v0 = float(loadCell/3)*vh; }
+  // (Fix 1127) without the black bands above and below the picture: its rows only, then cut at the sides to the shape of
+  // the window (356 x 264 of the page) - the picture fills the window as on the PC, no black at the top and the bottom
+  float cropW = uw, cropH = vh, cropU = u0, cropV = v0;
+  if(slide!=nullptr && world!=nullptr) {
+    char n[48];
+    std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
+    float top = 0, bottom = 0;
+    if(world->uiSlideRows(n,loadCell,top,bottom)) {
+      // the texture is 1024 x 1024 in pixels of the painter as the sprites use them (0..1024 x 0..768 of the slide)
+      cropV = top; cropH = bottom-top;
+      }
+    }
   // the loading screen of the game (IDD_MENU_LOADING): its picture, the slide in its window (288,320 - 644,584),
   // the red bar in its frame (254,623 - 846,643)
   if(screenPicture(p,hud::loading)) {
     const auto pg = page();
     if(slide!=nullptr) {
       p.setBrush(Brush(*slide,PaintDevice::NoBlend,ClampMode::ClampToEdge));
-      p.drawRect(pg.x(288),pg.y(320),356.f*pg.s,264.f*pg.s, u0,v0,u0+uw,v0+vh);
+      // the shape of the window: the rows of the picture kept, the sides cut (or, for a tall picture, the rows)
+      float su = cropU, sv = cropV, sw = cropW, sh = cropH;
+      const float want = 356.f/264.f;
+      if(sw/sh>want) { const float nw = sh*want; su += (sw-nw)*0.5f; sw = nw; }
+      else           { const float nh = sw/want; sv += (sh-nh)*0.5f; sh = nh; }
+      p.drawRect(pg.x(288),pg.y(320),356.f*pg.s,264.f*pg.s, su,sv,su+sw,sv+sh);
       }
     sprite(p,hud::progress,pg.x(258),pg.y(627),584.f*pg.s*v,12.f*pg.s);
     return;

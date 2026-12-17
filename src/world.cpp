@@ -11373,6 +11373,47 @@ bool World::uiSlideIsSheet(const std::string& name) {
   return sheet;
   }
 
+// (Fix 1127) the pictures of the slides (and of the cells of the Quest Pack's sheets) are wide pictures with black bands
+// above and below them: the rows where a part of the middle of the row is not black hold the picture
+bool World::uiSlideRows(const std::string& name, int cell, float& top, float& bottom) {
+  const auto key = g3::lowerName(name);
+  const std::string id = key + "#" + std::to_string(cell);
+  if(auto it = slideRows.find(id); it!=slideRows.end()) {
+    top = it->second.first; bottom = it->second.second;
+    return bottom>top;
+    }
+  auto& r = slideRows[id];
+  r = {0.f,0.f};
+  const auto data = vfs.read(key);
+  if(data.size()<=128 || std::memcmp(data.data(),"DDS ",4)!=0) return false;
+  g3::Image img;
+  std::memcpy(&img.height,data.data()+12,4);
+  std::memcpy(&img.width,data.data()+16,4);
+  std::memcpy(img.fourcc,data.data()+84,4);
+  const std::string fc = img.fourcc;
+  if(!(fc=="DXT1" || fc=="DXT3" || fc=="DXT5") || img.width<256 || img.height<256) return false;
+  img.dds = data;
+  // the area: the whole slide (the top 1024 x 768 of its 1024 x 1024) or one cell of its grid of 3 x 3
+  uint32_t ax = 0, ay = 0, aw = img.width, ah = img.height*3/4;
+  if(cell>=0) { aw = img.width/3; ah = img.height*3/4/3; ax = uint32_t(cell%3)*aw; ay = uint32_t(cell/3)*ah; }
+  auto lit = [&](uint32_t y) {
+    int n = 0, on = 0;
+    // a band is black right across (a dark night picture still has some lit points in a row)
+    for(uint32_t x=ax+aw/10; x<ax+aw*9/10; x+=std::max<uint32_t>(2,aw/80)) { ++n; if(dxtLuma(img,x,y)>0.02f) ++on; }
+    return n>0 && on>=2;
+    };
+  uint32_t y0 = ay, y1 = ay+ah-1;
+  while(y0<y1 && !lit(y0)) ++y0;
+  while(y1>y0 && !lit(y1)) --y1;
+  // nothing found or the bands too thin to matter: the whole area
+  if(y1<=y0+ah/4) { y0 = ay; y1 = ay+ah-1; }
+  r = {float(y0),float(y1+1)};
+  top = r.first; bottom = r.second;
+  if(onLog) onLog("gui slide " + key + (cell>=0 ? " cell " + std::to_string(cell) : std::string()) + ": the picture in rows " +
+                  std::to_string(y0-ay) + ".." + std::to_string(y1+1-ay) + " of " + std::to_string(ah) + " (Fix 1127)");
+  return true;
+  }
+
 std::vector<int> World::uiSlideCells(const std::string& name) {
   const auto key = g3::lowerName(name);
   if(!uiSlideIsSheet(key)) return {};

@@ -891,6 +891,9 @@ class World {
     const Tempest::Texture2d* uiTexture(const std::string& name);
     bool           uiSlideIsSheet(const std::string& name);    // Fix 1123
     std::vector<int> uiSlideCells(const std::string& name);    // Fix 1126: the pictures (cells 0..8 of 3 x 3) of a sheet
+    // (Fix 1127) the rows of a slide (cell -1: the whole 1024 x 768) or of one cell of a sheet that hold the picture, not
+    // its black bands above and below: first and last row in pixels of the texture; false when not read
+    bool           uiSlideRows(const std::string& name, int cell, float& top, float& bottom);
     // any file of the archives (music of the menu); empty: not found
     std::vector<uint8_t> readFile(const std::string& name) const { return vfs.read(g3::lowerName(name)); }
     std::vector<std::string> findFiles(std::string_view contains) const { return vfs.find(contains); }
@@ -2591,6 +2594,7 @@ class World {
     std::unordered_map<std::string, g3::ItemTemplate> itemsByMesh;   // lower case model name -> item
     std::unordered_map<std::string,bool> slideSheet;                 // Fix 1123
     std::unordered_map<std::string,std::vector<int>> slideCells;     // Fix 1126
+    std::unordered_map<std::string,std::pair<float,float>> slideRows; // Fix 1127: name#cell -> picture rows
     // Fix 972: lower case template name -> item (built after loadItems): a world item by the name of its entity
     std::unordered_map<std::string, const g3::ItemTemplate*> itemsByNameIdx;
     std::unordered_set<std::string> itemNameLogged;
