@@ -4552,6 +4552,44 @@ rutyny (`walk==2`). Zastępuje nasze ruchy z `planDay` i losowe siadanie z `idle
   - kierunek jest w +0x10c, `CreatePhysicsController` (kolizja idzie za animacją);
   - `gEMoverState`: 0 OPEN, 1 OPENING, 2 CLOSED, 3 CLOSING;
   - pusta nazwa animacji: nic się nie dzieje; brak ruchu: ostrzeżenie „C: could not trigger mover %s: animation %s not found”.
+- **Drzwi a nawigacja i NPC (Fix 1161):**
+  - Skrypty (`Script_Game.dll`) nie mają otwierania drzwi przez NPC: `PSDoor::Open` / `Close` tylko w
+    `PS_Interact_Door` (bohater), `OpenDoor` (IS 17) i `PSMover::Toggle` telekinezy.
+  - `gCDoor_PS::OnPropertySetAdded` → `gCNavigationAdmin::RegisterDoorPS` (0x1011e620, lista +0x20/+0x24).
+    `CompileNavigationScene` (0x1011ed90): środek pudełka drzwi (x, z pudełka, y encji) → `GetZone`; gdy to ścieżka,
+    zapisana w `gCDoor_PS` +0x120 (`NavPathEntityProxy`), inaczej próby w siatce punktów pudełka, bez ścieżki –
+    „Critical Door” w raporcie.
+  - `gCNavigationAdmin::Process` (0x10120720), co klatkę przed `CallTheNextOnProcessRoutine`: ścieżka drzwi
+    `gCNavPath_PS` +0xb8 (`OpenStatus`, `SetOpenStatus` 0x10112950) = `Status` drzwi (+0x118) != 1. `Invalidate` /
+    `GameReset` ścieżki dają 1.
+  - `FindWay` (0x1012efc0): start albo cel na ścieżce z `OpenStatus` 0 → „Failed way detection (closed door)”,
+    `GotoStatus` 10 albo 14 – chyba że cel nawigacji (+0x150) ma `gCDoor_PS` (0x46). Wewnętrzne `FindWay`
+    (0x10131090) pomija ścieżki z `OpenStatus` 0.
+  - `gCDoor_PS::OnNotifyPropertyValueChangedExitEx` (0x100cc020): `Status` ustawia `MoverState` (0 → 0 OPEN, inaczej
+    2 CLOSED); zmiana `MoverState` włącza kolizję szkieletu tylko w stanie 2 CLOSED (wywołanie z edytora/właściwości).
+- **Wyzwalacz drzwi (`eCTrigger_PS`, Engine.dll; Fix 1161):**
+  - `OnTouch` (0x1007da90) tylko z `ReactToTouch` (+0x24) → `ActivateTrigger(…, 3)` (0x1007d0f0); `OnUntouch` (0x1007dab0)
+    → `DeactivateTrigger(…, 4)` (0x1007d6e0, wymaga `IsEnabled` +0x1c i `SendUntrigger` +0x22). `OnTrigger` – zdarzenie 1
+    (`ReactToTrigger` +0x23), `OnIntersect` – 5 (+0x26).
+  - `CanBeActivatedNow` (0x1007ce70): `IsEnabled`, `MaxActivationCount` (+0x1e) różne od 0, brak opóźnienia
+    (+0x18 == -1), czas `RetriggerWaitSec` (+0x48 → +0xbc) minął, `MaxCountPerEntity` (+0x20), dla kształtu kolizji
+    grupa i `RecognizesShapeGroup`; rozpoznanie: `RecognizesObjects` +0x30 (typ 0), `RecognizesPlayers` +0x31 (1),
+    `RecognizesNPCs` +0x32 (2), inaczej tylko nazwa (`RecognizesEntityName` +0x2c).
+  - `ActivateTrigger`: `FireDelaySec` (+0x44) > 0 – odłożone; `MaxActivationCount` − 1 (gdy nie −1), następny czas =
+    teraz + `RetriggerWaitSec`, potem `TriggerTarget` (vtable +0x160).
+  - `gCMover_PS::PostInitializeProperties` (0x101a7500): `ReactToTouch` 0, `ReactToTrigger` 1, `MoverState` 2,
+    `MoverTouchBehavior` 0, +0x10c 0, `IgnoreOpenTouches` (+0x10d) 1, `ForceAlwaysVisible` (+0x10e) 1.
+  - `gCMover_PS::TriggerTarget` (0x101a6ff0): najpierw `gCTouchDamage_PS::TriggerTarget` (gdy +0xe9 == 0). Zdarzenie 3
+    (dotyk): `MoverTouchBehavior` (+0x100) != 0 i (`IgnoreOpenTouches` != 1 albo stan CLOSED/CLOSING): 1 – OPEN/OPENING
+    → `Close`, CLOSED/CLOSING → `Open`; 2 – licznik dotyków +0x110 + 1 i prędkość ruchu 0. Inne zdarzenie → vtable +0x17c.
+  - `gCMover_PS::UntriggerTarget` (0x101a7180): zdarzenie 4 i `MoverTouchBehavior` 2 – licznik − 1, przy 0 prędkość 1;
+    inaczej `MoverBehavior` (+0xf8) 2 i OPEN/OPENING → `Close` (pusty `CloseAni` → vtable +0x178).
+  - `gCMover_PS::Toggle` (0x101a7130): `MoverBehavior` 0/1 – OPEN/OPENING → `Close`, CLOSED/CLOSING → `Open`; 2 – tylko
+    `Open` z CLOSED/CLOSING.
+  - `gCMover_PS::OnProcess` (0x101a7240): koniec ruchu (prędkość 0) w OPENING/CLOSING ustawia stan i `SetIsOpen`
+    (vtable +0x174), `gCDoor_PS::SetIsOpen` (0x100cbf80) zapisuje `Status` (0 otwarte, 1 zamknięte).
+  - Port: dotyk = krok NPC zablokowany promieniem trafiającym w pudełko modelu drzwi (± 15 cm, zgadywane); koniec
+    dotyku – NPC dalej niż jego promień + 15 cm od pudełka. Log `door …: touched by …`, `… off it …`.
 - Port: `OpenAni` / `CloseAni` / `MoverState` / `Status` są czytane z encji. Model drzwi jest skórowany jak wieko skrzyni,
   a na końcu zapisany w ostatniej pozie (rysowanie i kolizja). Stan drzwi jest w zapisie (`door.<id>`: 1 otwarte,
   2 zamknięte, 4 otwarty zamek).

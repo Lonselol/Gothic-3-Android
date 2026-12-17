@@ -1023,6 +1023,11 @@ class World {
     void  doorToggle(const Focus& f, bool interactEffect = true);
     bool  doorIsOpen(const Focus& f) const;
     void  updateDoors(float dt, uint8_t frame);
+    // Fix 1161: a person walking into a closed door (its step shut by the door at hit): eCTrigger_PS::OnTouch
+    // (Engine.dll 0x1007da90) -> CanBeActivatedNow (0x1007ce70) -> gCMover_PS::TriggerTarget (0x101a6ff0) by the
+    // trigger of the door in the files. true: it is a door (touched, whatever came of it)
+    bool  doorTouch(long npc, const Float3& hit);
+    float doorClock = 0;                           // seconds, for RetriggerWaitSec
     void  doorsRefresh();                          // a game loaded: the doors as it has them
     // the doors the player changed (kept in the saved game): flags 1 open, 2 closed, 4 unlocked (_AI_Unlock: Status 1)
     std::function<int(uint64_t)>       doorSaved;
@@ -2385,7 +2390,13 @@ class World {
       // open: its model baked in the last pose of OpenAni (the drawing and the collision: the physics of the mover
       // follows its motion, gCMover_PS::Open -> eCVisualAnimation_PS::CreatePhysicsController)
       struct Door { g3::PlacedObject o; uint64_t id = 0; size_t inst = SIZE_MAX; bool open = false;
-                    const GpuMesh* still = nullptr; std::shared_ptr<GpuMesh> posed; };
+                    const GpuMesh* still = nullptr; std::shared_ptr<GpuMesh> posed;
+                    // Fix 1161: its trigger (eCTrigger_PS of gCMover_PS): who touches it now (npcs), the touches
+                    // holding its motion (MoverTouchBehavior 2), the activations left (MaxActivationCount), the time
+                    // of the next one (RetriggerWaitSec, doorClock), what the log said already (bits)
+                    std::vector<long> touchers; int hold = 0; int activations = -2; float retriggerAt = 0;
+                    uint32_t touchLogged = 0; int touchLines = 0;
+                    const GpuMesh* boxOf = nullptr; Float3 boxLo, boxHi; };   // the box of its model (model space)
       std::vector<Door>                doors;
       struct Shrine { Float3 pos; std::string owner; };
       std::vector<Shrine>              shrines;    // statues of Innos and Beliar (gEUseType_Shrine = 107)
@@ -2466,7 +2477,16 @@ class World {
     // the navigation of the cities: rooms (zones: the inside of a house, a floor) and the paths between them
     // (doors, stairs); outside the rooms everything is walked straight
     struct NavRoom { std::vector<Float3> poly; float y = 0, area = 0, minX = 0, maxX = 0, minZ = 0, maxZ = 0; };
-    struct NavDoor { std::vector<Float3> pts; int a = -1, b = -1; };   // a: the room of its first point, b: of its last
+    struct NavDoor { std::vector<Float3> pts; int a = -1, b = -1;      // a: the room of its first point, b: of its last
+                     std::vector<float> radii; };                       // Fix 1161: gCNavPath_PS Radius per point
+    // Fix 1161: gCNavigationAdmin::Process (Game.dll 0x10120720) sets OpenStatus of the gCNavPath_PS under each
+    // door (gCDoor_PS NavPathEntityProxy, CompileNavigationScene 0x1011ed90) to Status != closed every frame;
+    // FindWay leaves closed paths out. The navDoors closed now by a closed door of the cells in memory
+    std::vector<char>                 navDoorsClosed(std::vector<std::string>* which = nullptr) const;
+    mutable int                       navClosedLogged = 0;
+    mutable float                     navClosedAt = -1.f;      // doorClock of the cache (once per frame)
+    mutable std::vector<char>         navClosedCache;
+    mutable std::vector<std::string>  navClosedWhich;
     std::vector<NavRoom>              navRooms;
     std::vector<NavDoor>              navDoors;
     int                               navRoomOf(const Float3& p) const;

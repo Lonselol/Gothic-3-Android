@@ -68,6 +68,21 @@ bool loadImage(const std::vector<uint8_t>& data, Image& out, int skipMips = 0, u
 // Level-of-detail mesh (.xlmsh, eCResourceMeshLoD_PS): the .xcmsh files of its levels, most detailed first.
 std::vector<std::string> loadLodList(const std::vector<uint8_t>& data);
 
+// Fix 1161: the trigger of a mover (eCTrigger_PS, Engine.dll, the base of gCMover_PS / gCDoor_PS): what makes it
+// react to a touch (eCTrigger_PS::OnTouch 0x1007da90 -> ActivateTrigger 0x1007d0f0 -> gCMover_PS::TriggerTarget
+// 0x101a6ff0) and to its end (OnUntouch -> DeactivateTrigger 0x1007d6e0 -> gCMover_PS::UntriggerTarget 0x101a7180).
+// -1: not in the record (gCMover_PS::PostInitializeProperties 0x101a7500 gives ReactToTouch 0, ReactToTrigger 1,
+// MoverTouchBehavior 0, IgnoreOpenTouches 1)
+struct MoverTrigger {
+  int   isEnabled = -1, reactToTouch = -1, recognizesNPCs = -1, recognizesPlayers = -1, sendUntrigger = -1;
+  int   ignoreOpenTouches = -1;        // gCMover_PS +0x10d
+  int   moverBehavior = -1;            // gEMoverBehavior (+0xf8): Toggle: 0/1 both ways, 2 opens only; Untrigger closes 2
+  int   touchBehavior = -1;            // gEMoverTouchBehavior (+0x100): 1 toggles, 2 holds the motion while touched
+  int   maxActivationCount = -2;       // short +0x1e: -1 no limit, 0 never; -2 not read
+  float retriggerWaitSec = -1;         // +0x48: the next activation not before this many seconds
+  bool  any() const { return reactToTouch>=0 || recognizesNPCs>=0 || touchBehavior>=0 || moverBehavior>=0; }
+  };
+
 // One placed object of a sector (.node): mesh file name and world matrix
 // (row-major, row vectors, translation in the last row - as stored by the game).
 struct PlacedObject {
@@ -114,6 +129,7 @@ struct PlacedObject {
   // 1 OPENING, 2 CLOSED, 3 CLOSING; -1 none) and Status (gEDoorStatus: 0 open, 1 closed; -1 none)
   std::string openAni, closeAni;
   int         moverState = -1, doorStatus = -1;
+  MoverTrigger mover;                  // Fix 1161
   };
 // What a reading of objects left out (the log of the loading of the world)
 struct SectorScan {

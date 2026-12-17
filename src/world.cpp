@@ -5696,6 +5696,7 @@ void World::resolvePlaces(const std::string& city) {
     for(auto& sh:paths) {
       NavDoor dr;
       for(auto& p:sh.pts) dr.pts.push_back(Float3{p[0],p[1],p[2]});
+      dr.radii = sh.radii;
       dr.a = navRoomOf(dr.pts.front());
       dr.b = navRoomOf(dr.pts.back());
       if(dr.a==dr.b) continue;                         // within one room or outside: nothing to pass
@@ -6001,20 +6002,49 @@ std::vector<Float3> World::navRoute(const Float3& from, const Float3& to) const 
   const int a = node(navRoomOf(from)), b = node(navRoomOf(to));
   if(a==b)
     return out;
-  std::vector<int> via(navRooms.size()+1,-2), door(navRooms.size()+1,-1);
-  std::vector<int> queue = {a};
-  via[size_t(a)] = -1;
-  for(size_t qi=0; qi<queue.size() && via[size_t(b)]==-2; ++qi) {
-    const int r = queue[qi];
-    for(size_t k=0; k<navDoors.size(); ++k) {
-      const int da = node(navDoors[k].a), db = node(navDoors[k].b);
-      const int o = da==r ? db : (db==r ? da : -3);
-      if(o<0 || via[size_t(o)]!=-2) continue;
-      via[size_t(o)] = r; door[size_t(o)] = int(k);
-      queue.push_back(o);
+  // Fix 1161: the paths closed by a closed door (gCNavPath_PS OpenStatus 0) are left out, as the inner FindWay
+  // (Game.dll 0x10131090) leaves them out
+  std::vector<std::string> closedWhich;
+  const std::vector<char> closed = navDoorsClosed(&closedWhich);
+  std::vector<int> via, door;
+  auto search = [&](bool skipClosed) {
+    via.assign(navRooms.size()+1,-2); door.assign(navRooms.size()+1,-1);
+    std::vector<int> queue = {a};
+    via[size_t(a)] = -1;
+    for(size_t qi=0; qi<queue.size() && via[size_t(b)]==-2; ++qi) {
+      const int r = queue[qi];
+      for(size_t k=0; k<navDoors.size(); ++k) {
+        if(skipClosed && k<closed.size() && closed[k]) continue;
+        const int da = node(navDoors[k].a), db = node(navDoors[k].b);
+        const int o = da==r ? db : (db==r ? da : -3);
+        if(o<0 || via[size_t(o)]!=-2) continue;
+        via[size_t(o)] = r; door[size_t(o)] = int(k);
+        queue.push_back(o);
+        }
       }
+    return via[size_t(b)]!=-2;
+    };
+  bool found = search(false);
+  auto usesClosed = [&]() {
+    for(int r=b; r!=a && r>=0 && via[size_t(r)]!=-2; r=via[size_t(r)]) {
+      const int k = door[size_t(r)];
+      if(k>=0 && size_t(k)<closed.size() && closed[size_t(k)]) return true;
+      }
+    return false;
+    };
+  if(found && usesClosed()) {
+    const bool other = search(true);
+    if(navClosedLogged<40 && onLog) {
+      ++navClosedLogged;
+      std::string w;
+      for(auto& c:closedWhich) w += " " + c;
+      onLog(std::string("FindWay: the way leads under a closed door (gCNavPath_PS OpenStatus 0, gCNavigationAdmin::Process 0x10120720; closed:") + w +
+            (other ? ") - another way found" : ") - no other way: \"Failed way detection (closed door)\" (GotoStatus 10); the port walks "
+                     "to the door anyway, where its trigger may open it"));
+      }
+    if(!other) found = search(false);                     // OURS: the game's goto ends here with GotoStatus 10
     }
-  if(via[size_t(b)]==-2)
+  if(!found)
     return out;                                           // no way known: straight
   std::vector<std::pair<int,int>> steps;                  // door, room it leads to
   for(int r=b; r!=a; r=via[size_t(r)])
@@ -6026,6 +6056,56 @@ std::vector<Float3> World::navRoute(const Float3& from, const Float3& to) const 
     if(forward) out.insert(out.end(),d.pts.begin(),d.pts.end());
     else        out.insert(out.end(),d.pts.rbegin(),d.pts.rend());
     }
+  return out;
+  }
+
+// Fix 1161: gCNavigationAdmin::Process (Game.dll 0x10120720) each frame: for every registered gCDoor_PS whose
+// NavPathEntityProxy holds a gCNavPath_PS, OpenStatus (+0xb8) = Status (+0x118) != 1 (gEDoorStatus 1 closed).
+// CompileNavigationScene (0x1011ed90) gave each door the path at the centre of its box (x, z of the box, y of
+// the entity; GetZone, a path only, else points around it). Here: a closed door of the cells in memory whose
+// centre lies on a path of the city (within the radii of a stretch of it, Test3DPointOnPath) closes it.
+// [guess] the height: within 300 cm of the stretch; a path without radii 100 cm; GetZone's preference of the
+// zones and the search around the box are left out
+std::vector<char> World::navDoorsClosed(std::vector<std::string>* which) const {
+  if(navClosedAt==doorClock && navClosedCache.size()==navDoors.size()) {
+    if(which) *which = navClosedWhich;
+    return navClosedCache;
+    }
+  std::vector<char> out(navDoors.size(),0);
+  navClosedAt = doorClock;
+  navClosedWhich.clear();
+  navClosedCache = out;
+  if(navDoors.empty()) { if(which) which->clear(); return out; }
+  std::vector<std::string>* callerWhich = which;
+  which = &navClosedWhich;
+  for(auto& [k,c]:cells)
+    for(auto& d:c.doors) {
+      if(d.open || d.inst>=c.instances.size()) continue;
+      const auto& in = c.instances[d.inst];
+      const Float3 p{in.center.x,d.o.m[13],in.center.z};
+      for(size_t i=0; i<navDoors.size(); ++i) {
+        const auto& nd = navDoors[i];
+        bool on = false;
+        for(size_t s=0; s+1<nd.pts.size() && !on; ++s) {
+          const Float3 &q0 = nd.pts[s], &q1 = nd.pts[s+1];
+          const float r0 = s<nd.radii.size() ? nd.radii[s] : 100.f, r1 = s+1<nd.radii.size() ? nd.radii[s+1] : 100.f;
+          const float rm = std::max(r0,r1);
+          if(p.x<std::min(q0.x,q1.x)-rm || p.x>std::max(q0.x,q1.x)+rm || p.z<std::min(q0.z,q1.z)-rm || p.z>std::max(q0.z,q1.z)+rm)
+            continue;
+          const float ex = q1.x-q0.x, ez = q1.z-q0.z, l2 = ex*ex+ez*ez;
+          const float t = l2>1e-3f ? std::clamp(((p.x-q0.x)*ex+(p.z-q0.z)*ez)/l2,0.f,1.f) : 0.f;
+          const float px = q0.x+ex*t-p.x, pz = q0.z+ez*t-p.z, r = r0+(r1-r0)*t;
+          const float y = q0.y+(q1.y-q0.y)*t;
+          on = px*px+pz*pz<=r*r && std::fabs(p.y-y)<300.f;
+          }
+        if(on && !out[i]) {
+          out[i] = 1;
+          which->push_back(d.o.mesh + "@" + std::to_string(int(d.o.m[12])) + "," + std::to_string(int(d.o.m[14])));
+          }
+        }
+      }
+  navClosedCache = out;
+  if(callerWhich) *callerWhich = navClosedWhich;
   return out;
   }
 
@@ -8190,7 +8270,12 @@ bool World::stepNpc(Npc& n, float dx, float dz, float step) {
     for(float h:{50.f,110.f}) {
       float t = 0;
       Float3 nn;
-      if(raycast(n.pos+Float3{0,h,0},dir,step+35.f,t,&nn) && std::fabs(nn.y)<0.6f) { shut = true; break; }
+      if(raycast(n.pos+Float3{0,h,0},dir,step+35.f,t,&nn) && std::fabs(nn.y)<0.6f) {
+        shut = true;
+        // Fix 1161: walked straight into a door: the touch of its trigger (eCTrigger_PS::OnTouch)
+        if(a==0.f) doorTouch(long(&n-npcs.data()),n.pos+Float3{0,h,0}+dir*t);
+        break;
+        }
       }
     if(!shut) {
       // nor under a floor at the height of the body (a platform of planks with no sides in the collision: the

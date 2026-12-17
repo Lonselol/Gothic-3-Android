@@ -290,7 +290,14 @@ void World::addDoor(Cell& c, const g3::PlacedObject& o, size_t inst) {
           std::to_string(o.doorStatus) + ", lock " + std::to_string(o.lockStatus) + "/" + std::to_string(o.lockDifficulty) +
           (o.key.empty() ? std::string() : " key " + o.key) + (saved>0 ? ", saved " + std::to_string(saved) : std::string()) +
           (inst==SIZE_MAX ? ", NO model" : "") + (dd.open ? (baked ? ", open: " + why : ", open, not posed: " + why) : ", closed") +
-          (o.navOffset ? ", gCNavOffset_PS" : ""));
+          (o.navOffset ? ", gCNavOffset_PS" : "") +
+          // Fix 1161: its trigger (what a touch of a person does)
+          ", trigger: ReactToTouch " + std::to_string(o.mover.reactToTouch) + " RecognizesNPCs " + std::to_string(o.mover.recognizesNPCs) +
+          " RecognizesPlayers " + std::to_string(o.mover.recognizesPlayers) + " IsEnabled " + std::to_string(o.mover.isEnabled) +
+          " SendUntrigger " + std::to_string(o.mover.sendUntrigger) + " MoverBehavior " + std::to_string(o.mover.moverBehavior) +
+          " MoverTouchBehavior " + std::to_string(o.mover.touchBehavior) + " IgnoreOpenTouches " + std::to_string(o.mover.ignoreOpenTouches) +
+          " MaxActivationCount " + std::to_string(o.mover.maxActivationCount) + " RetriggerWaitSec " +
+          std::to_string(int(o.mover.retriggerWaitSec*100.f)/100.f).substr(0,5));
     }
   }
 
@@ -437,7 +444,173 @@ void World::doorToggle(const Focus& f, bool interactEffect) {
   if(onLog) onLog("door " + d->o.mesh + ": PSDoor::" + (opening ? "Open -> gCMover_PS::Open plays OpenAni " : "Close -> gCMover_PS::Close plays CloseAni ") + why);
   }
 
+// Fix 1161: the trigger of a door (eCTrigger_PS, Engine.dll; gCMover_PS, Game.dll) touched by a person.
+// The point hit lies in the box of the door's model (as it stands now) - the contact of the physics, which the
+// port has not: [guess] 15 cm round the box.
+//   eCTrigger_PS::OnTouch (0x1007da90): only with ReactToTouch (+0x24) -> ActivateTrigger (0x1007d0f0, event 3)
+//   CanBeActivatedNow (0x1007ce70): IsEnabled (+0x1c), MaxActivationCount (+0x1e) not 0, the time of
+//     RetriggerWaitSec past, the toucher recognised: RecognizesNPCs (+0x32) for a person (type 2), RecognizesPlayers
+//     (+0x31) for the player (1) - else only by RecognizesEntityName (not read: no)
+//   ActivateTrigger: MaxActivationCount - 1 (not -1), the next time = now + RetriggerWaitSec, then TriggerTarget
+//   gCMover_PS::TriggerTarget (0x101a6ff0), event 3: MoverTouchBehavior (+0x100) not 0 and (IgnoreOpenTouches
+//     (+0x10d) not 1 or MoverState CLOSED / CLOSING): 1 - OPEN / OPENING -> Close, CLOSED / CLOSING -> Open (no
+//     motion of the person, no effect: those are PS_Interact_Door's); 2 - the motion held while touched (the count
+//     +0x110, play speed 0)
+// gCTouchDamage_PS::TriggerTarget before it (+0xe9 0) and FireDelaySec (+0x44) are left out.
+bool World::doorTouch(long npc, const Float3& hit) {
+  if(npc<0 || size_t(npc)>=npcs.size()) return false;
+  for(auto& [k,c]:cells)
+    for(size_t di=0; di<c.doors.size(); ++di) {
+      auto& d = c.doors[di];
+      if(d.inst>=c.instances.size()) continue;
+      const auto& in = c.instances[d.inst];
+      const float sx = hit.x-in.center.x, sy = hit.y-in.center.y, sz = hit.z-in.center.z;
+      if(sx*sx+sy*sy+sz*sz>(in.radius+30.f)*(in.radius+30.f) || in.mesh==nullptr) continue;
+      if(d.boxOf!=in.mesh) {
+        d.boxOf = in.mesh;
+        d.boxLo = Float3{1e9f,1e9f,1e9f}; d.boxHi = Float3{-1e9f,-1e9f,-1e9f};
+        for(auto& v:in.mesh->cpuPos) {
+          d.boxLo = Float3{std::min(d.boxLo.x,v.x),std::min(d.boxLo.y,v.y),std::min(d.boxLo.z,v.z)};
+          d.boxHi = Float3{std::max(d.boxHi.x,v.x),std::max(d.boxHi.y,v.y),std::max(d.boxHi.z,v.z)};
+          }
+        }
+      if(d.boxLo.x>d.boxHi.x) continue;
+      // the point in the space of the model (rows of the matrix: uniform scale, rotation)
+      const float* m = d.o.m;
+      const Float3 v{hit.x-m[12],hit.y-m[13],hit.z-m[14]};
+      Float3 l;
+      float* lp[3] = {&l.x,&l.y,&l.z};
+      bool inside = true;
+      for(int r=0; r<3 && inside; ++r) {
+        const float rx = m[r*4], ry = m[r*4+1], rz = m[r*4+2], s2 = rx*rx+ry*ry+rz*rz;
+        *lp[r] = s2>1e-6f ? (v.x*rx+v.y*ry+v.z*rz)/s2 : 0.f;
+        const float lo = r==0 ? d.boxLo.x : r==1 ? d.boxLo.y : d.boxLo.z, hi = r==0 ? d.boxHi.x : r==1 ? d.boxHi.y : d.boxHi.z;
+        const float marg = 15.f/std::max(std::sqrt(s2),1e-3f);
+        inside = *lp[r]>=lo-marg && *lp[r]<=hi+marg;
+        }
+      if(!inside) continue;
+      // touching it already (the touch is the begin of the contact): nothing new
+      if(std::find(d.touchers.begin(),d.touchers.end(),npc)!=d.touchers.end()) return true;
+      const auto& t = d.o.mover;
+      auto refuse = [&](uint32_t bit, const std::string& why) {
+        if(!(d.touchLogged & bit) && onLog) {
+          d.touchLogged |= bit;
+          onLog("door " + d.o.mesh + " at " + std::to_string(int(m[12])) + "," + std::to_string(int(m[14])) + ": touched by " +
+                npcs[size_t(npc)].e.name + " (eCTrigger_PS::OnTouch) - " + why);
+          }
+        return true;
+        };
+      const bool animating = doorAnim.ch && doorAnim.door==di && doorAnim.cell==k;
+      if(t.reactToTouch!=1)
+        return refuse(1,"ReactToTouch " + std::to_string(t.reactToTouch) + ": no touch event (the door stays as it is; "
+                        "the navigation leaves its path out while it is closed)");
+      if(t.isEnabled==0)            return refuse(2,"IsEnabled 0: CanBeActivatedNow false");
+      if(t.recognizesNPCs!=1)       return refuse(4,"RecognizesNPCs " + std::to_string(t.recognizesNPCs) + ": CanBeActivatedNow false");
+      if(d.activations==-2) d.activations = t.maxActivationCount==-2 ? -1 : t.maxActivationCount;
+      if(d.activations==0)          return refuse(8,"MaxActivationCount used up: CanBeActivatedNow false");
+      if(doorClock<d.retriggerAt)   return true;                          // RetriggerWaitSec: later
+      // one motion of a door at a time in the port: another door turning - touched again in the next frame
+      if(doorAnim.ch && !animating && t.touchBehavior==1) return true;
+      // ActivateTrigger
+      if(d.activations>0) --d.activations;
+      if(t.retriggerWaitSec>0.f) d.retriggerAt = doorClock+t.retriggerWaitSec;
+      d.touchers.push_back(npc);
+      const int tb = t.touchBehavior<0 ? 0 : t.touchBehavior;
+      const bool ignoreOpen = t.ignoreOpenTouches!=0;               // default 1 (PostInitializeProperties)
+      const bool closedNow = animating ? !doorAnim.opening : !d.open;   // CLOSED / CLOSING
+      std::string what;
+      if(tb==0 || (ignoreOpen && !closedNow))
+        what = tb==0 ? "MoverTouchBehavior 0: nothing" : "IgnoreOpenTouches: open, nothing";
+      else if(tb==1) {
+        if(animating)
+          what = "MoverTouchBehavior 1: turning already (the port does not turn a motion back)";
+        else {
+          size_t use = SIZE_MAX;
+          for(size_t u=0; u<c.uses.size(); ++u) if(c.uses[u].door==di) { use = u; break; }
+          Focus f;
+          f.valid = true; f.cell = k; f.item = use; f.door = true; f.doorIdx = di;
+          what = std::string("MoverTouchBehavior 1: PSMover ") + (d.open ? "Close" : "Open");
+          if(use!=SIZE_MAX) doorToggle(f,false);
+          else              what += " - not in the uses of its cell, left as it is";
+          }
+        }
+      else if(tb==2) {
+        ++d.hold;
+        what = "MoverTouchBehavior 2: its motion held while touched (" + std::to_string(d.hold) + ")";
+        }
+      else
+        what = "MoverTouchBehavior " + std::to_string(tb) + ": not known";
+      if(onLog && d.touchLines<6) {
+        ++d.touchLines;                                           // (a few lines a door)
+        onLog("door " + d.o.mesh + " at " + std::to_string(int(m[12])) + "," + std::to_string(int(m[14])) + ": touched by " +
+              npcs[size_t(npc)].e.name + " (eCTrigger_PS::OnTouch -> gCMover_PS::TriggerTarget 0x101a6ff0): " + what +
+              "; MoverBehavior " + std::to_string(t.moverBehavior) + ", SendUntrigger " + std::to_string(t.sendUntrigger));
+        }
+      return true;
+      }
+  return false;
+  }
+
 void World::updateDoors(float dt, uint8_t frame) {
+  doorClock += dt;
+  // Fix 1161: the touches that ended (the person off the box of the door by more than its radius + 15 cm - [guess]
+  // the end of the contact of the physics): eCTrigger_PS::OnUntouch (0x1007dab0, with ReactToTouch) ->
+  // DeactivateTrigger (0x1007d6e0: IsEnabled and SendUntrigger) -> gCMover_PS::UntriggerTarget (0x101a7180):
+  // MoverTouchBehavior 2 - the count of touches down, at 0 its motion goes on; else MoverBehavior 2 and OPEN /
+  // OPENING -> Close (an empty CloseAni: vtable +0x178, not read - nothing)
+  for(auto& [k,c]:cells)
+    for(size_t di=0; di<c.doors.size(); ++di) {
+      auto& d = c.doors[di];
+      for(size_t ti=0; ti<d.touchers.size();) {
+        const long who = d.touchers[ti];
+        bool gone = who<0 || size_t(who)>=npcs.size() || npcs[size_t(who)].off;
+        if(!gone && d.boxOf!=nullptr && d.boxLo.x<=d.boxHi.x) {
+          const auto& n = npcs[size_t(who)];
+          const float* m = d.o.m;
+          const Float3 v{n.pos.x-m[12],n.pos.y+90.f-m[13],n.pos.z-m[14]};
+          float out2 = 0;
+          for(int r=0; r<3; ++r) {
+            const float rx = m[r*4], ry = m[r*4+1], rz = m[r*4+2], s2 = rx*rx+ry*ry+rz*rz;
+            const float sl = std::sqrt(std::max(s2,1e-6f));
+            const float l = (v.x*rx+v.y*ry+v.z*rz)/(sl*sl);
+            const float lo = r==0 ? d.boxLo.x : r==1 ? d.boxLo.y : d.boxLo.z, hi = r==0 ? d.boxHi.x : r==1 ? d.boxHi.y : d.boxHi.z;
+            const float o = (l<lo ? lo-l : l>hi ? l-hi : 0.f)*sl;     // cm outside the box on this axis
+            if(r!=1) out2 += o*o;                                      // (the height left out)
+            }
+          gone = out2>(personRadius(n)+15.f)*(personRadius(n)+15.f);
+          }
+        if(!gone) { ++ti; continue; }
+        d.touchers.erase(d.touchers.begin()+long(ti));
+        const auto& t = d.o.mover;
+        std::string what;
+        const bool animating = doorAnim.ch && doorAnim.door==di && doorAnim.cell==k;
+        if(t.isEnabled==0 || t.sendUntrigger!=1)
+          what = "SendUntrigger " + std::to_string(t.sendUntrigger) + ": no untrigger";
+        else if(t.touchBehavior==2) {
+          d.hold = std::max(0,d.hold-1);
+          what = "MoverTouchBehavior 2: touches left " + std::to_string(d.hold) + (d.hold==0 ? ", its motion goes on" : "");
+          }
+        else if(t.moverBehavior==2 && (animating ? doorAnim.opening : d.open)) {
+          if(d.o.closeAni.empty()) what = "MoverBehavior 2: CloseAni empty, nothing";
+          else if(animating || doorAnim.ch) what = "MoverBehavior 2: Close after the motion going on (not in the port: left open)";
+          else {
+            size_t use = SIZE_MAX;
+            for(size_t u=0; u<c.uses.size(); ++u) if(c.uses[u].door==di) { use = u; break; }
+            Focus f;
+            f.valid = true; f.cell = k; f.item = use; f.door = true; f.doorIdx = di;
+            if(use!=SIZE_MAX) { doorToggle(f,false); what = "MoverBehavior 2: PSMover Close, CloseAni played"; }
+            else              what = "MoverBehavior 2: not in the uses of its cell";
+            }
+          }
+        else
+          what = "MoverBehavior " + std::to_string(t.moverBehavior) + ": stays";
+        if(onLog && t.reactToTouch==1 && d.touchLines<6) {
+          ++d.touchLines;
+          onLog("door " + d.o.mesh + ": " + (who>=0 && size_t(who)<npcs.size() ? npcs[size_t(who)].e.name : std::string("?")) +
+                " off it (eCTrigger_PS::OnUntouch -> gCMover_PS::UntriggerTarget 0x101a7180): " + what);
+          }
+        }
+      }
   if(!doorAnim.ch) return;
   auto ci = cells.find(doorAnim.cell);
   if(ci==cells.end() || doorAnim.door>=ci->second.doors.size()) { device.waitIdle(); doorAnim = DoorAnim(); return; }
@@ -446,6 +619,8 @@ void World::updateDoors(float dt, uint8_t frame) {
   auto& ch = *doorAnim.ch;
   if(d.inst>=c.instances.size()) { device.waitIdle(); doorAnim = DoorAnim(); return; }
   const float dur = doorAnim.motions[0]->duration;
+  // Fix 1161: MoverTouchBehavior 2 - touched: play speed 0 (gCMover_PS::TriggerTarget), the motion waits
+  if(d.hold>0) dt = 0;
   ch.t = std::min(ch.t+dt,dur);
   ch.skeleton.pose(ch.bound[0],ch.t,nullptr,0,0,ch.mats);
   g3::skin(ch.bind,ch.influences,ch.mats,ch.out);

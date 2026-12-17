@@ -681,7 +681,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
                  std::vector<std::string> treasure; int shapeMaterial = -1; WeatherZone zone;
                  bool navOffset = false; float offsetPos[3] = {}, offsetRot[4] = {0,0,0,1}; int aniDirection = -1;
                  int offsetPoses = 0; std::vector<std::array<float,7>> poses; std::vector<int> poseDirs;
-                 std::string openAni, closeAni; int moverState = -1, doorStatus = -1; };
+                 std::string openAni, closeAni; int moverState = -1, doorStatus = -1; MoverTrigger mover; };
   static const char* hexd = "0123456789abcdef";
   auto guidAt = [&](const uint8_t* g) {
     std::string out;
@@ -694,6 +694,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
     Extra e;
     e.at = at;
     bool any = false;
+    int blockEnabled = -1;        // IsEnabled of this block (Fix 1161: kept for the trigger of a mover)
     uint8_t waterProperties = 0;
     for(auto& pr:props) {
       uint16_t id = 0;
@@ -804,6 +805,25 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
         (pr.name=="OpenAni" ? e.openAni : e.closeAni) = S[id]; any = true;
         }
       if(pr.name=="MoverState" && pr.size==6) { e.moverState = int(pr.enumValue()); any = true; }
+      // Fix 1161: the trigger of the mover (eCTrigger_PS / gCMover_PS properties; IsEnabled taken only beside
+      // the trigger's own names, below - other property sets have one too)
+      {
+        auto& t = e.mover;
+        const bool b1 = pr.type=="bool" && pr.size==1;
+        if(b1 && pr.name=="ReactToTouch")      { t.reactToTouch = pr.data[0]!=0; any = true; }
+        if(b1 && pr.name=="RecognizesNPCs")    { t.recognizesNPCs = pr.data[0]!=0; any = true; }
+        if(b1 && pr.name=="RecognizesPlayers") { t.recognizesPlayers = pr.data[0]!=0; any = true; }
+        if(b1 && pr.name=="SendUntrigger")     { t.sendUntrigger = pr.data[0]!=0; any = true; }
+        if(b1 && pr.name=="IgnoreOpenTouches") { t.ignoreOpenTouches = pr.data[0]!=0; any = true; }
+        if(b1 && pr.name=="IsEnabled")         blockEnabled = pr.data[0]!=0;
+        if(pr.name=="MoverBehavior" && pr.size==6)      { t.moverBehavior = int(pr.enumValue()); any = true; }
+        if(pr.name=="MoverTouchBehavior" && pr.size==6) { t.touchBehavior = int(pr.enumValue()); any = true; }
+        if(pr.name=="RetriggerWaitSec" && pr.type=="float" && pr.size==4) std::memcpy(&t.retriggerWaitSec,pr.data,4);
+        if(pr.name=="MaxActivationCount" && (pr.size==2 || pr.size==4)) {
+          if(pr.size==2) { int16_t v = 0; std::memcpy(&v,pr.data,2); t.maxActivationCount = v; }
+          else           { int32_t v = 0; std::memcpy(&v,pr.data,4); t.maxActivationCount = v; }
+          }
+      }
       if(pr.name=="Status" && pr.size==6 && pr.type.find("gEDoorStatus")!=std::string_view::npos) {
         e.doorStatus = int(pr.enumValue()); any = true;
         }
@@ -816,6 +836,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
         any = true;
         }
       }
+    if(e.mover.any()) e.mover.isEnabled = blockEnabled;
     if(waterProperties==255 && e.waterSquareRadius>=0.f && std::isfinite(e.waterSquareRadius)) {
       e.waterZone = true;
       any = true;
@@ -881,6 +902,7 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
       if(!x.closeAni.empty()) o.closeAni = x.closeAni;
       if(x.moverState>=0)     o.moverState = x.moverState;
       if(x.doorStatus>=0)     o.doorStatus = x.doorStatus;
+      if(x.mover.any())       o.mover = x.mover;
       for(auto& t:x.treasure) o.treasure.push_back(t);
       has = true;
       }

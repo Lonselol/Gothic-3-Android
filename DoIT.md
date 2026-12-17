@@ -573,7 +573,20 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     są mięso i kij przy ognisku oraz łopata przy skarbie pirata (`HoldStacks`).
   - **[brak]** Kamera 5 i AIMode 6 interakcji.
   - **[brak]** Ponowne skradanie po `PS_Interact_End`.
-  - **[brak]** Bohater nie zamyka drzwi (tak samo w DLL: otwartych nie używa). NPC nie otwierają drzwi.
+  - **[brak]** Bohater nie zamyka drzwi (tak samo w DLL: otwartych nie używa).
+  - **Drzwi a NPC (Fix 1161):** w DLL żaden skrypt NPC nie otwiera drzwi (`PSDoor::Open` wołają tylko `PS_Interact_Door`
+    bohatera, `OpenDoor` z rozmów i telekineza). Nawigacja omija ścieżkę pod zamkniętymi drzwiami (`OpenStatus`), a
+    drzwi otwiera tylko wyzwalacz `gCMover_PS` przy dotyku – według danych drzwi (`ReactToTouch`, `RecognizesNPCs`,
+    `MoverTouchBehavior`). Wartości tych pól w danych nieznane: sprawdzić w logu (`door … trigger: …`) albo w `skan.py`.
+    - **[zgad]** Dotyk: punkt uderzenia kroku NPC w pudełku modelu drzwi ± 15 cm (gra: kontakt fizyki); koniec dotyku:
+      NPC dalej od pudełka niż jego promień + 15 cm.
+    - **[zgad]** Drzwi na ścieżce: środek pudełka drzwi w promieniu odcinka ścieżki (bez promieni 100 cm), wysokość
+      ± 300 cm; pierwszeństwo stref w `GetZone` i szukanie wokół pudełka pominięte.
+    - **[nasze]** Gdy jedyna droga prowadzi przez zamknięte drzwi, gra kończy `FindWay` statusem 10 („closed door”);
+      port i tak prowadzi NPC do drzwi (bez obsługi porażki `Goto` w rutynach).
+    - **[brak]** Dotyk drzwi przez bohatera (`RecognizesPlayers`), `RecognizesEntityName`, `FireDelaySec`,
+      `MaxCountPerEntity`, `gCTouchDamage_PS::TriggerTarget`; odwrócenie ruchu drzwi w trakcie (port gra jeden ruch
+      drzwi naraz); `MaxActivationCount` nie trafia do zapisu.
   - **[dane]** `AssureItems` daje `It_Sword` przy kowadle oraz `It_Stick` / `It_Meat` przy ognisku, gdy ich brak (tak jest w DLL).
     Sprawdzić w grze, czy to nie są przedmioty-rekwizyty widoczne w ekwipunku.
   - `PS_Interact_Forge` i `PS_Interact_CarryStone*` w DLL nic nie woła.
