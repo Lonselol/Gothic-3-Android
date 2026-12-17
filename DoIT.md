@@ -755,7 +755,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 - **[zgad]** Fix 1123: slajdy ekranu wczytywania losowane z `g3_hud_slides_00..43.dds` (gui.pak; lista plików gracza: dokładnie
   te 44, innych `hud_slide` nie ma), arkusze miniatur pomijane po czarnej prawej części.
-- **[zgad]** Fix 1124: progi pustego nagrania (0,3 s, 1500 B/s). Gra wylicza `G3_HUD_Slide_%02d.tga` od 00 do pierwszego brakującego (Game.dll 0x1008ef0b, strona
+- **[zgad]** Fix 1124/1125: progi pustego nagrania (0,3 s, 1500 B/s, plik < 5200 B) i arkusza miniatur (85 % czerni po prawej). Gra wylicza `G3_HUD_Slide_%02d.tga` od 00 do pierwszego brakującego (Game.dll 0x1008ef0b, strona
   `HUD_Page_Slideshow`) – czy ekran wczytywania bierze te same, nieodczytane.
 
 ## Wydajność i grzanie (Fix 524–526, nasze)

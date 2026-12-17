@@ -11350,7 +11350,8 @@ bool World::uiSlideIsSheet(const std::string& name) {
       const uint32_t x0 = img.width*2/3+8, y1 = img.height*3/4;
       int n = 0, dark = 0;
       for(uint32_t y=8; y<y1; y+=16) for(uint32_t x=x0; x<img.width; x+=16) { ++n; if(dxtLuma(img,x,y)<0.02f) ++dark; }
-      sheet = n>0 && dark*100>=n*97;
+      // (Fix 1125) 85 %: the sheet g3_hud_slides_42 of the Quest Pack came out 90 % (97 % let it through)
+      sheet = n>0 && dark*100>=n*85;
       if(onLog) onLog("gui slide " + key + " (" + vfs.archiveName(key) + "): the right third " + std::to_string(dark*100/std::max(1,n)) +
                       " % black - " + (sheet ? "a sheet of small pictures, not shown on the loading screen" : "a picture") + " (Fix 1123)");
       }

@@ -12229,7 +12229,9 @@ void Viewer::talkNext() {
             // a few hundred) counts as none - the line goes by its length, the reader reads it [zgad: the thresholds]
             const uint64_t ms = snd.timeLength();
             const uint64_t bps = ms>0 ? uint64_t(data.size())*1000u/ms : 0;
-            if(snd.isEmpty() || ms<300 || bps<1500) {
+            // (Fix 1125) and every file under 5200 bytes: the empty recordings are 4373..4694 bytes whatever their length (the
+            // headers of Vorbis and silence) - a short one (a question of 2 s) was over 1500 bytes a second
+            if(snd.isEmpty() || ms<300 || bps<1500 || data.size()<5200) {
               if(world->onLog) world->onLog("voice " + f + ": an empty recording (" + std::to_string(ms) + " ms, " + std::to_string(data.size()) +
                                             " bytes, " + std::to_string(bps) + " bytes/s) - taken as none (Fix 1124)");
               break;

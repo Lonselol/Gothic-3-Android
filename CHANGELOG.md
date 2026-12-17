@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 1125: Puste nagranie to też każdy plik poniżej 5200 bajtów (puste nagrania Quest Packa mają 4373–4694 bajty bez względu
+  na długość; krótkie kwestie przechodziły próg 1500 B/s). Arkusz miniatur zamiast slajdu: próg czarnej prawej części 85 %
+  zamiast 97 % (`g3_hud_slides_42.dds` z `gui.pak` miał 90 % i był pokazany).
 - Fix 1124: Puste nagrania Quest Packa (kwestie bez głosu wypełnione ciszą, np. `INFO_FanQ…`) liczą się jako brak nagrania:
   krótsze niż 0,3 s albo poniżej 1500 bajtów na sekundę (cisza w Vorbisie to kilkaset) [zgad: progi]. Kwestia trwa wtedy
   według długości tekstu, a lektor w trybie „linie bez nagrań” ją czyta. Log: `voice …: an empty recording (… ms, … bytes,
