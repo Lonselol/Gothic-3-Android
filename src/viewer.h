@@ -236,6 +236,7 @@ class Viewer final : public Tempest::Window {
     float                    loadShown  = 0;           // progress drawn (follows the real one smoothly)
     size_t                   warmLeft   = 0, warmTotal = 0;   // the work of the first frames left (World::warmUp)
     int                      loadSlide  = 0;
+    int                      loadCell   = -2;   // (Fix 1126) the picture of a sheet shown (-2 not chosen yet, -1 the whole slide)
     void                     paintLoading(Tempest::Painter& p);
     // the hero's life, mana and stamina (stamina: sprint and blows use it)
     struct Stats { float hp = 100, hpMax = 100, mana = 50, manaMax = 50, sta = 100, staMax = 100; } stats;

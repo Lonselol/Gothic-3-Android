@@ -11352,12 +11352,32 @@ bool World::uiSlideIsSheet(const std::string& name) {
       for(uint32_t y=8; y<y1; y+=16) for(uint32_t x=x0; x<img.width; x+=16) { ++n; if(dxtLuma(img,x,y)<0.02f) ++dark; }
       // (Fix 1125) 85 %: the sheet g3_hud_slides_42 of the Quest Pack came out 90 % (97 % let it through)
       sheet = n>0 && dark*100>=n*85;
+      // (Fix 1126) the pictures of the sheet: a grid of 3 x 3 in the top 1024 x 768, a cell not black in the middle of it
+      if(sheet) {
+        auto& cells = slideCells[key];
+        cells.clear();
+        const uint32_t cw = img.width/3, ch = img.height*3/4/3;
+        for(int c=0; c<9; ++c) {
+          const uint32_t cx = uint32_t(c%3)*cw, cy = uint32_t(c/3)*ch;
+          int m = 0, dk = 0;
+          for(uint32_t y=cy+ch/8; y<cy+ch*7/8; y+=12) for(uint32_t x=cx+cw/8; x<cx+cw*7/8; x+=12) { ++m; if(dxtLuma(img,x,y)<0.02f) ++dk; }
+          if(m>0 && dk*100<m*70) cells.push_back(c);
+          }
+        if(onLog) onLog("gui slide " + key + ": " + std::to_string(cells.size()) + " pictures in its grid of 3 x 3 (Fix 1126)");
+        }
       if(onLog) onLog("gui slide " + key + " (" + vfs.archiveName(key) + "): the right third " + std::to_string(dark*100/std::max(1,n)) +
                       " % black - " + (sheet ? "a sheet of small pictures, not shown on the loading screen" : "a picture") + " (Fix 1123)");
       }
     }
   slideSheet[key] = sheet;
   return sheet;
+  }
+
+std::vector<int> World::uiSlideCells(const std::string& name) {
+  const auto key = g3::lowerName(name);
+  if(!uiSlideIsSheet(key)) return {};
+  auto it = slideCells.find(key);
+  return it==slideCells.end() ? std::vector<int>() : it->second;
   }
 
 const Texture2d* World::uiTexture(const std::string& name) {

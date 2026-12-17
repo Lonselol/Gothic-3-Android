@@ -6802,6 +6802,7 @@ void Viewer::startLoading(const Vec3& at, Screen after, bool quiet) {
   warmLeft  = 1;          // not known before the cells are there (warmUp says)
   warmTotal = 0;
   loadSlide = int(Application::tickCount()%44);
+  loadCell  = -2;
   screen    = Screen::Loading;
   }
 
@@ -6828,20 +6829,34 @@ void Viewer::paintLoading(Painter& p) {
   if(world!=nullptr) {
     char n[48];
     std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
-    // (Fix 1123) a sheet of small pictures (Quest Pack) is no picture of the loading screen: the next slide
-    for(int tries=0; tries<44 && world->uiSlideIsSheet(n); ++tries) {
-      loadSlide = (loadSlide+1)%44;
-      std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
+    // (Fix 1126) a sheet of small pictures (Fix 1123): one of its pictures, at random, over the whole window - a sheet with
+    // none found: the next slide
+    if(loadCell==-2) {
+      for(int tries=0; tries<44; ++tries) {
+        if(!world->uiSlideIsSheet(n)) { loadCell = -1; break; }
+        const auto cells = world->uiSlideCells(n);
+        if(!cells.empty()) {
+          loadCell = cells[size_t(Application::tickCount()/7)%cells.size()];
+          if(world->onLog) world->onLog(std::string("loading screen: ") + n + ", picture " + std::to_string(loadCell) + " of its sheet (Fix 1126)");
+          break;
+          }
+        loadSlide = (loadSlide+1)%44;
+        std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
+        }
+      if(loadCell==-2) loadCell = -1;
       }
     slide = world->uiTexture(n);
     }
+  // the part of the slide: the whole 1024 x 768, or one picture of a sheet (341 x 256)
+  float u0 = 0, v0 = 0, uw = 1024.f, vh = 768.f;
+  if(loadCell>=0) { uw = 1024.f/3.f; vh = 256.f; u0 = float(loadCell%3)*uw; v0 = float(loadCell/3)*vh; }
   // the loading screen of the game (IDD_MENU_LOADING): its picture, the slide in its window (288,320 - 644,584),
   // the red bar in its frame (254,623 - 846,643)
   if(screenPicture(p,hud::loading)) {
     const auto pg = page();
     if(slide!=nullptr) {
       p.setBrush(Brush(*slide,PaintDevice::NoBlend,ClampMode::ClampToEdge));
-      p.drawRect(pg.x(288),pg.y(320),356.f*pg.s,264.f*pg.s, 0.f,0.f,1024.f,768.f);
+      p.drawRect(pg.x(288),pg.y(320),356.f*pg.s,264.f*pg.s, u0,v0,u0+uw,v0+vh);
       }
     sprite(p,hud::progress,pg.x(258),pg.y(627),584.f*pg.s*v,12.f*pg.s);
     return;
@@ -6849,9 +6864,9 @@ void Viewer::paintLoading(Painter& p) {
   // without it: the slide over the whole screen, a bar of our own
   if(slide!=nullptr) {
     // the 4:3 picture fills the screen: cut at the top and the bottom
-    const float vis = std::min(768.f,1024.f*H/W), cut = (768.f-vis)*0.5f;
+    const float vis = std::min(vh,uw*H/W), cut = (vh-vis)*0.5f;
     p.setBrush(Brush(*slide,PaintDevice::NoBlend,ClampMode::ClampToEdge));
-    p.drawRect(0.f,0.f,W,H, 0.f,cut,1024.f,768.f-cut);
+    p.drawRect(0.f,0.f,W,H, u0,v0+cut,u0+uw,v0+vh-cut);
     }
   const float bw = W*0.5f, bh = H*0.022f, bx = (W-bw)*0.5f, by = H*0.9f;
   p.setBrush(Brush(Color(0.f,0.f,0.f,0.7f)));

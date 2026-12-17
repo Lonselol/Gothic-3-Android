@@ -13,6 +13,9 @@
 
 ## Historia
 
+- Fix 1126: Arkusze miniatur wśród slajdów (np. `g3_hud_slides_40/42.dds`, po 6 obrazków w siatce 3 × 3 w górnych
+  1024 × 768) nie są już pomijane: ekran wczytywania pokazuje jeden losowy obrazek arkusza na całe okno (kratki inne niż
+  czarne). Log: `gui slide …: N pictures in its grid of 3 x 3`, `loading screen: …, picture K of its sheet`.
 - Fix 1125: Puste nagranie to też każdy plik poniżej 5200 bajtów (puste nagrania Quest Packa mają 4373–4694 bajty bez względu
   na długość; krótkie kwestie przechodziły próg 1500 B/s). Arkusz miniatur zamiast slajdu: próg czarnej prawej części 85 %
   zamiast 97 % (`g3_hud_slides_42.dds` z `gui.pak` miał 90 % i był pokazany).
