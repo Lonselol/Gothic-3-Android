@@ -64,12 +64,12 @@ struct SceneUbo {
   // (Fix 1053) the view and projection of the frame (row vectors, uploaded raw): shader/mesh_inst.vert takes the
   // model of each instance from the instance buffer and needs it apart from the push constants
   float viewProj[16];
-  // (Fix 1160) eCDirectionalLight_PS SpecularColor (eCWeatherAdmin::Process: LightSpecularColor of the weather) x the
+  // (Fix 1159) eCDirectionalLight_PS SpecularColor (eCWeatherAdmin::Process: LightSpecularColor of the weather) x the
   // light's Intensity x the fade (the Intensity: a guess, see DoIT.md) - the gloss of shader/mesh.frag
   float sunSpec[4];
   };
 
-// (Fix 1160) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
+// (Fix 1159) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
 // game takes from XFX_PS_SPECULAR / XFX_PS_SPECULARPOWER of the material (eCShaderDefault::GetDeclarations 0x10242cb0)
 struct SpecUbo {
   float color[4];   // rgb: the constant colour of the gloss (1 1 1 when it comes from the map), w: 1 on
@@ -890,7 +890,7 @@ class World {
       vegRange = range;
       }
     void setRelief(bool on) { if(reliefOn!=on) ++drawGen; reliefOn = on; }
-    void setSpecular(bool on);   // (Fix 1160) the gloss of the materials (shader/mesh.frag) on/off
+    void setSpecular(bool on);   // (Fix 1159) the gloss of the materials (shader/mesh.frag) on/off
     // Distance zones (ours, mesh.frag): mode 0 off, 1 on, 2 on and the far zone tinted. Up to `dist` (world units = cm, 4000 =
     // 40 m) the pictures as the options set them; beyond it +`bias` mip levels and no relief / shadow lookups / point lights,
     // over +-`fade` around the border (smoothstep: no popping)
@@ -1078,7 +1078,7 @@ class World {
       const Tempest::Texture2d* tex   = nullptr;
       const Tempest::Texture2d* tex2  = nullptr;  // second texture of blended terrain, nullptr = none
       const Tempest::Texture2d* normal = nullptr; // explicit actor material map, nullptr = diffuse-based fallback
-      const SpecMat*           spec   = nullptr;  // (Fix 1160) the gloss of its material, nullptr = none
+      const SpecMat*           spec   = nullptr;  // (Fix 1159) the gloss of its material, nullptr = none
       float                    cutoff  = 0;
       float                    uvScale = 1;
       bool                     water   = false;  // drawn translucent, after everything else
@@ -2224,7 +2224,7 @@ class World {
     std::unordered_map<const Tempest::Texture2d*,const Tempest::Texture2d*> normalMaps;
     std::set<const Tempest::Texture2d*> dxt5Textures;
     std::set<std::string> actorNormalLogged;
-    // (Fix 1160) the gloss of the materials (key: material file name); nullptr = none. noSpec: bound for the others
+    // (Fix 1159) the gloss of the materials (key: material file name); nullptr = none. noSpec: bound for the others
     std::unordered_map<std::string,std::unique_ptr<SpecMat>> specMats;
     std::unordered_map<std::string,const SpecMat*>           specOfMaterial;
     std::unique_ptr<SpecMat>                                 noSpec;
