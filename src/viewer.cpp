@@ -3431,7 +3431,8 @@ void Viewer::menuAction(int a) {
       // the profiles of ge3.ini: Low (DistanceHigh 1, TextureQuality 1, VegetationQuality 0, ShadowQuality 0), Medium
       // (2, 2, 1, 1), High (3, 2, 3, 3), VeryHigh (3, 3, 3, 4) - on ours: distance, textures, grass, shadows, relief
       settings.quality = (settings.quality+1)%4;
-      static const int dist[] = {0,1,2,2}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
+      // (Fix 1111) VeryHigh: the view distance 3 (the low detail world to 1 km, Fix 1110)
+      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
       settings.distance = dist[settings.quality]; settings.textures = tex[settings.quality];
       settings.grass = grass[settings.quality]; settings.shadows = shad[settings.quality]; settings.relief = rel[settings.quality];
       // (Fix 1057) and as the profiles of ge3.ini: Bloom 0 / 1 / 1 / 2 (off, Bloom, HDR), TextureFilter 0 / 1 / 2 / 4 (Linear,

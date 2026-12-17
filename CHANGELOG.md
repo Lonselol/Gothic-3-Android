@@ -13,6 +13,8 @@
 
 ## Historia
 
+- Fix 1111: Profil jakości „bardzo wysoka” ustawia odległość widzenia „maksymalna (1 km)” (horyzont do 1000 m, Fix 1110);
+  pozostałe profile bez zmian.
 - Fix 1110: „Odległość widzenia” ma czwarty poziom „maksymalna (1 km)”: świat niskiej szczegółowości (horyzont) do
   100000 cm, jak `DistanceLow` 3 (`fFarClippingPlane` 100000) profilu VeryHigh w `ge3.ini`; szczegółowe komórki jak przy
   „duża”. Zmiana odległości od razu stosuje ustawienia.
