@@ -7848,6 +7848,25 @@ std::vector<std::pair<std::string,int>> Viewer::fryList() const {
   return out;
   }
 
+// (Fix 1152) SetAttackReason (Script_Game.dll 0x100371c0; self the person, other the one it is about, the reason):
+// one fighting already (AIMode 3) whose current target is that one keeps a higher AttackReason than the new one
+// (result 0); else AttackReason = the reason, and LastPlayerAR as well when the other is the player (result 1).
+// The port's own crimes against the hero (a theft seen, a gate breached, the end of a talk) go through here; the
+// scripts of the DLL set it themselves. "Fighting the hero" = hostile in the port (as GetCurrentTarget answers it)
+bool Viewer::setAttackReason(size_t npc, int reason, const char* why) {
+  if(world==nullptr || npc>=world->npcCount()) return false;
+  auto it = attackReasons.find(npc);
+  if(world->npcHostile(npc) && it!=attackReasons.end() && reason<it->second) {
+    if(world->onLog) world->onLog("SetAttackReason " + world->npcEntity(npc) + " " + std::to_string(reason) + " (" + why +
+                                  "): kept " + std::to_string(it->second) + " - it fights the hero with a higher reason (0x100371c0)");
+    return false;
+    }
+  attackReasons[npc] = reason;
+  if(world->onLog) world->onLog("SetAttackReason " + world->npcEntity(npc) + " " + std::to_string(reason) + " (" + why +
+                                "): AttackReason and LastPlayerAR set (0x100371c0)");
+  return true;
+  }
+
 void Viewer::theftCount(int amount, const std::string& what, long npc, bool looseItem) {
   // FUN_10060930 (Script_Game.dll; self the player): the engine setup flag 0x1ea (the alternative balancing) with
   // Perk_MasterThief - no crime; the other a person: its enclave; else the AI zone at the hero (FUN_1000af20) with a
@@ -7969,6 +7988,26 @@ void Viewer::giveItem(const std::string& name, int n) {
   if(n>0)
     if(auto* t = world->findItemTemplate(name))
       inventory.push_back({*t,world->itemTitle(*t),n});
+  }
+
+// (Fix 1154) gCInfo_PS::Give (Game.dll 0x101c6820, behind PSInfoManager::Give of the scripts), after
+// TransferItemsTo: gold (the template It_Gold) from the player -> GO_GoldGiven (tone 2), to the player -> GO_GoldTaken
+// (tone 3), each after the amount; another item from the player -> [amount, when above 1] FO_<template> " "
+// GO_ItemGiven (tone 2), to the player -> the same with GO_ItemTaken (tone 3); between others nothing. The joint
+// between the amount and the name is not readable in the decompiled code ("N x " here - GUESSED)
+void Viewer::infoGiveMessage(const std::string& item, int n, bool toHero) {
+  if(world==nullptr || n<=0) return;
+  const bool gold = g3::lowerName(item)=="it_gold";
+  std::string m;
+  if(gold) m = std::to_string(n) + " " + text(toHero ? "GO_GoldTaken" : "GO_GoldGiven",toHero ? "złota otrzymano" : "złota oddano");
+  else {
+    std::string title = item;
+    if(const auto* t = world->findItemTemplate(item)) title = world->itemTitle(*t);
+    m = (n>1 ? std::to_string(n) + " x " : std::string()) + title + " " + text(toHero ? "GO_ItemTaken" : "GO_ItemGiven",toHero ? "otrzymano" : "oddano");
+    }
+  printGameMessage(m,toHero ? 3 : 2);
+  if(world->onLog) world->onLog("PSInfoManager::Give (gCInfo_PS::Give 0x101c6820): " + std::to_string(n) + " " + item + (toHero ? " to" : " from") +
+                                " the hero, PrintGameMessage '" + m + "' tone " + std::to_string(toHero ? 3 : 2));
   }
 
 void Viewer::printGameMessage(const std::string& line, int tone) {
@@ -8686,7 +8725,7 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
       log("theft: chest " + chest + ": owner " + z->owner + " is " + std::to_string(int(d)) + " cm away");
       return false;
       }
-    attackReasons[size_t(owner)] = 5; // UseInteractObject / Theft
+    setAttackReason(size_t(owner),5,"chest owner, UseInteractObject / Theft");
     world->npcAttackHero(size_t(owner));
     if(std::find(attackSays.begin(),attackSays.end(),size_t(owner))==attackSays.end()) attackSays.push_back(size_t(owner));
     log("theft: chest " + chest + ": fallback owner " + z->owner + " attacks the hero (UseInteractObject / Theft)");
@@ -8734,7 +8773,7 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
       if(len<1.f) continue;
       float hit=0;
       if(world->raycast(o,{xv/len,yv/len,zv/len},len,hit)) continue;
-      attackReasons[i] = 5;
+      setAttackReason(i,5,"UseInteractObject / Theft");
       world->npcAttackHero(i);
       if(world->attackStarted) world->attackStarted(i,-1,5);
       if(std::find(attackSays.begin(),attackSays.end(),i)==attackSays.end()) attackSays.push_back(i);
@@ -8849,9 +8888,13 @@ bool Viewer::pickPocket(size_t npc) {
     const int amount = std::max(1,half + (half>0 ? std::rand()%half : 0));
     giveItem(s.first,amount);
     got += " " + std::to_string(amount) + " " + s.first;
+    // (Fix 1154) GeneratePickpocketInventory (0x1003e1d0) with its last argument set: PSInfoManager::Give (the person
+    // -> the player: the game's message) and AddEnclaveTheftCount (0x10060930: the player, the person, 1) for each stack
+    infoGiveMessage(s.first,amount,true);
+    theftCount(1,"GeneratePickpocketInventory " + s.first + " of " + who,long(npc));
     }
   talkState.known.insert("G3A_PickedPocket_"+lo);
-  theftCount(1,"pickpocket " + who,long(npc));
+  theftCount(1,"pickpocket " + who + " (PickPocket 0x1003dd70: SetCrimeCount Theft + 1)",long(npc));
   log("pickpocket: " + who + " robbed: roll " + std::to_string(roll) + " <= " + std::to_string(chance) + ", got" +
       (got.empty() ? std::string(" nothing") : got));
   if(settings.altBalance) {
@@ -10483,7 +10526,7 @@ void Viewer::rallyGateRaid(const std::string& town, int side) {
     if(gateFightReinforcements.count(n) || !world->npcAlive(n) || world->npcDefeated(n) ||
        !world->npcPerson(n) || world->npcPartyMember(n) || world->npcAlignment(n)!=side || gateTown(n)!=town) continue;
     gateFightReinforcements.insert(n);
-    attackReasons[n] = 10;   // Fix 915: the defenders of a breached gate fight with GateGuard (they knock the hero down)
+    setAttackReason(n,10,"gate breached, Fix 915");   // Fix 915: the defenders of a breached gate fight with GateGuard (they knock the hero down)
     world->npcPursueGateIntruder(n);
     ++joined;
     }
@@ -10569,7 +10612,7 @@ void Viewer::guardsUpdate() {
                                       std::to_string(gl->second) + ") - an intruder in " + town + ", no attack of the guard (Fix 1010)");
         continue;
         }
-        attackReasons[i] = 10;   // record the breach even without a loaded script or when a shout is on cooldown
+        setAttackReason(i,10,"gate breached");   // record the breach even without a loaded script or when a shout is on cooldown
         world->npcAttackHero(i);
         // Use the enclave's Attack state without NotifyEnclave(1), which records a known murder.
         const int side = world->npcAlignment(i);
@@ -10962,6 +11005,39 @@ void Viewer::storyUpdate() {
     storyAt = now+4000;
     if(world->onLog) world->onLog("story: Ardea freed");
     return;
+    }
+  // (Fix 1153) OnFollowPlayer (Script_Game.dll 0x10012f50) of a member following the hero (ZS_FollowPlayer, the hero
+  // not swimming or diving): with PSDialog MobEnabled, farther than 62000 cm (0x10107788) from the enclave "Fireclan"
+  // (PSEnclave::GetEnclave, Entity::GetDistanceTo) and the field +0x290 of the module of FUN_100012e0 (a cast to
+  // eCWeatherAdmin; what it is not read - taken as not 1) -> FullStop, PartyLeader None, TimeStampTransformed = the
+  // playing time, Waiting false, PartyMemberType 0, the SVM TooFarFromMeetingPoint (FUN_1000baf0), ContinueRoutine.
+  // The callback runs with the perception of the state; the port looks once a second
+  if(now>=mobCheckAt) {
+    mobCheckAt = now+1000;
+    bool asked = false, have = false;
+    Float3 fc{};
+    for(size_t n=0; n<world->npcCount(); ++n) {
+      const std::string lo = g3::lowerName(world->npcEntity(n));
+      if(!talkState.known.count("G3A_Mob_"+lo) || !world->npcPartyMember(n) || world->npcPartyWaiting(n) || !world->npcAlive(n)) continue;
+      if(!asked) {
+        asked = true;
+        have = world->enclavePosition("Fireclan",fc);
+        if(!have && !mobFireclanLogged && world->onLog)
+          world->onLog("OnFollowPlayer: the enclave Fireclan not found - the mob's distance limit (62000 cm) not checked (Fix 1153)");
+        mobFireclanLogged = true;
+        }
+      if(!have) break;
+      const Float3 p = world->npcPos(n);
+      const float dx = p.x-fc.x, dy = p.y-fc.y, dz = p.z-fc.z, d = std::sqrt(dx*dx+dy*dy+dz*dz);
+      if(d<=62000.f) continue;
+      world->setFollow(n,0);
+      talkState.known.erase("G3A_Party_"+lo);
+      talkState.nums["partytype."+lo] = 0;
+      talkState.nums["transformed."+lo] = int((gameDay-1)*24 + int(std::floor(hour)));
+      playShout(world->npcVoice(n),"toofarfrommeetingpoint",p,long(n));
+      if(world->onLog) world->onLog("OnFollowPlayer: " + world->npcEntity(n) + " (MobEnabled) " + std::to_string(int(d)) +
+                                    " cm from Fireclan > 62000 (0x10107788): PartyLeader None, PartyMemberType 0, TooFarFromMeetingPoint, ContinueRoutine (Fix 1153)");
+      }
     }
   // the infos of "sh" (no person of that name: guessed a story helper the game says nothing for): their commands
   // are carried out when they open - after the report of Ardea to Javier they send the friends to their places
@@ -11725,13 +11801,12 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     const int n = std::max(1,std::atoi(l.id2.c_str()));
     if(lowerEq(l.entity2,"player") || lowerEq(l.entity2,"pc_hero")) {
       giveItem(l.id1,n);
-      const auto* t = world->itemByName(l.id1);
-      const std::string name = g3::lowerName(l.id1)=="it_gold" ? text("HUD_GoldAmount","Złoto") : t!=nullptr ? world->itemTitle(*t) : l.id1;
-      toast = "Otrzymano " + std::to_string(n) + " x " + name;
-      toastUntil = Application::tickCount()+2500;
+      infoGiveMessage(l.id1,n,true);      // (Fix 1154) PSInfoManager::Give: the game's message instead of our toast
       }
-    else if(lowerEq(l.entity1,"player") || lowerEq(l.entity1,"pc_hero"))
+    else if(lowerEq(l.entity1,"player") || lowerEq(l.entity1,"pc_hero")) {
       giveItem(l.id1,-n);
+      infoGiveMessage(l.id1,n,false);
+      }
     }
   else if(c=="givexp")
     giveXp(std::atoi(l.id1.c_str()));

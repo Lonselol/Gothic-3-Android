@@ -39,9 +39,6 @@ struct WeaponData {
 // the kind of the entity) or, for the hero, from his attributes in the port (strength, level, the talent of his
 // weapon). Life and stamina as the scripts compute them (rules::npcHitPointsMax; the hero from his attributes).
 constexpr int kBystanders = 2;    // the team of those who fight no one: struck only by the hero or one going for them
-inline bool protectedFromOrcs(bool companion, bool human, bool hostile) {
-  return companion || (human && !hostile);
-  }
 inline bool protectedArdeaDefender(bool raid, bool startMilitia, bool militia, bool hostile) {
   return raid && startMilitia && militia && !hostile;
   }
@@ -71,7 +68,6 @@ struct FighterData {
   bool  invulnerable = false;    // console god mode: hits still react, but do not reduce life
   bool  nonlethal  = false;    // a peaceful person: its attitude to the hero is not Hostile (IsDeadlyDamage)
   bool  noKnockdown = false;   // raid orcs of Ardea: the Knocked rule does not apply to them
-  bool  nonlethalFromOrcs = false; // OURS (Fix 450, the raid on Ardea): a last blow of an orc only knocks it out
   // The choice of AssessHit (Script_Game.dll 0x1002b580) when a blow takes the last life: IsDeadlyDamage
   // (0x1002db80) true -> ZS_RagDollDead (dead for good), else ZS_Unconscious / ZS_LieKnockDown (lies, gets up).
   bool  canBeKilled = true;    // CanBeKilled (0x1002da00): false for Immortal, and for the player and a Friend

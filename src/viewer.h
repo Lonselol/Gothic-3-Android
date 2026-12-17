@@ -387,7 +387,9 @@ class Viewer final : public Tempest::Window {
     // guards and crimes (gCNPC_PS GuardPoint / GuardStatus, PSEnclave crime counts): the conditions of the person
     // asked about, the gate guards (AssessActivePerception), the crimes seen in a town, its level (0..3)
     void                     guardContext(size_t npc, const std::string& owner);
-    bool                     pickPocket(size_t npc);   // the dialog command PickPocket (0x1003dd70); true: caught
+    bool                     pickPocket(size_t npc);
+    // SetAttackReason (Script_Game.dll 0x100371c0) for the reasons the port sets itself against the hero (Fix 1152)
+    bool                     setAttackReason(size_t npc, int reason, const char* why);   // the dialog command PickPocket (0x1003dd70); true: caught
     std::string              gateTown(size_t npc);
     std::string              gateFightTown(int npc);
     std::string              gateFightPerceptionTown;
@@ -526,6 +528,8 @@ class Viewer final : public Tempest::Window {
     void                     storyUpdate();      // Ardea after the battle: the friends come to speak; leading
     uint64_t                 storyAt = 0;
     bool                     gathered = false;
+    uint64_t                 mobCheckAt = 0;     // (Fix 1153) the next OnFollowPlayer look at the mob (MobEnabled) members
+    bool                     mobFireclanLogged = false;
     uint64_t                 shAt = 0;           // the next look at the infos of sh   // the friends sent to the fire of Ardea in this session (again after loading)
     uint64_t                 goalCheckAt = 0;     // the goals of the running quests looked at now and then
     float                    musicPlaceT = 0;
@@ -859,6 +863,8 @@ class Viewer final : public Tempest::Window {
     std::vector<GameMessage> gameMessages;
     float                    dialogChoicesTop = 0;   // (Fix 1101) the top of the window of the talk on screen (px)
     void                     printGameMessage(const std::string& line, int tone);
+    // the message of PSInfoManager::Give (gCInfo_PS::Give, Game.dll 0x101c6820) for items to or from the hero (Fix 1154)
+    void                     infoGiveMessage(const std::string& item, int n, bool toHero);
     void                     takeFocused();
     void                     takeItem(const World::Focus& what);
     World::Focus             takeWhat;          // being taken: leaves the world when his hand reaches it

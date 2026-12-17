@@ -1389,8 +1389,9 @@ bool CombatSystem::deadlyDamage(const Fighter& att, const Fighter& vic, std::str
   if(!vic.data.canBeKilled) { why = "CanBeKilled false"; return false; }
   if(vic.data.boss) { why = "boss"; return true; }
   if(!vic.data.humanoid || !att.data.humanoid) { why = vic.data.humanoid ? "struck by a creature" : "not humanoid"; return true; }
-  // OURS (Fix 450): the companions and the peaceful people are only knocked out by orcs
-  if((att.data.kind=="orc" || att.data.species==5) && vic.data.nonlethalFromOrcs) { why = "protected from orcs (ours)"; return false; }
+  // (Fix 1151) the port's own shelter of the companions and the peaceful people from the orcs' last blows (Fix 450)
+  // is gone: IsDeadlyDamage has no such case - CanBeKilled (a Friend while the hero is below level 3) and the
+  // attitudes decide, as below and in the answer of Script_Game.dll
   const int toAtt = attitude(vic,att), toVic = attitude(att,vic);
   why = "attitude " + std::to_string(toAtt) + "/" + std::to_string(toVic);
   return toAtt==4 || toAtt==6 || toVic==4;

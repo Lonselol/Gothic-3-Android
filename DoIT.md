@@ -153,8 +153,10 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - **Miasta i powstania (Fix 812–819 – z `Script_Game.dll`; zostało):**
   - **[zgad]** `FindSpawnPose`/`StartGoto` do gracza: dalecy członkowie miasta (do 10) nie idą sami, tylko dołączają do
     bitwy miasta portu (jej walczący szukają wrogów w całym mieście – nasze odległości z Ardei).
-  - **[zgad]** `OnRevolutionAttack` (`FUN_1000a070`: wybór celu po `GetAttitude` 4–5, potem `AssessTarget` 19
-    Revolution) – cel wybiera walka portu; tylko strona (`hostile` / `militia`) z `GetPoliticalAttitude`.
+  - **[zgad]** Fix 1150: `OnRevolutionAttack` / `FUN_1000a070` dla obrońców napadu i powstania (Hamlar, towarzysze):
+    „wróg” to druga drużyna walki portu zamiast `GetAttitude` 4–5; bez gałęzi strzelców (`FUN_10003240` == 1), bez
+    podziału wrogów według rodzaju broni (2/3 najpierw) i bez celu z `PSFocus` gracza (port go nie prowadzi).
+    Orkowie napadu wybierają cel dalej walką portu (bohater i drużyna 0 w 30 m).
   - **[zgad]** `ZS_Applaud` po `ZS_RevolutionSuccess`: gest rozmowy 2,5 s (długość stanu nieodczytana tutaj).
   - **[zgad]** `DeliveryAmounts` brakujące w pliku `.quest`: 1 (wartość domyślna nieodczytana).
   - **[brak]** `NotifyEnclave` powód 1 (`_AI_Excuse`) – port nie ma `_AI_Excuse`; spis zadań `gCQuestManager_PS`
@@ -490,21 +492,20 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   miasto postaci (z nazwy sektora zamiast pola `Enclave` szablonu, GUID); dopasowanie encji `gCEnclave_PS` do miasta po
   nazwie; `GetCurrentTarget` postaci tylko gracz albo nikt (walki NPC między sobą skrypt widzi jako brak celu);
   `LastFightAgainstPlayer` bez Cancel (3) i Friendly (5) z `ZS_Attack_End`. Bez `Script_Game.dll` – nasze przybliżenie
-  (wróg portu 4, reszta 2) i ochrona przed orkami z Fix 450.
+  (wróg portu 4, reszta 2).
 - **[zgad]** Boss = `gENPCType` 2 + miasto postaci (zamiast enklawy).
 - **[zgad]** Nieprzytomny ma 1 punkt życia (w porcie 0 = martwy; w grze 0).
 - **[zgad]** Po śmierci bohatera po 6 s otwiera się wybór zapisu – jak robi to oryginał, nie odczytano.
-- **[nasze]** Ochrona towarzyszy i pokojowych ludzi przed orkami (Fix 450) – ostatni cios orka ich tylko ogłusza.
-  Działa tylko bez `Script_Game.dll`; z DLL rozstrzyga `IsDeadlyDamage`.
-- **[nasze]** Napad na Ardeę (Fix 450): towarzysze i Hamlar dostają przydzielonych orków. Od Fix 871 niewolnicy i
-  inni mieszkańcy Ardei nie są już wysyłani do walki (na PC: `ZS_HangAround`); walczą tylko, gdy wyślą ich skrypty.
+- **[nasze]** Napad na Ardeę: Hamlar (i towarzysze) walczą z orkami z przepisu portu (`defender`, `militia`); w grze
+  wysyłają ich skrypty. Cel wybierają już według `FUN_1000a070` (Fix 1150), bez przydziałów z Fix 450.
 - **[zgad]** Fix 878: poza użytkownika jak w `DetectFinalTargetAsOffset`. Nieodczytane są: stała obrotu
   `DAT_10308578` (przyjęto pół obrotu), numeracja `gEDirection` (4 = prawo) i wybór jednej z kilku póz (port bierze
   pierwszą; silnik – najbliższą w strefie nawigacji). Kowadła i inne stanowiska (`Cell::anvils`) nie mają jeszcze
   zapisanej pozy.
-- **[do sprawdzenia]** Fix 874: strefy SI z właścicielem szukane we wszystkich plikach lokacji (`.lrentdat`,
-  `_shyb.node` z `gCAIZone_PS`). Log: `owned zones outside the towns' files (… N files of the locations looked
-  through): …`. Jeśli Reddock dalej nie ma stref, trzeba ich szukać w komórkach świata (`_cstat.node`).
+- **[do sprawdzenia]** Fix 874/883/1150: strefy SI Reddock. Logi z 12.12 są sprzed Fix 883 (brak linii
+  `cell …: AI zones`), więc nie wiadomo, czy komórki świata je mają. Fix 1155 szuka właściciela także wśród encji samej
+  komórki i nazywa w logu strefy bez znalezionego właściciela (`… owner GUID … not found …`). Potrzebny nowy log z
+  wejścia do Reddock.
 - **[nasze]** Pierwsze trafienie pokojowego człowieka przez bohatera zgłasza `Attack` bez sprawdzania zasłonięcia.
 
 ## Walka – wartości zgadywane (`src/combat/data.h`, `Tuning`)
@@ -601,8 +602,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 - `AddEnclaveTheftCount` (0x10060930) liczy kradzież przy podniesieniu przedmiotu (`PS_Normal_Take`) i przy zamknięciu
   skrzyni (`PS_Interact_Chest_Loop`) według DLL, bez świadków (Fix 836). **[brak]** Wywołania z innych skryptów
   (interpreter DLL) są tylko w logu (`SetPoliticalPlayerCrime` działa od Fix 842).
-- **[brak]** Kradzież kieszonkowa: `AddEnclaveTheftCount` przy przekazaniu przedmiotu tylko w opisie; komunikat `PSInfoManager::Give`
-  – port daje przedmiot przez `giveItem`. Postać przemieniona (`IsTransformed`) – inna gałąź `GetTheft` pominięta.
+- **[zgad]** Fix 1154: komunikat `gCInfo_PS::Give` – łącznik między liczbą a nazwą przedmiotu („N x ”) i kolejność
+  przy złocie („N ” + `GO_GoldTaken`) nieczytelne w dekompilacji. **[brak]** Postać przemieniona (`IsTransformed`) –
+  inna gałąź `GetTheft` pominięta.
 - **[zgad]** `gCSVMManager::GetStringID` zwraca sam klucz (używa go tylko `_AI_Say`); `FormatSampleName` składa
   `SVM_<głos>_<klucz>`. Ruch ust kwestii SVM port bierze z `.xlip` o nazwie pliku dźwięku (Fix 663); samo
   `StartFacialAni` silnika (mimika poza ustami) pomijane.
@@ -1056,9 +1058,9 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Drużyna, prowadzenie, arena (Fix 684–690)
 
-- **[brak]** Tłum (`MobEnabled`): w `OnFollowPlayer` członek tłumu dalej niż 62000 cm (0x10107788) od enklawy
-  `Fireclan` odchodzi (`TooFarFromMeetingPoint`, typ 0, `ContinueRoutine`), chyba że pole +0x290 obiektu z
-  0x100012e0 ma wartość 1 (nieodczytane, czym jest). Port tego nie robi.
+- **[zgad]** Fix 1153: tłum (`MobEnabled`) dalej niż 62000 cm od `Fireclan` odchodzi; pole +0x290 modułu z
+  `FUN_100012e0` (rzutowanie na `eCWeatherAdmin`, znaczenie nieodczytane) port bierze jako ≠ 1. Sprawdzane raz na
+  sekundę (w grze w wywołaniu zwrotnym stanu).
 - **[zgad]** Bieg czy chód towarzysza i przewodnika (`_AI_Goto_Ext`, argumenty 0x10011e40 nieodczytane): port biegnie
   ponad 6 m. Wyjście z `ZS_GuidePlayer_Wait` po zbliżeniu bohatera na 800 cm jest z gry; „w polu widzenia” = przed
   przewodnikiem (połowa), kąt `Entity::IsInFOV` nieodczytany.

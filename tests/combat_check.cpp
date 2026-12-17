@@ -598,18 +598,6 @@ int main() {
     expect(d->ev.kills==0 && d->cs.view(d->orc).state!=State::Dead,"Immortal (CanBeKilled false) is never killed");
   }
   {
-    MoveSet moves; moves.sitDown.valid = moves.sitUp.valid = true;
-    Duel d(200,80.f,false,{},false,moves);
-    FighterData hero; hero.name = "Gorn"; hero.partyMember = true; hero.nonlethalFromOrcs = true;
-    hero.hpMax = 200; hero.spMax = 100;
-    d.cs.setData(d.hero,hero);
-    d.cs.setResources(d.hero,5.f,200.f,100.f,100.f);
-    d.cs.input(d.orc,Action::Attack);
-    for(int i=0; i<120 && d.ev.outcomes.empty(); ++i) d.cs.update(1.f/60.f);
-    expect(d.ev.deaths==0 && d.cs.view(d.hero).state==State::KnockDown,
-           "a companion protected from orcs (ours, Fix 450) is knocked out, not killed");
-  }
-  {
     Duel d(200,80.f,false);
     FighterData attacker; attacker.name = "NPC attacker"; attacker.team = 0; attacker.hpMax = 200; attacker.spMax = 100;
     FighterData npc; npc.name = "NPC target"; npc.team = 1; npc.hpMax = 200; npc.spMax = 100;
@@ -627,13 +615,6 @@ int main() {
     d.cs.kill(d.hero);
     expect(d.cs.view(d.orc).state==State::Dead && d.cs.view(d.hero).state==State::Dead,
            "explicit Kill remains lethal for both the hero and NPC");
-  }
-  {
-    expect(protectedFromOrcs(false,true,false),
-           "peaceful humans remain protected from orcs while defending Ardea");
-    expect(protectedFromOrcs(true,true,true) && !protectedFromOrcs(false,true,true) &&
-           !protectedFromOrcs(false,false,false),
-           "companions are protected but hostile non-companions and animals are not");
   }
   std::printf("-- orc target after knockdown\n");
   {

@@ -1546,7 +1546,6 @@ class World {
       bool                                  deepLogged = false; // deep under a surface but left there: written once
       bool                                  embedLogged = false;
       bool                                  embedRecovered = false;
-      int                                   raidTarget = -1;     // NPC index of its assigned Ardea raider
       // ZS_Flee (Script_Game.dll 0x1001da80): 0 none, 1 ZS_Flee_GotoFleePoint (to the person fleePoint), 2
       // ZS_Flee_GoBack (away from the attacker), 3 ZS_Flee_ObserveFollower (stands and watches it); fleeFrom: the
       // attacker (-1 the hero), fleeT: to the next look of its callback (every 0.5 s), fleeWatchT: watching it far
@@ -1601,7 +1600,6 @@ class World {
       float                                 watchLast = 0;
       Float3                                watchSpot;
       float                                 applaudT = 0;      // ZS_Applaud: the overlay motion still playing (s)
-      float                                 raidBlockedT = 0;    // no movement towards its assigned raider
       float                                 detourT = 0;        // going round what stopped it (s left)
       float                                 strafeT = 0;        // stepping aside round the one it fights (s left)
       int                                   strafeDir = 0;      // -1 left, 1 right, 0 standing
@@ -1611,8 +1609,6 @@ class World {
       bool                                  deathRagdoll = false;
       Float3                                deathHitPoint, deathHitDir, deathHitVelocity;
       bool                                  deathHitKnown = false;
-      int                                   avoidFoe = -2;      // one it could not get to lately
-      float                                 avoidT = 0;         // how long it rather takes another (s)
       combat::FighterId                     giveUpFoe = combat::kNone;   // the foe it ended the attack on (ZS_Attack_WaitForFlee / WaitOnShore)
       float                                 giveUpT = 0;        // how long it does not take that one up again (s) - ours
       Float3                                detourDir;

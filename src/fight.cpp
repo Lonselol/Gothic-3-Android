@@ -1601,7 +1601,6 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.protectedFromPlayer = companion(n);
     d.raidDefenderProtected = protectedRaidDefender(n);
     d.noKnockdown = n.raider && ardeaBattleAtHero;
-    d.nonlethalFromOrcs = combat::protectedFromOrcs(companion(n),n.e.kind.empty(),n.hostile);
     // AssessHit / IsDeadlyDamage (combat::FighterData): what decides whether its last life is taken for good
     d.humanoid = n.species>=0 ? (n.species==0 || n.species==5) : (n.e.kind.empty() || n.e.kind=="orc");
     d.boss = (n.npcType==2 && !n.town.empty()) || g3::lowerName(n.e.name)=="xardas";   // enclave ~ its town (ours)
@@ -2525,60 +2524,57 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     if(!keep) F.dismiss(k);
     }
 
-  if(!raid) {
-    for(auto& n:npcs)
-      if(n.raidTarget!=-1 || n.raidBlockedT!=0.f) {
-        n.raidTarget = -1;
-        n.raidBlockedT = 0.f;
-        }
-    }
-  else {
-    std::unordered_map<int,int> assigned;
-    for(auto& s:F.slots) {
-      auto& n = npcs[s.npc];
-      if(!F.raidDefender(n)) continue;
-      auto* target = n.raidTarget>=0 && size_t(n.raidTarget)<npcs.size()
-          ? F.slotOf(npcs[size_t(n.raidTarget)].fid) : nullptr;
-      if(!target ||
-         !npcs[size_t(n.raidTarget)].raider || npcs[size_t(n.raidTarget)].down() ||
-         !combat::sameCombatArea(cv(n.pos),cv(npcs[size_t(n.raidTarget)].pos))) {
-        n.raidTarget = -1;
-        n.raidBlockedT = 0.f;
-        }
-      else
-        ++assigned[n.raidTarget];
-      if(n.avoidT>0.f) {
-        n.avoidT = std::max(0.f,n.avoidT-dt);
-        if(n.avoidT==0.f) n.avoidFoe = -2;
-        }
+  // (Fix 1150) FUN_1000a070 (Script_Game.dll; the new target of OnRevolutionAttack 0x10061090 and of other ZS_Attack
+  // callbacks), for a defender of a raid or revolution: the NPCs sorted by distance (Entity::GetNPCs,
+  // SortEntityListByDistanceTo), not itself, not AIMode 6/8/9, not Waiting, not swimming or diving, up to 2500 cm
+  // (DAT_10107710); a foe = GetAttitude 4..5 (the port: the other team of the fight, GetAttitude not asked here).
+  //  - not of the player's party, melee: the first foe that goes for it with IsFreeLOS (it -> foe) at once, else the
+  //    nearest foe nearer than 2000 cm (DAT_10107480) with IsFreeLOS (foe -> it), else None;
+  //  - of the player's party (PartyLeader = player) and not fighting: the nearest foe (AIMode 3, GetAttitude to the
+  //    player 4..5) that goes for the player (the game: those with weapon kind FUN_10003240 2/3 first - not
+  //    separated here), else the player's focus (not kept by the port), else a foe going for it (one with LOS at once)
+  // The ranged branch (FUN_10003240 == 1: the foe with the most of FUN_10008b30) is not carried over
+  auto losFree = [&](const Float3& a, const Float3& b) {
+    const Float3 from = a+Float3{0,135.f,0}, to = b+Float3{0,135.f,0}, dv = to-from;
+    const float len = dv.length();
+    float t = 0; Float3 nn;
+    return len<1.f || !raycast(from,dv*(1.f/len),len,t,&nn);
+    };
+  auto revolutionTarget = [&](size_t self) -> combat::FighterId {
+    const auto& n = npcs[self];
+    if(n.fid==combat::kNone) return combat::kNone;
+    const int myTeam = cs.view(n.fid).team;
+    const bool party = F.companion(n);
+    std::vector<std::pair<float,const std::remove_reference_t<decltype(F.slots[0])>*>> near;
+    for(auto& o:F.slots) {
+      if(o.id==n.fid) continue;
+      const auto v = cs.view(o.id);
+      const auto& c = npcs[o.npc];
+      if(v.team==myTeam || v.team==combat::kBystanders || v.hp<=0.f || v.state==combat::State::Dead ||
+         v.state==combat::State::KnockDown || c.off || c.down()) continue;
+      const float dd = combat::length(combat::flat(v.pos-cv(n.pos)));
+      if(dd<2500.f) near.push_back({dd,&o});
       }
-    for(auto& s:F.slots) {
-      auto& n = npcs[s.npc];
-      if(!F.raidDefender(n) || n.raidTarget>=0) continue;
-      size_t pick = npcs.size();
-      float bestDistance = 1e30f;
-      int fewestAssigned = std::numeric_limits<int>::max();
-      for(auto& o:F.slots) {
-        const auto& orc = npcs[o.npc];
-        if(!orc.raider || orc.down() || (n.avoidT>0.f && n.avoidFoe==int(o.npc)) ||
-           !combat::sameCombatArea(cv(n.pos),cv(orc.pos)))
-          continue;
-        const int count = assigned[int(o.npc)];
-        const float dd = combat::length(combat::flat(cv(orc.pos)-cv(n.pos)));
-        if(count<fewestAssigned || (count==fewestAssigned && dd<bestDistance)) {
-          pick = o.npc;
-          fewestAssigned = count;
-          bestDistance = dd;
-          }
-        }
-      if(pick<npcs.size()) {
-        n.raidTarget = int(pick);
-        ++assigned[int(pick)];
-        if(onLog) onLog("fight: " + n.e.name + " assigned to Ardea raider " + npcs[pick].e.name);
-        }
+    std::sort(near.begin(),near.end(),[](auto& a, auto& b) { return a.first<b.first; });
+    combat::FighterId nearest = combat::kNone, onHero = combat::kNone, onMe = combat::kNone;
+    const char* why = "none";
+    for(auto& [dd,o]:near) {
+      const auto& c = npcs[o->npc];
+      const bool goesForMe = cs.target(o->id)==n.fid;
+      if(party && onHero==combat::kNone && cs.target(o->id)==F.hero) onHero = o->id;
+      if(!party && nearest==combat::kNone && dd<2000.f && losFree(c.pos,n.pos)) nearest = o->id;
+      if(goesForMe && losFree(n.pos,c.pos)) { onMe = o->id; why = "goes for it, free line of sight"; break; }
+      if(goesForMe && party && onMe==combat::kNone) onMe = o->id;
       }
-    }
-
+    combat::FighterId pick = combat::kNone;
+    if(onMe!=combat::kNone && std::string(why)!="none") pick = onMe;
+    else if(party) { pick = onHero!=combat::kNone ? onHero : onMe; why = onHero!=combat::kNone ? "goes for the player" : "goes for it"; }
+    else { pick = nearest; why = "nearest under 2000 cm with free line of sight"; }
+    if(onLog && pick!=combat::kNone && pick!=cs.target(n.fid))
+      onLog("fight: " + n.e.name + " FUN_1000a070 (OnRevolutionAttack, " + (party ? "party" : "not of the party") + "): " +
+            F.nameOf(pick) + " - " + why + ", " + std::to_string(near.size()) + " foes within 2500 cm (Fix 1150)");
+    return pick;
+    };
   // whom each fights: the enemies the hero (when they see him near: 15 m, kept up to 30 m) or the nearest friend of
   // his; the friends the nearest enemy (20 m). Who has a foe fights (fight 1), the others live their day.
   F.gameNow += double(dt)*double(g3::rules::kClockFactor);
@@ -2801,10 +2797,16 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       for(auto& o:F.slots) if(&o!=&s && cs.view(o.id).team==0) consider(o.id,cs.view(o.id).pos,seek);
       }
     else if(!moving && d.team==0 && raid && F.raidDefender(n)) {
-      if(n.raidTarget>=0 && size_t(n.raidTarget)<npcs.size()) {
-        const auto* target = F.slotOf(npcs[size_t(n.raidTarget)].fid);
-        if(target) consider(target->id,cs.view(target->id).pos,seek);
-        }
+      // (Fix 1150) OnRevolutionAttack (0x10061090): the target of FUN_1000a070, then AssessTarget(target, 19 Revolution).
+      // The port's own share-out of the raiders (Fix 450: the fewest-assigned orc, another after 3 s without getting
+      // nearer) is gone. Kept while it can still be fought (FUN_1000a070 gives None to one already fighting: AIMode 3
+      // with CombatState 1 - the busy party member keeps its target), else picked anew by revolutionTarget
+      const auto wv = was!=combat::kNone && was!=F.hero ? cs.view(was) : combat::FighterView{};
+      if(was!=combat::kNone && was!=F.hero && wv.hp>0.f && wv.state!=combat::State::Dead && wv.state!=combat::State::KnockDown &&
+         combat::length(combat::flat(wv.pos-cv(n.pos)))<2500.f)
+        consider(was,wv.pos,2500.f);
+      else if(const auto pick = revolutionTarget(s.npc); pick!=combat::kNone)
+        consider(pick,cs.view(pick).pos,2500.f);
       }
     else if(!moving && d.team==0) {
       for(auto& o:F.slots) if(&o!=&s && cs.view(o.id).team==1) consider(o.id,cs.view(o.id).pos,std::max(seek,2000.f));
@@ -3014,21 +3016,6 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       // never a jump
       const float moved = std::hypot(n.pos.x-before.x,n.pos.z-before.z);
       if(wantStep>1.f && moved<wantStep*0.25f && n.detourT<=0.f && !sideState) n.fStuckT += dt; else n.fStuckT = 0;
-      if(raid && F.raidDefender(n) && n.raidTarget>=0 && size_t(n.raidTarget)<npcs.size() &&
-         npcs[size_t(n.raidTarget)].fid==best) {
-        if(dist>ring && wantStep>1.f && moved<wantStep*0.25f)
-          n.raidBlockedT += dt;
-        else
-          n.raidBlockedT = 0.f;
-        if(n.raidBlockedT>=3.f) {
-          n.avoidFoe = n.raidTarget;
-          n.avoidT = 8.f;
-          n.raidTarget = -1;
-          n.raidBlockedT = 0.f;
-          cs.setTarget(s.id,combat::kNone);
-          if(onLog) onLog("fight: " + n.e.name + " could not reach its Ardea raider for 3 seconds; selecting another");
-          }
-        }
       if(n.fStuckT>0.5f) {
         n.fStuckT = 0;
         startDetour(n,tp);

@@ -14092,6 +14092,12 @@ void World::cellOwnerZones(const std::vector<uint8_t>& data, int64_t key) {
     if(auto it = enclaveByGuid_.find(sh.owner); it!=enclaveByGuid_.end()) z.owner = it->second;
     else if(auto c = cellZoneOwners_.find(sh.owner); c!=cellZoneOwners_.end()) z.owner = c->second;
     else {
+      // (Fix 1155) the cell's own entities first: Entity::GetAIZoneOwner resolves the GUID to any entity of the world
+      // (a bed, a chest, a town entity of the cell), not only to a person
+      {
+        auto r = g3::findEntities(data,{sh.owner});
+        if(!r.empty() && r[0].second.own) z.owner = r[0].second.name;
+      }
       for(int pass=0; pass<2 && z.owner.empty(); ++pass)
         for(auto& f:vfs.find(pass==0 ? std::string("_npc_") : std::string("sysdyn_"))) {
           if(!f.ends_with(".lrentdat")) continue;
@@ -14099,6 +14105,11 @@ void World::cellOwnerZones(const std::vector<uint8_t>& data, int64_t key) {
           if(!r.empty() && r[0].second.own) { z.owner = r[0].second.name; break; }
           }
       cellZoneOwners_[sh.owner] = z.owner;          // (also when not found: looked for once)
+      // (Fix 1155) not found: GetAIZoneOwner None, so AssessPlayerZone and IsBotheredByPlayerTheftOf leave the zone be
+      // (as the port's heroSecuredZone does) - named in the log, to find where the game keeps that owner
+      if(z.owner.empty() && onLog)
+        onLog("cell " + std::to_string(key) + ": AI zone " + sh.name + " (security " + std::to_string(sh.security) + "): owner GUID " + sh.owner +
+              " not found in the cell, the people's files or sysdyn - GetAIZoneOwner None, the zone is not minded (Fix 1155)");
       }
     ownerZones.push_back(std::move(z));
     ++kept;

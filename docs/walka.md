@@ -2911,7 +2911,8 @@ Kolejność gałęzi:
   - 12, 13: w ciągu 1.2 (`DAT_10107498`);
   - 20: zawsze.
 
-  Jednostka `GetPlayingTime` nieodczytana.
+  `GetPlayingTime` (Script.dll 0x1001a000) liczy godziny gry z minutami jako setnymi (Fix 805): 0.24 = 24 minuty
+  gry, 1.2 = godzina i 20 minut.
 - **`IsTemporaryFriendlyToPlayer`** (0x100114c0): `LastFight` 5 Friendly w ciągu 1.2 (`DAT_101074a0`).
 
 ### `CallHelp` (0x100332e0, woła silnik po ataku)
@@ -4228,6 +4229,27 @@ i postawa 1 lub 4 → `ZS_RevolutionAttack`; status 2 i postawa 1 → `ZS_Flee`.
 **Stany:**
 - `ZS_RevolutionAttack` (0x10060bb0): AIMode 1, `_AI_StandUp`, `_AI_SelectWeapon`, wywołanie zwrotne `OnRevolutionAttack`, przy punkcie z UseType 0x6c `_AI_Goto_Ext`, potem `_Loop` (0x10061140, pusty).
 - `OnRevolutionAttack` (0x10061090): cel z `FUN_1000a070` (najbliższy z `GetAttitude` 4–5; 2500 cm 0x10107710, 500 cm 0x10107420, 2000 cm 0x10107480) → `AssessTarget(cel, 19 Revolution)`.
+- **`FUN_1000a070` (Fix 1150)** – nowy cel:
+  - `Waiting` → None. Już walczy (`AIMode` 3, `CombatState` 1) i cel nadal ma sens (np. walczy z nim, < 500 cm) → None (zostaje przy swoim).
+  - Kandydaci: `GetNPCs` posortowani według odległości (`SortEntityListByDistanceTo`). Pomijani: on sam, `AIMode` 6/8/9, `Waiting`, pływający i nurkujący. Przegląd kończy się na 2500 cm.
+  - Wróg: `GetAttitude(self, kandydat)` 4–5.
+  - Poza drużyną gracza, walka wręcz: wróg, który atakuje jego, z `IsFreeLOS` (on → wróg) – od razu. Inaczej najbliższy wróg < 2000 cm z `IsFreeLOS` (wróg → on). Inaczej None.
+  - W drużynie gracza (przywódca = gracz), gdy nie walczy: wróg w walce (`AIMode` 3) z postawą 4–5 do gracza, który atakuje gracza (najpierw rodzaj broni `FUN_10003240` 2/3, potem inne). Dalej cel z `PSFocus` gracza (gdy gracz jest w trybie walki), a na końcu wróg, który atakuje jego.
+  - Strzelec (`FUN_10003240` == 1, poza drużyną, gdy nie walczy): wróg z największym `FUN_10008b30` – nieprzeniesione.
+- **Port (Fix 1150):** obrońcy napadu (Hamlar, towarzysze) wybierają cel według powyższego; „wróg” to druga drużyna walki portu.
+  Przydziały orków z Fix 450 (najmniej przydzielonych, zmiana po 3 s bez postępu) usunięte. Log:
+  `fight: <postać> FUN_1000a070 (OnRevolutionAttack, …): <cel> - <powód>, N foes within 2500 cm`.
+- **Fix 1151:** usunięta nasza ochrona towarzyszy i pokojowych ludzi przed ostatnim ciosem orka (Fix 450). `IsDeadlyDamage`
+  takiego przypadku nie ma. Decydują `CanBeKilled` (Friend przy poziomie bohatera < 3) i postawy, a z DLL – jej odpowiedź.
+- **`SetAttackReason` (0x100371c0, Fix 1152):**
+  - Gdy walczy (`AIMode` 3) z tym samym celem i ma wyższy `AttackReason` niż nowy, zostaje przy nim (wynik 0).
+  - Inaczej `AttackReason` = nowy, a gdy celem jest gracz, także `LastPlayerAR` (wynik 1).
+  - Port stosuje to do własnych powodów (kradzież przy skrzyni 5, przełamana brama 10). Log: `SetAttackReason <postać> N (…): kept M` / `… set`.
+- **`OnFollowPlayer`, tłum (Fix 1153):** gdy członek tłumu odchodzi, port pisze w logu `OnFollowPlayer: <postać> (MobEnabled) N cm from Fireclan > 62000 …`.
+- **`GeneratePickpocketInventory` (0x1003e1d0, Fix 1154):**
+  - Każdy zabrany stos: `PSInfoManager::Give` (osoba → gracz) i `AddEnclaveTheftCount(gracz, osoba, 1)`.
+  - Do tego `SetCrimeCount(Theft) + 1` w samym `PickPocket`.
+  - `gCInfo_PS::Give` (Game.dll 0x101c6820): złoto od gracza `GO_GoldGiven` (ton 2), do gracza `GO_GoldTaken` (3). Inny przedmiot: [ilość > 1] `FO_<szablon>` + `GO_ItemGiven` (2) / `GO_ItemTaken` (3). Między innymi postaciami bez komunikatu.
 - `ZS_RevolutionSuccess` (0x100611e0): AIMode 1, `ResetAll`, `ResetInteraction`, `RemoveNonCombatItems`, `SetAlignmentTarget(gracz)`, `_AI_StandUp`, `_AI_HoldInventoryItems(-1,-1)`, `ZS_Applaud`.
 - `HandleMusicSituation` (0x100b4070): członek w 3000 cm (0x10107648 = 9 000 000 w kwadracie) z miasta w statusie 1 → `Music::TriggerRevolution`; status 2 bez `MusicPlayed` → `MusicPlayed` = true i zwycięstwo.
 
