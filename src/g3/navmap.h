@@ -54,6 +54,11 @@ struct NavigationMap {
   std::vector<Link>         links;           // 3h
   std::vector<Waypoint>     waypoints;       // 4: one per link
 
+  // Fix 1139: the height band of the zone each NegZone / circle belongs to (gCNavZone_PS::CalcAbsHeightDiffFlagAndPrioFlag:
+  // lowest point - BottomToleranz .. highest + TopToleranz), set by the world from the zones it read; lo > hi: not
+  // known (then within 4 m of the point, ours)
+  std::vector<std::array<float,2>> negBand, circBand;
+
   // a point (x, z) inside a NegZone or an obstacle circle (Type 0); the circles of two parts as a capsule
   bool blocked(float x, float z, float y, float margin = 0.f) const;
   void index();                               // the buckets for blocked() (made by loadNavigationMap)

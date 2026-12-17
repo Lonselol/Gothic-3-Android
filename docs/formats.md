@@ -934,7 +934,9 @@ bool + u16 nazwa klasy, u16 wersja, bool + GUID.
 **Port (Fix 513):** `g3::loadNavigationMap` (`src/g3/navmap.cpp`), wczytywane przy pierwszym `findPath`;
 `NavigationMap::blocked` – punkt w NegZone (wielokąt xz, ± 4 m wysokości) albo w kole lub kapsule typu Obstacle.
 `findPath` nie wchodzi w takie pola (chyba że start albo cel leży w nich). Siatka, PrefPath i przejścia ścieżek są
-czytane, ale jeszcze nieużywane. Fix 516: gdy przez te pola cel jest nieosiągalny, `findPath` liczy drogę drugi raz
+czytane; od Fix 1139–1143 używane: siatka (`GetZone`), klastry (`CanGoto`), PrefPath i ujścia ścieżek (opis w
+`docs/walka.md`, „Nawigacja `gCNavigationMap`”). Fix 1139: z encji stref i ścieżek w `.node` czytany jest jej GUID
+(jak `findEntities`), `Radius` (strefa: float, ścieżka: `bTValArray<float>`), `TopToleranz`, `BottomToleranz`. Fix 516: gdy przez te pola cel jest nieosiągalny, `findPath` liczy drogę drugi raz
 bez nich (nasze).
 
 **Kolizja (Fix 515):** gra zderza się z kształtami `eCCollisionShape_PS` encji (siatki `.xnvmsh` w

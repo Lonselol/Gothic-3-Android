@@ -1617,6 +1617,9 @@ class World {
       float                                 giveUpT = 0;        // how long it does not take that one up again (s) - ours
       Float3                                detourDir;
       int                                   detourSide = 0;
+      // Fix 1144: the person it walks round (gCNavigationMap::DetectEvades with the DCC circles), and on which side
+      long                                  evadeWho = -1;
+      int                                   evadeSide = 0;
       size_t                                pathAt = 0;
       Float3                                pathGoal;
       float                                 pathT = 0;
@@ -2584,9 +2587,35 @@ class World {
       struct Zone { std::vector<Float3> poly; float minX, maxX, minZ, maxZ, y; std::vector<int> ends; std::string name; };
       std::vector<Zone>                zones;
       bool                             loaded = false;
+      // Fix 1139: the zones and paths as gCNavigationMap knows them (GetZone 0x1012c620): the entity's GUID, its
+      // height band (CalcZoneHeights 0x101179c0: lowest point - BottomToleranz .. highest + TopToleranz), Radius,
+      // for a path its points with their radii; from NavigationMap.xnav its cluster (net index), the NegZones and
+      // PrefPaths of a zone, the mouths of a path (3d)
+      struct Area {
+        std::string guid, name; bool path = false, tolRead = false;
+        std::vector<Float3> pts; std::vector<float> radii;
+        float radius = -1.f, yLo = 0, yHi = 0, minX = 0, maxX = 0, minZ = 0, maxZ = 0;
+        int cluster = -1, portal = -1;     // cluster -1: the area is not in the .xnav
+        std::vector<int> negZones, prefPaths;
+        };
+      std::vector<Area>                areas;
+      std::unordered_map<std::string,int> areaByGuid;
+      std::vector<std::vector<int>>    areaGrid;        // per cell of the .xnav grid: the areas listed in it
+      size_t                           linkBase = 0, linkCount = 0;   // the nodes of the .xnav links in pts
       };
     Roads                             roads;
     void                              loadRoads();
+    // Fix 1139: gCNavigationMap::GetZone (0x1012c620): the zone a point stands in (the one of the smallest Radius),
+    // else the path it is on; -1 none known. goal: CanGoto's destination - in a NegZone of its zone it has none
+    long                              navGetZone(const Float3& p, bool goal = false) const;
+    // Fix 1140: gCNavigationMap::CanGoto (0x101322a0) by the clusters: 1 yes, 0 no (status: the GotoStatus FindWay would give,
+    // 9 "Different net indices"), -1 not known to the port (a point in no zone read)
+    int                               navCanGoto(const Float3& from, const Float3& to, std::string& why) const;
+    // Fix 1142: gCNavigationMap::RunPreferredPath (0x101339d0): a straight stretch inside one zone along a PrefPath of it
+    bool                              prefPathWay(const Float3& from, const Float3& to, std::vector<Float3>& way) const;
+    mutable int                       prefLogged = 0, dccLogged = 0, portalLogged = 0;
+    // GetDCCRadius (Script_Game.dll 0x100aa3a0): the circle of a person in the navigation of the others
+    float                             dccRadius(const Npc& n) const;
     std::vector<Float3>               roadRoute(const Float3& from, const Float3& to);
     std::vector<Float3>               longPath(const Float3& from, const Float3& to) const;
     bool                              clearLine(const Float3& a, const Float3& b) const;

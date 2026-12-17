@@ -8254,9 +8254,193 @@ const g3::NavigationMap* World::navigationMap() const {
   return navMap.get();
   }
 
+// ---- Fix 1139: the navigation map of Game.dll (gCNavigationMap) as far as the port has its zones ----
+
+// gCNavigationMap::GetZone (0x1012c620): the cell of the .xnav grid at the point lists its zones and paths; a zone
+// counts when the point lies within its height band (gCNavZone_PS::CalcAbsHeightDiffFlagAndPrioFlag 0x101178d0:
+// mean +- the spread of its points, i.e. lowest point - BottomToleranz .. highest + TopToleranz) and inside its
+// polygon (Test3DPointInZone 0x10117180, the angle sum); of several the one of the smallest Radius. Without a zone
+// the paths: the band likewise (gCNavPath_PS::CalcAbsHeightDiffFlagAndPrioFlag 0x10112680) and the point inside the
+// double cylinder of two neighbouring points and their radii (Test3DPointOnPath 0x10111ad0), the first one found.
+// For CanGoto's destination (bool 5): a point in a NegZone of its zone (Test3DPointInInternalNegZone) has no zone.
+// Not done: the "LinkInner*" flags (a zone taken although the point is above / below its band) and the half-plane
+// test of the first and last stretch of a path against its zones.
+long World::navGetZone(const Float3& p, bool goal) const {
+  if(!roads.loaded || roads.areas.empty()) return -1;
+  const g3::NavigationMap* nav = navMap.get();
+  std::vector<int> all;
+  const std::vector<int>* cand = nullptr;
+  if(nav!=nullptr && nav->gridX>0 && nav->gridZ>0 && nav->cellX>0.f && nav->cellZ>0.f &&
+     roads.areaGrid.size()==size_t(nav->gridX)*size_t(nav->gridZ)) {
+    const int cx = std::clamp(int(std::floor((p.x-nav->minX)/nav->cellX)),0,nav->gridX-1);
+    const int cz = std::clamp(int(std::floor((p.z-nav->minZ)/nav->cellZ)),0,nav->gridZ-1);
+    cand = &roads.areaGrid[size_t(cx)*size_t(nav->gridZ)+size_t(cz)];
+    }
+  else {
+    for(size_t i=0; i<roads.areas.size(); ++i) all.push_back(int(i));
+    cand = &all;
+    }
+  auto inPoly = [&](const std::vector<Float3>& poly) {
+    bool in = false;
+    for(size_t a=0, b=poly.size()-1; a<poly.size(); b=a++) {
+      const auto& A = poly[a]; const auto& B = poly[b];
+      if((A.z>p.z)!=(B.z>p.z) && p.x<(B.x-A.x)*(p.z-A.z)/(B.z-A.z)+A.x) in = !in;
+      }
+    return in;
+    };
+  long best = -1; float bestR = 0;
+  for(int i:*cand) {
+    const auto& a = roads.areas[size_t(i)];
+    if(a.path || p.x<a.minX || p.x>a.maxX || p.z<a.minZ || p.z>a.maxZ || p.y<a.yLo || p.y>a.yHi) continue;
+    if(!inPoly(a.pts)) continue;
+    const float r = a.radius>=0.f ? a.radius : 0.5f*std::hypot(a.maxX-a.minX,a.maxZ-a.minZ);
+    if(best<0 || r<bestR) { best = i; bestR = r; }
+    }
+  if(best>=0) {
+    if(goal && nav!=nullptr)
+      for(int k:roads.areas[size_t(best)].negZones) {
+        if(k<0 || size_t(k)>=nav->negZones.size() || nav->negZones[size_t(k)].pts.size()<3) continue;
+        std::vector<Float3> poly;
+        for(auto& q:nav->negZones[size_t(k)].pts) poly.push_back(Float3{q[0],q[1],q[2]});
+        if(inPoly(poly)) return -1;
+        }
+    return best;
+    }
+  for(int i:*cand) {
+    const auto& a = roads.areas[size_t(i)];
+    if(!a.path || a.radii.size()<a.pts.size() || p.x<a.minX || p.x>a.maxX || p.z<a.minZ || p.z>a.maxZ ||
+       p.y<a.yLo || p.y>a.yHi) continue;
+    for(size_t k=0; k+1<a.pts.size(); ++k) {
+      const Float3& A = a.pts[k]; const Float3& B = a.pts[k+1];
+      const float ux = B.x-A.x, uz = B.z-A.z, l2 = ux*ux+uz*uz;
+      const float t = l2>1e-3f ? std::clamp(((p.x-A.x)*ux+(p.z-A.z)*uz)/l2,0.f,1.f) : 0.f;
+      const float r = a.radii[k]+(a.radii[k+1]-a.radii[k])*t;
+      const float dx = p.x-(A.x+ux*t), dz = p.z-(A.z+uz*t);
+      if(dx*dx+dz*dz<=r*r) return i;
+      }
+    }
+  return -1;
+  }
+
+// Fix 1140: gCNavigationMap::CanGoto (0x101322a0; Entity::CanGoto of Script.dll 0x10019700 calls it with bool 4 true and bool 5
+// = GetDontUseLimitedNavPaths, false for the people): both points need a zone (GetZone), the same zone is a yes;
+// else the net index of both (gCNavZone_PS +0x100 / gCNavPath_PS +0xc8: the clusters of DetectNetIndices, written
+// to the .xnav) must be the same and not 0. No way is looked for (FindWay only with bool 5). FindWay (0x1012efc0)
+// gives for the cases: 7 / 8 invalid start / destination zone or net index, 9 "Different net indices"
+int World::navCanGoto(const Float3& from, const Float3& to, std::string& why) const {
+  if(std::fabs(from.x-to.x)<1e-3f && std::fabs(from.y-to.y)<1e-3f && std::fabs(from.z-to.z)<1e-3f) { why = "the same place"; return 1; }
+  const long a = navGetZone(from,false), b = navGetZone(to,true);
+  if(a<0 || b<0) { why = std::string("no zone read at the ") + (a<0 ? "start" : "goal"); return -1; }
+  const auto& A = roads.areas[size_t(a)]; const auto& B = roads.areas[size_t(b)];
+  if(a==b) { why = "one zone (" + A.name + ")"; return 1; }
+  if(A.cluster<0 || B.cluster<0) { why = "a zone not in NavigationMap.xnav (" + (A.cluster<0 ? A.name : B.name) + ")"; return -1; }
+  why = A.name + " (net " + std::to_string(A.cluster) + ") -> " + B.name + " (net " + std::to_string(B.cluster) + ")";
+  if(A.cluster==0 || B.cluster==0) { why += ": GotoStatus " + std::string(A.cluster==0 ? "7" : "8") + " (invalid net index)"; return 0; }
+  if(A.cluster!=B.cluster) { why += ": GotoStatus 9 (different net indices)"; return 0; }
+  return 1;
+  }
+
+// Fix 1142: the preferred ways of a zone (gCPrefPath_PS, .xnav 3b1, the zone's list 3b2): gCNavigationMap::RunPreferredPath
+// (0x101339d0) tests, for the stretch an NPC walks inside its zone, every PrefPath of the zone
+// (gCNavigation_PS::TestPreferredPathUse 0x1010bcb0 -> gCPrefPath_PSObj::TestPreferredPathUse 0x10140bb0): the
+// stretch must meet the cylinder of the whole PrefPath (its centre, Radius); where it enters is the first piece of
+// the PrefPath (two points, their radii) it meets; where it leaves is the point of the PrefPath nearest to the goal
+// within the cone towards it (ConeTriangleContains / ConeTriangleIntersects); FillNextForPreferredPath (0x1010bdc0)
+// then puts the points between in front of the goal. Ours (simplified, the constants of those functions are not
+// read): the way out is the point of the PrefPath nearest to the goal and must be nearer to it than the way in;
+// of several PrefPaths the one met first on the stretch [guess] (the game weighs them 1 / (d + DAT_10308340));
+// each piece must be free (clearLine).
+bool World::prefPathWay(const Float3& from, const Float3& to, std::vector<Float3>& way) const {
+  const g3::NavigationMap* nav = navMap.get();
+  if(nav==nullptr || nav->prefPaths.empty()) return false;
+  const long z = navGetZone(from);
+  if(z<0 || roads.areas[size_t(z)].path || roads.areas[size_t(z)].prefPaths.empty() || navGetZone(to)!=z) return false;
+  const float sx = to.x-from.x, sz = to.z-from.z, sl2 = sx*sx+sz*sz;
+  if(sl2<100.f*100.f) return false;
+  float bestT = 2.f;
+  std::vector<Float3> bestWay;
+  int bestIdx = -1, bestIn = 0, bestOut = 0;
+  for(int idx:roads.areas[size_t(z)].prefPaths) {
+    if(idx<0 || size_t(idx)>=nav->prefPaths.size()) continue;
+    const auto& pp = nav->prefPaths[size_t(idx)];
+    const size_t n = pp.pts.size();
+    if(n<2 || pp.pointRadius.size()<n) continue;
+    // the cylinder of the whole PrefPath
+    {
+      const float t = std::clamp(((pp.centre[0]-from.x)*sx+(pp.centre[2]-from.z)*sz)/sl2,0.f,1.f);
+      const float dx = from.x+sx*t-pp.centre[0], dz = from.z+sz*t-pp.centre[2];
+      if(dx*dx+dz*dz>pp.radius*pp.radius) continue;
+    }
+    // the way in: the first piece the stretch meets (the stretch sampled in 16 steps - ours - against the double
+    // cylinder of the piece, its radius between those of its points)
+    int inSeg = -1; float inT = 2.f; Float3 inPt;
+    for(size_t k=1; k<n; ++k) {
+      const Float3 A{pp.pts[k-1][0],pp.pts[k-1][1],pp.pts[k-1][2]}, B{pp.pts[k][0],pp.pts[k][1],pp.pts[k][2]};
+      const float ux = B.x-A.x, uz = B.z-A.z, ul2 = ux*ux+uz*uz;
+      // sample the stretch (16 steps) against the piece: the first step within its radius
+      for(int s=1; s<=16; ++s) {
+        const float t = float(s)/16.f;
+        const float px = from.x+sx*t, pz = from.z+sz*t;
+        const float u = ul2>1e-3f ? std::clamp(((px-A.x)*ux+(pz-A.z)*uz)/ul2,0.f,1.f) : 0.f;
+        const float r = pp.pointRadius[k-1]+(pp.pointRadius[k]-pp.pointRadius[k-1])*u;
+        const float dx = px-(A.x+ux*u), dz = pz-(A.z+uz*u);
+        if(dx*dx+dz*dz<=r*r) {
+          if(t<inT) { inT = t; inSeg = int(k); inPt = Float3{A.x+ux*u,A.y+(B.y-A.y)*u,A.z+uz*u}; }
+          break;
+          }
+        }
+      }
+    if(inSeg<0 || inT>=bestT) continue;
+    // the way out: the point of the PrefPath nearest to the goal
+    int outSeg = -1; float outD = 1e30f; Float3 outPt;
+    for(size_t k=1; k<n; ++k) {
+      const Float3 A{pp.pts[k-1][0],pp.pts[k-1][1],pp.pts[k-1][2]}, B{pp.pts[k][0],pp.pts[k][1],pp.pts[k][2]};
+      const float ux = B.x-A.x, uz = B.z-A.z, ul2 = ux*ux+uz*uz;
+      const float u = ul2>1e-3f ? std::clamp(((to.x-A.x)*ux+(to.z-A.z)*uz)/ul2,0.f,1.f) : 0.f;
+      const Float3 q{A.x+ux*u,A.y+(B.y-A.y)*u,A.z+uz*u};
+      const float d = (q.x-to.x)*(q.x-to.x)+(q.z-to.z)*(q.z-to.z);
+      if(d<outD) { outD = d; outSeg = int(k); outPt = q; }
+      }
+    const float inD = (inPt.x-to.x)*(inPt.x-to.x)+(inPt.z-to.z)*(inPt.z-to.z);
+    if(outSeg<0 || outD>=inD) continue;
+    std::vector<Float3> w{inPt};
+    if(outSeg>inSeg) for(int k=inSeg; k<outSeg; ++k) w.push_back(Float3{pp.pts[size_t(k)][0],pp.pts[size_t(k)][1],pp.pts[size_t(k)][2]});
+    else if(outSeg<inSeg) for(int k=inSeg-1; k>=outSeg; --k) w.push_back(Float3{pp.pts[size_t(k)][0],pp.pts[size_t(k)][1],pp.pts[size_t(k)][2]});
+    w.push_back(outPt);
+    w.push_back(to);
+    bool free = true;
+    Float3 at = from;
+    for(auto& q:w) { if(!clearLine(at,q)) { free = false; break; } at = q; }
+    if(!free) continue;
+    bestT = inT; bestWay = std::move(w); bestIdx = idx; bestIn = inSeg; bestOut = outSeg;
+    }
+  if(bestIdx<0) return false;
+  way = std::move(bestWay);
+  if(prefLogged<30 && onLog) {
+    ++prefLogged;
+    onLog("PrefPath: way from " + std::to_string(int(from.x)) + "," + std::to_string(int(from.z)) + " to " + std::to_string(int(to.x)) + "," +
+          std::to_string(int(to.z)) + " in zone " + roads.areas[size_t(z)].name + " along PrefPath " + std::to_string(bestIdx) +
+          " (in at piece " + std::to_string(bestIn) + ", out at " + std::to_string(bestOut) + ", " + std::to_string(way.size()) +
+          " points) - gCNavigationMap::RunPreferredPath");
+    }
+  return true;
+  }
+
+// Fix 1144: GetDCCRadius (Script_Game.dll 0x100aa3a0, called by the engine for the dynamic collision circle of a person):
+// gESpecies 7 -> 120, an ambient creature (IsAmbientCreature 0x10010140) -> 20, everyone else 60 (cm)
+float World::dccRadius(const Npc& n) const {
+  if(n.species==7) return 120.f;
+  if(n.species>=0 && g3::rules::isAmbientCreature(n.species)) return 20.f;
+  return 60.f;
+  }
+
 std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int budget, bool useNav) const {
-  if(clearLine(from,toFar))
+  if(clearLine(from,toFar)) {
+    // Fix 1142: a straight stretch inside one zone goes along its PrefPath when one fits (RunPreferredPath)
+    std::vector<Float3> way;
+    if(useNav && prefPathWay(from,toFar,way)) return way;
     return {toFar};
+    }
   // the NegZones and obstacle circles of the navigation map (gCNegZone_PS, gCCollisionCircle_PS Type Obstacle):
   // cells in them are not walked - unless the start or the goal lies in one (it walks out of it / into it)
   const g3::NavigationMap* nav = useNav ? navigationMap() : nullptr;
@@ -8341,9 +8525,17 @@ std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int
           " cells of NegZones / obstacle circles" + (found<0 ? " (goal not reached, planned again without them)" : ""));
     }
   // the zones shut the goal off (Ardea at the start: 431 cells kept out, the way ended short): planned again
-  // without them, so the person still gets there (ours: how the game's own planner treats this is not read)
-  if(found<0 && navAvoided>0)
-    return findPath(from,toFar,retryBudget,false);
+  // without them, so the person still gets there. Ours: FindWay of the game never drops its NegZones (no way:
+  // GotoStatus 10) - but its NPCs walk the zones by evading, not on the port's grid. Fix 1140: not when CanGoto
+  // of the game says no (other clusters: GotoStatus 9 - the game does not walk there at all)
+  if(found<0 && navAvoided>0) {
+    std::string why;
+    if(navCanGoto(from,toFar,why)==0) {
+      if(navAvoidLogged<16 && onLog) { ++navAvoidLogged; onLog("xnav: way not planned again without the NegZones: " + why); }
+      }
+    else
+      return findPath(from,toFar,retryBudget,false);
+    }
   if(found<0)
     found = best;                 // not reached: as near as it gets
   if(found==key(sx,sz))
@@ -8540,6 +8732,29 @@ void World::loadRoads() {
     ++files;
     for(auto& sh:g3::loadNavigation(vfs.read(f))) {
       if(sh.pts.size()<2 && sh.path) continue;
+      // Fix 1139: the zone / path as gCNavigationMap sees it
+      if(sh.pts.size()>=(sh.path ? 2u : 3u)) {
+        Roads::Area a;
+        a.guid = sh.guid; a.name = sh.name; a.path = sh.path; a.radius = sh.radius; a.radii = sh.radii;
+        // the tolerances when the file has none: DAT_103080fc / DAT_102baea0 of Create (0x10117ee0) are not read
+        // (no Game.dll here) - [guess] 400 cm, the port's old zone test
+        constexpr float kTolGuess = 400.f;
+        a.tolRead = sh.topTol>=0.f && sh.bottomTol>=0.f;
+        float lo = 1e30f, hi = -1e30f;
+        a.minX = a.minZ = 1e30f; a.maxX = a.maxZ = -1e30f;
+        for(size_t k=0; k<sh.pts.size(); ++k) {
+          const auto& p = sh.pts[k];
+          a.pts.push_back(Float3{p[0],p[1],p[2]});
+          const float r = sh.path && k<sh.radii.size() ? sh.radii[k] : 0.f;
+          lo = std::min(lo,p[1]); hi = std::max(hi,p[1]);
+          a.minX = std::min(a.minX,p[0]-r); a.maxX = std::max(a.maxX,p[0]+r);
+          a.minZ = std::min(a.minZ,p[2]-r); a.maxZ = std::max(a.maxZ,p[2]+r);
+          }
+        a.yLo = lo-(sh.bottomTol>=0.f ? sh.bottomTol : kTolGuess);
+        a.yHi = hi+(sh.topTol>=0.f ? sh.topTol : kTolGuess);
+        if(!a.guid.empty()) roads.areaByGuid.emplace(a.guid,int(roads.areas.size()));
+        roads.areas.push_back(std::move(a));
+        }
       if(!sh.path) {
         std::vector<Float3> z;
         for(auto& p:sh.pts) z.push_back(Float3{p[0],p[1],p[2]});
@@ -8588,6 +8803,7 @@ void World::loadRoads() {
     auto ckey = [](float x, float z) { return (int64_t(std::floor(x/1000.f))<<32) ^ int64_t(uint32_t(int32_t(std::floor(z/1000.f)))); };
     for(int i=0; i<pathPts; ++i) cells[ckey(roads.pts[size_t(i)].x,roads.pts[size_t(i)].z)].push_back(i);
     const int base = int(roads.pts.size());
+    roads.linkBase = size_t(base); roads.linkCount = nav->links.size();
     std::vector<char> attached(nav->links.size(),0);
     size_t attachedN = 0, cons = 0, backDirect = 0, badIndex = 0;
     for(size_t l=0; l<nav->links.size(); ++l) {
@@ -8631,6 +8847,63 @@ void World::loadRoads() {
   else if(onLog)
     onLog(std::string("roads: ") + (nav==nullptr ? "no NavigationMap.xnav" : "NavigationMap.xnav without links/waypoints") +
           " - path ends joined by the port's rule (8 m, zones)");
+  // Fix 1139: what NavigationMap.xnav says of the zones and paths read: the cluster (net index, DetectNetIndices),
+  // the NegZones and PrefPaths of a zone (3b2), the mouths of a path (3d), the grid of GetZone (1); the NegZones
+  // and circles get the height band of their zone
+  if(nav!=nullptr) {
+    size_t zFound = 0, pFound = 0, zonesN = 0, pathsN = 0, tol = 0, radii = 0, noGuid = 0;
+    for(auto& a:roads.areas) { (a.path ? pathsN : zonesN)++; tol += a.tolRead; radii += a.path ? !a.radii.empty() : a.radius>=0.f; noGuid += a.guid.empty(); }
+    for(auto& z:nav->zoneObjects) {
+      auto it = roads.areaByGuid.find(z.zone);
+      if(it==roads.areaByGuid.end()) continue;
+      auto& a = roads.areas[size_t(it->second)];
+      a.cluster = z.cluster; a.negZones = z.negZones; a.prefPaths = z.prefPaths;
+      ++zFound;
+      }
+    for(size_t i=0; i<nav->portals.size(); ++i) {
+      auto it = roads.areaByGuid.find(nav->portals[i].path);
+      if(it==roads.areaByGuid.end()) continue;
+      auto& a = roads.areas[size_t(it->second)];
+      a.cluster = nav->portals[i].cluster; a.portal = int(i);
+      ++pFound;
+      }
+    roads.areaGrid.assign(nav->grid.size(),{});
+    size_t gridRefs = 0, gridKnown = 0;
+    for(size_t c=0; c<nav->grid.size(); ++c)
+      for(auto& pr:nav->grid[c]) {
+        ++gridRefs;
+        auto it = roads.areaByGuid.find(pr.guid);
+        if(it!=roads.areaByGuid.end()) { roads.areaGrid[c].push_back(it->second); ++gridKnown; }
+        }
+    auto* m = const_cast<g3::NavigationMap*>(nav);
+    size_t negB = 0, circB = 0;
+    m->negBand.assign(m->negZones.size(),{1.f,0.f});
+    for(size_t i=0; i<m->negZones.size(); ++i) {
+      auto it = roads.areaByGuid.find(m->negZones[i].zone);
+      if(it==roads.areaByGuid.end()) continue;
+      const auto& a = roads.areas[size_t(it->second)];
+      m->negBand[i] = {a.yLo,a.yHi}; ++negB;
+      }
+    m->circBand.assign(m->circles.size(),{1.f,0.f});
+    for(size_t i=0; i<m->circles.size(); ++i)
+      for(auto& g:m->circles[i].zones) {
+        auto it = roads.areaByGuid.find(g);
+        if(it==roads.areaByGuid.end()) continue;
+        const auto& a = roads.areas[size_t(it->second)];
+        auto& b = m->circBand[i];
+        if(b[0]>b[1]) b = {a.yLo,a.yHi}; else b = {std::min(b[0],a.yLo),std::max(b[1],a.yHi)};
+        ++circB;
+        break;
+        }
+    if(onLog)
+      onLog("navareas (Fix 1139, gCNavigationMap::GetZone): " + std::to_string(zonesN) + " zones and " + std::to_string(pathsN) +
+            " paths read (" + std::to_string(noGuid) + " without their GUID, " + std::to_string(tol) + " with TopToleranz/BottomToleranz, " +
+            std::to_string(radii) + " with Radius); in NavigationMap.xnav: " + std::to_string(zFound) + " of its " +
+            std::to_string(nav->zoneObjects.size()) + " zones, " + std::to_string(pFound) + " of its " + std::to_string(nav->portals.size()) +
+            " paths, grid " + std::to_string(gridKnown) + " of " + std::to_string(gridRefs) + " entries; height bands of their zone for " +
+            std::to_string(negB) + " of " + std::to_string(m->negZones.size()) + " NegZones, " + std::to_string(circB) + " of " +
+            std::to_string(m->circles.size()) + " circles");
+    }
   // (without the file) the ends that meet (within 8 m, not far up or down)
   if(!roads.fromXnav)
   for(size_t i=0; i<ends.size(); ++i)
@@ -8747,8 +9020,43 @@ std::vector<float> dng(roads.pts.size(),0.f);
     }
   if(best<0) return fail("the roads of the start and of the goal do not meet (" + std::to_string(src.size()) + " / " +
                          std::to_string(dst.size()) + " ways in)");
-  for(int k=best; k>=0; k=prev[size_t(k)]) out.push_back(roads.pts[size_t(k)]);
+  std::vector<int> ks;
+  for(int k=best; k>=0; k=prev[size_t(k)]) { out.push_back(roads.pts[size_t(k)]); ks.push_back(k); }
   std::reverse(out.begin(),out.end());
+  std::reverse(ks.begin(),ks.end());
+  // Fix 1143: the mouth of a path (.xnav 3d: per path where it meets zone A and zone B - the centre and the two
+  // margins): gCNavigationMap::RunNavPathEnterAndExitCorrection (0x10133d00) moves the point where an NPC enters or
+  // leaves a path to the point of the mouth (margin 1 .. margin 2) nearest to where it comes from (the projection,
+  // clamped by DAT_103081e0 / DAT_103085a0 - not read: [guess] 0.1 .. 0.9 of the width), so a crowd does not
+  // squeeze through the middle of a gate
+  if(const g3::NavigationMap* nav = navMap.get(); nav!=nullptr && roads.linkCount>0) {
+    size_t moved = 0;
+    for(size_t i=0; i<out.size(); ++i) {
+      const int k = ks[i];
+      if(k<int(roads.linkBase) || size_t(k)>=roads.linkBase+roads.linkCount) continue;
+      const auto& l = nav->links[size_t(k)-roads.linkBase];
+      auto it = roads.areaByGuid.find(l.path);
+      if(it==roads.areaByGuid.end() || roads.areas[size_t(it->second)].portal<0) continue;
+      const auto& pt = nav->portals[size_t(roads.areas[size_t(it->second)].portal)];
+      const Float3& p = out[i];
+      const float da = (pt.aCentre[0]-p.x)*(pt.aCentre[0]-p.x)+(pt.aCentre[2]-p.z)*(pt.aCentre[2]-p.z);
+      const float db = (pt.bCentre[0]-p.x)*(pt.bCentre[0]-p.x)+(pt.bCentre[2]-p.z)*(pt.bCentre[2]-p.z);
+      const auto& m1 = da<=db ? pt.aMargin1 : pt.bMargin1;
+      const auto& m2 = da<=db ? pt.aMargin2 : pt.bMargin2;
+      const float ux = m2[0]-m1[0], uz = m2[2]-m1[2], ul2 = ux*ux+uz*uz;
+      if(ul2<1.f) continue;
+      const Float3& c = i>0 ? out[i-1] : from;
+      const float t = std::clamp(((c.x-m1[0])*ux+(c.z-m1[2])*uz)/ul2,0.1f,0.9f);
+      const Float3 q{m1[0]+ux*t,p.y,m1[2]+uz*t};
+      if((q.x-p.x)*(q.x-p.x)+(q.z-p.z)*(q.z-p.z)>1500.f*1500.f) continue;   // (a mouth far from the node: not this one)
+      out[i] = q;
+      ++moved;
+      }
+    if(moved>0 && portalLogged<20 && onLog) {
+      ++portalLogged;
+      onLog("roads: " + std::to_string(moved) + " points moved to the mouth of their path (.xnav 3d, RunNavPathEnterAndExitCorrection)");
+      }
+    }
   const float straight = flat(from,to);
   if(onLog) onLog("roads: way of " + std::to_string(out.size()) + " points, " + std::to_string(int(bestCost/100.f)) +
                   " m (straight " + std::to_string(int(straight/100.f)) + " m, " + std::to_string(beasts.size()) + " beasts)");
@@ -8799,6 +9107,61 @@ void World::moveTo(Npc& n, const Float3& goal, float step) {
     ++n.pathAt;
     }
   if(n.path.empty()) w = goal;
+  // Fix 1144: the others on the way (gCNavigationMap::DetectEvades 0x10134740 with TestEntityObstacles: the dynamic
+  // collision circles of the people, radius GetDCCRadius): the stretch to the next point meeting a circle goes to
+  // an evade point beside it instead (gCCollisionCircle_PSObj::CalculateEvade 0x1013b230: from the circle's centre
+  // square to the stretch, radius x DAT_10308048 - not read, [guess] 1.1, so already outside); again from
+  // there, at most 10 times, the side turned after the 6th (the "ping<->pong" guard). The side is kept while it
+  // walks round the same one. The circles of both counted together - [guess] how the engine adds its own
+  {
+    const long self = long(&n-npcs.data());
+    const float rs = dccRadius(n);
+    Float3 aim = w;
+    long first = -1;
+    for(int it=0; it<10; ++it) {
+      const float ax = aim.x-n.pos.x, az = aim.z-n.pos.z, al2 = ax*ax+az*az;
+      if(al2<1.f) break;
+      const float reach = std::sqrt(al2)+300.f;
+      long hit = -1; float hitT = 2.f, hitR = 0; Float3 hc;
+      auto test = [&](const Float3& c, float r, long id) {
+        const float cx = c.x-n.pos.x, cz = c.z-n.pos.z;
+        if(std::fabs(cx)>reach || std::fabs(cz)>reach || std::fabs(c.y-n.pos.y)>200.f) return;
+        const float t = (cx*ax+cz*az)/al2;
+        if(t<=0.f || t>1.f) return;                       // only what is ahead on the stretch
+        const float px = ax*t-cx, pz = az*t-cz;
+        if(px*px+pz*pz>=r*r) return;
+        const float gx = goal.x-c.x, gz = goal.z-c.z;
+        if(gx*gx+gz*gz<r*r) return;                      // the one it walks to (a talk, a foe): not walked round
+        if(cx*cx+cz*cz<r*r*0.25f) return;                // already in its body: the shove parts them
+        if(t<hitT) { hitT = t; hit = id; hitR = r; hc = c; }
+        };
+      for(size_t j=0; j<npcs.size(); ++j) {
+        const auto& o = npcs[j];
+        if(long(j)==self || o.off || o.down()) continue;
+        test(o.pos,rs+dccRadius(o),long(j));
+        }
+      test(heroAt,rs+60.f,-2);                            // the hero: a human, 60
+      if(hit==-1) break;
+      if(first==-1) first = hit;
+      if(hit!=n.evadeWho) {
+        const float cross = ax*(hc.z-n.pos.z)-az*(hc.x-n.pos.x);
+        n.evadeSide = cross>0.f ? -1 : 1;                 // away from the side its centre is on
+        if(dccLogged<40 && onLog) {
+          ++dccLogged;
+          onLog("DCC: " + n.e.name + " walks round " + (hit==-2 ? std::string("the hero") : npcs[size_t(hit)].e.name) + " (circles " +
+                std::to_string(int(rs)) + " + " + std::to_string(int(hitR-rs)) + " cm, side " + std::to_string(n.evadeSide) +
+                ") - gCNavigationMap::DetectEvades / GetDCCRadius");
+          }
+        n.evadeWho = hit;
+        }
+      const int side = it>=6 ? -n.evadeSide : n.evadeSide;
+      const float al = std::sqrt(al2);
+      const float qx = -az/al*float(side), qz = ax/al*float(side);
+      aim = Float3{hc.x+qx*hitR*1.1f,n.pos.y,hc.z+qz*hitR*1.1f};
+      }
+    if(first==-1) n.evadeWho = -1;
+    else w = aim;
+    }
   const float dx = w.x-n.pos.x, dz = w.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
   if(d>1e-3f)
     stepNpc(n,dx,dz,std::min(step,d));

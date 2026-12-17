@@ -54,7 +54,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   (króliki) albo gdy któryś przedmiot ich zażąda.
   **[zgad]**: jednostka prędkości `PSRigidBody::HoverTo` (przyjęte cm/s); koszt sprintu liczony jako ciągły na sekundę,
   a gra odejmuje go raz na sekundę (`OnTick`); `PartyMemberType` 1 dla członka drużyny bez zapisu ze skryptów fabuły;
-  `CanGoto` to własne `findPath` (nie `gCNavigationMap`).
+  `CanGoto` (Fix 1140) jak `gCNavigationMap` tylko tam, gdzie port zna strefę punktu – gdzie indziej własne `findPath`.
 - **[zgad]** `Entity::FindSpawnPose` (Fix 724, 730, 736): pętla, tabela dziewięciu kandydatów, trzy przebiegi (podniesienie
   1, 101, 201 cm), stałe 150 / ×1,5 / 100 odczytane z oryginalnego `Script.dll`. Nadal zgadywane: który z dwóch poziomych
   kierunków macierzy jest „przed”, a który „w bok” (przyjęte: A przed, B w prawo), podniesienie 1 / +100 (wartości z wydania
@@ -119,12 +119,14 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   ponad 600 cm (argumenty `_AI_Goto_Ext` nieodczytane); `ZS_TravelToDestination` liczy cel jak rutyna dnia.
 - **[zgad] Rutyny dnia (Fix 820–827, `src/routine.cpp`):**
   - punkty interakcji `gCInteraction_PS.AnchorPoint` są czytane i przy kotwicy wybierane z jej grupy;
-    bez kotwicy nadal przybliżamy strefę promieniem 1000 cm; `HaveABreak` omija przerwę przy kotwicy;
+    bez kotwicy nadal przybliżamy strefę promieniem 1000 cm (w DLL nieznalezione; strefę punktu daje teraz
+    `navGetZone`, Fix 1139, jeszcze tu nieużyte); `HaveABreak` omija przerwę przy kotwicy;
   - gesty rozmowy to przybliżenie: zwykle `Say_Ambient`, czasem gest przypisany nazwie NPC; ruchu dla konkretnej
     kwestii nie da się ustalić z danych dostępnych w porcie, a gesty gniewu, smutku i błagania nie są dobierane;
-  - punkty: pas wysokości ± 300 cm; „bohater na punkcie” = 60 cm;
-  - Fix 950: punkt nieosiągnięty po obchodzeniu przeszkód = `GotoStatus` 15 → `ZS_Deadlock` (statusów `sAIGotoInstr`
-    nie odczytano);
+  - punkty: pas wysokości ± 300 cm (nasze, w DLL nieznalezione); „bohater na punkcie” = suma kół DCC (Fix 1144),
+    od którego punktu liczona odległość – zgadywane;
+  - Fix 1141: punkt nieosiągnięty = `GotoStatus` 11, stan kończy się bez czynności; próg `DAT_10308028` nieodczytany
+    (port: 150 cm); statusu 15 (`ZS_Deadlock`, 3 s szukania `FindWay`) planer portu nie daje;
   - `SendPerceptionPreach`: zasięg 2000 cm; strażnik bramy = NPC z punktem straży;
   - głaz orków: faza = długość ruchu albo 3 s;
   - `_AI_EnjoyItems`: bez ruchu używania (tylko przedmiot w ręce);
@@ -300,11 +302,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
     konsoli), `ZS_Land` (akcja 0x3c, `ZS_Talk` przy rozmowie), `IsFirstPersonCameraAllowed` (port bez kamery 1. osoby),
     `GetAniStateByAction` (silnik portu ma własne stany ruchu), `OnExit_Gorn` (`0x100b1620`: tylko ustawia `ExitROIScript` na pusty ciąg; port nie ma ROI ze skryptem wyjścia), reszta `OnTouchDamage`
     (wybór trafionego przy dotyku ostrza), ostrzeżenie `GO_ArenaWarning` z `OnEnterArea` dla NPC (arena portu ma swoje).
-  - **[nasze]** `GetDCCRadius` (0x100aa3a0: gatunek 7 → 120, gdy `FUN_10010140` → 20, reszta 60) nieużyte – port ma
-    własne promienie ciał (`personRadius`: 42 / 62 / …). Uzasadnienie: DCC to koło omijania w nawigacji silnika
-    (rezerwa miejsca na drodze), a `personRadius` portu służy rozpychaniu ciał w kontakcie; 60 cm na osobę
-    rozsuwałoby ludzi na 120 cm (rozmowy, ławki). Do zrobienia przy omijaniu postaci na drodze (koła przeszkód),
-    gdy będzie wiadomo, czym jest `FUN_10010140`.
+  - **[zgad]** `GetDCCRadius` (Fix 1144) służy omijaniu postaci w drodze (`moveTo`); rozpychanie ciał w kontakcie
+    zostaje na `personRadius`. Zgadywane: suma kół obu, mnożnik punktu ominięcia 1,1 (`DAT_10308048`), pas ± 2 m.
   - **[zgad]** strefa, w której stoi postać: `World::navZoneAt` (najmniejsza `gCNavZone_PS`, tolerancja wysokości 400 cm
     nasza); `Respawn` bez `CanEvade` (wolne miejsce przyjęte) i bez sprawdzenia wody; czas śmierci nie jest zapisywany
     w stanie gry (po wczytaniu liczony od nowa); zadania typu 8 z celem, który nie jest strefą: dalej nasze 7 m.
@@ -534,20 +533,27 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## SI i rutyny
 
-- **[brak]** Z `NavigationMap.xnav` nieużywane: PrefPath (drogi preferowane w strefie), przejścia ścieżek (3d),
-  strefa przedmiotów użytkowych (3e), klastry (czy cel jest osiągalny), siatka stref (1).
+- **[brak]** Z `NavigationMap.xnav` nieużywane: strefa przedmiotów użytkowych (3e), nakładające się koła (3c).
+  Użyte od Fix 1139–1143: siatka (1, `GetZone`), klastry (`CanGoto`), PrefPath (uproszczone), ujścia ścieżek (3d).
+- **[częściowo]** Strefy nawigacji z GUID są czytane tylko z plików `navzone` / `navpath` / `_nav_`; `.xnav` zna ich
+  więcej (log `navareas … N of its M zones`). Punkt poza znanymi strefami: `CanGoto` wraca do własnego szukania drogi.
+- **[zgad]** Fix 1139: domyślne `TopToleranz` / `BottomToleranz` (gdy plik ich nie ma) = 400 cm (`DAT_103080fc`,
+  `DAT_102baea0` nieodczytane); flagi `LinkInner*` pominięte. Fix 1142: wybór PrefPath i wejście w nią uproszczone
+  (stałe `DAT_10308118/20/28/40/48`, `DAT_10308340` nieodczytane). Fix 1143: rzut na brzegi ujścia ograniczony do
+  0,1–0,9 (zgadywane).
 - **[zgad]** Graf dróg z `.xnav` (Fix 514): węzeł połączenia przyczepiany do najbliższego punktu ścieżki z plików
   `.node` (do 10 m) – nasze, bo port nie zna GUID-ów ścieżek z `.node`; droga powrotna idzie wzdłuż punktów
   ścieżki, prosto tylko gdy koniec nie znalazł ścieżki. Wejście w graf: połączenia w strefie, w której stoi NPC, i
   6 najbliższych punktów w 40 m (nasze; gra szuka strefy przez `GetZone`).
-- **[nasze]** Bez `.xnav` stare łączenie końców ścieżek (8 m, końce w jednej strefie).
+- **[nasze]** Bez `.xnav` stare łączenie końców ścieżek (8 m, końce w jednej strefie) – tylko zapas; gra zawsze ma `.xnav`.
 - **[nasze]** Gdy omijanie NegZones / kół przeszkód nie pozwala dojść do celu, droga jest liczona drugi raz bez nich
-  (Fix 516). Jak planer gry traktuje taki przypadek – nieodczytane.
+  (Fix 516). Gra tego nie robi (`FindWay` bez drogi → status 10), ale jej postacie idą przez strefę omijaniem, nie siatką
+  portu. Od Fix 1140 bez drugiego liczenia, gdy strefy startu i celu leżą w różnych sieciach (status 9).
 - **[zgad]** Kolizja ze świata to trójkąty modeli, nie kształty gry: `eCCollisionShape_PS` z gotowymi siatkami
   `.xnvmsh` (`_compiledPhysic.pak`) nie jest czytane. Części z maską alfa liczą się do kolizji tylko u encji z
   kształtem kolizji (Fix 515) – które z nich gra naprawdę blokuje, nie wiadomo.
-- **[zgad]** Tolerancja wysokości NegZone / kół w `blocked` (± 4 m) – nasza; gra sprawdza strefę, do której NPC
-  należy (`GetZone`).
+- **[zgad]** Tolerancja wysokości NegZone / kół w `blocked`: od Fix 1139 pasmo wysokości ich strefy; ± 4 m zostaje
+  tylko dla NegZone / koła ze strefy, której port nie czyta.
 
 - **[zgad]** Rutyny dnia (`World::planDay`): tabela godzin 0–6 sen, 6–20 praca, 20–24 odpoczynek; jednostka czasu
   czekania (2160 jako sekundy gry) zgadywana.

@@ -1494,6 +1494,18 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool
       NavShape sh;
       sh.path = path;
       sh.name = name;
+      // the entity's own GUID: u16 version of eCEntity (0x1f..0x53), u16 1 (eCNode), the GUID, then 24..56 bytes on
+      // to its matrices (findEntities, Fix 869)
+      for(size_t o=at>=24 ? at-24 : 0; o>=4 && o+56>=at; --o) {
+        uint16_t nv = 0, ev = 0;
+        std::memcpy(&nv,d.data()+o-2,2);
+        std::memcpy(&ev,d.data()+o-4,2);
+        if(nv==1 && ev>=0x1f && ev<=0x53) {
+          static const char* hx = "0123456789abcdef";
+          for(int b=0; b<16; ++b) { const uint8_t v = d[o+size_t(b)]; sh.guid += hx[v>>4]; sh.guid += hx[v&15]; }
+          break;
+          }
+        }
       for(uint32_t k=0; k<cnt; ++k) {
         float v[3];
         std::memcpy(v,d.data()+q+15+size_t(k)*12,12);
@@ -1510,6 +1522,17 @@ std::vector<g3::NavShape> g3::loadNavigation(const std::vector<uint8_t>& d, bool
             sh.aiZone = true; sh.security = int(pr.enumValue());
             }
           else if(pr.name=="UnlimitedHeight" && pr.type=="bool" && pr.size==1) sh.unlimitedHeight = pr.data[0]!=0;   // Fix 934
+          // Fix 1139: the radius and the height tolerances of the zone / path (gCNavigationMap::GetZone 0x1012c620)
+          else if((pr.name=="TopToleranz" || pr.name=="BottomToleranz" || (pr.name=="Radius" && !path)) &&
+                  pr.type=="float" && pr.size==4) {
+            float v = 0; std::memcpy(&v,pr.data,4);
+            (pr.name=="Radius" ? sh.radius : pr.name=="TopToleranz" ? sh.topTol : sh.bottomTol) = v;
+            }
+          else if(pr.name=="Radius" && path && pr.type.find("float")!=std::string_view::npos && pr.size>=5 && sh.radii.empty()) {
+            uint32_t cnt = 0; std::memcpy(&cnt,pr.data+1,4);
+            if(cnt>0 && cnt<=512 && 5+size_t(cnt)*4<=pr.size)
+              for(uint32_t k=0; k<cnt; ++k) { float v = 0; std::memcpy(&v,pr.data+5+size_t(k)*4,4); sh.radii.push_back(v); }
+            }
           else if(pr.name=="Type" && pr.size==6 && pr.type.find("gEZoneType")!=std::string_view::npos) {
             sh.aiZone = true; sh.zoneType = int(pr.enumValue());
             }

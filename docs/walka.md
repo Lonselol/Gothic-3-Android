@@ -4915,3 +4915,58 @@ Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>�
   (0x10031ff0) nieznany; `AssessPlayerEnterZone` (0x10030000) → `ZS_GotoPlayerZone` (port: Fix 811).
   `AssessActivePerception` wołają `OnFollowPlayer`, `OnFollowNPC`, `OnGuidePlayer`, `OnRansackBody`, `OnReactToDamage`,
   `OnGateGuard` (co `DAT_10107470` s), `OnGoto`/`OnWaitForPlayer` (każde wywołanie).
+
+## Nawigacja `gCNavigationMap` (`Game.dll`, Fix 1139–1144)
+
+**`GotoStatus`** (`gCNavigation_PS` +0x21c; `SetGotoStatus` 0x1010cf30, `GetGotoStatus` 0x1010cf50). Znaczenia z
+komunikatów `FindWay` (0x1012efc0) i `RunNPCNavigation` (0x10133120):
+
+| Status | Kto ustawia | Znaczenie |
+|---|---|---|
+| 0 | `FindWay` / `RunNPCNavigation` | brak celów, cel osiągnięty |
+| 1 | `sAIGotoStart` / `sAIGotoItlLoop` | w drodze |
+| 2, 5 | `FindWay` | start w pozie `gCNavOffset_PS` / „na miejscu” (`(status != 2) - 1 & 5`) |
+| 3 | `FindWay` | bohater poza nawigacją (`PlayerGotoOutOfNavArea`) |
+| 6 | `CorrectDCCPositions` (0x10132a10) | cel zajęty: inny w odległości sumy promieni DCC obu → `ZS_WaitForFreeDestination` |
+| 7 / 8 | `FindWay` | zła strefa albo indeks sieci startu / celu |
+| 9 | `FindWay` | „Different net indices for start and destination zones” |
+| 10 | `FindWay` | „Failed way detection” (zamknięte drzwi / błąd wewnętrzny) |
+| 11 | `RunNPCNavigation` | „Failed to reach final destination”: droga przebyta, cel dalej niż `DAT_10308028` (nieodczytane) |
+| 12, 13 | `sAIGotoStart` | (start polecenia) |
+| 14 | `FindWay` | nie ma encji / strefy o ID startu lub celu |
+| 15 | `FindWay` | wewnętrzne `FindWay` (0x10131090) szukało ponad 3 s („DEADLOCK PREVENTION”) → `EndGoto` daje `ZS_Deadlock` |
+
+`EndGoto` (`Script_Game.dll` 0x10042880): 0 – `CanBePushedWhileIdle` false; 6 – `ZS_WaitForFreeDestination` (bohater:
+`ContinueRoutine`); 15 – `FullStop`, punkty snu / pracy / odpoczynku na None, `ZS_Deadlock`; pozostałe – tylko nazwa do
+komunikatu i wynik `IsOnDestination`. Fałsz kończy stan bez jego czynności (np. `ZS_Barbecue` 0x1008a210 skacze na
+koniec); następny cel daje `OnProcessRoutine` (`CallTheNextOnProcessRoutine` 0x101205a0, po kolei do 100 postaci).
+
+**`CanGoto`** (0x101322a0, z `Entity::CanGoto` `Script.dll` 0x10019700: bool 4 = true, bool 5 =
+`GetDontUseLimitedNavPaths`): `GetZone` obu punktów (cel z odrzuceniem wewnętrznej NegZone); ta sama strefa → tak;
+inaczej indeks sieci strefy (`gCNavZone_PS` +0x100) / ścieżki (`gCNavPath_PS` +0xc8) obu równy i różny od 0 → tak.
+`FindWay` tylko przy bool 5. Indeksy sieci = klastry `.xnav` (3b2 strefy, 3d ścieżki).
+
+**`GetZone`** (0x1012c620): komórka siatki `.xnav` (1) → strefy z pasma wysokości
+(`CalcAbsHeightDiffFlagAndPrioFlag` 0x101178d0: średnia ± rozrzut punktów, czyli najniższy − `BottomToleranz` ..
+najwyższy + `TopToleranz`; `CalcZoneHeights` 0x101179c0) i wielokąta (`Test3DPointInZone` 0x10117180), najmniejszy
+`Radius`; bez strefy – ścieżki (`Test3DPointOnPath` 0x10111ad0: podwójny walec dwóch punktów i ich promieni).
+Domyślne `TopToleranz` / `BottomToleranz` (`Create` 0x10117ee0: `DAT_103080fc`, `DAT_102baea0`) – nieodczytane (brak
+binarki DLL); flagi `LinkInnerArea` / `LinkInnerTopArea` / `LinkInnerBottomArea` (+0x3c..0x3e, domyślnie 0) – port pomija.
+
+**PrefPath** (`RunPreferredPath` 0x101339d0, `gCNavigation_PS::TestPreferredPathUse` 0x1010bcb0 → waga
+1 / (d + `DAT_10308340`), `gCPrefPath_PSObj::TestPreferredPathUse` 0x10140bb0, `FillNextForPreferredPath`
+0x1010bdc0): odcinek w strefie musi trafić w walec całej drogi (środek, `Radius`), wejście – pierwszy kawałek drogi
+(walec dwóch punktów), wyjście – punkt najbliższy celu w stożku ku niemu; punkty między nimi idą przed cel.
+
+**Wejście w ścieżkę** (`RunNavPathEnterAndExitCorrection` 0x10133d00): punkt wejścia / wyjścia przesunięty na rzut
+pozycji na odcinek brzegów (`.xnav` 3d), ograniczony `DAT_103081e0` / `DAT_103085a0` (nieodczytane).
+
+**Omijanie postaci** (`DetectEvades` 0x10134740): do 10 obrotów (strefa, NegZones, przeszkody encji), po 6. strona
+odwrócona, po 8. komunikat „ping<->pong”; punkt ominięcia `gCCollisionCircle_PSObj::CalculateEvade` 0x1013b230:
+prostopadle do odcinka od środka koła, promień × `DAT_10308048` (nieodczytane). Promień koła osoby – `GetDCCRadius`
+(`Script_Game.dll` 0x100aa3a0): gatunek 7 → 120, `IsAmbientCreature` → 20, reszta 60.
+
+**Port:** `World::navGetZone`, `navCanGoto`, `prefPathWay`, `dccRadius` (`src/world.cpp`), `World::canGoto`
+(`src/magic.cpp`), stan 4 rutyny (`src/routine.cpp`). Zgadywane: tolerancje wysokości bez wartości w pliku (400 cm),
+próg 150 cm statusu 11, zakres rzutu na brzegi 0,1–0,9, mnożnik ominięcia 1,1, suma promieni obu kół, wybór PrefPath
+(pierwsza trafiona), wejście w PrefPath próbkowane co 1/16 odcinka.

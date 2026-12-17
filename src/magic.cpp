@@ -1121,16 +1121,24 @@ int World::npcPartyType(size_t i) const {
   return npcPartyMember(i) ? 1 : 0;
   }
 
-// Entity::CanGoto (Script.dll 0x10019700 -> gCNavigationAdmin::CanGoto 0x1011ec60 -> gCNavigationMap::CanGoto): is there
-// a way from one place to the other on the navigation map. Ours: the port's own way finding (findPath, the same map and
-// obstacles); the way counts when it ends within two cells (150 cm) of the goal. Not cached (the scripts ask once per
-// animal around the hero; 1500 cells of search at most per question)
+// Entity::CanGoto (Script.dll 0x10019700 -> gCNavigationAdmin::CanGoto 0x1011ec60 -> gCNavigationMap::CanGoto 0x101322a0):
+// Fix 1140: as the game, by the zones and their clusters (World::navCanGoto: the zone of each point, the same zone or
+// the same net index of NavigationMap.xnav). Where the port has no zone of a point (the zones of the location files
+// are not all read): ours as before - the port's own way finding (findPath, 1500 cells at most), the way counting when
+// it ends within two cells (150 cm) of the goal
 bool World::canGoto(const Float3& from, const Float3& to) const {
-  if((to-from).length()<150.f) return true;
-  const auto path = findPath(from,to,1500,true);
-  const bool ok = !path.empty() && (path.back()-to).length()<150.f;
+  std::string why;
+  const int nav = navCanGoto(from,to,why);
+  bool ok;
+  if(nav>=0) ok = nav==1;
+  else if((to-from).length()<150.f) ok = true;
+  else {
+    const auto path = findPath(from,to,1500,true);
+    ok = !path.empty() && (path.back()-to).length()<150.f;
+    }
   if(onLog) onLog(std::string("magic: CanGoto (") + std::to_string(int(from.x)) + "," + std::to_string(int(from.z)) + " -> " +
-                  std::to_string(int(to.x)) + "," + std::to_string(int(to.z)) + "): " + (ok ? "a way" : "no way"));
+                  std::to_string(int(to.x)) + "," + std::to_string(int(to.z)) + "): " + (ok ? "a way" : "no way") +
+                  (nav>=0 ? " - gCNavigationMap::CanGoto: " + why : " - the port's way finding (" + why + ")"));
   return ok;
   }
 

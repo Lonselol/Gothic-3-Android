@@ -232,9 +232,17 @@ bool NavigationMap::blocked(float x, float z, float y, float margin) const {
   const auto& b = buckets[size_t(cx)*size_t(bnz)+size_t(cz)];
   // the height: only what lies within 4 m of the point (a NegZone of a floor above is not this one)
   constexpr float kUpDown = 400.f;
+  // Fix 1139: of a zone read, its height band (the NegZones and circles belong to their zone: GetZone, then
+  // gCNavZone_PS::TestPointAgainstNegZones / TestPointAgainstCollCircles); else the 4 m (ours)
+  auto outOfBand = [&](const std::vector<std::array<float,2>>& band, int i, bool& known) {
+    known = size_t(i)<band.size() && band[size_t(i)][0]<=band[size_t(i)][1];
+    return known && (y<band[size_t(i)][0] || y>band[size_t(i)][1]);
+    };
   for(int i:b.circ) {
     const auto& c = circles[size_t(i)];
-    if(std::fabs(c.y-y)>kUpDown && std::fabs(c.pos[0][1]-y)>kUpDown) continue;
+    bool known = false;
+    if(outOfBand(circBand,i,known)) continue;
+    if(!known && std::fabs(c.y-y)>kUpDown && std::fabs(c.pos[0][1]-y)>kUpDown) continue;
     for(size_t k=0; k<c.pos.size() && k<c.radius.size(); ++k) {
       const float dx = x-c.pos[k][0], dz = z-c.pos[k][2], rr = c.radius[k]+margin;
       if(dx*dx+dz*dz<rr*rr) return true;
@@ -253,9 +261,13 @@ bool NavigationMap::blocked(float x, float z, float y, float margin) const {
   for(int i:b.neg) {
     const auto& n = negZones[size_t(i)];
     if(n.pts.size()<3) continue;
-    float ymin = 1e30f, ymax = -1e30f;
-    for(auto& p:n.pts) { ymin = std::min(ymin,p[1]); ymax = std::max(ymax,p[1]); }
-    if(y<ymin-kUpDown || y>ymax+kUpDown) continue;
+    bool known = false;
+    if(outOfBand(negBand,i,known)) continue;
+    if(!known) {
+      float ymin = 1e30f, ymax = -1e30f;
+      for(auto& p:n.pts) { ymin = std::min(ymin,p[1]); ymax = std::max(ymax,p[1]); }
+      if(y<ymin-kUpDown || y>ymax+kUpDown) continue;
+      }
     bool in = false;
     for(size_t a=0, c=n.pts.size()-1; a<n.pts.size(); c=a++) {
       const auto& p = n.pts[a]; const auto& q = n.pts[c];

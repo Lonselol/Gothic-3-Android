@@ -686,24 +686,32 @@ bool World::routineStep(Npc& n, float dt, bool near) {
     const auto& p = ipoints[size_t(n.rtnPoint)];
     const float dx = p.pos.x-n.pos.x, dz = p.pos.z-n.pos.z;
     if(dx*dx+dz*dz>150.f*150.f) {
-      // Fix 950: not reached after the walk (planDay went round what was in the way, then gave up): EndGoto (0x10042880)
-      // with GotoStatus 15 -> ZS_Deadlock (0x10096b10): _AI_Enjoy(It_Carrot) 10..20 s again and again, no
-      // ContinueRoutine - it stays where it stands until its next destination (OnProcessRoutine). [guess] that the
-      // port's "not reached" is the engine's status 15 (the statuses of sAIGotoInstr are unread). Before: [ours] it
-      // picked another point
+      // Fix 950 / 1141: not reached after the walk (planDay went round what was in the way, then gave up). The
+      // statuses of gCNavigation_PS (+0x21c, read from Game.dll): this is GotoStatus 11 of RunNPCNavigation
+      // (0x10133120, "Failed to reach final destination": the way walked to its end, the goal farther than
+      // DAT_10308028 - not read, the port's 150 cm). EndGoto (0x10042880) has no case for 11: it returns
+      // IsOnDestination (false), the state ends without its action (ZS_Barbecue 0x1008a210 and the others jump to
+      // their end) and the person stands where it stopped until OnProcessRoutine gives it its next destination.
+      // ZS_Deadlock is only status 15: FindWay's own search ran over 3 s ("DEADLOCK PREVENTION"), which the port's
+      // planner does not have. Before (Fix 950): [guess] status 15, ZS_Deadlock with its carrot
       if(near && onLog) onLog("routine: " + n.e.name + " cannot reach " + p.name + " (" + std::to_string(int(std::sqrt(dx*dx+dz*dz))) +
-                              " cm): EndGoto GotoStatus 15 - ZS_Deadlock until its next destination");
+                              " cm): EndGoto GotoStatus 11 (Failed to reach final destination) - the state ends, it stays until its next destination");
       ipoints[size_t(n.rtnPoint)].user = -1;
       n.rtnBad = n.rtnPoint;                      // not again until its next destination
       n.rtnPoint = -1;
-      routineStart(n,"ZS_Deadlock",-1,near);
+      n.rtnSub.clear();
+      n.rtnStage = 4;
+      n.action = 0;
       return true;
       }
     // GotoStatus 6: the hero on its point -> ZS_WaitForFreeDestination (0x10042ce0): every second, the hero
     // farther than DAT_10107560 = 150 cm from it -> ContinueRoutine
+    // Fix 1144: "on its point" as CorrectDCCPositions (0x10132a10) sets status 6: the other within the sum of both
+    // dynamic collision circles (GetDCCRadius: the hero 60 + its own) - before [ours] 60 cm. The point measured from:
+    // [guess] the goal of the walk (which of the vectors the engine takes is not certain)
     if(heroVisible) {
-      const float hx = heroAt.x-p.pos.x, hz = heroAt.z-p.pos.z;
-      if(hx*hx+hz*hz<60.f*60.f && std::fabs(heroAt.y-p.pos.y)<150.f) {
+      const float hx = heroAt.x-p.pos.x, hz = heroAt.z-p.pos.z, occ = 60.f+dccRadius(n);
+      if(hx*hx+hz*hz<occ*occ && std::fabs(heroAt.y-p.pos.y)<150.f) {
         n.rtnStage = 3; n.rtnT = 1.f; n.action = 0;
         if(near && onLog) onLog("routine: " + n.e.name + " the hero stands on " + p.name + ": ZS_WaitForFreeDestination");
         return true;
@@ -715,6 +723,8 @@ bool World::routineStep(Npc& n, float dt, bool near) {
     if(n.rtnSub=="ZS_Preach_SVM") { n.rtnStep = 0; n.rtnT = 0.f; }
     return true;
     }
+  // 4 (Fix 1141): the state ended after GotoStatus 11 - it stands until its next destination (routineReset)
+  if(n.rtnStage==4) return true;
   if(n.rtnStage==3) {
     n.rtnT -= dt;
     if(n.rtnT>0.f) return true;
