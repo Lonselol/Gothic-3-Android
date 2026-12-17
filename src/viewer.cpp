@@ -148,6 +148,9 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
     auto doorKey = [](uint64_t id) { char b[32]; std::snprintf(b,sizeof(b),"door.%016llx",(unsigned long long)id); return std::string(b); };
     world->doorSaved   = [this,doorKey](uint64_t id) { auto it = talkState.nums.find(doorKey(id)); return it==talkState.nums.end() ? -1 : it->second; };
     world->doorChanged = [this,doorKey](uint64_t id, int fl) { talkState.nums[doorKey(id)] = fl; };
+    // Fix 1132: the doors an OpenDoor of a talk named while their cell was not in memory (dooropen.<entity>); a door
+    // the player changed since keeps its own state (door.<id>)
+    world->doorNamedOpen = [this](const std::string& name) { return talkState.nums.count("dooropen."+g3::lowerName(name))>0; };
     }
 
   RenderState ss;
@@ -689,6 +692,12 @@ void Viewer::openChestNow(const World::Focus& focus) {
     lootChestId = id;
     lootFry     = false;
     chestStacksAtOpen = int(lootList.size());   // DAT_10118a94 (PS_Interact_Chest)
+    // Fix 1133: PS_Interact_Chest (0x10070210) before GUI2::OpenLoot, and PS_Normal_Loop (0x100815f0) for a chest: the
+    // player, a UseFunc not empty -> PSPlayerMemory::SetGameEvent(UseFunc)
+    if(focus.useFunc && !focus.useFunc->empty()) {
+      talkState.known.insert(*focus.useFunc);
+      if(world->onLog) world->onLog("PS_Interact_Chest: game event " + *focus.useFunc + " (its UseFunc, PSPlayerMemory::SetGameEvent)");
+      }
     // IsBasket (0x100782e0): the engine plays the frame effects of OpenChest with Basket for Chest (the port has no
     // frame effects of the motions: the log only)
     if(world->onLog) world->onLog(std::string("IsBasket: ") + (world->isBasket(focus) ? "true (a ChestPod)" : "false"));
@@ -2570,16 +2579,19 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
           return;
           }
         craftUse = focus.craftUse;
-        if(craftUse==59) {
-          sharpenWeapon();
-          for(auto& tt:touches) tt = Touch{};
-          return;
-          }
+        // the UseFunc of the station as a game event of the player (PS_Interact_Anvil 0x10070e90, _Cauldron
+        // 0x10071970, _Alchemy 0x100721c0 and - Fix 1133: before, the grindstone returned first and never set it -
+        // _GrindStone 0x10071530: PSPlayerMemory::SetGameEvent(UseFunc), only the player)
         if(focus.useFunc && !focus.useFunc->empty()) {
           const auto end=focus.useFunc->find('#');
           const auto event=focus.useFunc->substr(0,end);
           if(!event.empty()) talkState.known.insert(event);
-          if(world->onLog) world->onLog("station "+std::to_string(craftUse)+" event: "+event);
+          if(world->onLog) world->onLog("station "+std::to_string(craftUse)+" event: "+event+" (PSPlayerMemory::SetGameEvent of its UseFunc)");
+          }
+        if(craftUse==59) {
+          sharpenWeapon();
+          for(auto& tt:touches) tt = Touch{};
+          return;
           }
         // Fix 838: what the hero holds at the station. PS_Interact_Anvil (0x10070e90): AssureItems(It_Hammer_Smith, 0, 1)
         // and AssureItems(It_Sword, 0, 1) - none of it: CreateItems 1 (gCInventory_PS::AssureItems 0x100b5cc0) -
@@ -9937,6 +9949,11 @@ void Viewer::scriptSelfTest() {
   world->onNpcKilled = [this](size_t v, int killer) {
     const uint32_t k = killer==-1 ? ScriptDll::kHero : killer>=0 ? ScriptDll::npcHandle(size_t(killer)) : ScriptDll::kNone;
     notifyEnclave(k,ScriptDll::npcHandle(v),0,"Kill " + world->npcEntity(v));
+    questsOnNpcKilled(v);     // Fix 1136: PSQuestManager::OnNPCKilled of Kill (0x1001bc30)
+    };
+  // Fix 1137: the spells of the hero cast at a person (_AI_StartCastPhase 0x10039760: PSQuestManager::OnSpellCast)
+  world->onSpellCast = [this](size_t target, const std::string& spell) {
+    if(target<world->npcCount()) questsOnSpellCast(world->npcEntity(target),spell);
     };
   // the trophies of a beast (RequiredSkill1..2 of their items): the skill template learned (G3A_Learned_<GUID>, as
   // the teaching keeps it), or the It_Perk_ item a GUID names counted like the learned perks (itemCount)
@@ -11340,6 +11357,14 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
       return;
       }
     }
+  // Fix 1135: ZS_Talk (Script_Game.dll 0x10024ff0), its third step, the player its self: SetGameEvent PERM_NEWS on the
+  // memory of the player, then PSInfoManager::Start when no talk runs - so the event is there from the first talk on,
+  // before the infos are asked. (That the player's own ZS_Talk runs also when the person begins the talk is not read:
+  // the port sets it at every talk)
+  if(!talkState.known.count("PERM_NEWS")) {
+    talkState.known.insert("PERM_NEWS");
+    if(world->onLog) world->onLog("talk: ZS_Talk (0x10024ff0) of the player with " + talk.owner + ": SetGameEvent PERM_NEWS (the first time)");
+    }
   const g3::Info* first = guardWarning!=nullptr ? guardWarning : D.important(talk.owner,talkState,items);
   const bool testTrade = npc!=SIZE_MAX && settings.test && !world->tradeGoods(npc).empty();
   if(first==nullptr && D.choices(talk.owner,talkState,items,testTrade).empty()) {
@@ -11900,9 +11925,25 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     // interpreter's FullStop does nothing either)
     if(world->onLog) world->onLog("dialog FullStop " + l.entity1 + ": the person stops (stands in the talk already)");
     }
-  else if(c=="infowait" || c=="opendoor" || c=="pickpocket" || c=="doloot") {
-    // not carried out here: InfoWait, PickPocket (Viewer::talkNext does them in a talk); OpenDoor (17: PSDoor::Open
-    // of the entity Entity1 - the port keeps no entity names of the doors, it cannot find it); DoLoot (44:
+  else if(c=="opendoor") {
+    // Fix 1132: OpenDoor (IS_Running_ProcessInfo 17): PSDoor::Open of the entity Entity1. The doors of the cells in
+    // memory by their entity name (Fix 972); none there: kept (dooropen.<name>, saved) and opened when its cell comes
+    const std::string who = l.entity1.empty() ? l.id1 : l.entity1;
+    std::string what;
+    const int n = who.empty() ? 0 : world->openDoorNamed(who,what);
+    if(n==0 && !who.empty()) talkState.nums["dooropen."+g3::lowerName(who)] = 1;
+    if(world->onLog) world->onLog("dialog OpenDoor " + who + " (IS_Running_ProcessInfo 17, PSDoor::Open): " +
+                                  (who.empty() ? std::string("no entity named") :
+                                   n>0 ? std::to_string(n) + " door(s):" + what : std::string("no such door in memory - opened when its cell comes")));
+    dbg::scriptCall(l.command,dbg::Via::Port,"dialog " + talk.owner,who);
+    }
+  else if(c.empty()) {
+    // Fix 1134: a line without a Command (13 in the infos of the game): no command of the table of
+    // IS_Running_ProcessInfo matches it - its default, nothing done, the next line (as PlayMusic / SetEnclave / Back)
+    if(world->onLog) world->onLog("dialog: a line without a command in " + talk.owner + " - nothing (the default of IS_Running_ProcessInfo)");
+    }
+  else if(c=="infowait" || c=="pickpocket" || c=="doloot") {
+    // not carried out here: InfoWait, PickPocket (Viewer::talkNext does them in a talk); DoLoot (44:
     // FUN_1006bfd0 and IS_Idle_Trade - no loot window of a talk in the port). Written, the talk goes on
     if(world->onLog) world->onLog("dialog command " + l.command + " " + l.id1 + " " + l.id2 + " [" + l.entity1 + "]: not done (ignored)");
     dbg::scriptCall(l.command,dbg::Via::Missing,"dialog " + talk.owner + ": " + l.id1 + " " + l.id2 + " [" + l.entity1 + " -> " + l.entity2 + "]",
@@ -14308,6 +14349,125 @@ bool Viewer::checkDeliveryStatus(const std::string& q, const std::string& why) {
       }
     }
   return questStatus(q,d->type==12 ? 7 : 2,"CheckDeliveryEntitiesStatus 0x10156bb0, " + why);
+  }
+
+bool Viewer::deliveryCountersFull(const std::string& q) const {
+  const auto* d = world!=nullptr ? world->dialogs().quest(q) : nullptr;
+  if(d==nullptr || d->delivery.empty()) return false;
+  for(size_t i=0; i<d->delivery.size(); ++i)
+    if(talkState.counter(q,i)<(i<d->amounts.size() ? d->amounts[i] : 1)) return false;
+  return true;
+  }
+
+void Viewer::questsOnNpcKilled(size_t victim) {
+  // Fix 1136: gCQuest_PS::OnNPCKilled (Game.dll 0x10159110), each quest Open (0), Running (1) or Lost (6); the dead
+  // one is no PC_Hero. In the order of the game:
+  //   types 2 Kill, 3 Defeat, 4 DriveAway: each DeliveryEntity of its name counter + 1, then CheckDeliveryEntitiesStatus;
+  //   its DestinationEntity: types 0 HasItems and 13 SpellCast SetFailed (Open -> Obsolete, else Failed); types 2-4
+  //     SetCancelled only with the alternative balancing (eSSetupEngine +0x1ea - not in the port);
+  //   type 1 Report: a DeliveryEntity whose counter is below its amount -> Failed (Open: Obsolete);
+  //   type 13: the dead one has a gCNPC_PS of Species other than 0 and 5 -> nothing more; else as type 1;
+  //   types 5 Arena, 12 Sparring: a DeliveryEntity -> Failed (Open: Obsolete);
+  //   type 6 BringNpc: the first DeliveryEntity before it was brought (counter below amount), or the DestinationEntity;
+  //   type 7 FollowNpc: the guide (the first DeliveryEntity) before the place was reached -> Failed (Open: Obsolete)
+  if(world==nullptr || victim>=world->npcCount()) return;
+  const std::string name = world->npcEntity(victim);
+  const std::string v = g3::lowerName(name);
+  if(v.empty() || v=="pc_hero") return;
+  const auto& D = world->dialogs();
+  std::string done;
+  for(auto& q:D.questNames()) {
+    const auto* d = D.quest(q);
+    if(d==nullptr) continue;
+    const int st = talkState.status(q);
+    if(st!=0 && st!=1 && st!=6) continue;
+    const std::string lq = g3::lowerName(q);
+    const int t = d->type;
+    auto amount = [&](size_t i) { return i<d->amounts.size() ? d->amounts[i] : 1; };
+    auto listed = [&](size_t i) { return g3::lowerName(d->delivery[i])==v; };
+    auto fail = [&](const char* rule) {
+      const int to = st==0 ? 4 : 3;
+      questStatus(q,to,name + " killed (gCQuest_PS::OnNPCKilled 0x10159110, " + rule + ")");
+      done += " " + q + " " + questStatusName(to) + " (" + rule + ")";
+      };
+    if(t==2 || t==3 || t==4) {
+      bool hit = false;
+      for(size_t i=0; i<d->delivery.size(); ++i)
+        if(listed(i)) { ++talkState.nums["qcount."+lq+"."+std::to_string(i)]; hit = true; }
+      if(hit) {
+        done += " " + q + " counter";
+        // CheckDeliveryEntitiesStatus: of its two branches (the table at 0x10156c50 holds two addresses) which one these
+        // types take is not read. The port: the counters full are the goal (G3A_Goal_<quest>: the info of Delivery
+        // opens); a quest without such an info ends by CheckDeliveryEntitiesStatus [zgad]
+        if(deliveryCountersFull(q) && !talkState.known.count("G3A_Goal_"+lq)) {
+          talkState.known.insert("G3A_Goal_"+lq);
+          done += " full (goal)";
+          if(!D.hasFinisher(q)) checkDeliveryStatus(q,"OnNPCKilled " + name);
+          }
+        }
+      }
+    if(!d->destination.empty() && g3::lowerName(d->destination)==v) {
+      if(t==0 || t==13) { fail("its DestinationEntity, SetFailed"); continue; }
+      if(t==2 || t==3 || t==4) done += " " + q + " (its DestinationEntity: SetCancelled only with the alternative balancing)";
+      }
+    if(t==1)
+      for(size_t i=0; i<d->delivery.size(); ++i)
+        if(listed(i) && talkState.counter(q,i)<amount(i)) { fail("Report: one to tell is dead"); break; }
+    if(t==13) {
+      const int sp = world->npcSpecies(victim);
+      if(sp>=0 && sp!=0 && sp!=5) continue;      // (a gCNPC_PS of another Species: the end of OnNPCKilled)
+      bool f = false;
+      for(size_t i=0; i<d->delivery.size() && !f; ++i)
+        if(listed(i) && talkState.counter(q,i)<amount(i)) { fail("SpellCast: its target is dead before the spell"); f = true; }
+      if(f) continue;
+      }
+    if(t==5 || t==12) {
+      bool f = false;
+      for(size_t i=0; i<d->delivery.size() && !f; ++i) if(listed(i)) { fail("Arena: a fighter is dead"); f = true; }
+      if(f) continue;
+      }
+    if(d->delivery.empty()) continue;
+    if(t==6 && ((listed(0) && talkState.counter(q,0)<amount(0)) || (!d->destination.empty() && g3::lowerName(d->destination)==v))) {
+      fail("BringNpc: the one brought or its destination is dead");
+      continue;
+      }
+    if(t==7 && listed(0) && talkState.counter(q,0)<amount(0))
+      fail("FollowNpc: the guide is dead");
+    }
+  if(world->onLog && !done.empty())
+    world->onLog("quest: gCQuestManager_PS::OnNPCKilled (0x1015ed00) " + name + ":" + done);
+  }
+
+void Viewer::questsOnSpellCast(const std::string& target, const std::string& spell) {
+  // Fix 1137: gCQuestManager_PS::OnSpellCast (0x1015efc0) -> gCQuest_PS::OnSpellCast (0x1015acc0) for each quest:
+  // the spell is its SpellName (bCString::Compare) and its type 13 SpellCast: each DeliveryEntity named as the target
+  // counter + 1, then CheckDeliveryEntitiesStatus (which itself asks for type 13 the quest Running)
+  if(world==nullptr || target.empty() || spell.empty()) return;
+  const auto& D = world->dialogs();
+  const std::string tg = g3::lowerName(target);
+  std::string done;
+  for(auto& q:D.questNames()) {
+    const auto* d = D.quest(q);
+    if(d==nullptr || d->type!=13 || d->spellName.empty()) continue;
+    // (Compare taken without case: the spells of the port are named by their templates [zgad])
+    if(g3::lowerName(d->spellName)!=g3::lowerName(spell)) continue;
+    const std::string lq = g3::lowerName(q);
+    bool hit = false;
+    for(size_t i=0; i<d->delivery.size(); ++i)
+      if(g3::lowerName(d->delivery[i])==tg) { ++talkState.nums["qcount."+lq+"."+std::to_string(i)]; hit = true; }
+    if(!hit) continue;
+    done += " " + q;
+    // the goal of the port: the counters full (G3A_Goal_<quest>: the info of Delivery opens, its OnDelivery ends the quest
+    // with Success); without such an info CheckDeliveryEntitiesStatus ends it (its branch not read [zgad])
+    if(talkState.status(q)==1 && deliveryCountersFull(q) && !talkState.known.count("G3A_Goal_"+lq)) {
+      talkState.known.insert("G3A_Goal_"+lq);
+      done += " (all cast: goal)";
+      if(!D.hasFinisher(q)) checkDeliveryStatus(q,"OnSpellCast " + spell + " on " + target);
+      }
+    }
+  if(world->onLog)
+    world->onLog("quest: gCQuestManager_PS::OnSpellCast (0x1015efc0) " + spell + " on " + target + ":" +
+                 (done.empty() ? std::string(" no quest of type 13 with them") : done));
   }
 
 bool Viewer::brushOff(size_t npc, const std::string& title) {

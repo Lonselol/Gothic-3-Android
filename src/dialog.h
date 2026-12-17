@@ -125,7 +125,10 @@ class Dialogs {
     // the whole story at once (the log after loading): conditions and commands of all infos, which of them we do
     // not carry out (ours: the commands that Viewer does), the game events nobody sets, and which infos can never be
     // reached from the start of the game and what blocks the most of them
-    std::vector<std::string>     census(const std::function<bool(const std::string&)>& commandDone) const;
+    // eventSource: where a game event no info sets comes from (a script of Script_Game.dll, the UseFunc of a thing of
+    // the world), empty when nothing known sets it - those count as set from the start in the reachable infos (Fix 1138)
+    std::vector<std::string>     census(const std::function<bool(const std::string&)>& commandDone,
+                                        const std::function<std::string(const std::string&)>& eventSource = {}) const;
     std::string                  closedReport(const std::string& owner, const State& st, const ItemCount& items, size_t max = 40) const;
     // every info of the owner: name, condition, type, parent, told, open, label, commands (the log of a talk with nothing)
     std::string                  dump(const std::string& owner, const State& st, const ItemCount& items) const;

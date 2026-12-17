@@ -102,7 +102,8 @@ Każde zdarzenie trafia do zadań w stanie Open, Running albo Lost (wyjątki opi
   - typy 2, 3, 4: licznik postaci +1, potem `CheckDeliveryEntitiesStatus`;
   - zginęła `DestinationEntity`: typy 0 i 13 → Failed; typy 2, 3, 4 → Cancelled tylko przy alternatywnym balansie;
   - typ 1 Report: zginęła postać z listy z niepełnym licznikiem → Failed (Open → Obsolete);
-  - typ 13: postać z listy (bez `gCNPC_PS` albo z typem 0 lub 5) zabita przed czarem → Failed (Open → Obsolete);
+  - typ 13: postać z listy (bez `gCNPC_PS` albo z `Species` 0 lub 5, `gCNPC_PS` +0x34; inny gatunek kończy
+    funkcję) zabita przed czarem → Failed (Open → Obsolete);
   - typy 5 i 12: zginęła postać z listy → Failed (Open → Obsolete);
   - typ 6: zginęła przyprowadzana postać przed doprowadzeniem albo `DestinationEntity` → Failed (Open → Obsolete);
   - typ 7: zginął przewodnik przed dotarciem → Failed (Open → Obsolete).
@@ -121,10 +122,31 @@ Każde zdarzenie trafia do zadań w stanie Open, Running albo Lost (wyjątki opi
 - `OnSpellCast` (0x1015acc0): czar = `SpellName`, typ 13, cel na liście → licznik +1, `CheckDeliveryEntitiesStatus`.
 - `OnEnclaveStateChanged` (0x10159710): typ 10 FreeEnclave, miasto z listy → licznik +1, `CheckDeliveryEntitiesStatus`.
 - `IsOvertime` (0x101570b0): limit `RunningTime*` (warunek rozmowy 4 Overtime).
-- **[brak]** `CheckDeliveryEntitiesStatus` (0x10156bb0): dla stanów Open, Running, Lost (typ 13 tylko Running) skacze
-  przez tablicę po typie (`DAT_10156c50`, indeksy bajtowe `DAT_10156c58`), a gałęzi Ghidra nie pokazała. Najpewniej
-  porównują liczniki z `DeliveryAmounts` i kończą zadanie bez rozmowy, ale to trzeba odczytać z samego `Game.dll`
-  (deasemblacja 0x10156bd0–0x10156c70).
+- **[brak, częściowo]** `CheckDeliveryEntitiesStatus` (0x10156bb0): dla stanów Open, Running, Lost (typ 13 tylko
+  Running), typy 0–13, skok przez tablicę `DAT_10156c50` z indeksami bajtowymi `DAT_10156c58`. Tablica adresów kończy
+  się tam, gdzie zaczynają się indeksy, więc ma **dwa wpisy** – dwie gałęzie w ok. 0x64 bajtach kodu (0x10156bec–
+  0x10156c4f): jedna porównuje liczniki z `DeliveryAmounts` i zmienia stan, druga wraca. Przydział typów do gałęzi
+  wymaga surowych bajtów `Game.dll` (Fix 1136 – nadal nieodczytany).
+- `gCInfo_PS::AreConditionsFulfilled`, warunek 8 Delivery: zadanie Running, potem tylko typy 0 (przedmioty u
+  `DestinationEntity`), 3 (flaga pokonania `DestinationEntity`, +0xa4 `gCNPC_PS`), 6 (każda postać z listy w drużynie
+  gracza i blisko celu) i 7 (każda postać z listy blisko `DestinationEntity`) mają dodatkowy warunek. Pozostałe typy
+  (1, 2, 4, 5, 8, 10–13) – samo Running. Port dla nich czeka na `G3A_Goal_<zadanie>` (własne zabezpieczenie, póki
+  `CheckDeliveryEntitiesStatus` nieodczytany).
+
+### W porcie (Fix 1132–1138)
+
+- `OnNPCKilled` (Fix 1136): `Viewer::questsOnNpcKilled` z `Kill` (0x1001bc30) – liczniki typów 2–4 i porażki jak
+  wyżej (alternatywny balans wyłączony, więc typy 2–4 przy śmierci `DestinationEntity` nic). Log
+  `quest: gCQuestManager_PS::OnNPCKilled (0x1015ed00) <postać>: …` i `quest-core: … -> Failed/Obsolete`.
+- `OnSpellCast` (Fix 1137): `World::heroCastFire` po funkcji czaru (jak `_AI_StartCastPhase` 0x10039760) z nazwą celu
+  i szablonu czaru; typ 13 – licznik celu, pełne liczniki → `G3A_Goal_` (rozmowa Delivery), bez rozmowy kończącej
+  `checkDeliveryStatus` [zgad]. Log `quest: gCQuestManager_PS::OnSpellCast …`.
+- Zdarzenia gry spoza rozmów (Fix 1133, 1135, 1138): `UseFunc` skrzyni (`PS_Interact_Chest` 0x10070210, też
+  `PS_Normal_Loop` 0x100815f0), kamienia szlifierskiego (`PS_Interact_GrindStone` 0x10071530 – wcześniej pomijany),
+  `PERM_NEWS` (`ZS_Talk` 0x10024ff0, krok 3, gracz jako self, przed `PSInfoManager::Start`). Spis zdarzeń w raporcie
+  skryptów: `story: game events set outside the infos` (skrypty DLL i `UseFunc` wczytanych komórek).
+- `OpenDoor` (Fix 1132): `PSDoor::Open` drzwi o nazwie encji `Entity1` (`World::openDoorNamed`); drzwi spoza pamięci –
+  `dooropen.<nazwa>` w zapisie, otwarte przy wczytaniu komórki.
 
 ## 2. Wspólne mechaniki
 

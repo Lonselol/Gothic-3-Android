@@ -1006,6 +1006,17 @@ class World {
     // the doors the player changed (kept in the saved game): flags 1 open, 2 closed, 4 unlocked (_AI_Unlock: Status 1)
     std::function<int(uint64_t)>       doorSaved;
     std::function<void(uint64_t,int)>  doorChanged;
+    // Fix 1132: the info command OpenDoor (IS_Running_ProcessInfo 17: PSDoor::Open of the entity Entity1) - the doors of
+    // that entity name in the cells in memory opened (gCMover_PS::Open plays OpenAni; another door turning: its last
+    // pose at once). Returns how many doors of the name were found; what: the log
+    int   openDoorNamed(const std::string& name, std::string& what);
+    // a door named by an OpenDoor of a talk while its cell was not in memory: opened when the cell comes (Viewer keeps
+    // the names in the saved game and forgets one once it is used)
+    std::function<bool(const std::string&)> doorNamedOpen;
+    // Fix 1133: the UseFunc (ScriptUseFunc) of every entity of the cells read so far, as PS_Interact_* sets it as a
+    // game event of the player (PSPlayerMemory::SetGameEvent, the part before '#' for the bookstands): lower case
+    // event -> "<entity or mesh> (UseType n)". The census of the story counts these events as set by the world
+    const std::map<std::string,std::string>& useFuncEvents() const { return useFuncSeen; }
     // the pose of the user from gCNavOffset_PS (OffsetPose[0]) in the space of the entity m (chests, doors, seats)
     static void navPose(const float m[16], const float pos[3], const float rot[4], Float3& at, float& yaw, std::string& why);
     // IsBasket (Script_Game.dll 0x100782e0): the chest the hero opens (gEAction 99 OpenChest) is a basket - its name
@@ -1799,6 +1810,9 @@ class World {
     std::function<int()>                                  heroManaNow;
     std::function<void(int)>                              heroManaAdd;
     std::function<bool(const std::string&, int)>          spellScript;
+    // Fix 1137: a spell of the hero cast with a person as its target (_AI_StartCastPhase 0x10039760, the Cast phase:
+    // PSQuestManager::OnSpellCast(caster, target, the spell)) - the target, the name of the spell's template
+    std::function<void(size_t, const std::string&)>       onSpellCast;
     std::function<bool(const std::string&, int, int)>     npcSpellScript;   // func, the caster (a person), the target (-1 the hero, -2 none)
     std::function<void(const std::string&)>               spellItemUsedUp;
     std::function<bool(const std::string&)>               heroHasPerk;     // It_Perk_* / Perk_* learned
@@ -2134,6 +2148,7 @@ class World {
     int                       useLogged = 0;
     int                       bookstandLogged = 0;
     int                       doorLogged = 0;
+    std::map<std::string,std::string> useFuncSeen;     // Fix 1133: World::useFuncEvents
     int                       shrineLogged = 0;
     static int64_t            cellKey(int x, int z) { return (int64_t(x)<<32) ^ int64_t(uint32_t(z)); }
     static int                cellCentre(float v);

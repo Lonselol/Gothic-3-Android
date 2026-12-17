@@ -267,7 +267,13 @@ void World::addDoor(Cell& c, const g3::PlacedObject& o, size_t inst) {
   d.still = inst<c.instances.size() ? c.instances[inst].mesh : nullptr;
   // its state: as the player left it (the saved game), else as the world has it (gCDoor_PS Status 0 / MoverState 0
   // OPEN; gCMover_PS::OnPostRead puts an open one at the end of its motion)
-  const int saved = doorSaved ? doorSaved(d.id) : -1;
+  int saved = doorSaved ? doorSaved(d.id) : -1;
+  if(!(saved>0 && (saved&3)) && !o.name.empty() && doorNamedOpen && doorNamedOpen(o.name)) {
+    // Fix 1132: opened by an OpenDoor of a talk while its cell was not in memory (PSDoor::Open: kept as opened)
+    saved = (saved>0 ? saved : 0) | 1;
+    if(doorChanged) doorChanged(d.id,saved);
+    if(onLog) onLog("door " + o.name + " (" + o.mesh + "): opened by an OpenDoor of a talk before its cell came (PSDoor::Open)");
+    }
   d.open = saved>0 && (saved&1) ? true : saved>0 && (saved&2) ? false : (o.doorStatus==0 || o.moverState==0);
   c.doors.push_back(std::move(d));
   addUse(c,o);
@@ -294,7 +300,11 @@ void World::doorsRefresh() {
   int changed = 0;
   for(auto& [k,c]:cells)
     for(auto& d:c.doors) {
-      const int saved = doorSaved ? doorSaved(d.id) : -1;
+      int saved = doorSaved ? doorSaved(d.id) : -1;
+      if(!(saved>0 && (saved&3)) && !d.o.name.empty() && doorNamedOpen && doorNamedOpen(d.o.name)) {
+        saved = (saved>0 ? saved : 0) | 1;          // Fix 1132: an OpenDoor of a talk kept in the saved game
+        if(doorChanged) doorChanged(d.id,saved);
+        }
       const bool want = saved>0 && (saved&1) ? true : saved>0 && (saved&2) ? false : (d.o.doorStatus==0 || d.o.moverState==0);
       if(want==d.open || d.inst>=c.instances.size()) continue;
       std::string why;
@@ -304,6 +314,39 @@ void World::doorsRefresh() {
       ++changed;
       }
   if(onLog && changed>0) onLog("doors: " + std::to_string(changed) + " set as the saved game has them");
+  }
+
+int World::openDoorNamed(const std::string& name, std::string& what) {
+  // Fix 1132: OpenDoor (IS_Running_ProcessInfo 17) - PSDoor::Open(false) of the entity Entity1: gCMover_PS::Open plays
+  // its OpenAni (an empty one: nothing); an open door stays as it is
+  const std::string ln = g3::lowerName(name);
+  int found = 0;
+  for(auto& [k,c]:cells)
+    for(size_t di=0; di<c.doors.size(); ++di) {
+      auto& d = c.doors[di];
+      if(d.o.name.empty() || g3::lowerName(d.o.name)!=ln) continue;
+      ++found;
+      const std::string at = " " + d.o.mesh + " at " + std::to_string(int(d.o.m[12])) + "," + std::to_string(int(d.o.m[14]));
+      if(d.open) { what += at + ": open already"; continue; }
+      if(d.o.openAni.empty()) { what += at + ": its OpenAni is empty, gCMover_PS::Open does nothing"; continue; }
+      size_t use = SIZE_MAX;
+      for(size_t u=0; u<c.uses.size(); ++u) if(c.uses[u].door==di) { use = u; break; }
+      if(use!=SIZE_MAX && !doorAnim.ch) {
+        Focus f;
+        f.valid = true; f.cell = k; f.item = use; f.door = true; f.doorIdx = di;
+        doorToggle(f);
+        what += at + ": PSDoor::Open, OpenAni played";
+        continue;
+        }
+      // another door turning (one motion at a time in the port): the last pose of OpenAni at once
+      std::string why;
+      doorBake(c,d,d.o.openAni,why);
+      d.open = true;
+      const int saved = doorSaved ? doorSaved(d.id) : -1;
+      if(doorChanged) doorChanged(d.id,1 | (saved>0 && (saved&4) ? 4 : 0));
+      what += at + ": PSDoor::Open, open at once (" + why + ")";
+      }
+  return found;
   }
 
 World::Cell::Door* World::doorOf(const Focus& f, Cell** cell) {

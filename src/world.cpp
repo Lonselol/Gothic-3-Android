@@ -3013,6 +3013,8 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
         f.chest = true;
         f.cell  = k;
         f.item  = i;
+        // Fix 1133: its UseFunc (PS_Interact_Chest 0x10070210 sets it as a game event when the player opens it)
+        if(c.chests[i].loc<c.locations.size()) f.useFunc = c.locations[c.chests[i].loc].useFunc;
         // its name in the language of the game (a guess of the key: FO_Chest), else Polish
         f.title = strings.get("FO_Chest");
         if(f.title.empty()) f.title = "Skrzynia";
@@ -11765,6 +11767,17 @@ int World::cellCentre(float v) {
 // the effect of an entity (gCEffect_PS, Fix 502; of the static sectors too since Fix 505) and the trees of the
 // ambient sounds (Fix 504)
 void World::addEntityExtras(Cell& c, const g3::PlacedObject& o) {
+  // Fix 1133: the UseFunc of the entity: PS_Interact_* (Script_Game.dll, e.g. PS_Interact_Chest 0x10070210,
+  // PS_Interact_Anvil 0x10070e90, PS_Interact_GrindStone 0x10071530) sets it as a game event of the player when he uses
+  // it; PS_Interact_Bookstand (0x10073030) the part before '#'. Kept for the census of the story (the infos waiting
+  // for such an event are reachable)
+  const bool bookstand = o.useType==64 || o.useType==99;      // (without '#': the name of a script, no event)
+  if(o.useFunc && !o.useFunc->empty() && !g3::lowerName(*o.useFunc).starts_with("ob_") &&
+     (!bookstand || o.useFunc->find('#')!=std::string::npos)) {
+    const std::string ev = g3::lowerName(o.useFunc->substr(0,o.useFunc->find('#')));
+    if(!ev.empty() && !useFuncSeen.count(ev))
+      useFuncSeen[ev] = (o.name.empty() ? o.mesh : o.name) + " (UseType " + std::to_string(o.useType) + ")";
+    }
   if(o.waterZone) {
     const std::string meshName = g3::lowerName(o.mesh);
     const bool ocean = meshName.find("_oceanmesh_")!=std::string::npos;

@@ -1027,8 +1027,14 @@ void Viewer::writeScriptReport(const char* why) {
     }
 
   out << "\n== 4. Przeglad przy starcie: funkcje silnika potrzebne wszystkim skryptom DLL (proba na sucho), polecenia i warunki rozmow, ktorych port nie wykonuje ==\n";
+  // (Fix 1138: the lines of the story computed again now - the UseFunc events of the cells read since the start count)
+  const auto story = storyCensus();
   for(auto& k:dbg::kept())
-    out << k << "\n";
+    if(k.rfind("story:",0)!=0 || story.empty()) out << k << "\n";
+  for(auto& k:story)
+    for(const char* p:{"story: commands we do not","story: conditions that never","story: conditions the game never",
+                       "story: game events no info sets","story: game events set outside","story: reachable infos"})
+      if(k.rfind(p,0)==0) { out << k << "\n"; break; }
 
   out << "\n== 5. Wszystkie wolane funkcje: " << all.size() << " ==\n";
   for(auto& a:all)

@@ -250,8 +250,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   - **[zgad]** Upadek w bramce okien: `!onGround` bohatera (także w skoku).
 - **Rozmowy (Fix 841–846):** warunki 1, 23, 30, 34–39, 40–53 i polecenia strażnika/szefa (`_AI_SayGuardNews`,
   `_AI_SayCrimeInvestigation`, `_AI_SayBossNews`, `_AI_Excuse`, `_AI_Bribe`, `GetGuardAttackReason`) według DLL.
-  - **[brak]** `Set{Sleeping,Working,Relaxing}Point` (29–31), `OpenDoor` (17), `DoLoot` (44): tylko w logu – port nie
-    zna nazw encji drzwi ani punktów rutyny postaci, a okna łupu w rozmowie nie ma. `Wear` postaci (nie bohatera)
+  - **[brak]** `Set{Sleeping,Working,Relaxing}Point` (29–31), `DoLoot` (44): tylko w logu – port nie zna punktów
+    rutyny postaci, a okna łupu w rozmowie nie ma. (`OpenDoor` od Fix 1132.) `Wear` postaci (nie bohatera)
     też tylko w logu.
   - **[częściowo]** `PSInfoManager::ChildMode` (po udanej wymówce/łapówce false): DLL importuje tylko zapis (notowany); port nie ma trybu rozmów podrzędnych,
     po rozmowie i tak wraca do wszystkich wyborów.
@@ -466,7 +466,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   obrazu bazowego (próg: różnica udziału przezroczystych tekseli > max(2 pkt, ½ udziału bazowego)). Prawdziwa reguła
   gry (jak wariant dostaje oczy i brodę) nieodczytana; sprawdzić w logu liniami `face variant` i `head part:`.
 - **[brak]** Pełne `Defeat` (0x10027510) po ogłuszeniu: zresetowanie celu, odzyskiwanie broni, okrzyk `BattleWon`.
-- **[brak]** `OnNPCKilled`, korekta lidera drużyny, wyjątek Talchefa przy `Kill`. (`DefeatedByPlayer` i `GiveXP` przy ogłuszeniu: Fix 1129.)
+- **[brak]** Korekta lidera drużyny, wyjątek Talchefa przy `Kill`. (`DefeatedByPlayer` i `GiveXP` przy ogłuszeniu: Fix 1129.)
 - **[zgad]** Fix 1130: `MemorizePlayerCrime(…, 2)` w `Defeat` sprawdza powód ataku pokonanego zamiast powodu bohatera (port go nie prowadzi).
 - **[brak]** Fix 1129: `Defeat` – `CombatState` 0 pokonanego, `CleanUpPlunderInv` (0x1001c380) po ogłuszeniu, `EnableStatusEffects(4,false)` przy powodach 0/15/17/18.
 - **[zgad]** Arena (Fix 683): 20 s leżenia i +15 życia na sekundę według `AttackReason` 18 z `SendToArena` (gra patrzy
@@ -613,7 +613,7 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 - **[zgad]** `InfoWait`: `ID1` w milisekundach (licznik jednostki skryptu rośnie o czas klatki × stałą Game.dll
   0x10308038, nieodczytaną). Log `info …: InfoWait N` – porównać długość pauzy z PC.
-- **[brak]** Polecenia rozmów jeszcze bez wersji portu (odczytane, `docs/walka.md`): `Wear`, `OpenDoor` (`PSDoor::Open`),
+- **[brak]** Polecenia rozmów jeszcze bez wersji portu (odczytane, `docs/walka.md`): `Wear`,
   `FullStop`, `Humanize`, `Excuse` / `Bribe` / `SayGuardNews` / `SayBossNews` (polecenia SI `_AI_*`),
   `DecreaseRevolCount` (`PoliticalCrimeCount`), `Spawn`, `MoveTo`, `Set*Point`. `ShowPicture` tylko z obrazów `g3.igl`
   (inne nazwy – log `not in g3.igl`). `Use` postaci i `SaySound` bez ruchu. `SetSlavery/Mob/PartyEnabled` i `SetClass`
@@ -637,11 +637,27 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
 
 ## Zadania (Fix 619, `docs/zadania.md`)
 
-- **[brak]** `gCQuest_PS::CheckDeliveryEntitiesStatus` (Game 0x10156bb0): gałęzie tablicy skoków po typie nieodczytane
-  (potrzebny sam `Game.dll`). Do tego czasu cele bez rozmowy sprawdza port po swojemu (`questGoals`, `G3A_Goal_`), a
-  liczniki zdarzeń świata (`OnNPCKilled`, `OnNPCDefeated`, `OnReceiveItem`, `OnEnter`, `OnSpellCast`,
-  `OnEnclaveStateChanged`) nie są prowadzone.
-- **[brak]** Porażki z `OnNPCKilled` (śmierć `DestinationEntity` / postaci z listy → Failed / Obsolete), `SpellCast`.
+- **[brak, dane]** `gCQuest_PS::CheckDeliveryEntitiesStatus` (Game 0x10156bb0): z dekompilacji wynika tylko, że tablica
+  skoków ma **dwa** adresy (0x10156c50, 0x10156c54; tuż za nimi bajty indeksów 0x10156c58 dla typów 0–13), czyli są
+  tylko dwie gałęzie (zapewne „sprawdź liczniki i zakończ” oraz „nic”). Który typ idzie do której – potrzebne surowe
+  bajty `Game.dll` (0x10156bb0–0x10156c70), których nie ma w scratchpadzie. **[zgad]** Port: liczniki pełne →
+  `G3A_Goal_<zadanie>` (otwiera rozmowę Delivery), a zadanie bez takiej rozmowy kończy `checkDeliveryStatus`.
+- **[brak]** Liczniki `OnNPCDefeated` (typ 3 poza areną) i `OnReceiveItem`. (`OnNPCKilled`: Fix 1136, `OnSpellCast`: Fix 1137,
+  `OnEnter`: Fix 851, `OnEnclaveStateChanged`: Fix 700.)
+- **[zgad]** Fix 1137: `OnSpellCast` porównuje `SpellName` z nazwą szablonu czaru bez wielkości liter (bCString::Compare
+  nieodczytany); tylko czary bohatera z celem-postacią. Log `quest: gCQuestManager_PS::OnSpellCast`.
+- **[zgad]** Fix 1135: `PERM_NEWS` ustawiany przy każdej rozmowie (w grze w `ZS_Talk` gracza – czy ten stan biegnie też,
+  gdy rozmowę zaczyna postać, nieodczytane).
+- **[gra] martwe zdarzenia gry** (Fix 1138): zdarzenia z `ConditionPlayerKnows`, których nie ustawia żadna rozmowa ani
+  skrypt `Script_Game.dll` / `Game.dll` (brak ich nazw w dekompilacji): `BUG`, `BUGGY`, `Hoshi_Raus`, `Hohi_Raus`,
+  `Raus_Info`, `PARANOIA`, `ForSave`, `ROLESWITCH`, `sh_DeadInfoFile`, `Nogame_Outro`, `NoGameInfo`, `NoGameInfo_Outro`,
+  `dasistueberfluessig`, `Xardas_DiesesEndeIstUeberfluessig`, `Russel_MAULKORB_UBERFLUESSIGEINFO`,
+  `OvertimeImArsch_BugFix`, `Olivier_Test` – nazwy testowe i „überflüssig”, w grze martwe. Bez źródła w DLL także:
+  `Xardas_Supply`, `Tippler_Tapdancer`, `Tippler_Price`, `Leif_NoFriend`, `LardoQuest`, `Denpok_GetMeatFromGambal`,
+  `Alter_Mist_Mattes` – **[dane]** mogą być `UseFunc` rzeczy świata (spis komórek: linia raportu
+  `story: game events set outside the infos`), inaczej też martwe. `PultBenutzt`, `ChestOpen`, `AnvilUsed`,
+  `GrindstoneUsed` to najpewniej `UseFunc` pulpitu, skrzyni, kowadła, kamienia szlifierskiego – raport policzy je po
+  wczytaniu ich komórek.
 - **[zgadywane, Fix 624]** Arena: obszar areny = strefa nawigacji o nazwie `DestinationEntity` albo strefa, w której
   stoi encja o tej nazwie; bez strefy 1000 cm wokół (zgadnięte). Porażka bohatera (`OnNPCDefeated` → Lost) i śmierć
   przeciwnika (`OnNPCKilled` → Failed) od Fix 689. Stan areny po wczytaniu zapisu – jeszcze nie. `gCArena_PS::Status`

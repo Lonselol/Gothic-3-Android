@@ -609,7 +609,8 @@ std::vector<const g3::Info*> Dialogs::all(const std::string& owner) const {
   return r;
   }
 
-std::vector<std::string> Dialogs::census(const std::function<bool(const std::string&)>& commandDone) const {
+std::vector<std::string> Dialogs::census(const std::function<bool(const std::string&)>& commandDone,
+                                         const std::function<std::string(const std::string&)>& eventSource) const {
   std::vector<std::string> out;
   std::map<int,int> conds;
   std::map<std::string,int> cmds;
@@ -617,16 +618,23 @@ std::vector<std::string> Dialogs::census(const std::function<bool(const std::str
     ++conds[int(in.cond)];
     for(auto& l:in.lines) ++cmds[lower(l.command)];
     }
-  // the conditions open() knows (the others never open)
-  static const std::set<int> condKnown = {0,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,19,20,21,22,24,25,26,27,28,29,31,32,33,52};
+  // the conditions open() knows (Fix 1138: with 18 PickPocket, 34-39 of the talked-to person, 50 NothingToSay, 51 End,
+  // 53 StepBack - in open() since Fix 841, the list here had not followed); condNever: those the game itself never
+  // opens (AreConditionsFulfilled 0x101c3370: 1 Fight, 30 LongTimeNoSee, 40-49 the return false before its switch,
+  // 23 MasterThief: HasMasterThiefInfo returns 0)
+  static const std::set<int> condKnown = {0,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,24,25,26,27,28,29,31,32,33,
+                                          34,35,36,37,38,39,50,51,52,53};
+  static const std::set<int> condNever = {1,23,30,40,41,42,43,44,45,46,47,48,49};
   {
-    std::string a = "story: infos " + std::to_string(infos.size()) + " by condition:", b;
+    std::string a = "story: infos " + std::to_string(infos.size()) + " by condition:", b, nv;
     for(auto& [c,n]:conds) {
       a += " c" + std::to_string(c) + " " + std::to_string(n);
-      if(!condKnown.count(c)) b += " c" + std::to_string(c) + " " + std::to_string(n);
+      if(condNever.count(c))      nv += " c" + std::to_string(c) + " " + std::to_string(n);
+      else if(!condKnown.count(c)) b += " c" + std::to_string(c) + " " + std::to_string(n);
       }
     out.push_back(a);
     out.push_back("story: conditions that never open with us:" + (b.empty() ? std::string(" none") : b));
+    out.push_back("story: conditions the game never opens either (AreConditionsFulfilled 0x101c3370):" + (nv.empty() ? std::string(" none") : nv));
   }
   {
     std::vector<std::pair<int,std::string>> v;
@@ -658,19 +666,31 @@ std::vector<std::string> Dialogs::census(const std::function<bool(const std::str
   for(auto& in:infos)
     for(auto& k:in.knows)
       if(!made.count(lower(k)) && lower(k).rfind("g3a_",0)!=0) ++foreign[k];
+  // Fix 1138: those set outside the infos (eventSource: a script of Script_Game.dll, the UseFunc of a thing of the
+  // world) apart from those nothing known sets
+  std::set<std::string> elsewhere;
   {
     std::vector<std::pair<int,std::string>> v;
-    for(auto& [k,n]:foreign) v.push_back({n,k});
+    std::string s;
+    size_t ns = 0;
+    for(auto& [k,n]:foreign) {
+      const std::string src = eventSource ? eventSource(k) : std::string();
+      if(src.empty()) { v.push_back({n,k}); continue; }
+      elsewhere.insert(lower(k));
+      if(ns++<40) s += " " + k + " " + std::to_string(n) + " [" + src + "]";
+      }
     std::sort(v.rbegin(),v.rend());
     std::string a = "story: game events no info sets (" + std::to_string(v.size()) + ", infos needing them):";
     for(size_t i=0; i<v.size() && i<60; ++i) a += " " + v[i].second + " " + std::to_string(v[i].first);
     out.push_back(a);
+    out.push_back("story: game events set outside the infos (" + std::to_string(ns) + "):" + (s.empty() ? std::string(" none") : s));
   }
   // reachable from the start: told infos give their names and events, start and finish quests; repeated until
   // nothing new. Quest goals of the types the game watches (Viewer::storyUpdate) count as reachable; the events
   // of the world (above) as not
-  static const std::set<int> typeKnown = {0,1,2,3,4,5,6,7,8,10,11};
-  std::set<std::string> ev;
+  // (13 SpellCast: Fix 1137, gCQuest_PS::OnSpellCast)
+  static const std::set<int> typeKnown = {0,1,2,3,4,5,6,7,8,10,11,13};
+  std::set<std::string> ev = elsewhere;
   std::set<std::string> qs, qok;
   std::vector<char> got(infos.size(),0);
   std::vector<std::string> why(infos.size());
@@ -700,7 +720,9 @@ std::vector<std::string> Dialogs::census(const std::function<bool(const std::str
           default: break;
           }
         }
-      if(w.empty() && !condKnown.count(int(in.cond)) && in.cond!=16 && in.cond!=17)
+      if(w.empty() && condNever.count(int(in.cond)))
+        w = "condition c" + std::to_string(in.cond) + " never open in the game";
+      else if(w.empty() && !condKnown.count(int(in.cond)))
         w = "condition c" + std::to_string(in.cond) + " not known";
       if(!w.empty()) { why[i] = w; continue; }
       got[i] = 1; changed = true;

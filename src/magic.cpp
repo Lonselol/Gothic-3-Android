@@ -324,6 +324,8 @@ void World::heroCastFire() {
     res = func + (ran ? " run" : " not run");
     }
   if(onLog) onLog("magic: Cast " + s->t.name + ": " + res);
+  // Fix 1137: after the spell's function, a target there (not None): PSQuestManager::OnSpellCast with its name
+  if(tgtNpc && onSpellCast) onSpellCast(size_t(heroCast.target),s->t.name);
   }
 
 void World::spellProjectileStep(Projectile& p, float dt) {

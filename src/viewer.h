@@ -456,6 +456,20 @@ class Viewer final : public Tempest::Window {
     // CheckDeliveryEntitiesStatus (Game 0x10156bb0): a quest Open, Running or Lost (13 only Running) of type <= 13 but
     // 9: every DeliveryCounter at least its DeliveryAmount -> Success (12: Won)
     bool                     checkDeliveryStatus(const std::string& quest, const std::string& why);
+    // Fix 1136: gCQuestManager_PS::OnNPCKilled (Game.dll 0x1015ed00) -> gCQuest_PS::OnNPCKilled (0x10159110) for every
+    // quest Open, Running or Lost: the counters of Kill / Defeat / DriveAway and the failures (Failed, from Open
+    // Obsolete) when the DestinationEntity or one of the DeliveryEntities dies
+    void                     questsOnNpcKilled(size_t victim);
+    // Fix 1137: gCQuest_PS::OnSpellCast (0x1015acc0), from _AI_StartCastPhase / _AI_Cast_Execute of Script_Game.dll:
+    // the spell is the SpellName of a quest of type 13 SpellCast and its target one of the DeliveryEntities - its
+    // counter + 1, CheckDeliveryEntitiesStatus
+    void                     questsOnSpellCast(const std::string& target, const std::string& spell);
+    // all counters of a quest at least their DeliveryAmounts (the goal of the port: G3A_Goal_<quest>)
+    bool                     deliveryCountersFull(const std::string& quest) const;
+    // the census of the story (Dialogs::census) with what the port knows of the commands and of the game events set
+    // outside the infos (the scripts of Script_Game.dll the port carries out, the UseFunc of the things of the world)
+    std::vector<std::string> storyCensus() const;
+    std::string              storyEventSource(const std::string& event) const;
     bool                     startEnclavePending = false;
     bool                     onInitPending = true;            // OnInit ... once the scripts are there (a game begun or loaded)
     uint64_t                 areaCheckAt = 0;

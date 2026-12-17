@@ -71,7 +71,7 @@ void log(const std::string& text, Level level) {
   l.level = level;
   l.text  = text;
   for(const char* p:{"scriptdll: coverage","story: commands we do not","story: conditions that never","story: reachable infos",
-                     "story: game events no info sets"})
+                     "story: game events no info sets","story: game events set outside","story: conditions the game never"})
     if(text.rfind(p,0)==0 && keptLines.size()<60) { keptLines.push_back(text); break; }
   lines.push_back(std::move(l));
   while(lines.size()>kLogLines)

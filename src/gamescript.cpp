@@ -259,6 +259,50 @@ GameScript::Result GameScript::call(const std::string& name, std::vector<std::st
 // "hero" the hero, "npc" / "self" (or nothing) the one talked to, else the person in focus; any other word an entity
 // (Hamlar) or its name in the game.
 
+// the commands of the infos the port carries out (Viewer::scriptCommand, talkNext, talkAiCommand)
+static const std::set<std::string> kInfoCommandsDone = {"say","saykeepitup","saysvm","showsubtitle","description","end","give","giveall",
+  "givexp","setgameevent","cleargameevent","setsectorstatus","runquest","succeedquest","closequest","failquest",
+  "cancelquest","joinplayer","settradeenabled","setroutine","setteachenabled","modreputenc","modreput","addquestlog",
+  "playsound","heal","setchapter","modreputpol","setguardstatus","resetcrime","sayguardnews","saybossnews","pickpocket",
+  // Fix 841-847
+  "excuse","bribe","wear","humanize","decreaserevolcount","fullstop","dotrade",
+  // Fix 614 (IS_Running_ProcessInfo of Script_Game.dll)
+  "infowait","showpicture","setslaveryenabled","setmobenabled","setpartyenabled","setpal","sleep","use","starteffect",
+  "setrevolutionenabled","setraidenabled","setclass","boostattribs","saysound","erase","startrevolution","sayconfirm",
+  "sayholdingposition","endgame",
+  // nothing in the game either (the default of its switch)
+  "playmusic","setenclave","back",
+  // Fix 1132: OpenDoor (17); Fix 1134: a line without a Command (the default of the table)
+  "opendoor",""};
+
+// Fix 1138: where a game event that no info sets comes from, as far as the port knows: the scripts of Script_Game.dll
+// that set it (read from the decompilation, carried out by the port) and the UseFunc of the things of the world in
+// the cells read so far (PS_Interact_*: SetGameEvent(UseFunc) when the player uses them)
+std::string Viewer::storyEventSource(const std::string& event) const {
+  static const std::map<std::string,const char*> scripts = {
+    {"perm_news",                   "ZS_Talk 0x10024ff0"},
+    {"dia_bribe",                   "_AI_SayGuardNews 0x1003a3c0"},
+    {"dia_excuse",                  "_AI_SayGuardNews 0x1003a3c0"},
+    {"dia_provoke",                 "_AI_SayGuardNews 0x1003a3c0"},
+    {"ugolf_stollengrollensuccess", "_AI_UseInventoryItem 0x1004cdd0"},
+    {"faring_boulder_success",      "OB_Faring_Boulder 0x10077b40"},
+    {"emaciated_ready",             "OnEnterArea 0x100ab310"},
+    };
+  const std::string e = g3::lowerName(event);
+  if(auto it = scripts.find(e); it!=scripts.end()) return it->second;
+  if(world!=nullptr) {
+    const auto& u = world->useFuncEvents();
+    if(auto it = u.find(e); it!=u.end()) return "UseFunc of " + it->second;
+    }
+  return {};
+  }
+
+std::vector<std::string> Viewer::storyCensus() const {
+  if(world==nullptr) return {};
+  return world->dialogs().census([this](const std::string& c) { return kInfoCommandsDone.count(c)>0 || script.implemented(c); },
+                                 [this](const std::string& e) { return storyEventSource(e); });
+  }
+
 void Viewer::bindScript() {
   using R = GameScript::Result;
   using C = GameScript::Call;
@@ -546,18 +590,7 @@ void Viewer::bindScript() {
 
   // the whole story: what of it we do not carry out yet, and what blocks it (once after loading)
   if(world!=nullptr && world->onLog) {
-    static const std::set<std::string> ours = {"say","saykeepitup","saysvm","showsubtitle","description","end","give","giveall",
-      "givexp","setgameevent","cleargameevent","setsectorstatus","runquest","succeedquest","closequest","failquest",
-      "cancelquest","joinplayer","settradeenabled","setroutine","setteachenabled","modreputenc","modreput","addquestlog",
-      "playsound","heal","setchapter","modreputpol","setguardstatus","resetcrime","sayguardnews","saybossnews","pickpocket",
-      // Fix 841-847
-      "excuse","bribe","wear","humanize","decreaserevolcount","fullstop","dotrade",
-      // Fix 614 (IS_Running_ProcessInfo of Script_Game.dll)
-      "infowait","showpicture","setslaveryenabled","setmobenabled","setpartyenabled","setpal","sleep","use","starteffect",
-      "setrevolutionenabled","setraidenabled","setclass","boostattribs","saysound","erase","startrevolution","sayconfirm",
-      "sayholdingposition","endgame",
-      // nothing in the game either (the default of its switch)
-      "playmusic","setenclave","back"};
+
     // the owners of the infos with Sleep (the beds: AssessTalk with the bed, Fix 615) and their hours
     {
       std::map<std::string,std::string> sleepers;
@@ -568,7 +601,7 @@ void Viewer::bindScript() {
       for(auto& [o,h]:sleepers) a += " " + o + " [" + h.substr(1) + "]";
       world->onLog("story: infos with Sleep by owner:" + (a.empty() ? std::string(" none") : a));
     }
-    for(auto& l:world->dialogs().census([this](const std::string& c) { return ours.count(c)>0 || script.implemented(c); }))
+    for(auto& l:storyCensus())
       world->onLog(l);
     }
   if(world!=nullptr && world->onLog)
