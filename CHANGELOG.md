@@ -13,6 +13,10 @@
 
 ## Historia
 
+- Fix 1112: Bohater posadzony ciosem (`ZS_SitKnockDown`) wstaje sam po 3 s; klawisz ciosu / parady nadal podnosi go od
+  razu (z ciosem / paradą). Wcześniej siedział do naciśnięcia klawisza (`ZS_SitKnockDown_Loop` gry czeka na polecenie
+  gracza; 3 s nasze – według użytkownika na PC wstaje sam). Nieprzytomny (`ZS_Unconscious`) jak dotąd: 5 s, +10 życia na
+  sekundę. Log: `fight: … sits (ZS_SitKnockDown), gets up by himself after 3 s …`.
 - Fix 1111: Profil jakości „bardzo wysoka” ustawia odległość widzenia „maksymalna (1 km)” (horyzont do 1000 m, Fix 1110);
   pozostałe profile bez zmian.
 - Fix 1110: „Odległość widzenia” ma czwarty poziom „maksymalna (1 km)”: świat niskiej szczegółowości (horyzont) do

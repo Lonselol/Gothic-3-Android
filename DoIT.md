@@ -744,6 +744,8 @@ aktualnym kodem, `DoIT.md` i dostępnymi źródłami gry. Nie implementować poz
   ikony czarów bez `Texture` w szablonie stosu dobierane po podobnej nazwie obrazka.
 - **[nasze]** Fix 1093: okienko obecnych atrybutów przy nauce.
 
+- **[nasze]** Fix 1112: bohater posadzony ciosem wstaje sam po 3 s (w DLL czeka na polecenie gracza).
+
 ## Wydajność i grzanie (Fix 524–526, nasze)
 
 - **[nasze]** Odległości rysowania (Fix 1057, porównanie w `docs/plan_rysowania_swiata.md` pkt 8): gra – szczegółowe

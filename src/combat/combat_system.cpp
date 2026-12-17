@@ -512,9 +512,11 @@ void CombatSystem::advance(Fighter& f, float dt) {
         // (attack: GetUpAttack, parade: GetUpParade), sitting till then
         if(f.downHold>=0.f) { f.knockDownTimer = f.downHold; f.downHold = -1.f; }
         else if(f.sitByBlow && !f.unconscious) {
-          f.knockDownTimer = f.id==player_ ? 1e9f : (f.moves.sitHold.valid ? f.moves.sitHold.time() : 0.f);
+          // (Fix 1112) the player: gets up by himself after 3 s (the user: on the PC he does not wait for a key - the
+          // DLL's ZS_SitKnockDown_Loop waits for his next command; 3 s ours), sooner with the attack / parade key
+          f.knockDownTimer = f.id==player_ ? 3.f : (f.moves.sitHold.valid ? f.moves.sitHold.time() : 0.f);
           log("fight: " + f.data.name + " sits (ZS_SitKnockDown), " +
-              (f.id==player_ ? std::string("gets up on his next command") :
+              (f.id==player_ ? std::string("gets up by himself after 3 s or on his next command (Fix 1112)") :
                "gets up after " + std::to_string(int(f.knockDownTimer*1000.f)) + " ms (ZS_SitKnockDown_Loop)"));
           }
         if(f.moves.sitHold.valid) {
