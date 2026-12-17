@@ -8722,13 +8722,21 @@ void Viewer::theftPerception(const g3::ItemTemplate& it, const Float3& at, bool 
 // (HasAttackReasonToKill), the kinds of the three: 0x10031470 with Murder (13: a crime Murder), Livestock (2) or
 // StopFight (8) - it keeps it and attacks the killer. The killer is the hero here (PSNpc::GetCurrentAttacker of the
 // victim)
-void Viewer::murderPerception(size_t victim) {
+// Fix 1160: killer an NPC (SIZE_MAX: the hero) - the same perception for a death in a fight of two NPC; AssessMurder
+// then sends its witnesses against that NPC or makes them flee from it (setTask: fightPerceiving)
+void Viewer::murderPerception(size_t victim, size_t killer) {
   auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
   const uint32_t hv = ScriptDll::npcHandle(victim);
-  scriptDll->attackers[hv] = ScriptDll::kHero;
+  const bool byHero = killer==SIZE_MAX;
+  const uint32_t hk = byHero ? ScriptDll::kHero : ScriptDll::npcHandle(killer);
+  scriptDll->attackers[hv] = hk;
   scriptActs = true;
   int r = 0;
-  const bool ok = scriptDll->callFunction("SendPerceptionMurder",hv,ScriptDll::kHero,0,r);
+  fightPerceiving = "SendPerceptionMurder of " + world->npcEntity(victim) + " by " + (byHero ? std::string("PC_Hero") : world->npcEntity(killer));
+  scriptDll->aiModeHint[hv] = 9;
+  const bool ok = scriptDll->callFunction("SendPerceptionMurder",hv,hk,0,r);
+  scriptDll->aiModeHint.erase(hv);
+  fightPerceiving.clear();
   scriptActs = false;
   scriptDll->attackers.erase(hv);
   std::string d;
@@ -8738,6 +8746,14 @@ void Viewer::murderPerception(size_t victim) {
     if(x.rfind("LastPlayerCrime ",0)==0) ++witnesses;
     }
   const std::string who = world->npcEntity(victim);
+  if(!byHero) {
+    // (LastPlayerCrime is written only of the player: nothing for the towns here)
+    log("perception: " + who + " killed by " + world->npcEntity(killer) + ": SendPerceptionMurder (Script_Game.dll" + (ok ? "" : ", stopped") + "): " +
+        (d.empty() ? std::string("nobody minds") : "did:" + d) +
+        (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall) + " (Fix 1159)");
+    sayAttackReasons();
+    return;
+    }
   log("crime: " + who + " killed by the hero: SendPerceptionMurder (Script_Game.dll" + (ok ? "" : ", stopped") + "): " +
       (d.empty() ? std::string("nobody minds") : "did:" + d) +
       (scriptDll->missingInCall.empty() ? std::string() : "; engine functions missing: " + scriptDll->missingInCall));
@@ -9196,6 +9212,7 @@ void Viewer::scriptSelfTest() {
     return out;
     };
   host.fightsHero    = [this](size_t n) { return world->npcHostile(n); };
+  host.fightTarget   = [this](size_t n) { return world ? world->npcFightTarget(n) : -2L; };
   host.npcLevel      = [this](size_t n) { return world->npcLevel(n); };
   host.npcTask       = [this](size_t n) { return world->npcTask(n); };
   host.npcVoice      = [this](size_t n) { return world->npcVoice(n); };
@@ -9638,6 +9655,22 @@ void Viewer::scriptSelfTest() {
       auto it = scriptDll->targetsSet.find(ScriptDll::npcHandle(n));
       if(it!=scriptDll->targetsSet.end() && it->second!=ScriptDll::kHero && it->second!=ScriptDll::kNone) {
         size_t t;
+        // Fix 1160: inside a perception of a fight (SendPerceptionFightSound / Defeat / Murder, also of two NPC) the
+        // AssessTarget of AssessFightSound / AssessDefeat / AssessMurder sends the person against an NPC (helping a
+        // friend, StopFight, Murder...) or makes it flee from one (Panic): carried out as towards the hero
+        if(!fightPerceiving.empty() && ScriptDll::isNpc(it->second,t) && t<world->npcCount() && t!=n) {
+          if(task=="ZS_Attack") {
+            const auto ar = attackReasons.find(n);
+            const int reason = ar!=attackReasons.end() ? ar->second : 0;
+            world->npcForceFoe(n,t,reason,false,fightPerceiving);
+            return;
+            }
+          if(task=="ZS_Flee") {
+            world->npcFlee(n,int(t),false);
+            log("perception: " + world->npcEntity(n) + " ZS_Flee from " + world->npcEntity(t) + " (" + fightPerceiving + ", GetAttitude 6 Panic)");
+            return;
+            }
+          }
         // Fix 706: MagicBloodlust (0x10055cb0) sends the victim against the nearest person: the fight takes that foe
         if(task=="ZS_Attack" && world->spellActive() && ScriptDll::isNpc(it->second,t)) {
           world->npcForceFoe(n,t);
@@ -9815,21 +9848,23 @@ void Viewer::scriptSelfTest() {
     return ok && react;
     };
   // SendPerceptionFightSound (0x100322f0): (victim, None, the reaction); the engine's GetLastAttacker is the attacker
-  world->fightSound = [this,who,perception](int v, int a, int action) {
+  world->fightSound = [this,who,whoName,perception](int v, int a, int action) {
     if(!scriptDll) return;
     const uint32_t hv = who(v);
     int r = 0;
     scriptActs = true;
     scriptDll->attackers[hv] = who(a);
     gateFightPerceptionTown = a==-1 ? gateFightTown(v) : v==-1 ? gateFightTown(a) : std::string();
+    fightPerceiving = "SendPerceptionFightSound of " + whoName(a) + " vs " + whoName(v);
     const bool ok = scriptDll->callFunction("SendPerceptionFightSound",hv,ScriptDll::kNone,action,r);
+    fightPerceiving.clear();
     gateFightPerceptionTown.clear();
     scriptDll->attackers.erase(hv);
     scriptActs = false;
-    perception("SendPerceptionFightSound (gEAction " + std::to_string(action) + ")",v,r,ok);
+    perception("SendPerceptionFightSound (gEAction " + std::to_string(action) + ", attacker " + whoName(a) + ")",v,r,ok);
     };
   // SendPerceptionDefeat (0x10032600): the victim down (AIMode 8 for the scripts while it runs)
-  world->defeatPerception = [this,who,perception](int v, int a) {
+  world->defeatPerception = [this,who,whoName,perception](int v, int a) {
     if(!scriptDll) return;
     const uint32_t hv = who(v);
     int r = 0;
@@ -9837,12 +9872,14 @@ void Viewer::scriptSelfTest() {
     scriptDll->attackers[hv] = who(a);
     scriptDll->aiModeHint[hv] = 8;
     gateFightPerceptionTown = a==-1 ? gateFightTown(v) : v==-1 ? gateFightTown(a) : std::string();
+    fightPerceiving = "SendPerceptionDefeat of " + whoName(v) + " by " + whoName(a);
     const bool ok = scriptDll->callFunction("SendPerceptionDefeat",hv,ScriptDll::kNone,0,r);
+    fightPerceiving.clear();
     gateFightPerceptionTown.clear();
     scriptDll->aiModeHint.erase(hv);
     scriptDll->attackers.erase(hv);
     scriptActs = false;
-    perception("SendPerceptionDefeat",v,r,ok);
+    perception("SendPerceptionDefeat (attacker " + whoName(a) + ")",v,r,ok);
     };
   // ZS_Attack_End (0x1001a610): its target down or dead and the SVM pause of kind 3 over - StartSayAttackEnd (0x10050cf0)
   world->attackEnd = [this,who,whoName](int a, int v, bool dead) {
@@ -10047,6 +10084,9 @@ void Viewer::scriptSelfTest() {
   world->lockpickWatched = [this](const std::string& chest, const Float3& at) { return lockpickPerception(chest,at); };
   // Kill (0x1001bc30): after the XP and DefeatedByPlayer, NotifyEnclave(killer, the dead, 0) - Fix 700
   world->onNpcKilled = [this](size_t v, int killer) {
+    // Fix 1160: DoLogicalDamage (0x100b4f50) sends SendPerceptionMurder for every death AssessHit gives (35, 36, 38),
+    // whoever struck; the hero's killings go through World::takeCrimes (crimesUpdate), the ones by an NPC here
+    if(killer>=0 && scriptDll && size_t(killer)<world->npcCount()) murderPerception(v,size_t(killer));
     const uint32_t k = killer==-1 ? ScriptDll::kHero : killer>=0 ? ScriptDll::npcHandle(size_t(killer)) : ScriptDll::kNone;
     notifyEnclave(k,ScriptDll::npcHandle(v),0,"Kill " + world->npcEntity(v));
     questsOnNpcKilled(v);     // Fix 1136: PSQuestManager::OnNPCKilled of Kill (0x1001bc30)

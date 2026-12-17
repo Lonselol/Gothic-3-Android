@@ -214,16 +214,24 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[brak] Reakcje NPC (reszta):** `SendPerceptionCmdAttack` / `CmdFollow`: żaden DLL ich nie woła po nazwie (tylko
   rejestracja) – nie wiadomo, kiedy silnik je wysyła. `EnterZone` port wysyła sam (Fix 811), opis w Fix 1131.
-- **[brak]** Fix 1131: percepcja NPC–NPC (kto widzi walkę dwóch NPC poza bohaterem) i harmonogram `AssessActivePerception` –
-  w `Game.dll` brak napisów harmonogramu; 0,5 s i 20 m portu są nasze. `AssessPlayer`/`AssessCmdFollow`/`AssessPrey` to pusta
-  funkcja 0x10056a80 – nie ma czego przenosić. Nadawca `SendPerceptionCmdAttack` (0x10031ff0) nieznany.
+- **[brak]** Harmonogram `AssessActivePerception` – w `Game.dll` brak napisów harmonogramu; 0,5 s i 20 m portu są nasze.
+  `AssessPlayer`/`AssessCmdFollow`/`AssessPrey` to pusta funkcja 0x10056a80 – nie ma czego przenosić. Nadawca
+  `SendPerceptionCmdAttack` (0x10031ff0) nieznany. (Percepcja walki NPC–NPC: Fix 1160.)
+- **[brak]** `SendPerceptionMurder` po zabiciu przez bohatera zwierzęcia lub potwora: gra wysyła ją przy każdej śmierci
+  (`DoLogicalDamage`), port tylko przy osobie (`addCrime` 4). Przy zabójcy-NPC: każda ofiara (Fix 1160).
+- **[brak]** `ZS_Attack` z celem-NPC z `AssessActivePerception` (wróg, ofiara zwierzęcia poza walką): nadal zostawiony walce
+  portu; wykonywany jest tylko w percepcjach walki (Fix 1160) i przy Żądzy krwi.
+- **[zgad]** Fix 1160: `ZS_Attack` z percepcji walki kończy się, gdy przeciwnik leży (dobijania NPC przez NPC –
+  `HasAttackReasonToKill` – port nie ma); zlecenie odrzucane dalej niż 2500 cm od bohatera (9000 w najeździe), bo walka
+  portu działa tylko przy nim; `GetCurrentAttacker` NPC bez przypisanego napastnika = jego cel w walce.
 - **[brak]** Skradanie z zaklęciem w ręce (`Hero_Sneak_None_Cast`, `Staff_Cast`): port nie ma `PS_Magic` z dobyciem runy. Pochodni
   i kostura bohater nie nosi z własnymi ruchami (kostur gra jako broń 1H); zestawy skradania są podpięte (Fix 792).
 - **[brak]** `Hero_Sneak_*_Ambient_Loop` nieużywany (port stoi w `Move_Stand`).
 - **[brak]** Nieprzeniesione:
   - stan bohatera `PS_Ranged` (gałąź `Perk_Sneak_2` u stworzeń);
   - efekty statusu 0x40/0x80;
-  - reakcje percepcji wobec innych postaci (sloty liczy DLL, port wykonuje tylko te wobec gracza i przy czarach).
+  - reakcje percepcji wobec innych postaci poza walką (sloty liczy DLL, port wykonuje te wobec gracza, przy czarach i
+    w percepcjach walki – Fix 1160).
 - **[częściowo]** Parada magii kosturem bohatera i maga NPC (`gEClass` 1) jest obsługiwana od Fix 892/895.
   Opcja +0x1ea: sprawdzone (Fix 955) – `AssessHit` czyta ją tylko przy sile ciosu, ochronie jako liczbie, połowie obrażeń areny i regeneracji; parady magii (kostur) nie dotyczy. Dotyczy wyboru `Cast`/`PowerCast` gatunku 6 (`FUN_10052a10`, zrobione).
 - **[zgad] Reakcje NPC (Fix 805–811):** `HasSVMBlock("Watchfight")` według próbek `SVM_<głos>_Cheer*` (bloki SVM nieczytane);
@@ -260,8 +268,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[brak] Rutyny z DLL (reszta po Fix 820–827):**
   - `ZS_Guard_Loop`: broń z szablonu `FUN_1000b120`, akcja 122;
-  - percepcja wobec innych postaci (ofiara, wróg, ucieczka) poza czarami – walka portu wiąże wrogość z bohaterem
-    (`docs/walka.md`, „Rutyny, drużyny NPC, komentarze”).
+  - percepcja wobec innych postaci (ofiara, wróg, ucieczka) poza czarami i percepcjami walki (Fix 1160) – walka portu
+    wiąże wrogość z bohaterem (`docs/walka.md`, „Rutyny, drużyny NPC, komentarze”).
 - **[brak]** Z `NavigationMap.xnav` nieużywane: strefa przedmiotów użytkowych (3e), nakładające się koła (3c).
   Użyte od Fix 1139–1143: siatka (1, `GetZone`), klastry (`CanGoto`), PrefPath (uproszczone), ujścia ścieżek (3d).
 - **[brak]** Rutyny zwierząt: tabela godzin jest (`World::routineTime`, Fix 628), ale zwierzęta nie przechodzą przez

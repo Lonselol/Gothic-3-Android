@@ -64,12 +64,12 @@ struct SceneUbo {
   // (Fix 1053) the view and projection of the frame (row vectors, uploaded raw): shader/mesh_inst.vert takes the
   // model of each instance from the instance buffer and needs it apart from the push constants
   float viewProj[16];
-  // (Fix 1159) eCDirectionalLight_PS SpecularColor (eCWeatherAdmin::Process: LightSpecularColor of the weather) x the
+  // (Fix 1160) eCDirectionalLight_PS SpecularColor (eCWeatherAdmin::Process: LightSpecularColor of the weather) x the
   // light's Intensity x the fade (the Intensity: a guess, see DoIT.md) - the gloss of shader/mesh.frag
   float sunSpec[4];
   };
 
-// (Fix 1159) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
+// (Fix 1160) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
 // game takes from XFX_PS_SPECULAR / XFX_PS_SPECULARPOWER of the material (eCShaderDefault::GetDeclarations 0x10242cb0)
 struct SpecUbo {
   float color[4];   // rgb: the constant colour of the gloss (1 1 1 when it comes from the map), w: 1 on
@@ -485,7 +485,8 @@ class World {
     float          heroParadeWalkSpeed(int way) const;
     bool           heroFightDead() const;
     bool           heroFightAlive() const;         // Fix 896: the hero is a fighter of the fight and not dead
-    int            npcPrimaryPose(size_t npc) const;   // GetPrimaryPose of an NPC in the fight (gEPose 1..4), 1 outside it
+    int            npcPrimaryPose(size_t npc) const;
+    long           npcFightTarget(size_t npc) const;   // Fix 1160: its target in the fight (-1 the hero, an NPC, -2 none)   // GetPrimaryPose of an NPC in the fight (gEPose 1..4), 1 outside it
     bool           heroInFight() const;            // an enemy fights him (stamina comes back by the fight)
     // the enemy he fights (the HUD: its name over its head, its life in a bar at the top)
     bool           enemyBar(std::string& name, float& life, Float3& head) const;
@@ -685,7 +686,7 @@ class World {
       if(n.off || n.down()) return 9;
       if(n.knocked) return 8;
       if(n.flee!=0) return 4;
-      if(n.hostile || n.fight!=0) return 3;
+      if(n.hostile || n.fight!=0 || n.spellFoe>=0) return 3;   // (Fix 1160: ZS_Attack towards a person sets AIMode 3 at once)
       if(int(i)==talkNpc) return 6;
       if(n.zone==7) return 2;      // ZS_WatchFight sets AIMode 2 (Fix 809)
       if(n.zone!=0) return 1;
@@ -889,7 +890,7 @@ class World {
       vegRange = range;
       }
     void setRelief(bool on) { if(reliefOn!=on) ++drawGen; reliefOn = on; }
-    void setSpecular(bool on);   // (Fix 1159) the gloss of the materials (shader/mesh.frag) on/off
+    void setSpecular(bool on);   // (Fix 1160) the gloss of the materials (shader/mesh.frag) on/off
     // Distance zones (ours, mesh.frag): mode 0 off, 1 on, 2 on and the far zone tinted. Up to `dist` (world units = cm, 4000 =
     // 40 m) the pictures as the options set them; beyond it +`bias` mip levels and no relief / shadow lookups / point lights,
     // over +-`fade` around the border (smoothstep: no popping)
@@ -1072,7 +1073,7 @@ class World {
       const Tempest::Texture2d* tex   = nullptr;
       const Tempest::Texture2d* tex2  = nullptr;  // second texture of blended terrain, nullptr = none
       const Tempest::Texture2d* normal = nullptr; // explicit actor material map, nullptr = diffuse-based fallback
-      const SpecMat*           spec   = nullptr;  // (Fix 1159) the gloss of its material, nullptr = none
+      const SpecMat*           spec   = nullptr;  // (Fix 1160) the gloss of its material, nullptr = none
       float                    cutoff  = 0;
       float                    uvScale = 1;
       bool                     water   = false;  // drawn translucent, after everything else
@@ -1545,7 +1546,8 @@ class World {
       int                                   partyStage = 0;
       float                                 partyT = 0;
       int                                   cls = -1;           // gEClass of its template (1 Mage)
-      int                                   spellFoe = -1;      // MagicBloodlust: the person it must fight (ZS_Attack towards it)
+      int                                   spellFoe = -1;      // the person it must fight (ZS_Attack towards it): MagicBloodlust, or AssessTarget of a fight perception (Fix 1160)
+      int                                   foeReason = 0x11;   // the AttackReason of that ZS_Attack (0x11 Bloodlust; Fix 1160: the one AssessTarget set)
       bool                                  ragdollDead = false; // the task ZS_RagDollDead was set on it (a dismissed summoned creature)
       // the body of a hero form (src/transform.cpp): an animal the hero was changed into (it mirrors his pose), or the
       // body he left behind on a soul travel. Its AI is skipped; its pose is set by World::transformUpdate
@@ -1808,7 +1810,9 @@ class World {
     void setNpcPartyType(size_t i, int type);
     void dismissSummon(size_t i);                                       // ZS_RagDollDead of a summoned one (0x10054770)
     void setNpcHitPoints(size_t i, int hp);                            // PSDamageReceiver HitPoints set (fight.cpp)
-    void npcForceFoe(size_t i, size_t foe);                            // ZS_Attack towards a person (MagicBloodlust)
+    // ZS_Attack towards a person: MagicBloodlust (hostile: also against the hero's side), or (Fix 1160) AssessTarget run
+    // by a perception of a fight (SendPerceptionFightSound / Defeat / Murder) with an NPC as the target
+    void npcForceFoe(size_t i, size_t foe, int reason = 0x11, bool hostile = true, const std::string& why = std::string());
     std::vector<std::pair<Float3,int>> areaSpellList() const;           // (place, DamageType) of the area spells standing
     void decayAreaSpell(size_t i);                                      // Entity::Decay of one (MagicDispel)
     // the chest the hero aims a spell at (MagicOpenLocks: PSLock) and what the spell does to its lock
@@ -2215,7 +2219,7 @@ class World {
     std::unordered_map<const Tempest::Texture2d*,const Tempest::Texture2d*> normalMaps;
     std::set<const Tempest::Texture2d*> dxt5Textures;
     std::set<std::string> actorNormalLogged;
-    // (Fix 1159) the gloss of the materials (key: material file name); nullptr = none. noSpec: bound for the others
+    // (Fix 1160) the gloss of the materials (key: material file name); nullptr = none. noSpec: bound for the others
     std::unordered_map<std::string,std::unique_ptr<SpecMat>> specMats;
     std::unordered_map<std::string,const SpecMat*>           specOfMaterial;
     std::unique_ptr<SpecMat>                                 noSpec;

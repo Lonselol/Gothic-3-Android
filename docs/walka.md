@@ -2956,11 +2956,8 @@ Kolejność gałęzi:
   - strażników bram pomija (zostają w `guardsUpdate`).
 - `ZS_Threaten`, `ZS_ReactToSneak` i `ZS_ReactToWeapon` wykonuje świat (`npcZoneReact` 3/4/5).
 - `SendPerceptionWarn` i `CallHelp` idą z DLL (Fix 645, 647).
-- Nieprzeniesione:
-  - `ZS_WatchFight`, `ZS_RansackBody`;
-  - `AssessFightSound` / `CheerFight` (`SendPerceptionFightSound` 0x100322f0);
-  - `ZS_ObserveZonePlayer`, `ZS_ReactToFootsteps`, `AssessDefeat`;
-  - `HasImportantInfo` / `HasCommentInfo` zwracają 0.
+- Później przeniesione: `ZS_WatchFight`, `AssessFightSound` / `CheerFight`, `AssessDefeat` (Fix 806–809), także dla walk
+  dwóch NPC (Fix 1160, sekcja „Percepcja walki NPC–NPC”); `HasImportantInfo` / `HasCommentInfo` (Fix 970).
 
 ## Walka dystansowa: łuk i kusza bohatera (Fix 658–662)
 
@@ -5000,6 +4997,51 @@ Port: `World::plunderOf`; stan Unique `World::uniqueTaken` („<zestaw>|<GUID>�
   (0x10031ff0) nieznany; `AssessPlayerEnterZone` (0x10030000) → `ZS_GotoPlayerZone` (port: Fix 811).
   `AssessActivePerception` wołają `OnFollowPlayer`, `OnFollowNPC`, `OnGuidePlayer`, `OnRansackBody`, `OnReactToDamage`,
   `OnGateGuard` (co `DAT_10107470` s), `OnGoto`/`OnWaitForPlayer` (każde wywołanie).
+
+## Percepcja walki NPC–NPC (Fix 1160)
+
+Gra nie ma osobnej ścieżki dla walki dwóch NPC: `DoLogicalDamage` (0x100b4f50) po każdym `AssessHit` wysyła percepcję
+niezależnie od tego, kto bił (gracz, NPC, zwierzę):
+
+- wynik 32 / 33 / 37 → `SendPerceptionDefeat` (0x10032600), 35 / 36 / 38 → `SendPerceptionMurder` (0x10032720),
+  reszta → `SendPerceptionFightSound` (0x100322f0) z reakcją jako parametrem; self = ofiara, napastnik =
+  `PSNpc::GetCurrentAttacker` ofiary.
+- Odbiorcy: `Entity::GetNPCs` (postacie w ROI silnika) przefiltrowane przez `CanReceivePerceptionFrom` (0x10031c80):
+  nie gracz, nie nadawca, `AIMode` ≠ 9, 8, 6, 10 (7 tylko przy param 1 – dźwięk walki), bez efektów 0x40 / 0x80, nie
+  w `ZS_FetchWeapon` / `ZS_Unconscious*` (wyjątek: Wilson przy zadaniach `Wilson_KillWolves` / `Wilson_GoHunting`).
+- `AssessFightSound` (0x1002a510): nic, gdy odbiorca jest napastnikiem, ma `AIMode` 2, 3 albo 4, ofiara `AIMode` 4,
+  napastnik None albo `IsBoss`. Zasięg do ofiary lub napastnika 2000 cm, 4000 cm przy mieście w stanie 1 (rewolucja)
+  i `GetRevolutionAttitude` 1 / 4. Członek drużyny gracza (nie czekający, bez powodów 0x11 / 0x12 i nie `IsLivestock`):
+  gdy przywódca bije – `AssessTarget(ofiara, 16)`, gdy przywódca jest ofiarą – `AssessTarget(napastnik, 16)`. Reszta:
+  `HasAttackReasonToWatch` (0x10010550) któregoś walczącego → człowiek `ZS_WatchFight` (cel ofiara, drugi cel
+  napastnik); inaczej według `GetAttitude` do ofiary i napastnika: `IsLivestock` ofiary przy AIMode 0 →
+  `AssessTarget(napastnik, 2)`; przyjaciel ofiary (nie napastnika) → `AssessTarget(napastnik, …)` z powodem według
+  `AttackReason` napastnika (0/6/8/9 → 8 StopFight albo 12 Enemy, 3–5 i `IsGuard` → 3, 11/12/19 → ten sam, 13 → 12);
+  przyjaciel napastnika (nie ofiary) → `AssessTarget(ofiara, …)` według `AttackReason` ofiary tak samo; panika (6) →
+  `ZS_Flee` od tego, kogo się boi; człowiek niezaangażowany → `ZS_WatchFight`.
+- `AssessDefeat` (0x10029fb0) i `AssessMurder` (0x1002eee0): zasięg 2000 cm (`DAT_10107480`) i wolna linia wzroku
+  (`IsFreeLOS`) do ofiary albo napastnika; `AssessTarget` 16 / 8 / 13 / 2 albo `ZS_Flee` przy panice;
+  `StartSayDefeatComment` (0x10051040).
+- `AssessTarget` (0x10031470) kończy się `SetCurrentTarget` + `ZS_Attack` (powód w `AttackReason`).
+
+Port:
+- Ciosy, zbicia, ogłuszenia między NPC już wcześniej wołały `SendPerceptionFightSound` / `SendPerceptionDefeat` (każdy
+  uczestnik walki portu ma indeks), ale wynikowe `ZS_Attack` / `ZS_Flee` wobec NPC były odrzucane („left to the port's
+  fight”). Teraz w czasie tych percepcji (`Viewer::fightPerceiving`) `ZS_Attack` z celem-NPC ustawia przeciwnika
+  (`World::npcForceFoe`, pole `spellFoe` jak przy Żądzy krwi, powód z `AttackReason`, bez wrogości do gracza), a
+  `ZS_Flee` – ucieczkę od tego NPC (`npcFlee`). Postać z takim przeciwnikiem i sam przeciwnik dołączają do walki portu,
+  `AIMode` 3 od razu (żeby kolejne ciosy nie wciągały jej ponownie).
+- Śmierć zadana przez NPC → `SendPerceptionMurder(ofiara, zabójca)` po klatce walki (`onNpcKilled`), tak jak dla
+  gracza, bez liczenia przestępstw miasta (`LastPlayerCrime` dotyczy tylko gracza).
+- `GetCurrentTarget` NPC walczącego z innym NPC zwraca tego NPC (wcześniej gracza albo None).
+- **[zgad]** Koniec takiego `ZS_Attack`: przeciwnik leży (AIMode 8) albo nie żyje → `ZS_Attack_End` i rutyna; dobijania
+  (`HasAttackReasonToKill`, `FinishingAttack`) port dla NPC nie ma. Przeciwnik dalej niż 2500 cm od bohatera (9000 w
+  najeździe) albo poza walką portu → zlecenie odrzucone (walka portu działa tylko przy bohaterze).
+- Koszt: percepcja idzie jak w grze, raz na cios; odbiorcy to `GetNPCs` portu (do 64 najbliższych bohatera w ROI).
+  Pętle przerywa sam skrypt: odbiorca w `AIMode` 3 (walczy) albo 2 (ogląda) nie dostaje `AssessFightSound` drugi raz.
+- Log: `perception: <ofiara> SendPerceptionFightSound (gEAction N, attacker <napastnik>) = …`, `perception: X ZS_Attack
+  towards Y (AssessTarget, AttackReason R, SendPerceptionFightSound of A vs V)`, `perception: X ZS_Flee from Y (…)`,
+  `perception: V killed by K: SendPerceptionMurder …`, `perception: X ZS_Attack_End: its foe Y is down/dead/gone`.
 
 ## Nawigacja `gCNavigationMap` (`Game.dll`, Fix 1139–1144)
 

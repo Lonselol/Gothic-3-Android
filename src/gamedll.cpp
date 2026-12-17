@@ -1013,8 +1013,8 @@ void ScriptDll::bindEngine() {
     fillEntity(c.arg(0),h);
     c.ret(c.arg(0));
     });
-  // the target / the attacker: the hero when the person fights him (our fight has one enemy for each: a guess for
-  // the fights of people among themselves, which the scripts see as none)
+  // the target / the attacker: the hero when the person fights him; (Fix 1160) the NPC it fights in the port's fight
+  // or that a perception of a fight sent it against
   // (Fix 806: a target set within this call; a watcher of a fight: the fighter it watches)
   auto foe = [this](Machine& c) {
     size_t n;
@@ -1022,6 +1022,11 @@ void ScriptDll::bindEngine() {
     if(auto it = targetsSet.find(entityOf(c.self())); it!=targetsSet.end()) { fillEntity(c.arg(0),it->second); c.ret(c.arg(0)); return; }
     uint32_t t = kNone, a = kNone;
     if(isNpc(entityOf(c.self()),n) && host.watchTargets && host.watchTargets(n,t,a)) { fillEntity(c.arg(0),t); c.ret(c.arg(0)); return; }
+    // Fix 1160: one fighting another NPC (a fight of two people, a ZS_Attack a perception gave): that NPC
+    if(isNpc(entityOf(c.self()),n) && host.fightTarget) {
+      const long ft = host.fightTarget(n);
+      if(ft>=0) { fillEntity(c.arg(0),npcHandle(size_t(ft))); c.ret(c.arg(0)); return; }
+      }
     const bool f = isNpc(entityOf(c.self()),n) && host.fightsHero && host.fightsHero(n);
     fillEntity(c.arg(0),f ? kHero : kNone);
     c.ret(c.arg(0));

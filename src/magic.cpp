@@ -1174,11 +1174,21 @@ void World::setNpcPartyType(size_t i, int type) {
 
 // ZS_Attack towards a person (MagicBloodlust 0x10055cb0: FullStop, then the attack reason 0x11 Bloodlust against the
 // nearest one): the fight takes the foe whatever the teams (Fix 706)
-void World::npcForceFoe(size_t i, size_t foe) {
+// Fix 1160: the same for a ZS_Attack that AssessTarget (0x10031470) gives inside a perception of a fight of two
+// others (AssessFightSound 0x1002a510, AssessDefeat 0x10029fb0, AssessMurder 0x1002eee0): the foe is that person,
+// the reason the one AssessTarget set; the person does not turn against the hero (not hostile)
+void World::npcForceFoe(size_t i, size_t foe, int reason, bool hostile, const std::string& why) {
   if(i>=npcs.size() || foe>=npcs.size() || i==foe) return;
-  npcs[i].spellFoe = int(foe);
-  npcs[i].hostile = true;
-  if(onLog) onLog("magic: " + npcs[i].e.name + " ZS_Attack towards " + npcs[foe].e.name + " (the spell's foe)");
+  auto& n = npcs[i];
+  if(n.down() || n.off) return;
+  const bool again = n.spellFoe==int(foe);
+  n.spellFoe = int(foe);
+  n.foeReason = reason;
+  if(hostile) n.hostile = true;
+  else { n.flee = 0; leaveSeat(n); n.chatWith = -1; n.action = 0; n.zone = 0; n.zonePos = 0; n.watchT = n.watchA = -2; }
+  if(onLog && !again)
+    onLog((hostile ? "magic: " : "perception: ") + n.e.name + " ZS_Attack towards " + npcs[foe].e.name +
+          (why.empty() ? std::string(" (the spell's foe)") : " (AssessTarget, AttackReason " + std::to_string(reason) + ", " + why + ")"));
   }
 
 void World::dismissSummon(size_t i) {

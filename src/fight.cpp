@@ -1559,6 +1559,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // out of the fight now, not when the viewer gets to it (during a talk it does not - Topork got up while the hero
     // talked with Kliff, struck him, and the orcs around joined in with AttackReason 12)
     auto& n = w.npcs[s->npc];
+    if(n.foeReason!=0x11 && n.spellFoe>=0) { n.spellFoe = -1; n.foeReason = 0x11; }   // (Fix 1160: its target None)
     if(n.follow==0 && (n.hostile || n.fight!=0)) {
       n.hostile = false; n.fight = 0;
       if(w.onLog) w.onLog("fight: " + n.e.name + " gets up: out of the fight at once (ZS_Unconscious_End: AIMode 1, target None)");
@@ -2241,6 +2242,23 @@ int World::npcPrimaryPose(size_t npc) const {
   }
 bool World::heroKilledByScript() const { return fightImpl && fightImpl->heroKilledByScript; }
 
+// Fix 1160: PSNpc::GetCurrentTarget of an NPC in the fight of the port: -1 the hero, an index of the people, -2 none.
+// Its foe of a perception (spellFoe) first - the fight takes it on the next frame
+long World::npcFightTarget(size_t npc) const {
+  if(npc>=npcs.size()) return -2;
+  if(npcs[npc].spellFoe>=0) return npcs[npc].spellFoe;
+  if(!fightImpl) return -2;
+  for(const auto& s:fightImpl->slots)
+    if(s.npc==npc) {
+      const auto t = fightImpl->cs->target(s.id);
+      if(t==combat::kNone) return -2;
+      if(t==fightImpl->hero) return -1;
+      if(const auto* ts = fightImpl->slotOf(t)) return long(ts->npc);
+      return -2;
+      }
+  return -2;
+  }
+
 void World::killHero() {
   heroKnockPending = false;
   if(!fightImpl || fightImpl->hero==combat::kNone) {
@@ -2500,10 +2518,26 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const auto& n = npcs[i];
     return n.follow>=2 && n.follow<=4 && !n.hostile && !(raid && F.raidDefender(n)) && !monsterNear[i];
     };
+  // Fix 1160: a person a perception of a fight sent against another (AssessTarget: spellFoe) fights, and so does its
+  // foe (it is struck and fights back)
+  std::vector<bool> foeOfSomeone(npcs.size(),false);
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    if(n.spellFoe<0) continue;
+    if(size_t(n.spellFoe)<npcs.size()) foeOfSomeone[size_t(n.spellFoe)] = true;
+    // dead, not loaded or too far from the hero to be in the fight of the port (the engine runs the fights in its region of interest)
+    const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
+    if(n.foeReason!=0x11 && n.fid==combat::kNone && (!n.ch || n.down() || dx*dx+dz*dz>=(inRaid(i) ? 9000.f*9000.f : 2500.f*2500.f))) {
+      if(onLog) onLog("perception: " + n.e.name + " ZS_Attack towards " + (size_t(n.spellFoe)<npcs.size() ? npcs[size_t(n.spellFoe)].e.name : std::string("?")) +
+                      " dropped: " + std::to_string(int(std::sqrt(dx*dx+dz*dz))) + " cm from the hero, outside the fight (Fix 1160)");
+      n.spellFoe = -1; n.foeReason = 0x11;
+      }
+    }
   for(size_t i:loaded) {      // (only the loaded may join: want needs n.ch)
     auto& n = npcs[i];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z, d2 = dx*dx+dz*dz;
-    const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n));
+    const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n)) ||
+                         n.spellFoe>=0 || foeOfSomeone[i];
     const float range = inRaid(i) ? 9000.f : 2500.f;
     // Drawing a weapon is a perception reaction (ZS_ReactToWeapon), not a reason to enlist every nearby peaceful
     // NPC into the combat simulation. Otherwise a person who was only defending against an earlier theft wakes,
@@ -2519,7 +2553,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     n.shotKeep = std::max(0.f,n.shotKeep-dt);
     const bool keep = !n.off && n.ch && !n.down() && (!n.knocked || n.knockedInCombat) &&
                       (dx*dx+dz*dz<range*range || n.knockedInCombat || (n.shotKeep>0.f && dx*dx+dz*dz<9500.f*9500.f)) &&
-                      (n.hostile || n.ally || n.militia || F.companion(n) || n.fight==1 || n.shotKeep>0.f ||
+                      (n.hostile || n.ally || n.militia || F.companion(n) || n.fight==1 || n.shotKeep>0.f || n.spellFoe>=0 ||
                        (companionNear && F.isOrc(n)));
     if(!keep) F.dismiss(k);
     }
@@ -2844,13 +2878,21 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       onLog("fight: " + n.e.name + " ignores " + std::to_string(otherFloor) +
             " target candidates on another level (height difference up to " + std::to_string(int(floorDifference)) + " cm)");
     s.otherFloorLogged = floorBlocked;
-    // MagicBloodlust (0x10055cb0): ZS_Attack towards the person the spell chose, whatever the teams (Fix 706)
+    // MagicBloodlust (0x10055cb0): ZS_Attack towards the person the spell chose, whatever the teams (Fix 706).
+    // Fix 1160: also the foe AssessTarget gave in a perception of a fight (foeReason not 0x11). Its ZS_Attack_Loop ends
+    // when the foe is down (AIMode 8) too - the finishing blow of HasAttackReasonToKill is not in the port for NPCs
     if(n.spellFoe>=0) {
       const size_t foe = size_t(n.spellFoe);
-      if(foe<npcs.size() && !npcs[foe].off && !npcs[foe].down() && npcs[foe].fid!=combat::kNone && n.fid!=combat::kNone) best = npcs[foe].fid;
+      const bool spell = n.foeReason==0x11;
+      if(foe<npcs.size() && !npcs[foe].off && !npcs[foe].down() && (spell || !npcs[foe].knocked) &&
+         npcs[foe].fid!=combat::kNone && n.fid!=combat::kNone) best = npcs[foe].fid;
       else {
-        if(onLog) onLog("magic: " + n.e.name + " has no spell's foe any more (ZS_Attack ends)");
+        if(onLog) onLog(spell ? "magic: " + n.e.name + " has no spell's foe any more (ZS_Attack ends)"
+                              : "perception: " + n.e.name + " ZS_Attack_End: its foe " + (foe<npcs.size() ? npcs[foe].e.name : std::string("?")) +
+                                " is " + (foe<npcs.size() && npcs[foe].knocked ? "down" : foe<npcs.size() && npcs[foe].down() ? "dead" : "gone") +
+                                " (AttackReason " + std::to_string(n.foeReason) + ", Fix 1160)");
         n.spellFoe = -1;
+        n.foeReason = 0x11;
         }
       }
     cs.setTarget(s.id,best);
@@ -2865,7 +2907,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       const auto* ts = F.slotOf(best);
       const int tgt = best==F.hero ? -1 : ts ? int(ts->npc) : -2;
       const bool said = tgt!=-2 && !n.voice.empty() && attackStarted &&
-                        attackStarted(s.npc,tgt,n.spellFoe>=0 ? 0x11 : cs.target(best)==s.id ? 9 : 12);   // 0x11: Bloodlust (AssessTarget)
+                        attackStarted(s.npc,tgt,n.spellFoe>=0 ? n.foeReason : cs.target(best)==s.id ? 9 : 12);   // 0x11: Bloodlust; Fix 1160: AssessTarget's reason
       if(!said && F.isOrc(n)) F.shout(s.id,"dieenemy");
       }
     if(best!=was && onLog && best!=combat::kNone)

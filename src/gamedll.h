@@ -142,6 +142,7 @@ class ScriptDll {
       std::function<std::vector<size_t>()>    npcsNear;        // GetNPCs: the people the engine runs (near the hero)
       std::function<std::vector<size_t>()>    partyMembers;    // the followers of the hero
       std::function<bool(size_t)>             fightsHero;      // fighting the hero (its target and attacker)
+      std::function<long(size_t)>             fightTarget;     // Fix 1160: its target in the fight of the port (an NPC; -1 the hero, -2 none)
       std::function<int(size_t)>              npcLevel;
       std::function<std::string(size_t)>      npcTask;         // the task of its routine (GetCurrentTask)
       std::function<std::string(size_t)>      npcVoice;        // PSNpc Voice (the SVM voice: Human, Orc, ...)

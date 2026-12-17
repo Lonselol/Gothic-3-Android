@@ -491,7 +491,7 @@ class Viewer final : public Tempest::Window {
     // scriptActs: the tasks the scripts set (ZS_Attack ...) are carried out only during it
     void                     theftPerception(const g3::ItemTemplate& it, const Float3& at, bool dropped);
     // SendPerceptionMurder of Script_Game.dll when the hero killed a person: its witnesses judge it (AssessMurder)
-    void                     murderPerception(size_t victim);
+    void                     murderPerception(size_t victim, size_t killer = SIZE_MAX);
     bool                     lockpickPerception(const std::string& chest, const Float3& at);
     // the people a judged crime sent into ZS_Attack: ZS_Attack (0x10014480) says StartSayAttackReason as it starts,
     // run after the judging call (the interpreter takes one call at a time)
@@ -504,6 +504,8 @@ class Viewer final : public Tempest::Window {
     std::vector<size_t>      wakeCalm;
     std::set<std::string>    crimeLogged;        // GetPlayerCrime of the script: the answers already in the log
     bool                     scriptActs = false;
+    // Fix 1160: which perception of a fight runs now ("" none): its SetTask towards an NPC (ZS_Attack, ZS_Flee) is carried out
+    std::string              fightPerceiving;
     // Fix 708: the timers MagicSpeedUp / MagicKeepStamina set on the hero (seconds; ticked down by the frame)
     float                    heroSpellTimer = 0.f, heroKeepStaminaT = 0.f;
     bool                     heroSpeedUp = false;      // PSInteraction UsedByPlayer of the hero (MagicSpeedUp)
