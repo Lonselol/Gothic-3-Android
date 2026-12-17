@@ -1934,6 +1934,16 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
       a.ammoLocal = m;
       }
+    // (Fix 1158) the item held in the left hand at a use (HoldStacks of PS_Interact: the meat at the campfire)
+    if(heroHeldL!=nullptr && a.leftHandSlot>=0) {
+      const g3::Affine g = a.skeleton.global(a.mats,a.leftHandSlot);
+      Mat4 m;
+      for(int r=0; r<3; ++r)
+        for(int c=0; c<3; ++c)
+          m.m[r*4+c] = g.r[c][r];
+      m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
+      a.heldLLocal = m;
+      }
     // the shield changes over with the sword: on the forearm while the weapon is in the hand
     const int ss = a.inHand && a.rangedKind==0 ? a.shieldHand : a.shieldBack;
     a.shieldBackOk = ss>=0;
@@ -4101,6 +4111,42 @@ bool World::heroWeaponInstance(Instance& out) const {
   out.model  = heroAnim->weaponLocal*heroModel;
   out.center = out.model.transformPoint(heroWeapon->center);
   out.radius = heroWeapon->radius;
+  return true;
+  }
+
+// (Fix 1158) PSInventory::HoldStacks(left, right) of PS_Interact_Campfire (0x10075760: HoldStacks(It_Meat, It_Stick))
+// and PS_Interact_PirateTreasure (0x100742a0: HoldStacks(It_Shovel, -1)): the models of the templates in the slots
+// of his hands, as the tools of the people at their work (npcTools). Their pose in the hand is the slot's own
+// (GUESSED as for the people: an offset of a held item is not read)
+std::string World::setHeroHeld(const char* left, const char* right) {
+  std::string out;
+  auto get = [&](const char* name) -> const GpuMesh* {
+    if(name==nullptr) return nullptr;
+    auto it = toolMeshes.find(name);
+    if(it!=toolMeshes.end()) { out += std::string(" ") + name + (it->second ? "" : " (no model)"); return it->second; }
+    const GpuMesh* m = nullptr;
+    const auto* t = findItemTemplate(name);
+    if(t==nullptr) out += std::string(" ") + name + " (no template)";
+    else if(t->mesh.empty()) out += std::string(" ") + name + " (no model)";
+    else if((m = mesh(t->mesh))==nullptr) out += std::string(" ") + name + " (model " + t->mesh + " not loaded)";
+    else out += std::string(" ") + name + " " + t->mesh;
+    toolMeshes[name] = m;
+    return m;
+    };
+  heroHeldL = get(left);
+  heroHeldR = get(right);
+  if(heroAnim && left!=nullptr && heroAnim->leftHandSlot<0) out += " (no Slot_LeftHand_Weapon)";
+  return out;
+  }
+
+bool World::heroHeldInstance(int hand, Instance& out) const {
+  const GpuMesh* m = hand==0 ? heroHeldL : heroHeldR;
+  if(m==nullptr || !heroVisible || form.active || !heroAnim || (hand==0 && heroAnim->leftHandSlot<0))
+    return false;
+  out.mesh   = m;
+  out.model  = (hand==0 ? heroAnim->heldLLocal : heroAnim->ammoLocal)*heroModel;
+  out.center = out.model.transformPoint(m->center);
+  out.radius = m->radius;
   return true;
   }
 
@@ -13233,6 +13279,9 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     one(sh);
   if(Instance am; heroAmmoInstance(am))
     one(am);
+  for(int k=0; k<2; ++k)
+    if(Instance hd; heroHeldInstance(k,hd))
+      one(hd);
   for(auto& pr:projectiles)
     if(Instance in; projectileInstance(pr,in))
       one(in);
@@ -13625,6 +13674,9 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         drawList({sh},false);
       if(Instance am; heroAmmoInstance(am))
         drawList({am},false);
+      for(int k=0; k<2; ++k)
+        if(Instance hd; heroHeldInstance(k,hd))
+          drawList({hd},false);
       }
     // the arrows and bolts in flight and stuck (src/ranged.cpp)
     if(!waterPass && !projectiles.empty()) {

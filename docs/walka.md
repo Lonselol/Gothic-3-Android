@@ -2120,9 +2120,20 @@ tego ruchu – nazwy nieodczytane). `ZS_Slide` (0x100aee00): `ResetAll`, `ResetI
 `GeneratePickOreInventory` (0x10072d60) dla `TreasureSet1..5` żyły: zestaw o `gETreasureDistribution` 6 (Mining;
 kolejność: Plunder, Unique, Trophy, Weaponry, Trade_Generate, Trade_Refresh, Mining, Pickpocket, Trade_NotRandom) –
 każdy stos, ilość ×2 z `Perk_Mining`, `GO_Mining` (`$(value)`, `$(name)`, ton 3), `CreateItems`; potem
-`UsedByPlayer = true`. `PS_Interact_Campfire`: `It_Stick` + `It_Meat` w rękach, `GUI2::OpenFry` (ekwipunek w trybie
-0xe – smażenie, port tego nie ma). `PS_Interact_PirateTreasure`: `It_Shovel`, `GeneratePlunderInvFromTreasureSets`
-(port tego nie ma). `PS_Interact_TiltOrcBoulder` (0x100765b0): pusty `UseFunc` → `OB_Light`, dalej
+`UsedByPlayer = true`. `PS_Interact_Campfire` (0x10075760): `_AI_HoldInventoryItems -1 -1`, `_AI_AniStateAction`
+SitGround (79), `AssureItems` `It_Stick` i `It_Meat` (po 1), `HoldStacks(It_Meat, It_Stick)` (mięso w lewej, kij w
+prawej), `_AI_ChangeAction` Fry (73), `UseFunc`, `GUI2::OpenFry`, `PS_Interact_Loop`. `PS_Interact_PirateTreasure`
+(0x100742a0): `AssureItems It_Shovel`, `HoldStacks(It_Shovel, -1)` (łopata w lewej), `GeneratePlunderInvFromTreasureSets`.
+
+Okno smażenia (Fix 834, 1157): `gCGUIManager::OpenFry` (Game.dll 0x1007bf30) pokazuje okno ekwipunku na stronie 0xe
+(`FUN_1008b340(0xe)`); strona to `gCHUDPageTransform2` (konstruktor 0x1008a190, lista `gCHUDListCtrlInvTransforms`).
+Wybór stosu (`FUN_1008a4f0`, komunikat -0x72): ilość 1, a przy stosie > 1 sztuki i trybie strony 3 okno z suwakiem
+(`FUN_1007e210`: `SetRange(1, ilość)`, `SetPos(ilość)`; tytuł `HL_Transfer`, przyciski `HUD_Ok` / `HUD_Cancel`; OK →
+pozycja suwaka, Anuluj → nic). Potem `OnPlayerTransformStack` (Script_Game 0x1006a8d0): na stronie 0xe
+`OnPlayerFryStack` (0x1006a740, argument {stos, ilość}): `It_Meatbug_Raw` → `CreateItems(It_Meatbug_Fried, ilość)`,
+`It_Meat_Raw` → `CreateItems(It_Meat_Fried, ilość)`, potem `DeleteItems(stos, ilość)`; na innych stronach
+`ApplyQuality` (0x10068040: trucizna, błogosławieństwo, ostrzenie); na końcu `ArrangeStacks`. Skrypt nie gra dźwięku.
+Że tryb 3 to strona smażenia – zgadywane (pole +0x1a4 strony nie jest ustawiane w odczytanym kodzie). `PS_Interact_TiltOrcBoulder` (0x100765b0): pusty `UseFunc` → `OB_Light`, dalej
 `PS_Interact_HoldOrcBoulder` → `PS_Interact_LiftOrcBoulder` → `…_Loop`, każdy może skończyć `PS_Interact_End`.
 
 ## Statystyki startowe, broń, wytrzymałość i szybkość ciosu (Fix 527–530)

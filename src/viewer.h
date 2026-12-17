@@ -812,6 +812,11 @@ class Viewer final : public Tempest::Window {
       };
     HeroUse                  heroUse;
     bool                     lootFry = false;        // the loot window shows the fry window (GUI2::OpenFry)
+    // (Fix 1157) the amount of a stack to fry (gCHUDPageTransform2 0x1008a4f0: a slider 1..count, at count; HL_Transfer,
+    // HUD_Ok, HUD_Cancel); name empty: not shown
+    struct FryPick { std::string name; int max = 0, n = 0; };
+    FryPick                  fryPick;
+    void                     fryStack(const std::string& raw, int n);
     int                      chestStacksAtOpen = 0;  // DAT_10118a94: the stacks of the chest when opened
     void                     useArrive(const World::Focus& f);
     void                     interactUpdate(float dt);

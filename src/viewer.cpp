@@ -690,7 +690,7 @@ void Viewer::openChestNow(const World::Focus& focus) {
   if(opened) {
     lootChest   = true;
     lootChestId = id;
-    lootFry     = false;
+    lootFry     = false; fryPick = {};
     chestStacksAtOpen = int(lootList.size());   // DAT_10118a94 (PS_Interact_Chest)
     // Fix 1133: PS_Interact_Chest (0x10070210) before GUI2::OpenLoot, and PS_Normal_Loop (0x100815f0) for a chest: the
     // player, a UseFunc not empty -> PSPlayerMemory::SetGameEvent(UseFunc)
@@ -3068,7 +3068,7 @@ void Viewer::backKey() {
   else if(screen==Screen::Pause) menuAction(ActResume);
   else if(screen==Screen::Options || screen==Screen::Save || screen==Screen::Load || screen==Screen::About) menuAction(ActBack);
   else if(screen==Screen::Inventory) menuAction(1000);
-  else if(screen==Screen::Loot) menuAction(2801);
+  else if(screen==Screen::Loot) menuAction(lootFry && !fryPick.name.empty() ? 2891 : 2801);
   else if(screen==Screen::Trade) menuAction(5400);
   else if(screen==Screen::Smithing) menuAction(5601);
   else if(screen==Screen::Hint) menuAction(6000);
@@ -3123,23 +3123,34 @@ void Viewer::menuAction(int a) {
     talkNext();
     return;
     }
-  if((a==2800 || a==2801) && lootFry) {
-    // GUI2::OpenFry (Fix 834): OnPlayerFryStack (0x1006a740) for each stack (ours: all of them at once); closed:
-    // OnInteract_HUD_Loop (0x10070150) - no GUI page open -> PS_Interact_End
-    if(a==2800 && world!=nullptr) {
-      static const std::pair<const char*,const char*> fry[] = {{"It_Meatbug_Raw","It_Meatbug_Fried"},{"It_Meat_Raw","It_Meat_Fried"}};
-      std::string done;
-      for(auto& [raw,fried]:fry) {
-        const int n = itemCount(raw);
-        if(n<=0) continue;
-        giveItem(fried,n);          // CreateItems
-        giveItem(raw,-n);           // DeleteItems
-        done += " " + std::to_string(n) + " " + raw + " -> " + fried;
+  if(lootFry && ((a>=2800 && a<2802) || (a>=2810 && a<2900))) {
+    // GUI2::OpenFry (Fix 834) - the page gCHUDPageTransform2 (Game.dll), its list gCHUDListCtrlInvTransforms. A stack
+    // chosen (0x1008a4f0): one piece, or with more than one (and the page's mode 3 - GUESSED to be the fry page) the
+    // slider 1..count at count, OK: its position, Cancel: nothing; then OnPlayerTransformStack (0x1006a8d0): on the
+    // page 0xe (OpenFry: FUN_1008b340(0xe)) OnPlayerFryStack (0x1006a740) with the stack and the amount, ArrangeStacks.
+    // Closed: OnInteract_HUD_Loop (0x10070150) - no GUI page open -> PS_Interact_End
+    if(a>=2810 && a<2890) {
+      const size_t i = size_t(a-2810);
+      if(i<lootList.size()) {
+        const auto [name,n] = lootList[i];
+        if(n>1) {
+          fryPick = {name,n,n};
+          if(world && world->onLog) world->onLog("GUI2::OpenFry: " + name + " x" + std::to_string(n) + " chosen, the slider HL_Transfer 1.." +
+                                                 std::to_string(n) + " at " + std::to_string(n) + " (0x1008a4f0)");
+          }
+        else fryStack(name,1);
         }
-      if(world->onLog) world->onLog("OnPlayerFryStack:" + (done.empty() ? std::string(" nothing to fry") : done));
-      lootList = fryList();
       return;
       }
+    if(a==2890) { const auto pk = fryPick; fryPick = {}; if(!pk.name.empty()) fryStack(pk.name,pk.n); return; }
+    if(a==2891) { fryPick = {}; return; }
+    if(a>=2892 && a<2896) {
+      static const int step[] = {-10,-1,1,10};
+      fryPick.n = std::clamp(fryPick.n+step[a-2892],1,std::max(1,fryPick.max));
+      return;
+      }
+    if(a==2800) return;           // (no "fry all" on the game's page - Fix 1157 took it away)
+    fryPick = {};
     lootFry = false;
     lootList.clear();
     screen = Screen::Game;
@@ -5163,7 +5174,7 @@ void Viewer::resetGame() {
   if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(); world->setChestStates({}); world->spellUnlocked.clear();
                       world->doorsRefresh(); }
   heroUse = HeroUse{};
-  lootFry = false;
+  lootFry = false; fryPick = {};
   inventory.clear();
   quick = {};
   invSel = -1;
@@ -5728,7 +5739,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
   heroUse = HeroUse{};
-  lootFry = false;
+  lootFry = false; fryPick = {};
   if(world!=nullptr) world->doorsRefresh();      // the doors as this game has them (Fix 832)
   // Humanize of the talks (Fix 844): Immortal as the saved game has it
   if(world!=nullptr)
@@ -7752,14 +7763,29 @@ void Viewer::useArrive(const World::Focus& f) {
       emptyHands();
       std::string held = assure("It_Stick");
       held += assure("It_Meat");
+      held += ", HoldStacks(It_Meat, It_Stick):" + world->setHeroHeld("It_Meat","It_Stick");
       u.anim = world->startHeroInteract("fry",8,&why,"sitground");
       u.window = true;
       heroUse = u;
+      fryPick   = {};
       lootFry   = true;
       lootChest = false;
       lootList  = fryList();
       screen    = Screen::Loot;
-      log(u.state + " " + f.owner + ": _AI_AniStateAction SitGround 79,"+ held + " (HoldStacks: not drawn), _AI_ChangeAction Fry 73 (" + why +
+      {
+        // (Fix 1157) the script plays no sound of frying (PS_Interact_Campfire, OnPlayerFryStack); the game's would come
+        // with the motion (its events - not read by the port). Once: the names of the sounds of motions that may be it
+        static bool listed = false;
+        if(!listed) {
+          listed = true;
+          std::string names;
+          for(auto& nm:world->findFiles("sfx_ani_"))
+            for(const char* w:{"fry","meat","fire","roast","grill","sizzl","brat"})
+              if(nm.find(w)!=std::string::npos) { names += " " + nm; break; }
+          log("PS_Interact_Campfire: sounds of motions sfx_ani_* about frying in the archives:" + (names.empty() ? std::string(" none") : names));
+          }
+      }
+      log(u.state + " " + f.owner + ": _AI_AniStateAction SitGround 79,"+ held + ", _AI_ChangeAction Fry 73 (" + why +
           ")" + event() + ", GUI2::OpenFry: " + std::to_string(lootList.size()) + " stacks to fry");
       return;
       }
@@ -7768,10 +7794,10 @@ void Viewer::useArrive(const World::Focus& f) {
       // GeneratePlunderInvFromTreasureSets, the UseFunc event, PlayerOpenLoot (0x1006bfd0)
       u.state = "PS_Interact_PirateTreasure";
       emptyHands();
-      const std::string held = assure("It_Shovel");
+      const std::string held = assure("It_Shovel") + ", HoldStacks(It_Shovel, -1):" + world->setHeroHeld("It_Shovel",nullptr);
       u.anim = world->startHeroInteract("digground",8,&why);
       heroUse = u;
-      log(u.state + " " + f.owner + ":" + held + " (not drawn), _AI_Action DigGround 104 for 10 (" + why + ")");
+      log(u.state + " " + f.owner + ":" + held + ", _AI_Action DigGround 104 for 10 (" + why + ")");
       return;
       }
     default:
@@ -7834,10 +7860,28 @@ void Viewer::interactEnd(const std::string& why) {
   // MergeStacks, _AI_StandUp, ContinueRoutine (sneaking again when he sneaked before - the port keeps his mode)
   if(heroUse.type==0) return;
   if(world!=nullptr) {
+    world->setHeroHeld(nullptr,nullptr);         // _AI_HoldInventoryItems -1 -1
     if(world->heroKneelKind()==8) world->endHeroKneel(8);
     if(world->onLog) world->onLog("PS_Interact_End: " + heroUse.state + " (" + why + "), _AI_StandUp, ContinueRoutine");
     }
   heroUse = HeroUse{};
+  }
+
+// (Fix 1157) OnPlayerFryStack (Script_Game.dll 0x1006a740; param_4 = {the stack, the amount}): the template of the
+// stack It_Meatbug_Raw -> CreateItems(It_Meatbug_Fried, amount), It_Meat_Raw -> CreateItems(It_Meat_Fried, amount),
+// then DeleteItems(the stack, amount); any other stack: nothing. No sound and no motion of its own in the script
+void Viewer::fryStack(const std::string& raw, int n) {
+  static const std::pair<const char*,const char*> fry[] = {{"It_Meatbug_Raw","It_Meatbug_Fried"},{"It_Meat_Raw","It_Meat_Fried"}};
+  std::string done;
+  n = std::min(n,itemCount(raw));
+  for(auto& [r,fried]:fry)
+    if(raw==r && n>0) {
+      giveItem(fried,n);          // CreateItems
+      giveItem(raw,-n);           // DeleteItems
+      done = std::to_string(n) + " " + raw + " -> " + fried + ", " + std::to_string(itemCount(raw)) + " raw left";
+      }
+  if(world && world->onLog) world->onLog("OnPlayerFryStack (0x1006a740): " + (done.empty() ? raw + " x" + std::to_string(n) + ": not fried" : done));
+  lootList = fryList();           // ArrangeStacks
   }
 
 std::vector<std::pair<std::string,int>> Viewer::fryList() const {
@@ -15908,15 +15952,20 @@ void Viewer::paintLoot(Painter& p) {
     if(g3::lowerName(e.first)=="it_gold") gold += e.second;
     else things.push_back(e);
     }
-  button(lootFry ? "Usmaż wszystko" : "Weź wszystko",26,146,2800,!lootList.empty());
-  button("Zamknij",166,286,2801,true);
+  const bool modal = lootFry && !fryPick.name.empty();
+  if(!lootFry) button("Weź wszystko",26,146,2800,!lootList.empty());
+  if(!modal) button("Zamknij",166,286,2801,true);
   // the list (26,88 .. 286,568): rows of 54 with the picture of the thing
   const float rowH = 54;
   float y = 16+92;
   if(things.empty() && gold==0)
     centred(fontItem,16,"Nic tu nie ma",LX(40),LX(300),Y(y+30),dim);
+  int row = 0;
   for(auto& [name,n]:things) {
     if(y+rowH>16+568) break;
+    // (Fix 1157) the fry page: a stack chosen by a tap (gCHUDPageTransform2 0x1008a4f0)
+    if(lootFry && !modal) menuItems.push_back({LX(14+26),Y(y-3),260*S,rowH*S,2810+row});
+    ++row;
     const auto* t = world->itemByName(name);
     // a dark cell under the picture, the thumbnail of its model
     p.setBrush(Brush(Color(0.f,0.f,0.f,0.35f)));
@@ -15949,6 +15998,44 @@ void Viewer::paintLoot(Painter& p) {
     const std::string g = std::to_string(gold);
     fontItem.setPixelSize(16*S);
     put(fontItem,16,g,LX(14+270)-textW(fontItem,g),Y(16+596),goldC);
+  }
+  if(!modal)
+    return;
+  // (Fix 1157) the slider of the transform page (0x1008a4f0 / FUN_1007e210: SetRange 1..count, SetPos count; the
+  // title HL_Transfer, the buttons HUD_Ok and HUD_Cancel). Ours: steps of -10, -1, +1, +10 for dragging the slider
+  {
+    const float bx = 14+26, by = 16+220, bw = 260, bh = 190;
+    p.setBrush(Brush(Color(0.f,0.f,0.f,0.5f)));
+    p.drawRect(int(LX(14)),int(Y(16)),int(312*S),int(638*S));
+    p.setBrush(Brush(Color(0.09f,0.08f,0.07f,1.f)));
+    p.drawRect(int(LX(bx)),int(Y(by)),int(bw*S),int(bh*S));
+    sprite(p,hud::frameThin,LX(bx),Y(by),bw*S,bh*S);
+    centred(fontItem,17,text("HL_Transfer","Ilość"),LX(bx),LX(bx+bw),Y(by+28),head);
+    const auto* t = world->itemByName(fryPick.name);
+    std::string title = t ? world->itemTitle(*t) : fryPick.name;
+    centred(fontItem,15,title,LX(bx),LX(bx+bw),Y(by+52),light);
+    // the slider: its bar filled to the position
+    const float sx = bx+20, sw = bw-40, sy = by+68;
+    p.setBrush(Brush(Color(0.f,0.f,0.f,0.6f)));
+    p.drawRect(int(LX(sx)),int(Y(sy)),int(sw*S),int(10*S));
+    const float fr = fryPick.max>1 ? float(fryPick.n-1)/float(fryPick.max-1) : 1.f;
+    p.setBrush(Brush(goldC));
+    p.drawRect(int(LX(sx)),int(Y(sy)),int(std::max(4.f,sw*fr)*S),int(10*S));
+    centred(fontItem,18,std::to_string(fryPick.n) + " / " + std::to_string(fryPick.max),LX(bx),LX(bx+bw),Y(by+104),goldC);
+    static const char* steps[] = {"-10","-1","+1","+10"};
+    for(int k=0; k<4; ++k) {
+      const float x0 = bx+12+k*60;
+      sprite(p,menuPressed==2892+k ? hud::buttonDown : hud::button,LX(x0),Y(by+114),56*S,30*S);
+      centred(fontItem,15,steps[k],LX(x0),LX(x0+56),Y(by+135),light);
+      menuItems.push_back({LX(x0),Y(by+114),56*S,30*S,2892+k});
+      }
+    auto mbtn = [&](const std::string& t, float x0, int action) {
+      sprite(p,menuPressed==action ? hud::buttonDown : hud::button,LX(x0),Y(by+150),110*S,32*S);
+      centred(fontItem,15,t,LX(x0),LX(x0+110),Y(by+172),light);
+      menuItems.push_back({LX(x0),Y(by+150),110*S,32*S,action});
+      };
+    mbtn(text("HUD_Ok","OK"),bx+14,2890);
+    mbtn(text("HUD_Cancel","Anuluj"),bx+bw-124,2891);
   }
   }
 

@@ -515,10 +515,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Ruchy czynności (Fix 641): żyła rudy, kłoda, bęben, ruszt, beczka, tablica – bohater tylko się obraca,
   efekt (ruda, zdarzenie gry) od razu; nazwy ruchów akcji nieodczytane. Klucze nazw `FO_PickOre`, `FO_SawLog` … –
   zgadnięte (inaczej polskie). `UsedByPlayer` żyły zapamiętane jako `G3A_Used_<id>` w zapisie.
-- **[brak]** Ognisko (`PS_Interact_Campfire`: `It_Stick` + `It_Meat`, `GUI2::OpenFry` – ekwipunek w trybie smażenia),
-  skarb pirata (`PirateTreasure` 87: `It_Shovel`, `GeneratePlunderInvFromTreasureSets`), siedziska (tron, stołek,
-  ławka), fajka wodna – bohater ich nie używa. Kuźnia (58) i posłanie (75) nie mają gałęzi gracza w `PS_Interact` –
-  port nadal kładzie bohatera na posłaniu (75) – do sprawdzenia na PC.
+- **[brak]** Kuźnia (58) i posłanie (75) nie mają gałęzi gracza w `PS_Interact` – port nadal kładzie bohatera na
+  posłaniu (75) – do sprawdzenia na PC.
+- **Ognisko (Fix 834, 1157, 1158):**
+  - **[zgad]** Suwak ilości przy stosie > 1 sztuki: w DLL tylko w trybie strony 3 (`FUN_1008a4f0`, pole +0x1a4) – że to
+    strona smażenia, nie odczytane. Suwak zastąpiony przyciskami −10/−1/+1/+10 (nasze, ekran dotykowy).
+  - **[zgad]** Lista okna: tylko surowe mięso i chrząszcze (`It_Meat_Raw`, `It_Meatbug_Raw`) – co pokazuje
+    `gCHUDListCtrlInvTransforms` (cały ekwipunek czy filtr), nieodczytane; inne stosy i tak nic nie dają.
+  - **[zgad]** Mięso i kij w dłoniach: poza slotu ręki bez przesunięcia przedmiotu (jak narzędzia NPC).
+  - **[brak]** Dźwięk smażenia: skrypt go nie gra, w grze pewnie z ruchu (zdarzenia ruchów `.xmot` port nie czyta).
+    Log `PS_Interact_Campfire: sounds of motions sfx_ani_* about frying …` wypisuje raz nazwy kandydatów z archiwów.
 - **[brak]** Losowanie `NothingNew_00..02` – generator portu (gra: własny `Random`, nieodczytany); przyrost atrybutu
   w toaście (`PrintAddValue` gry ma swój wygląd – nieodczytany). Nazwa `FO_Bookstand` zgadnięta.
 - **[brak]** Użycie pulpitu zapisywane po id z modelu i pozycji (nie GUID encji); `UsedByPlayer` z pliku tylko czytany.
@@ -554,9 +560,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[zgad]** `IsBasket`: po nazwie modelu skrzyni (nazwa encji nie jest czytana); tylko log, bo port nie ma efektów klatek ruchu.
   - **[zgad]** `GetGeneratedStackCount`: liczone są wszystkie stosy okna skrzyni.
   - **[zgad]** Strefa kradzieży: miasto strefy zamiast enklawy jej właściciela (`GetAIZoneOwner`).
-  - **[nasze]** Okno smażenia: „Usmaż wszystko” zamiast wyboru ilości w `GUI2::OpenFry`.
   - **[nasze]** Brak `gCNavOffset_PS`: bohater używa rzeczy tam, gdzie stoi.
-  - **[brak]** Przedmioty w rękach (miecz i młot, kij z mięsem, łopata, chochla, mikstura) nie są rysowane.
+  - **[brak]** Przedmioty w rękach bohatera (miecz i młot, chochla, mikstura) nie są rysowane; od Fix 1158 rysowane
+    są mięso i kij przy ognisku oraz łopata przy skarbie pirata (`HoldStacks`).
   - **[brak]** Kamera 5 i AIMode 6 interakcji.
   - **[brak]** Ponowne skradanie po `PS_Interact_End`.
   - **[brak]** Bohater nie zamyka drzwi (tak samo w DLL: otwartych nie używa). NPC nie otwierają drzwi.

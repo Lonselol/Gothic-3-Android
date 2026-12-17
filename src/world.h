@@ -968,6 +968,10 @@ class World {
     // PS_Swim / ZS_DiveIn (Script_Game.dll 0x100af700 / 0x100af3e0): HoldStacks(-1, -1) - the hands are emptied at
     // once, the weapon goes back without the motion of putting it away; false when nothing was in the hands
     bool heroHolsterNow();
+    // (Fix 1158) PSInventory::HoldStacks of PS_Interact (Game.dll gCInventory_PS::HoldStacks 0x100b8370: its first
+    // stack to the left hand, its second to the right): the items held by the hero, drawn in Slot_LeftHand_Weapon /
+    // Slot_RightHand_Weapon; nullptr none. PS_Interact_End (_AI_HoldInventoryItems -1 -1) clears them. Returns the log
+    std::string setHeroHeld(const char* left, const char* right);
     // a float of the hero's own template (Humans_Master_PC_Hero.tple: gCCharacterMovement_PS SwimDepth, StepHeight,
     // SteepGroundAngleMin ...); false when the template or the property is missing. why: the file (the log)
     bool heroTemplateFloat(const char* name, float& out, std::string* why = nullptr) const;
@@ -1180,6 +1184,7 @@ class World {
       int                                   handSlot = -1, backSlot = -1;   // skeleton nodes of the slots
       Mat4                                  weaponLocal;      // the weapon in the model space of the hero
       Mat4                                  ammoLocal;        // the slot of the right hand (the arrow, the bolt)
+      Mat4                                  heldLLocal;       // Slot_LeftHand_Weapon (Fix 1158: HoldStacks left)
       // the shield: on the back, on the left forearm while the weapon is drawn (it changes over with the sword)
       int                                   shieldHand = -1, shieldBack = -1;
       Mat4                                  shieldLocal;
@@ -2022,6 +2027,9 @@ class World {
     bool areaHitHero(const AreaSpell& a, int dmg);           // fight.cpp
     const GpuMesh*            heroAmmoMesh = nullptr;   // the arrow or the bolt in his right hand
     bool                      heroAmmoInstance(Instance& out) const;
+    const GpuMesh*            heroHeldL = nullptr;      // (Fix 1158) HoldStacks of PS_Interact: left, right
+    const GpuMesh*            heroHeldR = nullptr;
+    bool                      heroHeldInstance(int hand, Instance& out) const;
     bool                      projectileInstance(const Projectile& p, Instance& out) const;
     void                      rangedEnter(RPhase ph, const char* why);
     void                      rangedClip(int fwd, int up, int down, float rate, bool loop);
