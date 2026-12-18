@@ -3383,9 +3383,9 @@ void Viewer::menuAction(int a) {
     // inventory: 1000 close, 1100+ tab, kInvEntryAct (100000)+ entry, 1050/1051 scroll, 1400+ page of the side bar
     if(a==1000)
       screen = Screen::Game;
-    else if(a>=1110 && a<1114) {   // (Fix 1186, ours) the kinds of weapons
-      invWeaponKind = a-1110; invScroll = 0; invSel = -1;
-      if(world && world->onLog) world->onLog("inventory: weapons shown " + std::string(a==1110 ? "all" : a==1111 ? "1H" : a==1112 ? "2H" : "ranged") + " (Fix 1186, ours)");
+    else if(a>=1110 && a<1114) {   // (Fix 1186/1187, ours) the kinds of things on the tab
+      invKind[size_t(std::clamp(invTab,0,4))] = a-1110; invScroll = 0; invSel = -1;
+      if(world && world->onLog) world->onLog("inventory: tab " + std::to_string(invTab) + " shows kind " + std::to_string(a-1110) + " (Fix 1187, ours)");
       }
     else if(a>=1100 && a<1200) { invTab = a-1100; invScroll = 0; invSel = -1; }
     else if(a==1311) {
@@ -4444,7 +4444,8 @@ void Viewer::paintInventory(Painter& p) {
   // (ours: the bag window shows only the items)
   if(invPage==1 || invPage==5) {
     const bool  big = invPage==5;
-    const float vw = big ? 560 : 312, vx = big ? 475-vw*0.5f : 14, vy = 16, fk = big ? 1.15f : 1.f;
+    // (Fix 1187, ours) the page of the stats reaches from the left to the side bar, as the bag
+    const float vw = big ? 922 : 312, vx = 14, vy = 16, fk = big ? 1.15f : 1.f;
     if(big) panel(hud::character,vx,vy,vw,638,40);
     else    sprite(p,hud::character,X(vx),Y(vy),312*S,638*S);
     auto row = [&](float top, const std::string& l, const std::string& v) {
@@ -5002,22 +5003,48 @@ void Viewer::paintInventory(Painter& p) {
       default: return 4;
       }
     };
-  // (Fix 1186, ours - the game has no such filter) the weapons by gEUseType: 1H (2), 2H (3, staff 0xc, halberd 0x33,
-  // axe 0x34), ranged (bow 5, crossbow 6, arrows 4, bolts 7); "all" shows the rest too (torches, tools)
-  auto weaponKind = [](int ut) {
-    if(ut==2) return 1;
-    if(ut==3 || ut==0xc || ut==0x33 || ut==0x34) return 2;
-    if(ut==5 || ut==6 || ut==4 || ut==7) return 3;
-    return 0;
+  // (Fix 1186/1187, ours - the game has no such filter) the kinds of each tab. Weapons by gEUseType: 1H (2), 2H (3,
+  // staff 0xc, halberd 0x33, axe 0x34), ranged (bow 5, crossbow 6, arrows 4, bolts 7). The rest by the template's name
+  // (It_Armor/It_Helmet, It_Shield, It_Ring/It_Am; It_Scroll, It_Spell (runes); It_Potion, It_Plant; documents
+  // gEUseType 44 or a letter/map/book/recipe, It_Key/lockpick) [guess: names, not a property of the game]
+  auto kindOf = [&](const InvItem& e) {
+    const int ut = e.tmpl.useType;
+    const std::string n = g3::lowerName(e.tmpl.name);
+    auto has = [&](const char* w) { return n.find(w)!=std::string::npos; };
+    switch(invTab) {
+      case 0:
+        if(ut==2) return 1;
+        if(ut==3 || ut==0xc || ut==0x33 || ut==0x34) return 2;
+        if(ut==4 || ut==5 || ut==6 || ut==7) return 3;
+        return 0;
+      case 1:
+        if(isShield(e.tmpl) || has("shield")) return 2;
+        if(has("it_ring") || has("it_am") || has("amulet") || has("ring_")) return 3;
+        return 1;
+      case 2:
+        if(has("scroll")) return 1;
+        if(has("it_spell") || has("rune")) return 2;
+        return 3;
+      case 3:
+        if(has("potion")) return 1;
+        if(has("plant") || has("herb") || has("mushroom")) return 2;
+        return 3;
+      default:
+        if(ut==44 || has("letter") || has("map") || has("book") || has("recipe") || has("note") || has("scroll")) return 1;
+        if(has("key") || has("lockpick")) return 2;
+        return 3;
+      }
     };
-  invWeaponKind = std::clamp(invWeaponKind,0,3);
+  const int kindNow = std::clamp(invKind[size_t(invTab)],0,3);
   std::vector<int> shown;
   for(size_t i=0; i<inventory.size(); ++i)
-    if(tabOf(inventory[i].tmpl.category)==invTab &&
-       (invTab!=0 || invWeaponKind==0 || weaponKind(inventory[i].tmpl.useType)==invWeaponKind))
+    if(tabOf(inventory[i].tmpl.category)==invTab && (kindNow==0 || kindOf(inventory[i])==kindNow))
       shown.push_back(int(i));
   {
-    const float vx = 14, vy = 16, vw = 600;
+    // (Fix 1187, ours) with no item selected the bag reaches the side bar (946) instead of leaving the place of the item
+    // view empty; the squares keep their size, more columns
+    const bool  itemShown = invSel>=0 && size_t(invSel)<inventory.size();
+    const float vx = 14, vy = 16, vw = itemShown ? 600 : 922;
     panel(hud::inventory,vx,vy,vw,638,48);
     centred(fontTitle,24,text(tabKey[invTab],tabFall[invTab]),X(vx+26),X(vx+vw-26),Y(vy+34),head);
     for(int i=0; i<5; ++i) {
@@ -5033,9 +5060,15 @@ void Viewer::paintInventory(Painter& p) {
     // the list: seven columns, a scroll bar on the right
     const float sx = vx+vw-44, sw = 16;
     float ly = vy+86, lh = 482;
-    if(invTab==0) {
-      // (Fix 1186) a row of the kinds of weapons under the tabs, in the look of the tabs
-      static const char* kindName[4] = {"Wszystkie","Jednoręczna","Dwuręczna","Łuki i kusze"};
+    {
+      // (Fix 1186/1187) a row of the kinds of the tab under the tabs, in the look of the tabs
+      static const char* kindNames[5][4] = {{"Wszystkie","Jednoręczna","Dwuręczna","Łuki i kusze"},
+                                            {"Wszystkie","Pancerze","Tarcze","Pierścienie i amulety"},
+                                            {"Wszystkie","Zwoje","Runy","Inne"},
+                                            {"Wszystkie","Mikstury","Rośliny","Żywność"},
+                                            {"Wszystkie","Dokumenty","Klucze","Inne"}};
+      const char* const* kindName = kindNames[invTab];
+      const int invWeaponKind = kindNow;
       const float bw = (vw-52)/4.f, bh = 34, by = ly;
       for(int i=0; i<4; ++i) {
         const float bx = vx+26+bw*float(i);
@@ -5048,7 +5081,8 @@ void Viewer::paintInventory(Painter& p) {
       ly += bh+6; lh -= bh+6;
       }
     const float lx = vx+26, lw = sx-8-lx;
-    const int   cols = 7;
+    const float cell0 = (600-44-8-26)/7.f;                 // the square of seven columns in 600
+    const int   cols = std::max(7,int(lw/cell0+0.01f));
     const float cell = lw/float(cols);
     const int   rows = int(lh/cell);
     const int   maxScroll = std::max(0,(int(shown.size())+cols-1)/cols-rows);
@@ -7112,7 +7146,7 @@ bool Viewer::openCharacterWindow(const char* why) {
   invPage = 5;
   if(world!=nullptr && world->onLog)
     world->onLog(std::string("HUD: character window opened by ") + why + ": page stats (g3_hud_view_character_back on " +
-                 hud::character.file + ", stretched to 560 x 638), tabs stats / skills / spells (Fix 1185)");
+                 hud::character.file + ", stretched to 922 x 638), tabs stats / skills / spells (Fix 1185)");
   return true;
   }
 

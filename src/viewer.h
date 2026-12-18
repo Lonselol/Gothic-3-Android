@@ -902,8 +902,10 @@ class Viewer final : public Tempest::Window {
     std::unordered_map<std::string,Tempest::Texture2d> icons;   // pictures of the buttons (assets/icons)
     const Tempest::Texture2d* icon(const std::string& name);
     bool                     buttonShown(int b) const;
-    int                      invTab  = 0;
-    int                      invWeaponKind = 0;          // (Fix 1186, ours) weapons shown: all, 1H, 2H, ranged               // the categories of the game: weapons, armour, magic, food, other
+    int                      invTab  = 0;               // the categories of the game: weapons, armour, magic, food, other
+    // (Fix 1186/1187, ours) the kind shown on each tab: 0 all, then 1..3 (weapons 1H/2H/ranged, armour/shields/jewels,
+    // scrolls/runes/other magic, potions/plants/food, documents/keys/other)
+    std::array<int,5>        invKind{};
     // the pages of the game's interface (gui.pak): 1024 x 768 in the middle of the screen, as high as it
     struct PageXf { float s = 1, ox = 0, oy = 0; float x(float v) const { return ox+v*s; } float y(float v) const { return oy+v*s; } };
     PageXf                   page() const;

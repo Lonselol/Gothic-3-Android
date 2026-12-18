@@ -645,6 +645,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
+- **[zgad]** Fix 1187: filtry rodzajów w torbie poza bronią rozpoznają przedmiot po nazwie szablonu (`It_Shield`, `It_Ring`/`It_Am`, `It_Scroll`, `It_Spell`, `It_Potion`, `It_Plant`, `It_Key`…), nie po właściwości gry. Torba bez wybranego przedmiotu i strona statystyk rozciągnięte do paska bocznego (nasze).
 - **[nasze]** Fix 1186: filtry rodzajów broni w torbie (Wszystkie / Jednoręczna / Dwuręczna / Łuki i kusze) – gra ich nie ma.
 - **[nasze]** Fix 1184–1185: podział na okno torby (Przedmioty, Dokumenty, Zadania) i okno postaci (Statystyki, Umiejętności,
   Zaklęcia) z przyciskiem z ludzikiem – na PC jest jedno okno ze stronami `PS_HUD` (widok postaci na stronie ekwipunku
