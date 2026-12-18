@@ -918,6 +918,24 @@ class Viewer final : public Tempest::Window {
     float                    talkRowPx = 1, talkDragY0 = 0;
     size_t                   talkScroll0 = 0, talkMaxScroll = 0;
     bool                     talkTouch = false, talkDrag = false;
+    // (Fix 1182) the pages of the options as those of the game (IDD_MENU_OPTIONS_*): a row for each setting - its name
+    // to the right, a slider of steps, its value to the left. A tap or a drag on the slider sets the step, a tap on the
+    // name or the value takes the next one (as before), a drag up or down scrolls the list
+    struct OptHit {
+      float       y0 = 0, y1 = 0, tx0 = 0, tx1 = 0;   // the row and its slider, in pixels
+      int         action = 0, n = 2, cur = 0, bit = -1;
+      int*        field = nullptr;
+      std::string name;
+      };
+    std::vector<OptHit>      optHits;
+    OptHit                   optHeld;
+    std::array<float,4>      optListRect = {0,0,0,0};
+    float                    optRowPx = 1, optX0 = 0, optY0 = 0;
+    int                      optScroll = 0, optScroll0 = 0, optMaxScroll = 0, optLogged = -1;
+    bool                     optTouch = false, optDrag = false, optSlide = false, optOnRow = false;
+    void                     paintOptions(Tempest::Painter& p);
+    bool                     optPointer(float x, float y, bool down, bool up);
+    void                     optSet(const OptHit& h, int v);
     std::array<float,4>      invListRect = {0,0,0,0};
     float                    invCellPx = 1;
     // saved games: the selected slot, small pictures of the moment saved (slot<N>.png next to the save)

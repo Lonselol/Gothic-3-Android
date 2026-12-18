@@ -2253,6 +2253,10 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     }
   if(screen==Screen::Console && dbgPointer(float(e.x),float(e.y),down,up))
     return;     // a drag of the list of the debug panel
+  if(screen==Screen::Options && optionsPage!=0 && optPointer(float(e.x),float(e.y),down,up)) {
+    for(auto& tt:touches) tt = Touch{};
+    return;     // (Fix 1182) a row of the options: its slider, a tap on it or a drag of the list
+    }
   if(screen!=Screen::Game) {
     // menus: an item acts when the finger is lifted on it
     auto at = [&](int x, int y) {
@@ -3520,6 +3524,7 @@ void Viewer::menuAction(int a) {
   if(a>=ActWispTake && a<ActWispTake+10) { settings.wispTake ^= 1<<(a-ActWispTake); saveSettings(); return; }
   if(a>=ActOptGroup && a<ActOptGroup+7) {
     optionsPage = a-ActOptGroup+1;
+    optScroll = 0;
     return;
     }
   switch(a) {
@@ -3541,6 +3546,8 @@ void Viewer::menuAction(int a) {
       optionsBack = screen;
       screen = Screen::Options;
       optionsPage = 0;
+      optScroll = 0;
+      optLogged = -1;
       break;
     case ActAbout:    screen = Screen::About; break;
     case ActMainMenu:
@@ -3549,7 +3556,7 @@ void Viewer::menuAction(int a) {
       screen = Screen::Main;
       break;
     case ActBack:
-      if(screen==Screen::Options && optionsPage!=0) { optionsPage = 0; break; }   // a group: back to the groups
+      if(screen==Screen::Options && optionsPage!=0) { optionsPage = 0; optScroll = 0; break; }   // a group: back to the groups
       screen = (screen==Screen::Options) ? optionsBack : (screen==Screen::Save || screen==Screen::Load) ? saveBack
                                                                                                         : Screen::Main;
       break;
@@ -3926,8 +3933,10 @@ Viewer::PageXf Viewer::page() const {
   // Fix 907 (ours): the option "Skala interfejsu" (uiK) also enlarges the files screen. The whole page (its picture and
   // the list on it) grows around the middle of the list, as far as the list and the buttons (x 80..900, y 80..725 of the
   // page) still fit the screen; the border of the picture beyond them is cut off. Past that the scale stays at the limit
-  if(screen==Screen::Save || screen==Screen::Load) {
-    const float x0 = 80.f, x1 = 900.f, y0 = 80.f, y1 = 725.f;
+  // (Fix 1182) the pages of the options in the same way, around their panel (x 112..912, y 40..730)
+  if(screen==Screen::Save || screen==Screen::Load || screen==Screen::Options) {
+    const bool  opt = screen==Screen::Options;
+    const float x0 = opt ? 112.f : 80.f, x1 = opt ? 912.f : 900.f, y0 = opt ? 40.f : 80.f, y1 = opt ? 730.f : 725.f;
     const float fit = std::min(H/(y1-y0),W/(x1-x0))/t.s;
     const float z   = std::clamp(uiK(),1.f,std::max(1.f,fit));
     if(z>1.f) {
@@ -13734,6 +13743,10 @@ void Viewer::paintMenu(Painter& p) {
     paintFiles(p);
     return;
     }
+  if(screen==Screen::Options) {
+    paintOptions(p);
+    return;
+    }
   if(!menuArtLooked && world!=nullptr) {
     menuArtLooked = true;
     // the title picture of the game's own menu (gui.pak, the upper 1024 x 768 of the texture); the newest
@@ -13836,134 +13849,6 @@ void Viewer::paintMenu(Painter& p) {
       if(settings.test) { item("Konsola",y,ActConsole); y += dy; }
       item("Menu główne",y,ActMainMenu);
       break;
-    case Screen::Options: {
-      // (Fix 1056) the profiles of the game: Low no plants, Medium every 4th to 50 m, High all to 65 m, VeryHigh to 75 m
-      const char* grass[]   = {"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"};
-      const char* shadows[] = {"wyłączone","średnie","wysokie"};
-      const char* dist[]    = {"mała","średnia","duża","maksymalna (1 km)"};
-      const char* day[]     = {"1 godz. / min","1 godz. / 2 min","zatrzymana"};
-      const char* onoff[]   = {"wyłączony","włączony"};
-      const char* look[]    = {"niska","średnia","wysoka","bardzo wysoka"};
-      const char* uiSize[]  = {"małe","średnie","duże","bardzo duże"};
-      const char* speeds[]  = {"1,5×","2×","2,5×","3×"};
-      // the settings in groups: the list of the groups, a group, "Wróć" under each
-      dy = H*0.07f;
-      y  = menuArt[0]!=nullptr ? H*0.48f : H*0.35f;
-      if(uk>1.f)
-        y = std::max(H*0.28f,y-(uk-1.f)*H*0.12f);
-      static const char* groups[] = {"Grafika","Dźwięk","Wydajność","Sterowanie","Rozgrywka","Testy i logi","Ognik"};
-      {
-        // a long page (Grafika: 9 settings) went off the bottom of the screen: the rows get lower (and the letters
-        // smaller) until the page and "Wróć" fit above the lower edge
-        static const int rows[] = {7,9,2,3,5,6,3,11};   // (Fix 1047: Wydajność +2, Fix 1051 +1, Fix 1063 +1, Fix 1084 -3)   // the groups (0: the list of them)
-        const int   n     = rows[std::clamp(optionsPage,0,7)];
-        const float avail = H*0.97f - y;
-        dy = std::min(H*0.07f*uk, avail/(float(n)+1.3f));
-        rowH = dy;
-        itemPx = std::min(H*0.062f*uk, dy*0.88f);
-        fontItem.setPixelSize(itemPx);
-      }
-      if(optionsPage==0) {
-        for(int g=0; g<7; ++g) { item(groups[g],y,ActOptGroup+g); y += dy; }
-        }
-      else {
-        centred(fontItem,groups[optionsPage-1],y-dy*0.9f,gold);
-        switch(optionsPage) {
-          case 1: {
-            static const char* prof[] = {"niska","średnia","wysoka","bardzo wysoka"};
-            static const char* br[]   = {"-100","-50","0","+50","+100"};
-            static const char* ct[]   = {"niski","normalny","wysoki"};
-            item(std::string("Jakość grafiki: ")+(settings.quality<0 ? "własna" : prof[settings.quality]),y,ActQuality); y += dy;
-            item(std::string("Jasność: ")+br[settings.bright],y,ActBright); y += dy;
-            item(std::string("Kontrast: ")+ct[settings.contrast],y,ActContrast); y += dy;
-            static const char* fx[]   = {"wył.","Bloom","HDR"};
-            item(std::string("Efekty: ")+fx[settings.effects],y,ActEffects); y += dy;
-            }
-            item(std::string("Trawa: ")+grass[settings.grass],y,ActGrass); y += dy;
-            item(std::string("Cienie: ")+shadows[settings.shadows],y,ActShadows); y += dy;
-            item(std::string("Odległość widzenia: ")+dist[settings.distance],y,ActDistance); y += dy;
-            item(std::string("Relief tekstur: ")+(settings.relief ? "włączony" : "wyłączony"),y,ActRelief); y += dy;
-            item(std::string("Połysk powierzchni: ")+(settings.specular ? "włączony" : "wyłączony"),y,ActSpecular); y += dy;
-            {
-              static const char* fz[] = {"wył.","włączona (40 m)","podgląd (kolor)"};
-              item(std::string("Strefa daleka: ")+fz[settings.farZone],y,ActFarZone); y += dy;
-            }
-            {
-              static const char* tq[] = {"niska","średnia","wysoka"};
-              item(std::string("Jakość tekstur: ")+tq[settings.textures]+" (po restarcie)",y,ActTextures); y += dy;
-            }
-            item(std::string("Filtrowanie tekstur: ")+(settings.texFilter ? "anizotropowe" : "liniowe"),y,ActTexFilter); y += dy;
-            break;
-          case 2:
-            item(std::string("Muzyka: ")+(settings.music ? "włączona" : "wyłączona"),y,ActMusic); y += dy;
-            item(std::string("Filmy: ")+(settings.videos ? "włączone" : "wyłączone"),y,ActVideos); y += dy;
-            {
-              // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [nasze, as in OpenGothic-Android]
-              static const char* rd[] = {"wyłączony","linie bez nagrań","wszystkie linie"};
-              static const char* sp[] = {"70%","85%","100%","115%","130%","150%"};
-              item(std::string("Lektor dialogów: ")+rd[settings.tts],y,ActTts); y += dy;
-              item(std::string("Tempo lektora: ")+sp[settings.ttsSpeed],y,ActTtsSpeed); y += dy;
-            }
-            break;
-          case 3:
-            item(std::string("Licznik klatek: ")+onoff[settings.fps],y,ActFps); y += dy;
-            {
-              static const char* lim[] = {"bez limitu","30","45","60"};
-              item(std::string("Limit klatek: ")+lim[settings.fpsLimit],y,ActFpsLimit); y += dy;
-            }
-            {
-              static const char* rs[] = {"100%","85%","70%","55%"};
-              item(std::string("Rozdzielczość 3D: ")+rs[std::clamp(settings.renderScale,0,3)],y,ActRenderScale); y += dy;
-            }
-            break;
-          case 4:
-            item(std::string("Czułość kamery: ")+look[settings.look],y,ActLook); y += dy;
-            item(std::string("Przyciski: ")+uiSize[settings.ui],y,ActUi); y += dy;
-            {
-              static const char* sc[] = {"100%","115%","130%","150%"};
-              item(std::string("Skala interfejsu: ")+sc[settings.uiScale],y,ActUiScale); y += dy;
-            }
-            item(std::string("Przewijanie: ")+speeds[settings.speed],y,ActSpeed); y += dy;
-            item(std::string("Pasek szybki: ")+(settings.quickBar ? "widoczny" : "ukryty"),y,ActQuickBar); y += dy;
-            item(std::string("Przyciski mikstur: ")+(settings.potionButtons ? "widoczne" : "ukryte"),y,ActPotionButtons); y += dy;
-            break;
-          case 5:
-            item(std::string("Doba: ")+day[settings.day],y,ActDay); y += dy;
-            item(std::string("Wskazówki: ")+(settings.hints ? "włączone" : "wyłączone"),y,ActHints); y += dy;
-            item(std::string("Alternatywny balans: ")+(settings.altBalance ? "włączony" : "wyłączony"),y,ActAltBalance); y += dy;
-            item(std::string("Drużyna przy teleporcie: ")+(settings.partyTeleport ? "idzie z bohaterem" : "zostaje (jak w grze)"),y,ActPartyTeleport); y += dy;
-            {
-              // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
-              static const char* diffKey[] = {"HUD_Difficulty_Easy","HUD_Difficulty_Medium","HUD_Difficulty_Hard"};
-              static const char* diff[] = {"łatwy","średni","trudny"};
-              const int dk = std::clamp(settings.difficulty,0,2);
-              item(text("HUD_Menu_Options_Difficulty","Poziom trudności") + ": " + text(diffKey[dk],diff[dk]),y,ActDifficulty); y += dy;
-            }
-            break;
-          case 7: {
-            // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
-            item(std::string("Ognik (u Sebastiana w Reddock): ")+(settings.wisp ? "włączony" : "wyłączony"),y,ActWisp); y += dy;
-            static const char* what[10] = {"Zbiera bronie","Zbiera mikstury","Zbiera rośliny i jedzenie","Zbiera pancerze",
-                                           "Zbiera pierścienie i amulety","Zbiera zwoje i runy","Zbiera dokumenty",
-                                           "Zbiera z martwych","Zbiera z pomieszczeń","Zbiera złoto i inne"};
-            for(int k=0; k<10; ++k) {
-              item(std::string(what[k]) + ": " + ((settings.wispTake>>k)&1 ? "wł." : "wył."),y,ActWispTake+k); y += dy;
-              }
-            break;
-            }
-          case 6: {
-            static const char* lm[] = {"wyłączone","normalne","pełne"};
-            item(std::string("Logowanie: ")+lm[std::clamp(settings.logMode,0,2)],y,ActLogMode); y += dy;
-            item(std::string("Tryb testowy: ")+(settings.test ? "włączony" : "wyłączony"),y,ActTest); y += dy;
-            item(std::string("Raport skryptów: ")+(settings.scriptReport ? "włączony" : "wyłączony"),y,ActScriptReport); y += dy;
-            break;
-            }
-          }
-        }
-      y += dy*0.3f;
-      item("Wróć",y,ActBack);
-      break;
-      }
     case Screen::About:
       p.setFont(fontSmall);
       centred(fontSmall,"Nowy silnik dla Gothic 3 na Androida.",H*0.38f,light);
@@ -13994,7 +13879,7 @@ void Viewer::paintMenu(Painter& p) {
     default:                  // the other screens (video, loot, trade...) have no list of the menu here
       break;
     }
-  if(screen==Screen::Options || screen==Screen::About || screen==Screen::Save || screen==Screen::Load) {
+  if(screen==Screen::About || screen==Screen::Save || screen==Screen::Load) {
     // a round "back" button in the lower right corner (as in OpenGothic's menu): the same as the back key / Wróć
     const float r = H*0.075f*uk, cx = W - r*1.35f, cy = H - r*1.35f;
     const bool  pressed = (menuPressed==ActBack);
@@ -14011,6 +13896,307 @@ void Viewer::paintMenu(Painter& p) {
     p.drawRect(int(cx+r*0.38f-u),int(cy-r*0.15f-u),int(u*2.f),int(r*0.55f));
     menuItems.push_back({cx-r,cy-r,r*2.f,r*2.f,ActBack});
     }
+  }
+
+// (Fix 1182) The pages of the options in the look of the game's (IDD_MENU_OPTIONS_VIDEO / _AUDIO / _PERFORMANCE /
+// _CONTROLS of g3.gui.res, Game.dll 0x10090f50 names the buttons of the options page HUD_Menu_Options_Performance /
+// _Video / _Audio / _Controls / _Difficulty and HUD_Menu_Back): the picture g3_hud_view_menu_options_video_back
+// (g3_hud_backgrounds_08.dds, read through g3.igl) over the screen; in its panel a row for each setting - the name
+// aligned to the right, a slider of steps (a thin line with a square handle), the value aligned to the left; groups
+// apart by an empty row; "Wróć" on the scroll of the picture at the bottom. OURS (no element of theme_g3.thm read for
+// a slider): the slider and the darker panel under the rows are drawn by the port in that style; the rows are higher
+// than on the PC (to be touched) and scroll when they do not fit
+void Viewer::paintOptions(Painter& p) {
+  menuItems.clear();
+  optHits.clear();
+  const float W = float(w()), H = float(h());
+  const auto  pg = page();
+  const float S  = pg.s;
+  auto X = [&](float v) { return pg.x(v); };
+  auto Y = [&](float v) { return pg.y(v); };
+  auto rect = [&](float x, float y, float w, float h) { p.drawRect(int(x),int(y),std::max(1,int(w+0.5f)),std::max(1,int(h+0.5f))); };
+  const bool pic = screenPicture(p,hud::optionsVideo);
+  if(!pic) {
+    p.setBrush(Brush(Color(0.06f,0.04f,0.03f,1.f)));
+    p.drawRect(0,0,int(W),int(H));
+    }
+  // the panel of the rows (inside the thin golden frame of the picture): darker, so that the letters stand out
+  const float px0 = 132, py0 = 76, px1 = 892, py1 = 654;
+  p.setBrush(Brush(Color(0.f,0.f,0.f,0.62f)));
+  rect(X(px0),Y(py0),(px1-px0)*S,(py1-py0)*S);
+  if(!pic)
+    sprite(p,hud::frameThin,X(px0-6),Y(py0-6),(px1-px0+12)*S,(py1-py0+12)*S,Color(0.85f,0.75f,0.58f,1.f));
+  if(!fontOk)
+    return;
+  auto textW = [&](const Font& f, const std::string& s) {
+    float x = 0;
+    Utf8Iterator i(s);
+    while(i.hasData()) x += float(f.letterGeometry(char16_t(i.next())).advance.x);
+    return x;
+    };
+  const Color light(0.90f,0.85f,0.74f,1.f), goldC(0.94f,0.80f,0.48f,1.f), dim(0.55f,0.50f,0.44f,1.f);
+  // a text of px page units at x (or ending at x when right, or centred on x), shrunk to maxW; with a shadow
+  auto put = [&](float px, const std::string& s, float x, float base, Color c, int align, float maxW) {
+    fontItem.setPixelSize(px*S);
+    float tw = textW(fontItem,s);
+    if(maxW>0 && tw>maxW*S) {
+      fontItem.setPixelSize(px*S*maxW*S/tw);
+      tw = textW(fontItem,s);
+      }
+    const float tx = align==0 ? X(x) : align==1 ? X(x)-tw : X(x)-tw*0.5f;
+    p.setFont(fontItem);
+    p.setBrush(Brush(Color(0.f,0.f,0.f,0.85f)));
+    p.drawText(int(tx+S*1.5f),int(Y(base)+S*1.5f),s);
+    p.setBrush(Brush(c));
+    p.drawText(int(tx),int(Y(base)),s);
+    };
+  const std::string groupName[] = {
+    text("HUD_Menu_Options_Video","Grafika"), text("HUD_Menu_Options_Audio","Dźwięk"),
+    text("HUD_Menu_Options_Performance","Wydajność"), text("HUD_Menu_Options_Controls","Sterowanie"),
+    "Rozgrywka", "Testy i logi", "Ognik" };
+  const std::string back = text("HUD_Menu_Back","Wróć");
+  // "Wróć" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
+  {
+    const bool down = menuPressed==ActBack;
+    put(24,back,512,706,down ? goldC : light,2,150);
+    menuItems.push_back({X(420),Y(664),184*S,68*S,ActBack});
+  }
+  if(optionsPage==0) {
+    // the groups: a button for each (the options page of the game: Performance, Video, Audio, Controls, Difficulty)
+    put(28,text("HUD_Menu_Options","Opcje"),512,122,goldC,2,700);
+    const float bw = 340, bh = 58, bx = 512-bw*0.5f;
+    for(int g=0; g<7; ++g) {
+      const float y = 150+float(g)*68;
+      const int   a = ActOptGroup+g;
+      const bool  on = menuPressed==a;
+      sprite(p,hud::stoneDark,X(bx),Y(y),bw*S,bh*S,on ? Color(0.36f,0.24f,0.18f,1.f) : Color(0.22f,0.14f,0.11f,1.f));
+      sprite(p,hud::frameThin,X(bx),Y(y),bw*S,bh*S,Color(0.85f,0.75f,0.58f,1.f));
+      put(26,groupName[g],512,y+bh*0.5f+9,on ? goldC : light,2,bw-30);
+      menuItems.push_back({X(bx),Y(y),bw*S,bh*S,a});
+      }
+    if(optLogged!=0 && world!=nullptr && world->onLog) {
+      optLogged = 0;
+      world->onLog(std::string("options: the groups - picture g3_hud_view_menu_options_video_back (") + hud::optionsVideo.file +
+                   (pic ? ") drawn" : ") missing: own dark page") + ", buttons on theme_g3 stoneDark/frameThin, names HUD_Menu_Options_* (Fix 1182)");
+      }
+    return;
+    }
+
+  // the rows of the page: name, values, the setting, its action (the next value), an empty row before it
+  struct Row { std::string name; std::vector<std::string> vals; int* field; int action; bool gap; int bit; };
+  std::vector<Row> rows;
+  auto add = [&](std::string n, std::vector<std::string> v, int* f, int a, bool gap=false, int bit=-1) {
+    rows.push_back({std::move(n),std::move(v),f,a,gap,bit});
+    };
+  const std::string on  = text("HUD_Slider_Value_On","wł.");
+  const std::string off = text("HUD_Slider_Value_Off","wył.");
+  const std::vector<std::string> onoff = {off,on};
+  const std::vector<std::string> prof = {text("HUD_Performance_Low","niska"),text("HUD_Performance_Medium","średnia"),
+                                         text("HUD_Performance_High","wysoka"),text("HUD_Performance_VeryHigh","bardzo wysoka")};
+  auto& st = settings;
+  switch(optionsPage) {
+    case 1:
+      add("Jakość grafiki",prof,&st.quality,ActQuality);
+      add("Jasność",{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
+      add("Kontrast",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
+      add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
+      add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
+      add(text("HUD_Performance_ShadowQuality","Cienie"),{"wyłączone","średnie","wysokie"},&st.shadows,ActShadows);
+      add("Odległość widzenia",{"mała","średnia","duża","maksymalna (1 km)"},&st.distance,ActDistance);
+      add("Relief tekstur",onoff,&st.relief,ActRelief,true);
+      add("Połysk powierzchni",onoff,&st.specular,ActSpecular);
+      add("Strefa daleka",{off,on+" (40 m)","podgląd (kolor)"},&st.farZone,ActFarZone);
+      add(text("HUD_Performance_TextureQuality","Jakość tekstur"),{"niska (po restarcie)","średnia (po restarcie)","wysoka (po restarcie)"},
+          &st.textures,ActTextures,true);
+      add(text("HUD_Performance_TextureFiltering","Filtrowanie tekstur"),{"liniowe","anizotropowe"},&st.texFilter,ActTexFilter);
+      break;
+    case 2:
+      add("Muzyka",onoff,&st.music,ActMusic);
+      add("Filmy",onoff,&st.videos,ActVideos);
+      // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [ours, as in OpenGothic-Android]
+      add("Lektor dialogów",{off,"linie bez nagrań","wszystkie linie"},&st.tts,ActTts,true);
+      add("Tempo lektora",{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
+      break;
+    case 3:
+      add("Licznik klatek",onoff,&st.fps,ActFps);
+      add("Limit klatek",{"bez limitu","30","45","60"},&st.fpsLimit,ActFpsLimit);
+      add("Rozdzielczość 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
+      break;
+    case 4:
+      add("Czułość kamery",{"niska","średnia","wysoka","bardzo wysoka"},&st.look,ActLook);
+      add("Przyciski",{"małe","średnie","duże","bardzo duże"},&st.ui,ActUi,true);
+      add("Skala interfejsu",{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
+      add("Przewijanie",{"1,5×","2×","2,5×","3×"},&st.speed,ActSpeed,true);
+      add("Pasek szybki",{"ukryty","widoczny"},&st.quickBar,ActQuickBar,true);
+      add("Przyciski mikstur",{"ukryte","widoczne"},&st.potionButtons,ActPotionButtons);
+      break;
+    case 5:
+      // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
+      add(text("HUD_Menu_Options_Difficulty","Poziom trudności"),{text("HUD_Difficulty_Easy","łatwy"),text("HUD_Difficulty_Medium","średni"),
+          text("HUD_Difficulty_Hard","trudny")},&st.difficulty,ActDifficulty);
+      add("Alternatywny balans",onoff,&st.altBalance,ActAltBalance);
+      add("Doba",{"1 godz. / min","1 godz. / 2 min","zatrzymana"},&st.day,ActDay,true);
+      add("Wskazówki",onoff,&st.hints,ActHints);
+      add("Drużyna przy teleporcie",{"zostaje (jak w grze)","idzie z bohaterem"},&st.partyTeleport,ActPartyTeleport,true);
+      break;
+    case 6:
+      add("Logowanie",{"wyłączone","normalne","pełne"},&st.logMode,ActLogMode);
+      add("Tryb testowy",onoff,&st.test,ActTest);
+      add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
+      break;
+    case 7: {
+      // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
+      add("Ognik (Sebastian, Reddock)",onoff,&st.wisp,ActWisp);
+      static const char* what[10] = {"Bronie","Mikstury","Rośliny i jedzenie","Pancerze","Pierścienie i amulety","Zwoje i runy",
+                                     "Dokumenty","Z martwych","Z pomieszczeń","Złoto i inne"};
+      for(int k=0; k<10; ++k)
+        add(std::string("Zbiera: ")+what[k],onoff,nullptr,ActWispTake+k,k==0,k);
+      break;
+      }
+    }
+
+  // the title of the group and the list
+  put(28,groupName[std::clamp(optionsPage,1,7)-1],512,114,goldC,2,700);
+  const float rowH = 50, gapH = 18, ly0 = 128, ly1 = 646;
+  const float nameR = 440, tx0 = 462, tx1 = 644, valL = 666, valMax = 206;
+  int fits = 0;
+  {
+    // how many rows from the last one fit: the most the list scrolls
+    float hgt = 0;
+    int   k   = int(rows.size());
+    while(k>0) {
+      const float add = rowH+(rows[size_t(k-1)].gap && k-1>0 ? gapH : 0);
+      if(hgt+add>ly1-ly0) break;
+      hgt += add; --k;
+      }
+    optMaxScroll = k;
+    fits = int(rows.size())-k;
+  }
+  optScroll = std::clamp(optScroll,0,optMaxScroll);
+  optRowPx  = rowH*S;
+  optListRect = {X(px0),Y(ly0),(px1-px0)*S,(ly1-ly0)*S};
+  float y = ly0;
+  for(size_t i=size_t(optScroll); i<rows.size(); ++i) {
+    const auto& r = rows[i];
+    if(r.gap && i>size_t(optScroll)) y += gapH;
+    if(y+rowH>ly1+0.5f) break;
+    const int  n   = int(r.vals.size());
+    const int  cur = r.bit>=0 ? (settings.wispTake>>r.bit)&1 : *r.field;
+    const bool held = optTouch && optOnRow && optHeld.action==r.action;
+    const float base = y+rowH*0.5f+8;
+    put(22,r.name,nameR,base,held ? goldC : light,1,nameR-px0-14);
+    // the slider: a thin line with its steps and a square handle (the PC: 540..790 of 1280, a handle of about 18 px)
+    const float ly = y+rowH*0.5f;
+    p.setBrush(Brush(Color(0.f,0.f,0.f,0.9f)));
+    rect(X(tx0),Y(ly-1),(tx1-tx0)*S,3*S);
+    p.setBrush(Brush(Color(0.62f,0.53f,0.38f,1.f)));
+    rect(X(tx0),Y(ly-1.5f),(tx1-tx0)*S,2*S);
+    for(int k=0; k<n && n>1; ++k) {
+      const float kx = tx0+(tx1-tx0)*float(k)/float(n-1);
+      rect(X(kx-1),Y(ly-5),2*S,9*S);
+      }
+    if(cur>=0 && n>1) {
+      const float hx = tx0+(tx1-tx0)*float(std::clamp(cur,0,n-1))/float(n-1), hs = 20;
+      p.setBrush(Brush(Color(0.10f,0.07f,0.05f,1.f)));
+      rect(X(hx-hs*0.5f-1.5f),Y(ly-hs*0.5f-1.5f),(hs+3)*S,(hs+3)*S);
+      p.setBrush(Brush(held ? goldC : Color(0.66f,0.55f,0.40f,1.f)));
+      rect(X(hx-hs*0.5f),Y(ly-hs*0.5f),hs*S,hs*S);
+      p.setBrush(Brush(Color(0.38f,0.30f,0.21f,1.f)));
+      rect(X(hx-hs*0.5f+4),Y(ly-hs*0.5f+4),(hs-8)*S,(hs-8)*S);
+      }
+    const std::string v = cur<0 ? text("HUD_Performance_Custom","własna") : r.vals[size_t(std::clamp(cur,0,n-1))];
+    put(22,v,valL,base,held ? goldC : light,0,valMax);
+    OptHit h;
+    h.y0 = Y(y); h.y1 = Y(y+rowH); h.tx0 = X(tx0); h.tx1 = X(tx1);
+    h.action = r.action; h.n = n; h.cur = cur; h.bit = r.bit; h.field = r.field; h.name = r.name;
+    optHits.push_back(std::move(h));
+    y += rowH;
+    }
+  if(optMaxScroll>0) {
+    // the list goes on: a thin bar at the right edge of the panel, its thumb where the rows shown are
+    const float bx = px1-12, by0 = ly0, bh = ly1-ly0;
+    p.setBrush(Brush(Color(0.f,0.f,0.f,0.7f)));
+    rect(X(bx),Y(by0),5*S,bh*S);
+    const float total = float(rows.size());
+    const float th = bh*float(fits)/total, ty = by0+bh*float(optScroll)/total;
+    p.setBrush(Brush(Color(0.66f,0.55f,0.40f,1.f)));
+    rect(X(bx),Y(ty),5*S,th*S);
+    }
+  if(optLogged!=optionsPage && world!=nullptr && world->onLog) {
+    optLogged = optionsPage;
+    world->onLog("options: page " + std::to_string(optionsPage) + " '" + groupName[optionsPage-1] + "' - picture g3_hud_view_menu_options_video_back (" +
+                 hud::optionsVideo.file + (pic ? ") drawn" : ") missing: own dark page and theme_g3 frameThin") + ", " + std::to_string(rows.size()) +
+                 " rows, " + std::to_string(fits) + " fit, scroll up to " + std::to_string(optMaxScroll) +
+                 "; slider and dark panel drawn by the port (no slider element of theme_g3.thm read) (Fix 1182)");
+    }
+  }
+
+// (Fix 1182) a value of the slider: the setting is put one step before it and its action takes the next one, so that
+// what the action does besides (the profile of quality, the gamma ramp, the buffers of the 3D picture, the log, the
+// file of the settings) happens once, as with a tap
+void Viewer::optSet(const OptHit& h, int v) {
+  v = std::clamp(v,0,std::max(0,h.n-1));
+  if(v==h.cur)
+    return;
+  if(h.bit>=0) {
+    settings.wispTake = v ? (settings.wispTake | (1<<h.bit)) : (settings.wispTake & ~(1<<h.bit));
+    saveSettings();
+    }
+  else if(h.field!=nullptr) {
+    *h.field = (v+h.n-1)%h.n;
+    menuAction(h.action);
+    }
+  if(world!=nullptr && world->onLog)
+    world->onLog("options: " + h.name + " -> step " + std::to_string(v+1) + " of " + std::to_string(h.n) + " (slider, Fix 1182)");
+  }
+
+bool Viewer::optPointer(float x, float y, bool down, bool up) {
+  const auto& r = optListRect;
+  if(down) {
+    const bool in = x>=r[0] && x<=r[0]+r[2] && y>=r[1] && y<=r[1]+r[3];
+    if(!in) { optTouch = false; return false; }
+    optTouch = true; optDrag = optSlide = optOnRow = false;
+    optX0 = x; optY0 = y; optScroll0 = optScroll;
+    for(const auto& h:optHits)
+      if(y>=h.y0 && y<h.y1) { optHeld = h; optOnRow = true; break; }
+    menuPressed = -1;
+    return true;
+    }
+  if(!optTouch)
+    return false;
+  const float pad = std::max(8.f,(optHeld.y1-optHeld.y0)*0.4f);
+  const bool  onTrack = optOnRow && optX0>=optHeld.tx0-pad && optX0<=optHeld.tx1+pad;
+  auto slideTo = [&](float px) {
+    if(optHeld.n<2) return;
+    const float f = (px-optHeld.tx0)/std::max(1.f,optHeld.tx1-optHeld.tx0);
+    const int   v = int(std::lround(std::clamp(f,0.f,1.f)*float(optHeld.n-1)));
+    optSet(optHeld,v);
+    optHeld.cur = v;
+    };
+  if(!up) {
+    const float dx = x-optX0, dy = y-optY0;
+    if(!optDrag && !optSlide) {
+      if(onTrack && std::fabs(dx)>optRowPx*0.15f && std::fabs(dx)>=std::fabs(dy)) optSlide = true;
+      else if(std::fabs(dy)>optRowPx*0.3f) optDrag = true;
+      }
+    if(optSlide)
+      slideTo(x);
+    else if(optDrag)
+      optScroll = std::clamp(optScroll0-int(std::lround(dy/std::max(1.f,optRowPx))),0,optMaxScroll);
+    return true;
+    }
+  if(!optDrag && !optSlide && optOnRow) {
+    if(onTrack)
+      slideTo(x);                    // a tap on the slider: that step
+    else {
+      menuAction(optHeld.action);    // a tap on the name or the value: the next step (as before)
+      if(world!=nullptr && world->onLog)
+        world->onLog("options: " + optHeld.name + " -> next step (tap, Fix 1182)");
+      }
+    }
+  optTouch = optDrag = optSlide = optOnRow = false;
+  menuPressed = -1;
+  return true;
   }
 
 // The music of the title screen of the game (Music.pak), while a menu is open

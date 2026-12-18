@@ -28,6 +28,8 @@ constexpr HudSprite buttonDown {"g3_hud_backgrounds_17.dds",733,642,158, 34};
 // whole screens (the upper 1024 x 768 of the sheet)
 constexpr HudSprite loading    {"g3_hud_backgrounds_07.dds",  0,  0,1024,768};  // IDD_MENU_LOADING
 constexpr HudSprite files      {"g3_hud_backgrounds_03.dds",  0,  0,1024,768};  // IDD_MENU_FILES
+// g3_hud_view_menu_options_video_back (g3.igl): the page of the video options (framed panel, the scroll of "Back")
+constexpr HudSprite optionsVideo{"g3_hud_backgrounds_08.dds",  0,  0,1024,768};
 // g3_hud_icons_00.dds: the pages of the side bar, the categories of the inventory, the bar of the loading
 constexpr HudSprite pageExit      {"g3_hud_icons_00.dds",136,249,32,30};
 constexpr HudSprite pageInventory {"g3_hud_icons_00.dds",410, 55,34,32};
