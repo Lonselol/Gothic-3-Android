@@ -1085,6 +1085,23 @@ przejścia, +0x2c stop, +0x2d czekanie na początek. Konstruktor domyślny FUN_1
   - w trakcie przejścia głośność starego = `Volume` × `CalcSrcVolume` (1 do `FadeOutBegin`, liniowo do 0 przy
     `FadeOutEnd`), nowego × `CalcDstVolume` (0 do `FadeInBegin`, liniowo do 1 przy `FadeInEnd`);
   - po końcu przejścia stary kanał i przejście stop.
+- Strumienie (`gCMusicFragment::CreateSound` 0x100f2530, `gCMusicTransition::CreateSound` 0x100f7960): tryb FMOD
+  przekazywany wprost (`eCAudioSound::Create` 0x10055f60) – fragment 0xc9 = `LOOP_OFF|2D|SOFTWARE|CREATESTREAM`,
+  przejście 0xc8 (bez pętli). Fragment sam się nie zapętla: pętlę daje tylko zdarzenie `TriggerFollow`.
+  `gCMusicChannel::QueueFragment` 0x100fc140 startuje go wstrzymanego (`Play(-1, true, …)`), `SetVolume(Volume)`,
+  `SetPosition(przesunięcie)`; `StartNextStream` 0x100fc3c0 zatrzymuje poprzedni strumień kanału i wznawia nowy.
+- **Gubiona pętla (Fix 1176).** `Trigger` woła `ExecuteTrigger` przed `ApplyState`, więc zdarzenia z ponownego
+  `TriggerFollow` (gałąź „następny fragment już gra”, np. vistapoint/fight → zastępstwo `myrtana_fight`) dostają stan
+  sprzed wyzwalacza. `StartDueEvents` usuwa je jako nieaktualne, kolejka pustoszeje, fragment dogrywa do końca pliku
+  i po nim wyzwalacz lokacji zaczyna go od 0. Gra robi tak samo; port **(nasze)** wpisuje tym zdarzeniom nowy stan,
+  a gdy po usunięciu nieaktualnego zdarzenia kolejka jest pusta, a fragment gra – ponawia jego `TriggerFollow`.
+- Menu (`Game.dll` FUN_100905e0, główne menu): przy otwarciu `EnableAutoUpdate(false)` (bez lokacji z pogody); bez
+  świata (`gCSession` +0x1c == 0) `SetLocation("myrtana")` + `SetSituation("title")` (tryb 1, czas 1, pozycja 0);
+  przy zamknięciu bez świata `SetSituation("explore")`, auto-aktualizacja z powrotem. `gCHUDMenu::Mute` 0x1009ea50
+  wycisza grupy kanałów 1, 3, 4 (muzyka to grupa 2 – gra dalej). Muzykę (grupa 2) wyciszają tylko strony 0xb/0xc
+  (FUN_1008cf00, FUN_1008ebf0). Port gra w menu przed grą własną pętlę pliku `myrtana_title_day_01` (nie przez sekwencer).
+- Pozycja stref pogody: `eCWeatherAdmin::SetPlayerPosition` 0x1028c390 z `gCCameraAI_PS::OnProcess` (pozycja
+  bohatera), inaczej kamera aplikacji. Udział strefy do progu 0,5 liczony po przycięciu do 1 − suma (Fix 1178).
 
 
 ## Interpreter: strony HUD i poprzedni tryb ruchu (Fix 947)

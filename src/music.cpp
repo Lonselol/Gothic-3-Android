@@ -295,7 +295,7 @@ uint32_t MusicSequencer::position(const Channel& c) const {
   return mixer!=nullptr ? mixer->position(c.voice) : 0;
   }
 
-bool MusicSequencer::startStream(Channel& c, const g3::MusicStream& s, uint32_t offset) {
+bool MusicSequencer::startStream(Channel& c, const g3::MusicStream& s, uint32_t offset, float fade) {
   if(mixer==nullptr) return false;
 #if defined(G3_HAVE_VORBIS)
   const std::string file = fileOf(s.sample);
@@ -326,7 +326,7 @@ bool MusicSequencer::startStream(Channel& c, const g3::MusicStream& s, uint32_t 
     mixer->stop(c.voice);
     return false;
     }
-  v->gain = v->cur = s.volume;
+  v->gain = v->cur = s.volume*fade;
   mixer->start(c.voice,std::move(v));
   return true;
 #else
@@ -377,8 +377,24 @@ void MusicSequencer::trigger(const Trigger& t, const char* why) {
     // nothing playing (a sample missing): the same trigger each frame, logged once
     if(lastTrigger!=buf) { lastTrigger = buf; log(buf); }
     }
+  refollowed = false;
   executeTrigger(cur);
   applyState(t);
+  // (Fix 1176) [ours] ExecuteTrigger reissues the follow trigger of the fragment playing when the trigger asks for it
+  // again (the fallback of a location without its own music, e.g. vistapoint/fight -> myrtana_fight): its events are
+  // filled with the state from before this trigger (the game applies the state only after ExecuteTrigger, 0x100febd0),
+  // so StartDueEvents deleted them as obsolete once due, nothing followed and the fragment ran out to its end and
+  // started over from its beginning (the "lost loop" of the logs, at the border of a vista zone). The game does the
+  // same; the port gives those events the new state, which the fragment playing already serves.
+  if(refollowed) {
+    for(auto& e:events) {
+      e.trig.location = stateLocation; e.trig.situation = stateSituation; e.trig.dayTime = stateDayTime;
+      }
+    if(log && !events.empty())
+      log("music: the follow events of " + (primary->fragment ? primary->fragment->id() : std::string("-")) +
+          " kept for the new state " + stateLocation + "/" + stateSituation + "/" + stateDayTime + " (Fix 1176, ours)");
+    refollowed = false;
+    }
   }
 
 // gCMusicSequencer::ExecuteTrigger (0x100fec60)
@@ -390,6 +406,7 @@ bool MusicSequencer::executeTrigger(const Trigger& t) {
     if(log) log("music: the next fragment is already playing (" + f->id() + "), its follow trigger again");
     events.clear();
     triggerFollow(curFrag);
+    refollowed = true;
     return true;
     }
   if(f==nullptr) return true;          // (logged by findFragment)
@@ -625,6 +642,13 @@ void MusicSequencer::startDueEvents() {
   if(!isInState(e.trig)) {
     if(log) log("music: an event no longer wanted (" + e.trig.location + "/" + e.trig.situation + "/" + e.trig.dayTime +
                 ", now " + stateLocation + "/" + stateSituation + "/" + stateDayTime + ") deleted");
+    // (Fix 1176) [ours] the queue emptied while the fragment plays: without a follow it would run out and the music
+    // would start over from a beginning (the game leaves it so); its follow trigger again, in the state of now
+    if(events.empty() && playing(*primary) && primary->fragment!=nullptr) {
+      if(log) log("music: nothing queued after " + primary->fragment->id() + " at " + std::to_string(position(*primary)) +
+                  " ms - its follow trigger again (Fix 1176, ours)");
+      triggerFollow(primary->fragment);
+      }
     return;
     }
   execute(e);
@@ -643,8 +667,14 @@ void MusicSequencer::execute(const Event& e) {
     Channel& c = *secondary;
     stop(c);
     c.fragment = e.fragment;
-    if(!startStream(c,*e.fragment,e.offset)) c.fragment = nullptr;
-    else if(log) log("music: fragment " + e.fragment->id() + " (" + fileOf(e.fragment->sample) + ") from " + std::to_string(e.offset) + " ms");
+    // (Fix 1177) a transition playing into this channel (UpdateChannels gives it the fade-in of the transition): the
+    // voice starts at that volume. The game starts the stream paused and sets the envelope in the same Process
+    // (gCMusicChannel::QueueFragment plays it paused, StartNextStream unpauses it); the mixer of the port renders on
+    // its own thread, so a voice put in at full volume could be heard for one buffer before the fade-in held it
+    const float fade = chT.transition!=nullptr && chT.dst==&c ? calcDst(chT) : 1.f;
+    if(!startStream(c,*e.fragment,e.offset,fade)) c.fragment = nullptr;
+    else if(log) log("music: fragment " + e.fragment->id() + " (" + fileOf(e.fragment->sample) + ") from " + std::to_string(e.offset) + " ms" +
+                     (fade<1.f ? " at the fade-in " + std::to_string(int(fade*100.f+0.5f)) + "% of the transition" : std::string()));
     std::swap(primary,secondary);
     events.clear();
     triggerFollow(e.fragment);

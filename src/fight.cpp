@@ -2497,8 +2497,9 @@ World::MusicSituation World::musicSituation(const Float3& hero) const {
   if(fightImpl)
     for(auto& s:fightImpl->slots) {
       const auto& n = npcs[s.npc];
-      const float dx = n.pos.x-hero.x, dz = n.pos.z-hero.z;
-      if(dx*dx+dz*dz>3000.f*3000.f || n.fight!=1) continue;
+      // (Fix 1179) Entity::GetSquareDistanceTo: in 3D (before: on the ground plane only)
+      const float dx = n.pos.x-hero.x, dy = n.pos.y-hero.y, dz = n.pos.z-hero.z;
+      if(dx*dx+dy*dy+dz*dz>3000.f*3000.f || n.fight!=1) continue;
       const auto t = fightImpl->cs->target(s.id);
       bool party = t==fightImpl->hero;
       if(!party)

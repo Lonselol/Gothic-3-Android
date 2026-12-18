@@ -386,11 +386,12 @@ void Viewer::updateWeather() {
     for(auto& [z,m]:zones) {
       float b = z->blendFactor(pos,m);
       b *= z->fade;
-      // the music location (eCWeatherAdmin::Process): a zone over 0.5 (DAT_104884d8) with its MusicLocation; a later
-      // one (larger) overwrites it
-      if(b>0.5f && !z->musicLocation.empty()) zoneMusic = z->musicLocation;
       if(b<=0.f) continue;
       if(sum+b>1.f) b = 1.f-sum;
+      // the music location (eCWeatherAdmin::Process 0x1028d070): a zone whose factor - already cut to 1 - the sum of
+      // the smaller ones before it (Fix 1178; before: the factor before the cut) - is over 0.5 (DAT_104884d8) with its
+      // MusicLocation; a later one (larger) overwrites it
+      if(b>0.5f && !z->musicLocation.empty()) zoneMusic = z->musicLocation;
       g3::WeatherState zs = landState;
       const g3::WeatherEnvironment* ze = z->environment.empty() ? nullptr : weatherLib->environment(z->environment);
       bool own = false;
@@ -14102,10 +14103,20 @@ void Viewer::updateSounds(float dt) {
       // gCEffectCommandMusicTrigger of the town's entities - not read)
       const Float3 c = walk ? heroPos : camPos;
       std::string loc = world->cityAt(c);
+      const char* from = "town (ours)";
       if(!musicSeq->hasLocation(loc)) {
         loc = weatherMusicLocation;
-        if(!weatherOn) { const std::string land = world->regionAt(c); loc = land=="nordmar" || land=="varant" ? land : "myrtana"; }
+        from = !weatherZoneMusic.empty() ? "weather zone over 0.5" : "weather environment of the largest factor";
+        if(!weatherOn) { const std::string land = world->regionAt(c); loc = land=="nordmar" || land=="varant" ? land : "myrtana"; from = "land (no weather)"; }
         }
+      // (Fix 1178) where the location comes from, once it changes: a border of a zone (vistapoint <-> Myrtana in the
+      // logs, a zone fading out over 1.5 m) gives one line per crossing
+      if(loc!=musicLocationWas && world->onLog) {
+        char buf[200];
+        std::snprintf(buf,sizeof(buf),"music: location %s from the %s at %d,%d,%d",loc.c_str(),from,int(c.x),int(c.y),int(c.z));
+        world->onLog(buf);
+        }
+      musicLocationWas = loc;
       musicSeq->setLocation(loc);
       // gCClock_PS::OnProcess (0x100d6d40): the day time when its part of the day changes
       const int h = int(std::floor(hour - 24.f*std::floor(hour/24.f)));
@@ -14140,7 +14151,11 @@ void Viewer::updateSounds(float dt) {
       musicSeq->trigger(trigger,"gCEffectCommandMusicTrigger (g3.efm)");
       }
     // the volume of the music: OURS 0.4 (the game's music volume of its options not read); quiet in the menus
-    musicSeq->process(worldOn && started && settings.music!=0 ? 0.4f : 0.f,lis);
+    // (Fix 1180) [ours] also behind the flash of a teleport (the quiet loading of Fix 973) and in the console: the music
+    // of the world goes on there (before: cut to silence and back); the game mutes the music only in the windows of
+    // its menu pages 0xb/0xc (Game.dll 0x1008cf00, 0x1008ebf0: OverrideMute of the channel group 2)
+    const bool musicOn = worldOn || (started && (screen==Screen::Console || (screen==Screen::Loading && loadQuiet)));
+    musicSeq->process(musicOn && started && settings.music!=0 ? 0.4f : 0.f,lis);
     }
   else if(world!=nullptr) {
     const auto triggers = world->takeMusicTriggers();
@@ -14185,7 +14200,8 @@ void Viewer::updateMusic() {
   // (Fix 1108) and on the loading screen (before: silent there) - the title piece goes on while a game loads, also one
   // loaded from the game [zgad: what the game plays while loading was not read]
   const bool want = settings.music && world!=nullptr &&
-                    (screen==Screen::Loading || (!inGame && screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video));
+                    ((screen==Screen::Loading && !(started && loadQuiet)) ||     // (Fix 1180) not behind a teleport's flash
+                     (!inGame && screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video));
   if(want && !musicTried) {
     musicTried = true;
     try {

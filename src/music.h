@@ -109,7 +109,7 @@ class MusicSequencer {
     void  execute(const Event& e);
     bool  playing(const Channel& c) const;
     uint32_t position(const Channel& c) const;
-    bool  startStream(Channel& c, const g3::MusicStream& s, uint32_t offset);
+    bool  startStream(Channel& c, const g3::MusicStream& s, uint32_t offset, float fade = 1.f);
     void  stop(Channel& c);
     float calcSrc(const Channel& t) const;
     float calcDst(const Channel& t) const;
@@ -131,5 +131,6 @@ class MusicSequencer {
     std::string               stateLocation, stateSituation, stateDayTime;   // +0x10, +0x14, +0x18
     bool                      waitingBegin = false;  // +0x45
     bool                      afterWaitBegin = false; // +0x46
+    bool                      refollowed = false;   // (Fix 1176) ExecuteTrigger reissued the follow trigger
     std::string               lastNoMatch, lastTrigger;
   };

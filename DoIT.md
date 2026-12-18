@@ -868,6 +868,13 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   tych nazw nie ma w `Script_Game.dll` ani `Game.dll` – pewnie zdarzenia ruchów `.xmot`, nieczytane.
 - **[brak]** Przerwy między kwestiami SVM według rodzaju (0x1000bc20: kategorie z różnymi czasami) – nieodczytane,
   port mówi każdą.
+- **[nasze]** Muzyka (Fix 1176): ponowione `TriggerFollow` dostaje nowy stan, a pusta kolejka przy grającym fragmencie
+  ponawia jego następstwo. Gra ma tu błąd (zdarzenia ze starym stanem usuwane jako nieaktualne → fragment dogrywa do
+  końca i startuje od wstępu); port go nie odtwarza.
+- **[nasze]** Muzyka gra dalej za błyskiem teleportu i w konsoli (Fix 1180); głośność muzyki 0,4 (opcji gry nie czytamy).
+- **[brak]** Muzyka w menu przed grą: gra robi to sekwencerem (`myrtana`/`title`, potem `explore` przy zamknięciu menu,
+  `Game.dll` FUN_100905e0); port gra plik `myrtana_title_day_01` w pętli od początku. Na ekranie wczytywania utwór
+  tytułowy – zgadywane (Fix 1108).
 - **[częściowo]** Muzyka miast: `gCEffectCommandMusicTrigger` z `g3.efm` trafia teraz do sekwencera; lokacja
   `cityAt` nadal jest ustawiana co klatkę jako fallback. Zwycięstwo (`TriggerVictory`) przy uwolnieniu miasta
   nadal wynika z historii portu, a nie stanu enklawy 2 i `MusicPlayed`.
