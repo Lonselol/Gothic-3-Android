@@ -1603,10 +1603,25 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // Fix 882: the hero down (AIMode 8): ZS_Attack_Loop of everyone fighting him ends in ZS_Attack_End. One with an
     // attack reason to kill (HasAttackReasonToKill) would finish him in the game (FinishingAttack, not in the port): Fix 906
     if(e.victim==hero) {
+      // (Fix 1197) one of a raid or a town battle (the raiders of Ardea, the orcs of a revolution): its ZS_Attack_End
+      // leads to ContinueRoutine, whose routine is ZS_RevolutionAttack again (OnRevolutionAttack 0x10061090 takes the
+      // next target by FUN_1000a070) - the raid goes on. The port made them all peaceful here (Fix 978), and the orcs of
+      // Ardea then stood while the companions hit them (the log of a tester, 18.12)
+      auto raidFighter = [&](const Npc& n) {
+        return (n.raider && w.raidGoesOn()) ||
+               (n.battle>=0 && size_t(n.battle)<w.battles.size() && w.battles[size_t(n.battle)].state==1);
+        };
       for(auto& sl:slots) {
         if(cs->target(sl.id)!=hero) continue;
         auto& n = w.npcs[sl.npc];
         if(n.follow!=0) continue;
+        if(raidFighter(n)) {
+          cs->setTarget(sl.id,combat::kNone);
+          cs->clearInput(sl.id);
+          if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(sl.npc);
+          if(w.onLog) w.onLog("fight: " + n.e.name + ": the hero down - ZS_Attack_End, ContinueRoutine: ZS_RevolutionAttack, the raid goes on with another target (Fix 1197)");
+          continue;
+          }
         // Fix 914/915: on the PC the gate guards (AttackReason 10) knock the hero down and go back to their routines; only
         // the intruders (AttackReason 11, the people of a town the hero entered past its guards) finish him
         // (HasAttackReasonToKill, FinishingAttack - the port just kills him). Everyone lets go of the fight (Fix 882, 906)
@@ -1630,6 +1645,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         auto& n = w.npcs[i];
         if(!n.hostile || n.down() || n.off || n.follow!=0 || n.spellFoe>=0) continue;
         if(!(n.e.kind.empty() || n.e.kind=="orc")) continue;
+        if(raidFighter(n)) continue;     // (Fix 1197) the raid goes on: it was not going for the hero
         n.hostile = false; n.fight = 0;
         for(auto& sl:slots) if(sl.npc==i) { cs->setTarget(sl.id,combat::kNone); cs->clearInput(sl.id); }
         if(w.onAttackEndHeroDown) w.onAttackEndHeroDown(i);

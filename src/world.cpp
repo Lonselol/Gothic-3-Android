@@ -9570,8 +9570,11 @@ void World::startBattle(int b) {
   for(auto i:bt.orcs)
     npcs[i].hostile  = true;
   // its slaves and rebels rise with the hero (the others of the town keep out of it)
+  // (Fix 1197) not in Ardea: the raid at the beginning is no rising of its people - on the PC the slaves and the
+  // rebels there stay at ZS_HangAround (Fix 871); this made them militia again after the raid roster, and the orcs
+  // went for them (a tester's log of 18.12: the slaves joined at once, the orcs went for them 73 times)
   for(auto& n:npcs)
-    if(n.e.kind.empty() && n.town==bt.town && !n.ally && (n.alignment<0 || n.alignment==3 || n.alignment==8)) {
+    if(bt.town!="ardea" && n.e.kind.empty() && n.town==bt.town && !n.ally && (n.alignment<0 || n.alignment==3 || n.alignment==8)) {
       n.militia = true;
       n.ally = true;
       }
