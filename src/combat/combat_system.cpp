@@ -1460,11 +1460,21 @@ void CombatSystem::knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, c
   vic.unconscious = true;
   vic.unconsciousT = 0;
   vic.sitByBlow = false;
-  if(vic.state==State::KnockDown) {
+  if(vic.state==State::KnockDown && vic.knockDownPhase<=1) {
     if(vic.knockDownPhase==1) vic.knockDownTimer = std::max(vic.knockDownTimer,vic.data.unconsciousTime);
     }
-  else
+  else {
+    // (Fix 1198) knocked out while getting up (phase 2: SitUp / GetUpAttack / GetUpParade): before, the flag was set
+    // but the lying never started - the getting up ended in Idle with ZS_Unconscious still on, nothing woke him (the
+    // timer runs only while lying) and the hero stood like a post with the buttons locked (the user's log, 18.12:
+    // "hero hit again during knockdown", then "hero idle hp 1" with no "gets up" any more). Down again from the start
+    if(vic.state==State::KnockDown) {
+      log("fight: " + vic.data.name + " knocked out while getting up - down again (Fix 1198)");
+      vic.state = State::Idle;
+      vic.getUpLen = 0; vic.playerGetUp = 0;
+      }
     stagger(vic,Reel::SitDown,dir,att.move ? att.move->side : 0,true);
+    }
   vic.in.clear(); vic.comboInput.clear(); vic.in.releaseBlock();
   log("fight: AssessHit: last life of " + vic.data.name + " taken by " + att.data.name + ", IsDeadlyDamage false (" + why +
       ") -> ZS_Unconscious, lies " + std::to_string(int(vic.data.unconsciousTime)) + " s, +" +
@@ -1543,6 +1553,13 @@ void CombatSystem::update(float dt) {
   assignTokens();
   for(auto& f:fighters_) {
     if(f->state==State::Dead) { advance(*f,dt); continue; }
+    // (Fix 1198) a safety: ZS_Unconscious but no longer lying (any other way out of KnockDown) - up again, as
+    // ZS_Unconscious_End, instead of a fighter (the hero) left for good as down
+    if(f->unconscious && f->state!=State::KnockDown) {
+      f->unconscious = false;
+      log("fight: " + f->data.name + " ZS_Unconscious ended without lying (state " + stateName(f->state) + ") - up again (Fix 1198)");
+      events_.onWokeUp(f->id,f->lastAttacker);
+      }
     // hitstop: it stands still (its taps wait in the buffer)
     if(f->freeze>0.f) { f->freeze = std::max(0.f,f->freeze-dt); continue; }
     if(f->id==player_ && autoTarget_) softLock(*f);
