@@ -9639,7 +9639,10 @@ bool World::ardeaFreed() {
       if(nm.rfind("orc_gamestartraider",0)==0 || nm.rfind("ardea_orkboss",0)==0) { raiders.push_back(i); npcs[i].raider = true; }
       }
     for(auto& n:npcs) {
-      if(n.town!="ardea" || !n.e.kind.empty() || !n.militia || n.defender)
+      // (Fix 1196) the people of Ardea by their town or by the sector they were made militia for (world load: the
+      // sector "ardea"): the slaves Slave_01..08 have no town of Ardea, so they stayed defenders, joined the raid and
+      // drew the orcs off the hero and his friends (log of 18.12: the orcs went 424 times for Slave_01, 66 for the hero)
+      if((n.town!="ardea" && n.sector.find("ardea")==std::string::npos) || !n.e.kind.empty() || !n.militia || n.defender)
         continue;
       if(n.alignment<0) {
         const std::string suffix = "_" + g3::lowerName(n.e.name) + ".tple";

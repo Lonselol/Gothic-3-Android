@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1196: Napad na Ardeę: orkowie znów atakują bohatera i towarzyszy. Niewolnicy `Slave_01..08` nie mają miasta Ardea, więc reguła z Fix 871 (w napadzie walczy tylko Hamlar) ich pomijała. Zostawali obrońcami, wchodzili do walki i ściągali orków na siebie – w logu z 18.12 orkowie celowali 424 razy w `Slave_01`, a w bohatera tylko 66 razy, i niewolnicy ginęli. Teraz reguła obejmuje też ludzi z sektora Ardei, więc niewolnicy zostają przy `ZS_HangAround`, jak na PC.
 - Fix 1195: Na zakładce obiektów magicznych w torbie zostały filtry Wszystkie / Zwoje / Inne – runy są w „Inne” (prośba użytkownika).
 - Fix 1194: Przycisk szybkiego zapisu jest zielony, a szybkiego wczytania czerwony (obwódka i ikona), żeby ich nie pomylić (nasze).
 - Fix 1193: Szybkie plądrowanie ciał: przytrzymanie przycisku akcji przez 1 s na ciele ogłuszonego lub zabitego bierze od razu wszystko („Weź wszystko”) – bohater schyla się jak zwykle, okno się nie pokazuje. Jak szybkie otwieranie skrzyń z Fix 983 (nasze).
