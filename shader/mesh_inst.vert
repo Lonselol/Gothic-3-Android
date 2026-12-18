@@ -3,11 +3,11 @@
 // (Fix 1053) The world drawn instanced: the same as mesh.vert, but the model matrix of each instance comes from the
 // instance buffer (binding 5, one entry per instance, gl_InstanceIndex includes firstInstance) and the clip space
 // from the scene (Scene.viewProj). The push constants keep the parameters of the part in the 4th column of 'model'
-// (cutoff, fog distance, uv scale, mode); the rest of push.model is not used. Matrices are the game's row-major ones
+// (cutoff, -, uv scale, mode); the rest of push.model is not used. Matrices are the game's row-major ones
 // uploaded unchanged (see src/mat.h).
 layout(push_constant, std140) uniform Push {
   mat4 mvp;     // (not used here)
-  mat4 model;   // model[0][3] = alpha cutoff, model[1][3] = fog distance, model[2][3] = uv scale, model[3][3] = mode
+  mat4 model;   // model[0][3] = alpha cutoff, model[1][3] unused (the plant mark is the instance's M[1][3], Fix 1168), model[2][3] = uv scale, model[3][3] = mode
   } push;
 
 // (the same layout as shader/common.glsl and SceneUbo in src/world.h)
@@ -53,6 +53,7 @@ layout(location = 5) out float outWater;
 layout(location = 6) out float outBlend;
 layout(location = 7) out vec3  outWorld;
 layout(location = 8) out float outGhost;
+layout(location = 9) out float outVeg;    // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 
 void main() {
   mat4  M    = inst[gl_InstanceIndex].model;
@@ -86,6 +87,7 @@ void main() {
     }
   outWorld    = world.xyz;
   outCutoff   = push.model[0][3];
-  float fogDist = max(push.model[1][3], 1.0);
-  outFog      = clamp((gl_Position.w - fogDist*0.6) / (fogDist*0.4), 0.0, 1.0);
+  // (Fix 1168) the view depth: shader/common.glsl fogAt makes the game's linear fog of it in the fragment shader
+  outFog      = gl_Position.w;
+  outVeg      = M[1][3];
   }

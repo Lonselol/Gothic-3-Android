@@ -783,6 +783,28 @@ przejścia.
 (przycięte do zasięgu widzenia); niebo: SkyColor, HazeColor, chmury. Słońce świeci od 0,25 do 0,9167 doby (6:00–22:00),
 łuk (t − 0,25)/0,6667 × π − π/2, nachylenie 60°; księżyc od 22:00 do 6:00, ((t + 1 − 0,9167) mod 1)/0,3333, 50°.
 
+**Mgła (Fix 1168).** Stan pogody w `eCWeatherAdmin` (+0x34, `eCWeatherState`): kolory i liczby mieszane wagami stanów
+(`FUN_102905e0` mnoży, `FUN_10290510` dodaje): +0x00 LightDiffuse, +0x10 LightSpecular, +0x20 LightIntensity, +0x28
+AmbientBackLight, +0x38 AmbientGeneral, +0x48 AmbientIntensity, **+0x4c FogColor, +0x5c FogStart, +0x60 FogEnd**, +0x64
+SkyColor, +0x74 HazeColor, +0x88 CloudColor. Koniec `Process`: daleka płaszczyzna `F` = `FarClippingPlaneLowPoly`
+(moduł +0x12c) przy świecie niskiej szczegółowości, inaczej `FarClippingPlane` (+0x108; flaga +0x117 = brak świata
+niskiej szczegółowości, `Engine.dll` 0x10016017); gdy FogEnd > F: start = FogStart / FogEnd × F, koniec = F. Wynik idzie
+jako `eSGfxFogData` (28 B: +0 włączona 1, +1 bajt admina +0x294 – mgła zasięgowa?, +4 kolor ARGB 8888 z FogColor,
++8 1, +0xc tryb, +0x10 start, +0x14 koniec) do `eCGfxFog` obu baz frustum kamery (+0xe8, +0xec → +0x138).
+`eCDX9Device::SetFog` (0x100a26e0): przy trybie 3 (D3DFOG_LINEAR) ustawia start i koniec. Port: mgła liniowa od
+głębokości widoku, kolor FogColor (`shader/common.glsl` `fogAt`), F = odległość widzenia portu. Kopuła nieba
+(`eCShaderSkyDome::GetDeclarations` 0x1024d030) nie deklaruje mgły – port nie mgli nieba.
+
+**Zanikanie roślin (Fix 1168).** `eCVegetation_PS::OnRender` (0x1027e8a0): gdy `ViewRange` różni się od zasięgu opcji
+(`eCVegetationAdmin` +0x38), `FadeOutStart` (+0x1c) = zasięg × `FUN_1005a260(DAT_10488730, DAT_105ef9ac)` (rand()/RAND_MAX
+między nimi; 0,65 i 0,75 według Fix 1056 – do ponownego odczytu z DLL), `ViewRange` (+0x18) = zasięg.
+`NotifyPropertyValueChangedExitEx` (0x1027eda0) i `Read` (0x1027f130) dają siatce `AlphaDisolve` = (FadeOutStart,
+ViewRange) (+0x48, +0x4c), `eCVegetation_Grid::Render` (0x1027c9a0) – shaderowi `AlphaDisolveStart` / `End` (+0xd8,
++0xdc). `eCShaderVegetation::OnNotifyPropertyValueChangedExitEx` (0x10249c70): d = End − Start, ext = d / (K / AlphaRef)
+(K = `_DAT_10488480`, przyjęte 255), stała `XFX_VEGETATION_ALPHADISOLVEEND` = End + ext,
+`XFX_VEGETATION_ALPHADISOLVESTARTDIFFERENCE` = 1 / (d + ext) (przy d ≤ ε stała `DAT_1042612c`). Wzór w `ge_vegetation.fx`
+nieodczytany; port: alfa × saturate((END − odległość) / (d + ext)) przed testem alfy.
+
 **Strefy pogody (`eCWeatherZone_PS`, Engine.dll; Fix 546).** Właściwości (offset w obiekcie): `Shape` 0x14
 (`eEWeatherZoneShape`: 0 2D_Circle, 1 2D_Rect, 2 3D_Sphere, 3 3D_Box), `InnerRadius` 0x1c, `OuterRadius` 0x20,
 `InnerExtends` 0x24, `OuterExtends` 0x30, `WeatherEnvironment` 0x3c, potem pary `…Overwrite` (`eEWeatherZoneOverwrite`:

@@ -21,6 +21,7 @@ layout(location = 5) in float inWater;
 layout(location = 6) in float inBlend;
 layout(location = 7) in vec3  inWorld;
 layout(location = 8) in float inGhost;   // >= 0: a ghost of that alpha (a screen pattern, no blending)
+layout(location = 9) in float inVeg;     // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 
 layout(location = 0) out vec4 outColor;
 
@@ -49,7 +50,7 @@ void main() {
   else if(inWater > 5.5) {
     // added light (BlendMode 7 of the material: waterfalls, crystals, the magic barrier): the picture as light,
     // weaker in the fog
-    outColor = vec4(tex.rgb * tex.a * (1.0 - inFog), 1.0);
+    outColor = vec4(tex.rgb * tex.a * (1.0 - fogAt(inFog)), 1.0);
     return;
     }
   if(inCutoff > 2.0) {
@@ -82,6 +83,16 @@ void main() {
     // (Fix 1113) the leaves of a tree fading out before the next level of detail drops them: the alpha test rises with
     // the weight (as RenderLeafs of the engine: each level with its own alpha test)
     float cut = inCutoff;
+    // (Fix 1168) the plants fade out as XFX_VEGETATION_ALPHADISOLVE of the game: eCShaderVegetation::
+    // OnNotifyPropertyValueChangedExitEx (Engine.dll 0x10249c70) with d = AlphaDisolveEnd - AlphaDisolveStart (ViewRange -
+    // FadeOutStart) and ext = d x AlphaReference / 255 hands the shader END = ViewRange + ext and 1 / (d + ext); the alpha
+    // x saturate((END - distance) x 1/(d + ext)) then goes through the alpha test [zgad: that formula of
+    // ge_vegetation.fx and the distance to the camera - the text of the shader not read]
+    if(inVeg > 0.5 && scene.fog.w > 0.0) {
+      float vd  = max(scene.fog.w - scene.fog.z, 1.0);
+      float ext = vd * clamp(inCutoff, 0.0, 1.0);
+      tex.a *= clamp((scene.fog.w + ext - camDist) / (vd + ext), 0.0, 1.0);
+      }
     if(inWater > 3.5 && inWater < 4.5 && inBlend > 0.0) {
       if(inBlend >= 0.999) discard;
       cut = mix(inCutoff, 1.0, inBlend);
@@ -156,7 +167,7 @@ void main() {
     float ph = pow(max(dot(r, e), 0.0), pw);
     color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
     }
-  color = mix(color, skyColor, inFog);
+  color = mix(color, fogTint, fogAt(inFog));   // (Fix 1168) FogColor of the weather, FogStart..FogEnd
   color = toneMapFrag(color);
   color = gammaRamp(color);   // the options Jasność / Kontrast
   if(scene.lightInfo.w < 0.0)   // the option Podgląd: the far zone tinted (magenta), the border band half

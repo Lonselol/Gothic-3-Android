@@ -67,6 +67,10 @@ struct SceneUbo {
   // (Fix 1159) eCDirectionalLight_PS SpecularColor (eCWeatherAdmin::Process: LightSpecularColor of the weather) x the
   // light's Intensity x the fade (the Intensity: a guess, see DoIT.md) - the gloss of shader/mesh.frag
   float sunSpec[4];
+  // (Fix 1168) eCWeatherAdmin::Process (Engine.dll 0x1028d070) -> eSGfxFogData: x FogStart, y FogEnd (cm, pulled in to the
+  // far plane), z FadeOutStart, w ViewRange of the plants (eCVegetation_PS, the alpha dissolve; 0 off) - shader/common.glsl
+  float fog[4];
+  float fogColor[4];  // (Fix 1168) rgb: FogColor of the blended weather, held to 0..1 (ARGB 8888 of eSGfxFogData +4)
   };
 
 // (Fix 1159) the gloss of a material for shader/mesh.frag (binding 9; its map at binding 8): what the shader of the
@@ -889,10 +893,10 @@ class World {
     // every 4th, 2nd or every plant (eCVegetation_GridNode::CacheInGeometry, Engine.dll 0x1027d830: the table
     // 0x105fda34 {4, 2, 1} by eEVegetationQuality); the view range of VegetationViewRange (fViewDistance_Low 4000,
     // _Medium 5000, _High 6500, _VeryHigh 7500 cm - eCVegetation_PS UseDefaultViewRange true in the game's data)
-    void setVegetation(int quality, float range) {
-      vegStride = quality<=0 ? 0u : quality==1 ? 4u : quality==2 ? 2u : 1u;
-      vegRange = range;
-      }
+    void setVegetation(int quality, float range);
+    // (Fix 1168) the alpha dissolve of the plants for the scene (SceneUbo fog z, w): FadeOutStart and ViewRange
+    float vegetationFadeStart() const { return vegRange>0.f && vegStride>0 ? vegFadeStart : 0.f; }
+    float vegetationViewRange() const { return vegRange>0.f && vegStride>0 ? vegRange : 0.f; }
     void setRelief(bool on) { if(reliefOn!=on) ++drawGen; reliefOn = on; }
     void setSpecular(bool on);   // (Fix 1159) the gloss of the materials (shader/mesh.frag) on/off
     // Distance zones (ours, mesh.frag): mode 0 off, 1 on, 2 on and the far zone tinted. Up to `dist` (world units = cm, 4000 =
@@ -2803,6 +2807,7 @@ class World {
     uint32_t                          vegStride  = 1;        // (Fix 1056) every n-th plant; 0: none
     Tempest::Sampler                  texSampler = Tempest::Sampler::anisotrophy();   // (Fix 1057) of the world's textures
     float                             vegRange   = 0.f;      // (Fix 1056) > 0: the view range of the plants (cm)
+    float                             vegFadeStart = 0.f;    // (Fix 1168) FadeOutStart = ViewRange x rand(0.65, 0.75)
   public:
     // (Fix 1052, ours) an object whose radius is below this share of its distance is not drawn (smaller than a few
     // pixels): 0 = all drawn. Set by the view distance option

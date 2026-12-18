@@ -4402,6 +4402,25 @@ const SpecMat* World::materialSpecular(const std::string& material) {
   return specularOf(key,g3::loadMaterial(data));
   }
 
+void World::setVegetation(int quality, float range) {
+  vegStride = quality<=0 ? 0u : quality==1 ? 4u : quality==2 ? 2u : 1u;
+  // (Fix 1168) eCVegetation_PS::OnRender (Engine.dll 0x1027e8a0): when the ViewRange of the options changes, FadeOutStart =
+  // range x FUN_1005a260(DAT_10488730, DAT_105ef9ac) - rand() / RAND_MAX between the two (0.65 and 0.75 as noted with Fix
+  // 1056; the DLL was not at hand to read them again [zgad until read]); NotifyPropertyValueChangedExitEx (0x1027eda0) then
+  // gives the grid AlphaDisolve (FadeOutStart, ViewRange) for eCShaderVegetation (shader/mesh.frag)
+  if(range!=vegRange) {
+    const float k = 0.65f+(float(std::rand())/float(RAND_MAX))*(0.75f-0.65f);
+    vegFadeStart = range*k;
+    if(onLog && range>0.f) {
+      char buf[200];
+      std::snprintf(buf,sizeof(buf),"eCVegetation_PS::OnRender: ViewRange %.0f, FadeOutStart %.0f (x%.3f of FUN_1005a260 0.65..0.75), "
+                    "AlphaDisolve %.0f..%.0f",range,vegFadeStart,k,vegFadeStart,range);
+      onLog(buf);
+      }
+    }
+  vegRange = range;
+  }
+
 void World::setSpecular(bool on) {
   if(specularOn!=on && onLog)
     onLog(std::string("specular (Fix 1159): the gloss of the materials ") + (on ? "on" : "off") + ", " +
@@ -13724,7 +13743,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     Mat4 mvp = model*viewProj;
     std::memcpy(push.mvp,mvp.m,64);
     std::memcpy(push.model,in.model.m,64);
-    push.model[7] = drawDistance;
+    // (Fix 1168) the fog comes from the scene (SceneUbo fog); [7] marks a plant of eCVegetation_PS (its alpha dissolve)
+    push.model[7] = in.maxDist>0.f && vegRange>0.f ? 1.f : 0.f;
     if(in.mesh->skinBones!=nullptr) {      // (Fix 1063) skinned on the graphics card (the skin pipeline is set)
       enc.setBinding(6,*in.mesh->skinInfl);
       enc.setBinding(7,*in.mesh->skinBones);
@@ -13766,7 +13786,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     enc.setBinding(5,instBuf[instSlot]);
-    push.model[7] = drawDistance;
+    push.model[7] = 0.f;   // (Fix 1168) not read by mesh_inst.vert: the plant mark is in each instance
     for(const auto& g:instGroups) {
       if(!(passMaskOf(*g.mesh) & want)) continue;
       for(auto& part:g.mesh->parts) {
@@ -13886,6 +13906,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           InstData d;
           std::memcpy(d.model,in->model.m,sizeof(d.model));
           d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;
+          // (Fix 1168) a plant of eCVegetation_PS: the alpha dissolve of mesh.frag (M[1][3] of mesh_inst.vert, only into w)
+          if(in->maxDist>0.f && vegRange>0.f) d.model[7] = 1.f;
           d.extra[0] = d.extra[1] = d.extra[2] = d.extra[3] = 0.f;
           // (Fix 1113) eCSpeedTreeRenderBuffer::RenderLeafs (Engine.dll 0x10207510): a tree has two levels of its leaves
           // at once, each with its weight (the alpha test) - the leaves fade from one level into the next. Ours: the

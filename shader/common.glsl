@@ -7,7 +7,7 @@ layout(binding = 2, std140) uniform Scene {
   vec4 params;     // x: time (s), y: 1 = shadows on, z: size of a texel of the shadow map (world units), w: far plane
   vec4 sunColor;   // colour of the light of the sun (by day) or the moon (at night)
   vec4 ambient;
-  vec4 horizon;    // rgb: sky at the horizon (also the fog), w: 1 by day, 0 at night
+  vec4 horizon;    // rgb: sky at the horizon (HazeColor), w: 1 by day, 0 at night
   vec4 zenith;
   vec4 backLight;  // rgb: BackLight of the hemisphere (from the side away from the light), w: ShadowDensity
   vec4 sunLight;   // rgb: SunLight of the hemisphere (from the side of the light)
@@ -18,6 +18,11 @@ layout(binding = 2, std140) uniform Scene {
   vec4 lightInfo;    // x: count
   mat4 viewProj;     // (Fix 1053) world -> clip space, for the instanced world (shader/mesh_inst.vert)
   vec4 sunSpec;      // (Fix 1159) rgb: the specular colour of the sun (LightSpecularColor of the weather)
+  // (Fix 1168) the linear fog of eCWeatherAdmin::Process (Engine.dll 0x1028d070): x FogStart, y FogEnd of the blended
+  // weather (cm of view depth, pulled in to the far plane as the game does); z, w: the dissolve of the plants
+  // (eCVegetation_PS FadeOutStart, ViewRange; 0: off)
+  vec4 fog;
+  vec4 fogColor;     // (Fix 1168) rgb: FogColor of the blended weather (eSGfxFogData colour, ARGB 8888 - held to 0..1)
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 
@@ -34,6 +39,15 @@ vec3 gammaRamp(vec3 c) {
 #define sunColor scene.sunColor.rgb
 #define ambient  scene.ambient.rgb
 #define skyColor scene.horizon.rgb
+
+// (Fix 1168) the fog of the game: D3DFOG_LINEAR of eCDX9Device::SetFog (Engine.dll 0x100a26e0, eSGfxFogData +0x10
+// start, +0x14 end) - 0 before FogStart, 1 at FogEnd, linear between. 'depth' is the view depth of the point (the
+// vertex shaders hand gl_Position.w over); whether the game turns on the range fog (eCWeatherAdmin +0x294 into
+// eSGfxFogData +1) is not read - the depth is D3D's default
+float fogAt(float depth) {
+  return clamp((depth - scene.fog.x) / max(scene.fog.y - scene.fog.x, 1.0), 0.0, 1.0);
+  }
+#define fogTint scene.fogColor.rgb
 
 // the ambient light of the hemisphere (eCHemisphere_PS::UpdateSHHemisphere, Engine.dll 0x100ecf50; ge_globals.fx
 // CalcSHLight2rd): spherical harmonics of 2 bands, c0 + c1 n.x + c2 n.y + c3 n.z. GeneralAmbient x Intensity goes in

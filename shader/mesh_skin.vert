@@ -8,7 +8,7 @@
 // Matrices are the game's row-major matrices uploaded unchanged (see src/mat.h).
 layout(push_constant, std140) uniform Push {
   mat4 mvp;
-  mat4 model;   // model[0][3] = alpha cutoff, model[1][3] = fog distance, model[2][3] = uv scale, model[3][3] = mode
+  mat4 model;   // model[0][3] = alpha cutoff, model[1][3] unused (Fix 1168), model[2][3] = uv scale, model[3][3] = mode
   } push;
 
 layout(binding = 2, std140) uniform Scene {
@@ -42,6 +42,7 @@ layout(location = 5) out float outWater;
 layout(location = 6) out float outBlend;
 layout(location = 7) out vec3  outWorld;
 layout(location = 8) out float outGhost;
+layout(location = 9) out float outVeg;    // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 
 void main() {
   // (Fix 1064) plain loads only (no length() of the arrays, no const locals of loaded values): the drivers of the
@@ -75,6 +76,7 @@ void main() {
   outBlend    = inBlend;
   outWorld    = (push.model * vec4(p, 1.0)).xyz;
   outCutoff   = push.model[0][3];
-  float fogDist = max(push.model[1][3], 1.0);
-  outFog      = clamp((gl_Position.w - fogDist*0.6) / (fogDist*0.4), 0.0, 1.0);
+  // (Fix 1168) the view depth: shader/common.glsl fogAt makes the game's linear fog of it in the fragment shader
+  outFog      = gl_Position.w;
+  outVeg      = 0.0;
   }

@@ -29,7 +29,9 @@ vec3 toneMap(vec3 c, vec2 uv) {
 layout(location = 0) in vec3 inDir;
 layout(location = 0) out vec4 outColor;
 
-// the horizon colour is the colour of the fog of the world (shader/mesh.frag)
+// the horizon colour: HazeColor of the weather (eCShaderSkyDome SetHazeColor). (Fix 1168) The world fogs to FogColor
+// (shader/common.glsl fogAt); the sky dome of the game declares no fog of its own (eCShaderSkyDome::GetDeclarations,
+// Engine.dll 0x1024d030) - whether the D3D fog touches it is not read, the port leaves the sky as it was
 
 
 

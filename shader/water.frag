@@ -68,12 +68,13 @@ void main() {
   float foam = clamp(band * smoothstep(0.35, 0.75, fn + band * 0.3), 0.0, 1.0) * (1.0 - clamp(dist / 6000.0, 0.0, 1.0));
   color = mix(color, vec3(0.90, 0.93, 0.92) * mix(0.75, 1.0, sh), foam * 0.85);
 
-  color = mix(color, skyColor, inFog);
+  float fog = fogAt(inFog);   // (Fix 1168) the game's linear fog of the weather
+  color = mix(color, fogTint, fog);
   // see-through in the shallows, opaque in the deep, at grazing angles and far away; the edge fades out softly
   float a = mix(0.92, 0.35, shallow);
   a = max(a, clamp(f * 1.3, 0.0, 1.0));
   a = max(a, foam * 0.9);
-  a = mix(a, 0.97, inFog);
+  a = mix(a, 0.97, fog);
   a *= smoothstep(0.0, 6.0, depth);
   outColor = vec4(gammaRamp(toneMapFrag(color)), clamp(a, 0.0, 0.97));
   }

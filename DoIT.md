@@ -794,8 +794,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   współrzędne mapy połysku = współrzędne mapy koloru (próbnik ma własny `eCTexCoordSrcProxy`); materiał z
   `EnableSpecular` bez źródła `Specular` lub ze źródłem innym niż próbnik/stała (mieszanie, kombinator) – bez połysku.
   Rozmiar `bCGuid` w strumieniu (16 albo 20 B) rozpoznawany z pliku. Opcja „Połysk powierzchni” – nasza.
-- **[brak]** Z `WeatherStates.g3ws` nieużywane: FogStart/FogEnd (mgła portu dalej od zasięgu
-  rysowania), chmury (grubość, kolor), Glow.
+- **[brak]** Z `WeatherStates.g3ws` nieużywane: chmury (grubość, kolor), Glow.
+- **[zgad]** Mgła (Fix 1168): odległość = głębokość widoku (D3D bez mgły zasięgowej; bajt `eCWeatherAdmin` +0x294 →
+  `eSGfxFogData` +1 nieustalony), daleka płaszczyzna = odległość widzenia portu (gra: `FarClippingPlaneLowPoly`
+  25000/50000/100000 cm). Czy mgła D3D obejmuje kopułę nieba – nieodczytane (port nie mgli nieba; możliwy szew, gdy
+  FogColor ≠ HazeColor). Cząsteczki i ogień bez mgły.
 - **[brak]** Burza piaskowa Varantu i mgła: stany bez cząsteczek (tylko dźwięk wiatru) – gra ma tu pewnie mgłę i
   chmury, których port nie rysuje.
 - **[dane] Bariera magiczna:** raport `skan.py` (Fix 966) pokazał **jedną** encję `gCMagicBarrier_PS` w całej grze: `Shape` 0
@@ -885,8 +888,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Fix 1063: bohater, skrzynie i drzwi nadal animowane na procesorze (tylko NPC na karcie graficznej).
 - **[brak]** Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`), `Noise`, `Feedback`, `Antialiasing`,
   `LensFlare`, `ColorGrading` opcji gry; `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048).
-- **[brak]** (Fix 1056) Zanikanie roślin: gra losuje `FadeOutStart` = zasięg × 0,65–0,75 (0x1005a260, stałe 0x10488730,
-  0x105ef9ac) i rozpuszcza je alfą (`XFX_VEGETATION_ALPHADISOLVE…` w `ge_vegetation.fx`) – port ucina na granicy zasięgu.
+- **[zgad]** (Fix 1168) Zanikanie roślin: stałe `FadeOutStart` 0,65–0,75 (`DAT_10488730`, `DAT_105ef9ac` – druga w
+  `.data`) i K = 255 (`_DAT_10488480`) nieodczytane ponownie z DLL (brak DLL pod ręką); wzór `ge_vegetation.fx` (alfa ×
+  saturate((END − odległość) / (d + ext))) i odległość do kamery przyjęte; części roślin bez testu alfy nie zanikają.
   **[zgad]** Kolejność kęp przy przerzedzaniu: gra sortuje wpisy węzła siatki 1000 cm (`SortCompareEntry`), port numeruje
   w kolejności wczytania w komórce.
 - **[brak]** Skinowanie postaci wciąż na CPU (gra robi to na GPU) i osobne wywołanie rysowania na każdą część

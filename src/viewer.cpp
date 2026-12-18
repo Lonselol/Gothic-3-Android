@@ -458,7 +458,10 @@ void Viewer::updateWeather() {
                   w.ambientGeneral[0],w.ambientGeneral[1],w.ambientGeneral[2],w.ambientIntensity,
                   w.ambientBackLight[0],w.ambientBackLight[1],w.ambientBackLight[2],w.shadowDensity,
                   w.hazeColor[0],w.hazeColor[1],w.hazeColor[2],w.skyColor[0],w.skyColor[1],w.skyColor[2],w.fogStart,w.fogEnd);
-    world->onLog(std::string(buf) + ", precipitation " + std::to_string(world->precipitationAlive()) + " drops");
+    char fb[200];
+    std::snprintf(fb,sizeof(fb),"; eCWeatherAdmin::Process fog: FogColor %.2f %.2f %.2f, drawn %.0f-%.0f cm (far plane %.0f)",
+                  w.fogColor[0],w.fogColor[1],w.fogColor[2],fogNow[0],fogNow[1],drawDistance());
+    world->onLog(std::string(buf) + ", precipitation " + std::to_string(world->precipitationAlive()) + " drops" + fb);
     }
   }
 
@@ -1286,6 +1289,27 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
   s.params[1] = (world!=nullptr && settings.shadows>0) ? 1.f : 0.f;
   s.params[2] = texel;
   s.params[3] = drawDistance()*1.5f;   // far plane (shader/water.frag)
+  // (Fix 1168) the fog of eCWeatherAdmin::Process (Engine.dll 0x1028d070, its end): FogStart / FogEnd / FogColor of the
+  // blended weather (eCWeatherState +0x5c / +0x60 / +0x4c, weighted like the other values); when FogEnd lies beyond the
+  // far plane (FarClippingPlaneLowPoly with the low detail world, else FarClippingPlane: the port's view distance)
+  // both are pulled in: start = FogStart / FogEnd x far, end = far. eSGfxFogData: on, linear, colour ARGB 8888 of
+  // FogColor (alpha 0xff). Without WeatherStates.g3ws the port's own fog: 0.6 .. 1.0 of the view distance, the horizon
+  {
+    const float far = drawDistance();
+    float fs = far*0.6f, fe = far;
+    if(weatherOn && weatherNow.fogEnd>weatherNow.fogStart && weatherNow.fogEnd>0.f) {
+      fs = weatherNow.fogStart; fe = weatherNow.fogEnd;
+      if(fe>far) { fs = fs/fe*far; fe = far; }
+      for(int i=0; i<3; ++i) s.fogColor[i] = std::clamp(weatherNow.fogColor[i],0.f,1.f);
+      }
+    else
+      for(int i=0; i<3; ++i) s.fogColor[i] = L.horizon[i];
+    s.fog[0] = fs; s.fog[1] = fe;
+    s.fog[2] = world!=nullptr ? world->vegetationFadeStart() : 0.f;
+    s.fog[3] = world!=nullptr ? world->vegetationViewRange() : 0.f;
+    s.fogColor[3] = 1.f;
+    fogNow[0] = fs; fogNow[1] = fe;
+  }
   gammaRamp(s.ambient[3],s.sunColor[3]);   // shader/common.glsl gammaRamp: the options Jasność / Kontrast
   s.camera[3] = 20.f;                 // near plane
   if(!redraw)
