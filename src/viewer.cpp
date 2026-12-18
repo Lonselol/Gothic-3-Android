@@ -5095,9 +5095,9 @@ void Viewer::paintInventory(Painter& p) {
         if(has("it_ring") || has("it_am") || has("amulet") || has("ring_")) return 3;
         return 1;
       case 2:
+        // (Fix 1195) only scrolls and the rest (runes among them) - the user's wish
         if(has("scroll")) return 1;
-        if(has("it_spell") || has("rune")) return 2;
-        return 3;
+        return 2;
       case 3:
         if(has("potion")) return 1;
         if(has("plant") || has("herb") || has("mushroom")) return 2;
@@ -5108,7 +5108,7 @@ void Viewer::paintInventory(Painter& p) {
         return 3;
       }
     };
-  const int kindNow = std::clamp(invKind[size_t(invTab)],0,3);
+  const int kindNow = std::clamp(invKind[size_t(invTab)],0,invTab==2 ? 2 : 3);
   std::vector<int> shown;
   for(size_t i=0; i<inventory.size(); ++i)
     if(tabOf(inventory[i].tmpl.category)==invTab && (kindNow==0 || kindOf(inventory[i])==kindNow))
@@ -5137,13 +5137,14 @@ void Viewer::paintInventory(Painter& p) {
       // (Fix 1186/1187) a row of the kinds of the tab under the tabs, in the look of the tabs
       static const char* kindNames[5][4] = {{"Wszystkie","Jednoręczna","Dwuręczna","Łuki i kusze"},
                                             {"Wszystkie","Pancerze","Tarcze","Pierścienie i amulety"},
-                                            {"Wszystkie","Zwoje","Runy","Inne"},
+                                            {"Wszystkie","Zwoje","Inne",nullptr},
                                             {"Wszystkie","Mikstury","Rośliny","Żywność"},
                                             {"Wszystkie","Dokumenty","Klucze","Inne"}};
       const char* const* kindName = kindNames[invTab];
       const int invWeaponKind = kindNow;
-      const float bw = (vw-52)/4.f, bh = 34, by = ly;
-      for(int i=0; i<4; ++i) {
+      const int   kinds = kindName[3] ? 4 : 3;
+      const float bw = (vw-52)/float(kinds), bh = 34, by = ly;
+      for(int i=0; i<kinds; ++i) {
         const float bx = vx+26+bw*float(i);
         const bool  sel = i==invWeaponKind;
         sprite(p,hud::stoneDark,X(bx+2),Y(by),(bw-4)*S,bh*S,sel ? Color(0.20f,0.52f,0.26f,1.f) : Color(0.10f,0.32f,0.15f,1.f));

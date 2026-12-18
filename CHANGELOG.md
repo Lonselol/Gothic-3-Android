@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1195: Na zakładce obiektów magicznych w torbie zostały filtry Wszystkie / Zwoje / Inne – runy są w „Inne” (prośba użytkownika).
 - Fix 1194: Przycisk szybkiego zapisu jest zielony, a szybkiego wczytania czerwony (obwódka i ikona), żeby ich nie pomylić (nasze).
 - Fix 1193: Szybkie plądrowanie ciał: przytrzymanie przycisku akcji przez 1 s na ciele ogłuszonego lub zabitego bierze od razu wszystko („Weź wszystko”) – bohater schyla się jak zwykle, okno się nie pokazuje. Jak szybkie otwieranie skrzyń z Fix 983 (nasze).
 - Fix 1192: Bohater może uderzyć każdą postać, także przyjaznego orka. Gdy zamachuje się bronią, postacie przed nim (do 3,5 m, z przodu) na kilka sekund wchodzą do walki portu, nie stając się wrogami, więc cios je trafia. Dalej działa reakcja gry z Fix 808: pierwszy cios – ostrzeżenie (`AssessAgressor` → `ZS_ReactToDamage`), kolejny w trakcie reakcji – postać walczy i ludzi oraz orków powala, nie zabija. Zasięg i czas są nasze.
