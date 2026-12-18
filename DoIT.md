@@ -13,6 +13,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Walka: śmierć, ogłuszenie, ciosy, wartości
 
+- **[nasze]** Fix 1192: spokojne postacie wchodzą do walki portu dopiero przy zamachu bohatera (do 350 cm przed nim, na 4 s). W grze cios trafia każdego, kogo dotknie broń (`OnTouchDamage`), bez takiego okna.
 - **[brak]** `Defeat` (0x10027510) po ogłuszeniu – reszta: `ResetCharacter`/`ResetInteraction` (zresetowanie celu),
   odzyskiwanie broni, okrzyk `BattleWon`, `CombatState` 0 pokonanego, `CleanUpPlunderInv` (0x1001c380),
   `EnableStatusEffects(4,false)` przy powodach 0/15/17/18. (Upuszczenie z rąk, `LastFightAgainstPlayer`, `GiveXP`,

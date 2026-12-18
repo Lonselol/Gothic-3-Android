@@ -480,6 +480,7 @@ class World {
       };
     // one frame of the fight: the hero's feet and yaw in and out (a blow carries him, the focus turns him)
     void           fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf);
+    float          heroSwingT = 0;   // (Fix 1192) the hero swung his weapon this long ago (people before him may be struck)
     void           heroFightInput(combat::Action a);
     void           heroFightAttackHeld(bool held);
     bool           heroFightBusy() const;          // in a blow, reeling, down: he does not walk

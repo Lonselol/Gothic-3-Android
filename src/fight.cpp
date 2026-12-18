@@ -1974,6 +1974,8 @@ void World::heroFightInput(combat::Action a) {
   // a bow or a crossbow drawn: PS_Ranged takes the attack button (heroFightAttackHeld), no blow, no parade
   if(heroRangedDrawn()) return;
   if(fightImpl && fightImpl->control()!=combat::kNone) fightImpl->cs->input(fightImpl->control(),a);
+  // (Fix 1192) a blow of the hero: the people before him may be struck though they are not in the fight
+  if(a==combat::Action::Attack || a==combat::Action::PowerAttack || a==combat::Action::QuickAttack) heroSwingT = 0.8f;
   }
 
 bool World::heroFightPierce() {
@@ -2689,11 +2691,25 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       n.spellFoe = -1; n.foeReason = 0x11;
       }
     }
+  // (Fix 1192) in the game the player may strike anyone: a blow goes to whoever the weapon touches (OnTouchDamage), and
+  // the one struck answers by AssessHit / AssessAgressor (Fix 808: calm and friendly - ZS_ReactToDamage, the warning;
+  // struck again - the fight). The port keeps the peaceful out of its fight, so a blow of the hero passed through
+  // them (no focus on a friendly orc): while the hero swings his weapon the people before him (up to 350 cm, in front)
+  // join the fight for a few seconds, without becoming hostile [ours: the reach and the time]
+  heroSwingT = std::max(0.f,heroSwingT-dt);
+  const bool swing = heroSwingT>0.f && hf.armed && !heroRangedDrawn();
+  const float fx = std::sin(heroYaw), fz = std::cos(heroYaw);
   for(size_t i:loaded) {      // (only the loaded may join: want needs n.ch)
     auto& n = npcs[i];
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z, d2 = dx*dx+dz*dz;
+    const bool ahead = swing && d2<350.f*350.f && d2>1.f && (dx*fx+dz*fz)>0.35f*std::sqrt(d2) && !F.companion(n);
     const bool fighter = n.hostile || n.ally || n.militia || F.companion(n) || (companionNear && F.isOrc(n)) ||
-                         n.spellFoe>=0 || foeOfSomeone[i];
+                         n.spellFoe>=0 || foeOfSomeone[i] || ahead;
+    if(ahead && n.fid==combat::kNone && !n.off && n.ch && !n.down() && !n.knocked && n.hitReq!=2) {
+      n.shotKeep = std::max(n.shotKeep,4.f);
+      if(onLog) onLog("fight: " + n.e.name + " before the hero's blow (" + std::to_string(int(std::sqrt(d2))) +
+                      " cm) - in the fight to be struck, not hostile (Fix 1192, ours)");
+      }
     const float range = inRaid(i) ? 9000.f : 2500.f;
     // Drawing a weapon is a perception reaction (ZS_ReactToWeapon), not a reason to enlist every nearby peaceful
     // NPC into the combat simulation. Otherwise a person who was only defending against an earlier theft wakes,
