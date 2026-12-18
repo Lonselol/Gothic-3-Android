@@ -825,7 +825,8 @@ class Viewer final : public Tempest::Window {
       bool         anim = false;      // the hero plays its motions (else the use waits for ExitInteract only)
       };
     HeroUse                  heroUse;
-    bool                     lootFry = false;        // the loot window shows the fry window (GUI2::OpenFry)
+    bool                     lootFry = false;
+    uint64_t                 fryOpenedAt = 0;        // (Fix 1174) when the fry window opened        // the loot window shows the fry window (GUI2::OpenFry)
     // (Fix 1157) the amount of a stack to fry (gCHUDPageTransform2 0x1008a4f0: a slider 1..count, at count; HL_Transfer,
     // HUD_Ok, HUD_Cancel); name empty: not shown
     struct FryPick { std::string name; int max = 0, n = 0; };

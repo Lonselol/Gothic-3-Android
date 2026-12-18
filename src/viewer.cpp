@@ -3201,7 +3201,15 @@ void Viewer::menuAction(int a) {
       return;
       }
     if(a==2800) return;           // (no "fry all" on the game's page - Fix 1157 took it away)
-    closeFry("OnInteract_HUD_Loop: the fry window closed");
+    // (Fix 1174, ours) the touch that started the campfire let go over the new page shut it at once (the test of
+    // 18.12: twice "OpenFry: 1 stacks to fry" and PS_Interact_End in the same moment): taps on the page within 600 ms
+    // of its opening do not close it
+    if(Application::tickCount()-fryOpenedAt<600) {
+      if(world && world->onLog) world->onLog("GUI2::OpenFry: a tap (action " + std::to_string(a) + ") " +
+                                             std::to_string(Application::tickCount()-fryOpenedAt) + " ms after it opened - not a close (Fix 1174)");
+      return;
+      }
+    closeFry("OnInteract_HUD_Loop: the fry window closed (action " + std::to_string(a) + ")");
     return;
     }
   if(a==2800 || a==2801) {
@@ -8032,6 +8040,7 @@ void Viewer::useArrive(const World::Focus& f) {
       heroUse = u;
       fryPick   = {};
       lootFry   = true;
+      fryOpenedAt = Application::tickCount();   // (Fix 1174)
       lootChest = false;
       lootList  = fryList();
       screen    = Screen::Loot;
