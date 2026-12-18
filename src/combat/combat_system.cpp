@@ -248,6 +248,27 @@ float CombatSystem::costOf(Action a) const {
     }
   }
 
+// (Fix 1172) gCCharacterMovement_PS::CreateDependantShapes (Game.dll 0x100e8370), a character without a WeaponTrigger
+// shape of its own (eEShapeGroup_WeaponTrigger 7, "has no weapontrigger shape(s)! creating default shape"): its first
+// movement shape cloned, the capsule's length (bCCapsule +0) and radius (+4) each + 0x10308028 (100), DisableResponse,
+// kept upright by CorrectWeaponTrigger (0x100e4f90). OnTouchDamage (Script_Game.dll 0x100b47b0) gives the blow to
+// DoLogicalDamage when the weapon touches a shape of group 7 (or 6, the movement shape). In the port's terms (an
+// upright capsule from its feet, the whole height): radius + 100, height + 300, the feet 150 lower - the same middle
+Capsule CombatSystem::weaponTrigger(const Fighter& v) {
+  const float g = tuning_.weaponTriggerGrow;
+  Capsule c{v.body ? v.body->position() : Vec3{},v.data.radius,v.data.height};
+  c.feet.y -= g*1.5f;
+  c.radius += g;
+  c.height += g*3.f;
+  const std::string key = v.data.kind.empty() ? v.data.name : v.data.kind;
+  if(triggerLogged_.insert(key).second)
+    log("fight: WeaponTrigger of " + v.data.name + " (CreateDependantShapes 0x100e8370 default, 0x10308028 = " +
+        std::to_string(int(g)) + "): movement capsule r " + std::to_string(int(v.data.radius)) + " h " +
+        std::to_string(int(v.data.height)) + " -> r " + std::to_string(int(c.radius)) + " h " + std::to_string(int(c.height)) +
+        " (the weapon has to touch it: OnTouchDamage 0x100b47b0)");
+  return c;
+  }
+
 float CombatSystem::reach(const Fighter& f) const {
   // GetAttackRange of the scripts remains the broad phase, even when the blade's length is estimated.
   return float(g3::rules::combatBodyRange(f.data.kind,f.weapon.fist));
@@ -322,6 +343,7 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
     f.struck.clear();
     f.bladePrev = false;
     ++f.attackInstance;            // a new swing: its blade is not swept from the last one
+    f.missGap = -1.f; f.missDist = 0.f; f.missTrigger = 0.f;
     f.poseWaitLogged = false;
     // the soft lock: the player's target chosen anew in the cone of his aim
     if(f.id==player_ && autoTarget_) softLock(f);
@@ -627,6 +649,13 @@ void CombatSystem::finishStrike(Fighter& f) {
     if(f.id==player_ && !f.comboInput.empty()) { a = f.comboInput.front(); f.comboInput.pop_front(); }
     else if(f.id!=player_) a = f.in.take(now(),tuning_.inputBuffer,[](Action x) { return isAttack(x) || x==Action::Dodge; });
     }
+  // (Fix 1172) a blow of the hero that met nothing: how near its blade came to the WeaponTrigger of his target
+  if(const Fighter* t = find(f.target); t && f.data.hero && f.struck.empty() && f.missGap>=0.f && isAttack(f.action))
+    log("fight: " + f.data.name + " blow meets nothing: the blade came within " + std::to_string(int(f.missGap)) +
+        " cm of the WeaponTrigger (r " + std::to_string(int(f.missTrigger)) + ") of " + t->data.name + ", " +
+        std::to_string(int(f.missDist)) + " cm apart, blade " +
+        std::to_string(int(length(f.weapon.bladeTo-f.weapon.bladeFrom))) + " cm");
+  f.missGap = -1.f;
   if(a!=Action::None && startAction(f,a)) return;
   f.comboInput.clear();
   // the Recover from the pose of now (sAICombatMoveStartRecover: the pose GetPrimaryPoseExt gives for the phase
@@ -975,14 +1004,27 @@ void CombatSystem::strikes(Fighter& f) {
     if(single)
       if(const Fighter* t = find(f.target); t && t->body && t->state!=State::Dead && !t->unconscious &&
          !protectedFromHero(t->data) && !f.struck.count(t->id)) {
-        const Capsule cap{t->body->position(),t->data.radius,t->data.height};
+        const Capsule body{t->body->position(),t->data.radius,t->data.height};
+        // (Fix 1172) the blade against the WeaponTrigger of the target (the bones only give where it met)
+        const Capsule cap = blade ? weaponTrigger(*t) : body;
         targetInReach = inReachAndArc(pos,yaw,r+f.data.radius,arcNow,cap);
         if(targetInReach && !blade) targetInReach = bodiesOverlapVertically(pos,f.data.height,cap);
         Vec3 met;
         HitContactResult c;
         if(targetInReach && blade)
-          targetInReach = boneContact(f,*t,c) ? c.hit
-                        : bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,met);
+          targetInReach = (boneContact(f,*t,c) && c.hit) ||
+                          bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,met);
+        }
+    // (Fix 1172) for the log of a blow that meets nothing: how near the blade came to the WeaponTrigger of the target
+    if(blade && f.data.hero)
+      if(const Fighter* t = find(f.target); t && t->body && t->state!=State::Dead && f.struck.empty()) {
+        const Capsule cap = weaponTrigger(*t);
+        const float gap = segmentDistance(a,b,cap.a(),cap.b())-cap.radius-f.weapon.bladeRadius;
+        if(f.missGap<0.f || std::max(0.f,gap)<f.missGap) {
+          f.missGap = std::max(0.f,gap);
+          f.missDist = length(flat(t->body->position()-pos));
+          f.missTrigger = cap.radius;
+          }
         }
     for(auto& vp:fighters_) {
       Fighter& v = *vp;
@@ -1002,18 +1044,30 @@ void CombatSystem::strikes(Fighter& f) {
       if(f.data.team==kBystanders && v.id!=f.target) continue;
       if(single && targetInReach && v.id!=f.target) continue;
       if(!tuning_.cleave && !f.struck.empty()) break;
-      const Capsule cap{v.body->position(),v.data.radius,v.data.height};
+      const Capsule body{v.body->position(),v.data.radius,v.data.height};
+      // (Fix 1172) a blade strikes what it touches of the WeaponTrigger (OnTouchDamage 0x100b47b0), not the bones
+      const Capsule cap = blade ? weaponTrigger(v) : body;
       if(!inReachAndArc(pos,yaw,r+f.data.radius,arcNow,cap)) continue;
       if(!blade && !bodiesOverlapVertically(pos,f.data.height,cap)) continue;
-      Vec3 point = cap.feet+Vec3{0,cap.height*0.6f,0};
+      Vec3 point = body.feet+Vec3{0,body.height*0.6f,0};
       bool met = true;
       bool byBones = false;
       if(blade) {
-        // the bones (and the parade) of the target when its skeleton gives them, else its one capsule
-        byBones = boneContact(f,v,contact);
-        met = byBones ? contact.hit
-                      : bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,point);
-        if(byBones && met) point = contact.hitPoint;
+        // the bones (and the parade) of the target when its skeleton gives them: the bone met and the bend (ours,
+        // Fix 491); a blade that misses the bones but touches the WeaponTrigger strikes as in the game, at the
+        // surface of the body nearest to where it touched
+        byBones = boneContact(f,v,contact) && contact.hit;
+        met = byBones;
+        if(byBones) point = contact.hitPoint;
+        else if(bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,point)) {
+          met = true;
+          Vec3 onBlade, onAxis;
+          segmentDistance(point,point,body.a(),body.b(),&onBlade,&onAxis);
+          const Vec3 out = flat(point-onAxis);
+          point = onAxis + (length(out)>1.f ? normalize(out)*body.radius : Vec3{});
+          log("fight: " + f.data.name + " -> " + v.data.name + ": the blade touches the WeaponTrigger, not a bone (OnTouchDamage 0x100b47b0), " +
+              std::to_string(int(length(flat(v.body->position()-pos)))) + " cm apart");
+          }
         }
       if(!met) continue;
       f.struck.insert(v.id);

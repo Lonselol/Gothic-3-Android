@@ -1706,10 +1706,35 @@ wszystkich tych wyjątków ani fizyki PhysX.
   nie zeruje tego czasu ani nie rozpoczyna ponownie upadku. Reguła dotyczy zwykłej walki; `Kill`, `_AI_Die` i stany
   śmierci nadal używają bezpośredniej ścieżki zabicia NPC.
 
+## `WeaponTrigger` – co musi dotknąć broń (Fix 1172)
+
+- **`OnTouchDamage`** (`Script_Game.dll` 0x100b47b0, wołane przez `gCTouchDamage_PS` broni): bez trafienia, gdy
+  grupa kolizji broni to 6 albo 1. Dalej (poza gałęzią `ZS_Attack_ChangePosition`, Fix 770, i wyborem celu) przegląda
+  kształty dotykane przez broń: grupa 7 (`eEShapeGroup_WeaponTrigger`) albo 6 (`Movement`, gałąź z `iStack_430`, czyli
+  przy graczu) → `DoLogicalDamage` (0x100b4f50). `PSCollisionShape::GetType` = 100 (typ zestawu właściwości) → `DoLogicalDamage` od razu.
+- **Grupy kształtów** (`Engine.dll`, tablica nazw wyliczenia, indeks = przesunięcie / 4): 0 Undefined, 1 Static,
+  2 Dynamic, 3 Shield, 4 MeleeWeapon, 5 Projectile, 6 Movement, 7 WeaponTrigger, 8 ParadeSphere, 9 Tree_Trunk,
+  10 Tree_Branches, 11 Camera, 12 Movement_ZoneNPC, 13 HeightRepulsor, 14 Cloth, 15 PhysicalBodyPart,
+  16 KeyframedBodyPart, 17 Camera_Obstacle, 18 Projectile_Level, 19 Trigger, 20 Door.
+- **`gCCharacterMovement_PS::CreateDependantShapes`** (`Game.dll` 0x100e8370): postać bez kształtu grupy 7 („has no
+  weapontrigger shape(s)! creating default shape”) dostaje go:
+  - stojąca (bajt +0x16 = 0): kopia pierwszego kształtu ruchu, kapsuła `bCCapsule` (+0 długość walca, +4 promień) –
+    obie wartości + `0x10308028` (100,0; ta sama stała co w `ShootVelocity`, Fix 1102), `DisableResponse`, grupa 7;
+  - czworonóg (+0x16 = 1): pudełko zorientowane z granic modelu (połowa: `DAT_102bc518`), x/z + `_DAT_10308268` lub
+    `_DAT_103083a0` (większa oś dostaje drugą), y + `_DAT_103083a0`, co najmniej `DAT_103080fc` – stałe nieodczytane.
+  - `CorrectWeaponTrigger` (0x100e4f90): co drugą klatkę, gdy postać nie stoi prosto, kształty grupy 7 typu 3/4
+    (pudełko / kapsuła) obracane z powrotem do pionu.
+- **Port** (`CombatSystem::weaponTrigger`, `strikes`): ostrze przeciągane między klatkami przeciw kapsule ruchu celu
+  powiększonej jak wyżej (promień + 100, wysokość + 300, stopy 150 niżej – ten sam środek). Kości (Fix 491) dają tylko
+  kość, punkt i ugięcie, gdy ostrze w nie trafi; samo dotknięcie `WeaponTrigger` też jest trafieniem (punkt na
+  powierzchni ciała najbliżej miejsca dotyku). Zgadywane: domyślny kształt dla wszystkich (szablonów z
+  `_compiledPhysic.pak` port nie czyta), kapsuła także dla czworonogów, ostrze z `OffsetLeft/Right` zamiast kształtu
+  `MeleeWeapon` przedmiotu.
+
 ## Ostrze kontra kości (Fix 491)
 
-**Gry tego nie ma.** Gothic 3 łączy dotyk broni (`gCTouchDamage_PS`) z bryłą ciała w PhysX i odgrywa ruch
-zachwiania. Kapsuły na kościach, odgięcie kości i kontakt z bronią parady to nasze dodatki na prośbę gracza. Wszystkie
+**Gry tego nie ma.** Gothic 3 łączy dotyk broni (`gCTouchDamage_PS`) z kształtem `WeaponTrigger` postaci w PhysX
+(od Fix 1172 port robi to samo, kości zostały do miejsca trafienia i ugięcia) i odgrywa ruch zachwiania. Kapsuły na kościach, odgięcie kości i kontakt z bronią parady to nasze dodatki na prośbę gracza. Wszystkie
 liczby są zgadywane; `Tuning::boneHits = false` przywraca jedną kapsułę ciała.
 
 - **`WeaponBlade`** (`src/combat/bone_hits.h`): rękojeść i czubek w świecie teraz i w poprzedniej klatce, z gniazda

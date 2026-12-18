@@ -1490,7 +1490,7 @@ bool World::startHeroTake(float height, bool plant) {
   return true;
   }
 
-bool World::startHeroUse(bool drink) {
+bool World::startHeroUse(bool drink, const std::string& item) {
   if(!heroAnim)
     return false;
   auto& a = *heroAnim;
@@ -1504,6 +1504,21 @@ bool World::startHeroUse(bool drink) {
   a.takeMirror = false;
   a.taking     = 1;
   ++a.uses;          // (the hand at the mouth counts no grab: nothing is taken)
+  // (Fix 1173) _AI_UseInventoryItem (Script_Game.dll 0x1004cdd0), first step: IsConsumingItem, Action 0x3f, then
+  // _AI_HoldInventoryItems(left, the stack used) - the item into the right hand (HoldStacks: the second stack to the
+  // right, Game.dll 0x100b8370); the stack of the left hand stays only when the pair of UseTypes is in the table of
+  // FUN_10002d30, else -1 (the port's hero holds nothing in the left hand here: he does not eat with a weapon drawn).
+  // Then GetAni(0x3f) twice (Use_Begin, Use_End), ConsumeItems, _AI_HoldInventoryItems(left, -1): the hand empty,
+  // DeleteItems - the item leaves the hand when the motion is over (World::animateHero)
+  if(!item.empty() && (heroHeldL!=nullptr || heroHeldR!=nullptr)) {
+    if(onLog) onLog("hero use: " + item + " not put in the hand: the hands hold the items of PS_Interact already");
+    }
+  else if(!item.empty()) {
+    const std::string held = setHeroHeld(nullptr,item.c_str());
+    heroUseItem = item;
+    if(onLog) onLog("hero use: _AI_UseInventoryItem 0x1004cdd0: _AI_HoldInventoryItems(-1, " + item + ") - in the right hand:" + held +
+                    (drink ? " (drinks)" : " (eats)"));
+    }
   return true;
   }
 
@@ -1518,6 +1533,13 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     return;
   auto& a = *heroAnim;
   dt = std::clamp(dt,0.f,0.1f);
+  // (Fix 1173) _AI_UseInventoryItem (0x1004cdd0): the motion of eating or drinking over (or cut short) -
+  // _AI_HoldInventoryItems(left, -1) and DeleteItems: the item is gone from his hand
+  if(!heroUseItem.empty() && !heroConsuming()) {
+    heroHeldL = heroHeldR = nullptr;
+    if(onLog) onLog("hero use: " + heroUseItem + " used up, the right hand empty again (_AI_HoldInventoryItems(-1, -1), DeleteItems)");
+    heroUseItem.clear();
+    }
   if(soul.active)
     dt *= transformConst.ghostTimeScale;   // MagicSoulTravel: SetTimeScale of the ghost (DAT_10107554)
   auto rnd  = [&]() { a.rng = a.rng*1664525u+1013904223u; return float(a.rng>>8)/float(1u<<24); };

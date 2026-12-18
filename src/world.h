@@ -1081,8 +1081,9 @@ class World {
     bool heroToggleWeapon();
     // grows by one when his hand reaches the item (the moment it leaves the world)
     uint32_t heroGrabs() const { return heroAnim ? heroAnim->grabs : 0; }
-    // eating or drinking: the motion of using (to the mouth and back); not with the weapon in the hand
-    bool     startHeroUse(bool drink);
+    // eating or drinking: the motion of using (to the mouth and back); not with the weapon in the hand. (Fix 1173)
+    // item: the template used - held in his right hand while the motion plays (_AI_UseInventoryItem 0x1004cdd0)
+    bool     startHeroUse(bool drink, const std::string& item = {});
 
   private:
     struct Part {
@@ -2084,6 +2085,7 @@ class World {
     bool                      heroAmmoInstance(Instance& out) const;
     const GpuMesh*            heroHeldL = nullptr;      // (Fix 1158) HoldStacks of PS_Interact: left, right
     const GpuMesh*            heroHeldR = nullptr;
+    std::string               heroUseItem;              // (Fix 1173) the item eaten / drunk, in the right hand (empty: none)
     bool                      heroHeldInstance(int hand, Instance& out) const;
     bool                      projectileInstance(const Projectile& p, Instance& out) const;
     void                      rangedEnter(RPhase ph, const char* why);

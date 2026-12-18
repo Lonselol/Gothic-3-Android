@@ -94,6 +94,12 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   tego nie ma – Fix 490 na życzenie gracza), wygięcie kości przy trafieniu (`bone_hits.h`), impuls do lalki.
 - **[zgad]** Kształt tarczy (kula), długość ostrza z siatki (przybliżenie, nie kształt PhysX), masa ciała bez
   `TotalMass` z objętości kapsuły.
+- **[zgad]** Fix 1172: każda postać ma domyślny `WeaponTrigger` (kapsuła ruchu, długość i promień +100,
+  `CreateDependantShapes` 0x100e8370). Czy szablon ma własny kształt grupy 7 – nieczytane (`_compiledPhysic.pak`
+  nierozkodowany). Czworonogi (bajt +0x16 `gCCharacterMovement_PS`) dostają w grze pudełko z granic modelu powiększone
+  o `_DAT_10308268` / `_DAT_103083a0` (min. `DAT_103080fc`) – stałe nieodczytane, port daje im tę samą kapsułę. Kapsuła
+  ruchu portu (promień `personRadius`, wysokość 160/180) to nie kształt z gry. Trafienie bohatera także kształtem ruchu
+  (grupa 6, gałąź `iStack_430` w `OnTouchDamage`) mieści się w `WeaponTrigger`, osobno nie sprawdzane.
 - **[zgad]** Ruch odskoku wybierany po słowie w nazwie; prędkość chodu w paradzie bez ruchu 160 cm/s.
 - **[zgad]** Bieg w walce 450 cm/s (ludzie, orkowie), 500 (zwierzęta); kolejka atakujących (nasze, dla czytelności –
   w grze biją wszyscy).
@@ -570,8 +576,14 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[zgad]** `GetGeneratedStackCount`: liczone są wszystkie stosy okna skrzyni.
   - **[zgad]** Strefa kradzieży: miasto strefy zamiast enklawy jej właściciela (`GetAIZoneOwner`).
   - **[nasze]** Brak `gCNavOffset_PS`: bohater używa rzeczy tam, gdzie stoi.
-  - **[brak]** Przedmioty w rękach bohatera (miecz i młot, chochla, mikstura) nie są rysowane; od Fix 1158 rysowane
-    są mięso i kij przy ognisku oraz łopata przy skarbie pirata (`HoldStacks`).
+  - **[brak]** Przedmioty w rękach bohatera (miecz i młot, chochla) nie są rysowane; od Fix 1158 rysowane
+    są mięso i kij przy ognisku oraz łopata przy skarbie pirata (`HoldStacks`), od Fix 1173 jedzenie i picie z ekwipunku
+    (`_AI_UseInventoryItem`: przedmiot w prawej ręce na czas ruchu).
+  - **[zgad]** Fix 1173: ułożenie jedzenia / mikstury w dłoni = poza `Slot_RightHand_Weapon` (przesunięcia nieczytane);
+    stos lewej ręki zostaje w grze, gdy para `UseType` jest w tablicy `FUN_10002d30` (`DAT_10118ac0`, nieodczytana) –
+    port przy jedzeniu nie ma nic w lewej ręce.
+  - **[brak]** NPC pijący miksturę w walce (`ZS_Attack_DrinkPotion` → `_AI_UseItem` 0x1004da70) nie trzyma jej w ręce:
+    tej funkcji nie ma w dekompilacji (Ghidra nie utworzyła jej pod tym adresem).
   - **[brak]** Kamera 5 i AIMode 6 interakcji.
   - **[brak]** Bohater nie zamyka drzwi (tak samo w DLL: otwartych nie używa).
   - **Drzwi a NPC (Fix 1161):** w DLL żaden skrypt NPC nie otwiera drzwi (`PSDoor::Open` wołają tylko `PS_Interact_Door`

@@ -13,6 +13,7 @@
 
 #include "combat/attack_tokens.h"
 #include "combat/data.h"
+#include "combat/hit_detection.h"
 #include "combat/impulse.h"
 #include "combat/input_buffer.h"
 #include "combat/interfaces.h"
@@ -157,6 +158,9 @@ class CombatSystem {
       uint32_t         attackInstance = 0; // grows with each blow: one body struck once in it
       bool             bladePrev = false;
       bool             poseWaitLogged = false;
+      // (Fix 1172) the closest the blade came this blow to the WeaponTrigger of its target (cm past the shape's
+      // surface; < 0 never measured) and how far the target stood - the log of a blow that met nothing
+      float            missGap = -1.f, missDist = 0.f, missTrigger = 0.f;
       // the step of the motion: total distance along carryDir over dur, eased (a reel: hardest at its start)
       Vec3             carryDir;
       float            carryTotal = 0, carryDone = 0;
@@ -217,6 +221,9 @@ class CombatSystem {
     bool  deadlyDamage(const Fighter& att, const Fighter& vic, std::string& why) const;
     void  knockOut(Fighter& vic, const Fighter& att, const Vec3& dir, const std::string& why);
     float reach(const Fighter& f) const;
+    // (Fix 1172) the WeaponTrigger shape of v (gCCharacterMovement_PS::CreateDependantShapes, Game.dll 0x100e8370):
+    // what a weapon has to touch for OnTouchDamage (Script_Game.dll 0x100b47b0) to strike
+    Capsule weaponTrigger(const Fighter& v);
     float costOf(Action a) const;
     void  log(const std::string& s) { events_.onLog(s); }
 
@@ -234,6 +241,7 @@ class CombatSystem {
     float              clock_ = 0;
     float              physAcc_ = 0;
     float              frameDt_ = 1.f/60.f;
+    std::unordered_set<std::string> triggerLogged_;   // (Fix 1172) the kinds whose WeaponTrigger is in the log
   };
 
 }

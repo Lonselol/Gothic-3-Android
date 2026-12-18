@@ -290,6 +290,13 @@ struct Tuning {
   // the blade against capsules of the bones of the target, the bend of the bone struck, the parade met at the weapon
   // or shield (bone_hits.h): NOT in the game, ours (Fix 491); false: the one capsule of the body
   bool  boneHits = true;
+  // (Fix 1172) gCCharacterMovement_PS::CreateDependantShapes (Game.dll 0x100e8370): a character whose template has no
+  // shape of eEShapeGroup_WeaponTrigger (7) gets one - a clone of its movement capsule with the height and the radius
+  // each grown by 0x10308028 (100.0, the constant read for ShootVelocity in Fix 1102). OnTouchDamage (Script_Game.dll
+  // 0x100b47b0) strikes when the weapon touches that shape (or the movement shape, group 6). The port cannot read the
+  // cooked shapes of _compiledPhysic.pak, so every fighter gets the default one (GUESSED: whether a template brings
+  // its own, and the box the engine makes for a four-legged one - its constants are not read)
+  float weaponTriggerGrow = 100.f;
   float boneHitFullSpeed = 900.f;      // cm/s of the blade at the contact for the full bend (GUESSED)
   float fixedStep        = 1.f/60.f;  // the step of the bodies (pushes, keeping apart), s
   float impulseBaseSpeed = 200.f;     // cm/s a normal blow of an 80 kg body gives an 80 kg body

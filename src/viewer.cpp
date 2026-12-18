@@ -6531,7 +6531,8 @@ bool Viewer::useItem(size_t at) {
   if(world && world->onLog)
     world->onLog("use " + usedName + ": UseType " + std::to_string(useType) + (drink ? " drink" : " eat") +
                  " (PS_HUD_Use)" + (what.empty() ? std::string() : ", " + what));
-  if(world) world->startHeroUse(drink);
+  if(world && !world->startHeroUse(drink,usedName) && world->onLog)
+    world->onLog("use " + usedName + ": no motion of using (weapon in the hand, busy, or no Use motion) - not held in the hand");
   return true;
   }
 
