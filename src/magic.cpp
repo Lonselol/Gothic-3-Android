@@ -476,7 +476,20 @@ void World::magicUpdate(float dt, const Float3& hero, float yaw) {
     areaSpells.erase(areaSpells.begin()+std::ptrdiff_t(k));
     }
   heroCastReloadLeft = std::max(0.f,heroCastReloadLeft-dt);
-  if(heroCast.phase==0) return;
+  // (Fix 1188) HoldRight_End played to its end: the rune is gone from the hand. Before, heroRuneHideLeft was set and never
+  // counted down, so after "put away" the rune stayed drawn and the moving motions of the Cast set stayed on
+  if(heroRuneHideLeft>0.f) {
+    heroRuneHideLeft -= dt;
+    if(heroRuneHideLeft<=0.f) {
+      heroRuneHideLeft = 0;
+      if(!heroMagic && heroRuneShown) {
+        heroRuneShown = false;
+        heroRuneMesh = nullptr;
+        if(onLog) onLog("magic: HoldRight_End over - the rune out of the right hand (Fix 1188)");
+        }
+      }
+    }
+  if(heroCast.phase==0) { heroCastCut = false; return; }
   if(heroCast.phase==2 && (heroFightBusy() || heroFightDead())) { heroCastAbort(heroFightDead() ? "the hero is dead" : "the hero is struck or down"); return; }
   heroCast.t += dt;
   // GetCastAction 45 PowerCast of a Cast spell: OnMagicHandleInput (0x1007d360) turns it into a Cast (PS_Magic_Cast) when the
@@ -508,6 +521,7 @@ void World::magicUpdate(float dt, const Float3& hero, float yaw) {
       // (the cast waits for the decision of the key: the 0.7 s of the PowerCast)
       if(heroCast.powerAsked && !heroCast.powerDecided) { heroCast.motions.insert(heroCast.motions.begin(),m); return; }
       heroCastFire();
+      if(heroCastCut) { heroCastEndTeleported(); return; }
       }
     const int clip = heroCastClips[m.substr(0,slash)][phase];
     if(heroAnim && clip>=0 && size_t(clip)<heroAnim->motions.size()) {
@@ -521,6 +535,7 @@ void World::magicUpdate(float dt, const Float3& hero, float yaw) {
   if(heroCast.phase==2) {
     if(heroCast.powerAsked && !heroCast.powerDecided) return;
     heroCastFire();
+    if(heroCastCut) { heroCastEndTeleported(); return; }
     }
   if(heroAnim) heroAnim->fightClip = -1;
   for(uint32_t id:heroCast.fx) particles.stop(id);
@@ -533,6 +548,23 @@ void World::magicUpdate(float dt, const Float3& hero, float yaw) {
                     "false (PS_Normal)"));
     }
   heroCast = HeroCast{};
+  }
+
+// (Fix 1188) MagicTeleport (0x100573d0) ends the hero's cast where it moves him: HoldStacks(FindStackIndex(2), -1) - the right
+// hand empty (the rune back in the bag, no HoldRight_End), FUN_10002e50(DAT_10118ab4, -1) and AniState 2 (Stand), then
+// Entity::Teleport. The port stops the rest of the cast motion (End / Recover) there and does not go on to PS_Magic_Reload
+// -> PS_Magic_Loop (AutoReload): before, those ran at the new place and the rune came back into the hand
+void World::heroCastEndTeleported() {
+  const std::string name = heroCast.s ? heroCast.s->t.name : std::string();
+  const size_t left = heroCast.motions.size();
+  for(uint32_t id:heroCast.fx) particles.stop(id);
+  if(heroAnim) heroAnim->fightClip = -1;
+  heroCast = HeroCast{};
+  heroCastCut = false;
+  heroMagic = false;
+  heroRuneShown = false; heroRuneMesh = nullptr; heroRuneHideLeft = 0;
+  if(onLog) onLog("magic: MagicTeleport 0x100573d0 ended the cast of " + name + ": HoldStacks(FindStackIndex(2), -1) - right hand empty, "
+                  "AniState 2 Stand; " + std::to_string(left) + " cast motions left out, no PS_Magic_Reload / PS_Magic_Loop (Fix 1188)");
   }
 
 // ---- summoning (ZS_Summoned.cpp, MagicBeliar.cpp ... of Script_Game.dll) ----

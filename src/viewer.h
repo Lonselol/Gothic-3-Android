@@ -168,11 +168,15 @@ class Viewer final : public Tempest::Window {
     // touch controls (as in OpenGothic): a stick at the bottom left, buttons at the bottom right
     enum Button { BtnNone=-1, BtnJump=0, BtnRun=1, BtnMode=2, BtnTime=3, BtnPause=4, BtnAction=5, BtnSprint=6, BtnBag=7,
                   BtnGear=8, BtnWeapon=9, BtnAttack=10, BtnParry=11, BtnFinish=12, BtnTarget=13, BtnMagic=14, BtnPierce=15,
-                  BtnPotionHealth=16, BtnPotionMana=17, BtnPotionStamina=18, BtnChar=19, BtnCount=20 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
+                  BtnPotionHealth=16, BtnPotionMana=17, BtnPotionStamina=18, BtnChar=19,
+                  // (Fix 1190) quick save / quick load: after the places of the stick, the quick bar and the bars (20..23,
+                  // saved in settings.ini by number), so the old layouts keep theirs; 20..23 are no buttons
+                  BtnQuickSave=24, BtnQuickLoad=25, BtnCount=26 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
     // where the player put a control (fractions of the screen, -1: the default place) and its size
     struct Place { float x = -1, y = -1, scale = 1; };
     // places of the stick and the quick bar: fixed numbers (saved in settings.ini), after room for more buttons
-    static constexpr int kStick = 20, kQuick = 21, kBars = 22, kPlaces = 24;
+    static constexpr int kStick = 20, kQuick = 21, kBars = 22, kPlaces = 26;
+    static bool isButton(int b) { return b>=0 && b<BtnCount && (b<kStick || b>=BtnQuickSave); }
     void barsBox(float& x, float& y, float& fw, float& fh) const;
     std::array<Place,kPlaces> places;
     bool                     editLayout = false;   // moving and sizing the controls
@@ -231,6 +235,7 @@ class Viewer final : public Tempest::Window {
     bool                     teleportToSpellPlace(const std::string& spell, const char* by);
     // saved games: 5 slots in <app folder>/saves/slot<N>.sav (text)
     static constexpr int     kSlots = 5;
+    static constexpr int     kQuickSlots = 5;   // (Fix 1190) the quick saves after the 5 slots
     std::string              slotFile(int i) const;
     std::string              slotSummary(int i) const;   // empty: free
     bool                     saveGame(int i);
@@ -524,6 +529,7 @@ class Viewer final : public Tempest::Window {
     float                    staTickDelta = 0.f;
     int                      staTickLogged = 99;
     bool                     runePutAwayPending = false;   // Fix 1107: put away once the cast is over
+    uint64_t                 teleportCastPendingUntil = 0; // Fix 1188: a teleport of the quick bar cast once the weapon is away
     void                     runePutAway(const char* why);
     void                     heroRegenTick();
     bool                     talkTts = false;            // (Fix 1120) the line is being read by the synthesizer           // Fix 1085-1086: AddHitPoints / AddManaPoints of OnTick
@@ -663,6 +669,7 @@ class Viewer final : public Tempest::Window {
       int test    = 0;   // test mode: the strongest sword and a paladin armour
       int potionButtons = 1; // Fix 1162 (ours): the three potion buttons (OnPlayerPotionQuickUse 0..2) shown (1) or hidden (0)
       int charButton = 1;    // Fix 1185 (ours): the button of the character window (stats, skills, spells) shown (1) or hidden (0)
+      int quickSaveButtons = 1;   // Fix 1190 (ours): the quick save / quick load buttons shown (1) or hidden (0)
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
@@ -946,11 +953,24 @@ class Viewer final : public Tempest::Window {
     float                    invCellPx = 1;
     // saved games: the selected slot, small pictures of the moment saved (slot<N>.png next to the save)
     int                      filesSel = -1;
-    std::array<std::unique_ptr<Tempest::Texture2d>,5> slotThumb;
-    std::array<bool,5>       slotThumbLooked = {};
+    std::array<std::unique_ptr<Tempest::Texture2d>,10> slotThumb;   // (Fix 1190) 5 saves, then the 5 quick saves
+    std::array<bool,10>      slotThumbLooked = {};
     void                     saveThumbnail(int i);
     struct SlotInfo { bool used = false; int day = 1; float hour = 0; std::string date; };
-    std::array<SlotInfo,5>   slotInfo;
+    std::array<SlotInfo,10>  slotInfo;
+    // (Fix 1190, ours) quick save / quick load: the slots kSlots..kSlots+4 (saves/quicksave<N>.sav), each quick save into the
+    // free one or the oldest by turns, the quick load from the newest (the PC game has one QuickSave of gCSession)
+    int                      quickSaveSlot(bool newest) const;
+    bool                     quickSaveAllowed(std::string& why) const;
+    void                     quickSave();
+    void                     quickLoad();
+    // (Fix 1189) the hero down (knocked out, dead): every button but the pause locked
+    bool                     heroDownLock(std::string* why = nullptr) const;
+    bool                     heroDownLocked = false;
+    int                      heroDownTaps = 0;
+    // (Fix 1189) AssessTalk (0x10030d50): no talk with one in ZS_Unconscious (lying) or ZS_FetchWeapon
+    bool                     talkRefusedLying(size_t npc, std::string* why = nullptr) const;
+    uint64_t                 talkRefusedLogAt = 0;
     bool                     slotInfoStale = true;
     SlotInfo                 readSlotInfo(int i) const;
     void                     deleteSlot(int i);

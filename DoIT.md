@@ -162,6 +162,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Magia, przemiany, przywołania
 
+- **[nasze]** Fix 1188: runa / zwój / kamień teleportu z paska rzuca się od razu (z bronią w ręce – po schowaniu broni,
+  do 3 s); na PC `OnPlayerUseQuickSlot` tylko bierze runę do ręki, a rzuca klawisz akcji. Po `MagicTeleport` port urywa
+  resztę ruchu rzucania (End/Recover) i nie przechodzi do `PS_Magic_Reload` → `PS_Magic_Loop` – w DLL widać tylko
+  `HoldStacks(FindStackIndex(2), -1)` i `AniState` 2 przed `Entity::Teleport`; czy oryginał dogrywa ruch po teleporcie,
+  nie sprawdzone na PC **[zgad]**.
 - **[brak]** Fix 1146: `ZS_Hailstorm_FadeIn` tworzy `Wth_Hailstorm` przy graczu także dla burzy rzuconej przez NPC –
   port tworzy strefę pogody tylko dla czaru bohatera. Strefa w DLL zjeżdża w pionie (`MoveTo` pozy gracza przesuniętej o
   wektor `DAT_1011977c` × pozostały czas); port przenika ją współczynnikiem mieszania (wektor nieodczytany).
@@ -645,6 +650,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
+- **[nasze]** Fix 1189: przy powalonym (nieprzytomnym) albo martwym bohaterze wszystkie przyciski i pasek szybkiego wyboru są
+  zablokowane i wyszarzone, działa tylko pauza (reguła użytkownika; na PC klawisze po prostu nic nie robią w
+  `ZS_Unconscious`/śmierci). Siedzący po powaleniu (`ZS_SitKnockDown`) nie jest blokowany – wstaje klawiszem ataku/parady.
+- **[zgad]** Fix 1189: blokada rozmowy z leżącym według `AssessTalk` (0x10030d50: zadanie `ZS_Unconscious` /
+  `ZS_FetchWeapon`, `IsFrozen`); wcześniejszy warunek tej funkcji (`HasInfo` przy polu `iStack_53c` == 0, przed sprawdzeniem
+  zadania) nieodczytany – port go pomija. Stan „zamrożony” nie jest jeszcze sprawdzany przy rozmowie.
+- **[nasze]** Fix 1190: przyciski szybkiego zapisu i wczytania (5 miejsc `quicksave1..5.sav` po kolei, wczytanie
+  najnowszego). Gra ma jeden `QuickSave` (`gCGUIManager::HandleMessage` 0x1007d9e0, komunikaty 0x8001/0x8002). Warunki
+  `gCSession::IsSaveAllowed` (0x101743a0): pola sesji +0x28 i flaga +0xa4 właściwości 0x3c gracza nieodczytane – port
+  sprawdza tylko: w grze, bez rozmowy/strony, bohater żywy i nie powalony, świat wczytany.
 - **[zgad]** Fix 1187: filtry rodzajów w torbie poza bronią rozpoznają przedmiot po nazwie szablonu (`It_Shield`, `It_Ring`/`It_Am`, `It_Scroll`, `It_Spell`, `It_Potion`, `It_Plant`, `It_Key`…), nie po właściwości gry. Torba bez wybranego przedmiotu i strona statystyk rozciągnięte do paska bocznego (nasze).
 - **[nasze]** Fix 1186: filtry rodzajów broni w torbie (Wszystkie / Jednoręczna / Dwuręczna / Łuki i kusze) – gra ich nie ma.
 - **[nasze]** Fix 1184–1185: podział na okno torby (Przedmioty, Dokumenty, Zadania) i okno postaci (Statystyki, Umiejętności,

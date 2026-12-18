@@ -2002,6 +2002,9 @@ Float3 Viewer::defaultButtonPos(int b) const {
     // (Fix 1185, ours) the character window (stats, skills, spells): above the bag, at the top left as the button
     // "character" of OpenGothic-Android (common/ui/mobilecontrolsmodel.cpp: left(122), top(36), next to the menu; MIT)
     case BtnChar:   return { r*1.5f, r*2.4f, r*0.75f };
+    // (Fix 1190, ours) quick save and quick load: under the pause
+    case BtnQuickSave: return { W-r*1.7f, r*3.5f, r*0.75f };
+    case BtnQuickLoad: return { W-r*3.7f, r*3.5f, r*0.75f };
     }
   return {};
   }
@@ -2051,6 +2054,10 @@ bool Viewer::buttonShown(int b) const {
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
   if(b==BtnChar)
     return editLayout || (walk && settings.charButton);
+  if(!isButton(b))
+    return false;                // (the places 20..23: the stick, the quick bar, the bars)
+  if(b==BtnQuickSave || b==BtnQuickLoad)
+    return editLayout || (walk && settings.quickSaveButtons);
   if(b>=BtnPotionHealth && b<=BtnPotionStamina) {
     // (Fix 1162, ours) shown with the option on and a stack of that potion in the bag (FindStackIndex of 0x10064b50)
     if(editLayout) return true;
@@ -2136,7 +2143,10 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
                     (b==BtnTarget && world!=nullptr && world->rangedTargetLocked());
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
     const int kind = b==BtnMode ? 4 : 8;
-    item(p.x,p.y,p.z,kind,on,b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f);
+    float ring = b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f;
+    if(b!=BtnPause && heroDownLocked) ring = 0.25f;     // (Fix 1189) the hero down: only the pause
+    if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) ring = 0.3f;
+    item(p.x,p.y,p.z,kind,on,ring);
     }
   // frames per second, top left, and the hour
   {
@@ -2320,6 +2330,22 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     editPointer(e,down,up);
     return;
     }
+  if(down && heroDownLocked && screen==Screen::Game) {
+    // (Fix 1189, ours) the hero down (knocked out, dead): the buttons and the quick bar do nothing, only the pause (to load
+    // a save); the camera still turns
+    const int b = buttonAt(e.x,e.y);
+    const Point o = quickOrigin();
+    const float qs = quickSlot();
+    const bool onBar = walk && settings.quickBar && float(e.y)>=float(o.y) && float(e.y)<=float(o.y)+qs && float(e.x)>=float(o.x) && float(e.x)<=float(o.x)+qs*10.f;
+    if((b!=BtnNone && b!=BtnPause) || onBar) {
+      std::string why;
+      heroDownLock(&why);
+      if(world!=nullptr && world->onLog && heroDownTaps++<20)
+        world->onLog("HUD: buttons locked - the hero is down (" + why + "): " + (onBar ? std::string("the quick bar") : "button " + std::to_string(b)) + " ignored, only the pause (Fix 1189)");
+      t = Touch{};
+      return;
+      }
+    }
   if(down && walk && settings.quickBar) {
     // the quick bar: a slot uses what lies in it
     const Point o = quickOrigin();
@@ -2449,6 +2475,14 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         shoutPick = shoutPick*1664525u+1013904223u;
         playShout("Player","doesntwork_0"+std::to_string((shoutPick>>8)%3),heroPos,-1);
         if(world->onLog) world->onLog("interaction refused: HUD_NotDuringBattle, hero says DoesntWork");
+        for(auto& tt:touches) tt = Touch{};
+        return;
+        }
+      if(walk && focus.valid && focus.talk && talkRefusedLying(focus.npc)) {
+        // (Fix 1189) AssessTalk (0x10030d50): no talk with one lying (ZS_Unconscious) or after its weapon (ZS_FetchWeapon)
+        std::string why;
+        talkRefusedLying(focus.npc,&why);
+        if(world->onLog) world->onLog("talk: " + world->npcEntity(focus.npc) + " lies (" + why + ") - no talk (AssessTalk 0x10030d50, Fix 1189)");
         for(auto& tt:touches) tt = Touch{};
         return;
         }
@@ -2743,6 +2777,14 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       openCharacterWindow("the character button");
       for(auto& tt:touches) tt = Touch{};
       return;
+      } else if(t.button==BtnQuickSave) {
+      quickSave();
+      for(auto& tt:touches) tt = Touch{};
+      return;
+      } else if(t.button==BtnQuickLoad) {
+      quickLoad();
+      for(auto& tt:touches) tt = Touch{};
+      return;
       } else if(t.button==BtnPause) {
       screen = Screen::Pause;
       if(settings.scriptReport && dbg::scriptSeq()!=scriptReportSeq) writeScriptReport("pause");
@@ -2882,6 +2924,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
     if(k=="potionbuttons") settings.potionButtons = std::clamp(v,0,1);
     if(k=="charbutton") settings.charButton = std::clamp(v,0,1);
+    if(k=="quicksavebuttons") settings.quickSaveButtons = std::clamp(v,0,1);
     if(k=="logmode") { settings.logMode = std::clamp(v,0,2); dbg::setLogMode(settings.logMode); }
     if(k=="videos")  settings.videos  = std::clamp(v,0,1);
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
@@ -2965,6 +3008,7 @@ void Viewer::saveSettings() const {
       << "quickbar=" << settings.quickBar << "\n"
       << "potionbuttons=" << settings.potionButtons << "\n"
       << "charbutton=" << settings.charButton << "\n"
+      << "quicksavebuttons=" << settings.quickSaveButtons << "\n"
       << "logmode=" << settings.logMode << "\n"
       << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
@@ -3158,7 +3202,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3353,7 +3397,7 @@ void Viewer::menuAction(int a) {
   if(a==2401) {
     if(filesSel>=0 && slotInfo[size_t(filesSel)].used) {
       deleteSlot(filesSel);
-      toast = "Usunięto zapis (" + std::to_string(filesSel+1) + ")";
+      toast = "Usunięto zapis (" + (filesSel>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(filesSel-kSlots+1) : std::to_string(filesSel+1)) + ")";
       toastUntil = Application::tickCount()+1500;
       }
     return;
@@ -3371,7 +3415,7 @@ void Viewer::menuAction(int a) {
       }
     else {
       if(loadGame(slot)) {
-        toast = "Wczytano grę (" + std::to_string(slot+1) + ")";
+        toast = "Wczytano grę (" + (slot>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1) : std::to_string(slot+1)) + ")";
         startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
         }
       else               { toast = "Nie udało się wczytać"; }
@@ -3635,6 +3679,11 @@ void Viewer::menuAction(int a) {
     case ActPotionButtons:
       settings.potionButtons = 1-settings.potionButtons;
       dbg::log(std::string("potion buttons: ") + (settings.potionButtons ? "shown" : "hidden") + " (option Przyciski mikstur, ours: the keys 0x2d..0x2f of OnPlayerPotionQuickUse 0x10064b50)");
+      saveSettings();
+      break;
+    case ActQuickSaveButtons:
+      settings.quickSaveButtons = 1-settings.quickSaveButtons;
+      dbg::log(std::string("quick save buttons: ") + (settings.quickSaveButtons ? "shown" : "hidden") + " (option Szybki zapis, Fix 1190, ours: the PC has the keys of QuickSave / QuickLoad)");
       saveSettings();
       break;
     case ActCharButton:
@@ -5358,6 +5407,8 @@ void Viewer::paintInventory(Painter& p) {
 std::string Viewer::slotFile(int i) const {
   namespace fs = std::filesystem;
   fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
+  // (Fix 1190) the quick saves after the five: quicksave<N>.sav
+  if(i>=kSlots) return (dir/"saves"/("quicksave" + std::to_string(i-kSlots+1) + ".sav")).string();
   return (dir/"saves"/("slot" + std::to_string(i+1) + ".sav")).string();
   }
 
@@ -6862,6 +6913,10 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
     magicSel.clear();
     world->heroMagicLeave("teleported",false);
     }
+  // (Fix 1188) MagicTeleport: HoldStacks(FindStackIndex(2), -1), AniState 2 - the cast ends here, no AutoReload putting
+  // the rune back into the hand at the new place (PS_Magic_Reload -> PS_Magic_Loop came after it before)
+  runePutAwayPending = false;
+  world->heroCastCutByTeleport();
   return true;
   }
 
@@ -6942,6 +6997,106 @@ void Viewer::runePutAway(const char* why) {
   if(world->onLog) world->onLog(std::string("magic: put away (") + why + ", Fix 1107)");
   }
 
+// Fix 1189 (ours, the user's rule): the hero down - knocked out (ZS_Unconscious of the player: gEAIMode 8 Down, the
+// fight's unconscious time) or dead (gEAIMode 9) - every button of the screen and the quick bar locked, only the pause (to
+// load a save). Not the sitting knock-down (ZS_SitKnockDown): there the attack and the parade keys get him up
+bool Viewer::heroDownLock(std::string* why) const {
+  if(world==nullptr || !walk) return false;
+  const char* w = stats.hp<=0.f || world->heroFightDead() ? "dead, gEAIMode 9" : world->heroKnockedOut() ? "knocked out, ZS_Unconscious, gEAIMode 8" : nullptr;
+  if(w && why) *why = w;
+  return w!=nullptr;
+  }
+
+// Fix 1189: AssessTalk (Script_Game.dll 0x10030d50) - the player and a person: no talk when its routine task is
+// ZS_FetchWeapon or contains ZS_Unconscious (it lies, knocked out - in the arena too - and gets its life back), nor when
+// it is frozen (IsFrozen). The port: knocked (lying out of the fight), its task, the frozen status
+bool Viewer::talkRefusedLying(size_t npc, std::string* why) const {
+  if(world==nullptr || npc>=world->npcCount()) return false;
+  const std::string task = world->npcTask(npc);
+  const char* w = world->npcKnocked(npc) ? "knocked out, ZS_Unconscious" :
+                  task.find("ZS_Unconscious")!=std::string::npos ? "ZS_Unconscious" :
+                  task.rfind("ZS_FetchWeapon",0)==0 ? "ZS_FetchWeapon" : nullptr;
+  if(w && why) *why = w;
+  return w!=nullptr;
+  }
+
+// ---- quick save / quick load (Fix 1190, ours: the PC game has one QuickSave of gCSession, the keys of
+// gCGUIManager::HandleMessage 0x8001 / 0x8002 in Game.dll 0x1007d9e0) ----
+
+// the quick slot (kSlots..kSlots+4): newest - the one saved last (-1 none); else the next to write: a free one, else the
+// oldest (by the time of its file), so the five go round by turns
+int Viewer::quickSaveSlot(bool newest) const {
+  namespace fs = std::filesystem;
+  int best = -1;
+  fs::file_time_type bestT{};
+  for(int i=kSlots; i<kSlots+kQuickSlots; ++i) {
+    std::error_code ec;
+    const auto t = fs::last_write_time(slotFile(i),ec);
+    if(ec) { if(!newest) return i; continue; }    // no file: free
+    if(best<0 || (newest ? t>bestT : t<bestT)) { best = i; bestT = t; }
+    }
+  return best;
+  }
+
+// gCSession::IsSaveAllowed (Game.dll 0x101743a0): no info (talk) running (gCInfoManager_PS +0x14), the session's +0x28
+// clear (not read by the port), the player not dead, and a flag (+0xa4) of the player's property 0x3c not set (not read).
+// The port: in the game (no talk, menu, loading, cut-scene), not dead / knocked out (Fix 1189 locks the button anyway)
+bool Viewer::quickSaveAllowed(std::string& why) const {
+  if(world==nullptr || !walk)          { why = "not in the game"; return false; }
+  if(screen!=Screen::Game)             { why = "a page or a talk open (gCInfoManager_PS)"; return false; }
+  if(stats.hp<=0.f || world->heroFightDead()) { why = "the player is dead (gCEntity::IsDead)"; return false; }
+  if(heroDownLock(&why))               return false;
+  if(!placed)                          { why = "the world round the hero still loading"; return false; }
+  return true;
+  }
+
+void Viewer::quickSave() {
+  std::string why;
+  const int slot = quickSaveSlot(false);
+  if(!quickSaveAllowed(why) || slot<0) {
+    if(slot<0) why = "no quick slot";
+    if(world && world->onLog) world->onLog("quick save: refused - " + why + " (IsSaveAllowed 0x101743a0, Fix 1190)");
+    toast = text("HUD_File_SaveFailed","Nie udało się zapisać");
+    toastUntil = Application::tickCount()+2000;
+    return;
+    }
+  const std::string name = text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1);
+  if(saveGame(slot)) {
+    saveThumbnail(slot);
+    slotInfoStale = true;
+    toast = "Zapisano (" + name + ")";
+    if(world && world->onLog) world->onLog("quick save: " + name + " -> " + slotFile(slot) + " (the free or the oldest of " +
+                                           std::to_string(kQuickSlots) + ", Fix 1190)");
+    }
+  else {
+    toast = text("HUD_File_SaveFailed","Nie udało się zapisać");
+    if(world && world->onLog) world->onLog("quick save: " + name + " - writing " + slotFile(slot) + " failed (Fix 1190)");
+    }
+  toastUntil = Application::tickCount()+2000;
+  }
+
+void Viewer::quickLoad() {
+  const int slot = quickSaveSlot(true);
+  // (key 0x8002: no info running, no page open - the port: in the game)
+  if(slot<0 || world==nullptr || screen!=Screen::Game) {
+    if(world && world->onLog) world->onLog(std::string("quick load: ") + (slot<0 ? "no quick save yet" : "not in the game") + " (Fix 1190)");
+    toast = slot<0 ? std::string("Brak szybkiego zapisu") : text("HUD_File_LoadFailed","Nie udało się wczytać");
+    toastUntil = Application::tickCount()+2000;
+    return;
+    }
+  const std::string name = text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1);
+  if(loadGame(slot)) {
+    if(world->onLog) world->onLog("quick load: " + name + " <- " + slotFile(slot) + " (the newest quick save, Fix 1190)");
+    toast = "Wczytano (" + name + ")";
+    startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
+    }
+  else {
+    if(world->onLog) world->onLog("quick load: " + name + " - reading " + slotFile(slot) + " failed (Fix 1190)");
+    toast = text("HUD_File_LoadFailed","Nie udało się wczytać");
+    }
+  toastUntil = Application::tickCount()+2500;
+  }
+
 void Viewer::castSelected() {
   if(magicSel.empty()) return;
   for(size_t k=0; k<inventory.size(); ++k)
@@ -6993,6 +7148,21 @@ void Viewer::useQuick(int i) {
     if(ut==15) {
       std::string spell;
       if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,&spell)) { log("- nothing, the spell " + spell + " not learned"); return; }
+      // (Fix 1188, [ours]) a rune / scroll / stone of teleport is cast at once by its quick slot (the user's wish: in the PC
+      // game OnPlayerUseQuickSlot only draws it - PS_Magic - and the action key casts it); MagicTeleport then empties the hand
+      if(g3::lowerName(name).find("teleport")!=std::string::npos) {
+        magicSel = name;
+        if(world->heroArmed()) {
+          // (the weapon goes away first, FUN_10002550 takes the rune into the hands; the cast once the hands are free)
+          world->heroToggleWeapon();
+          teleportCastPendingUntil = Application::tickCount()+3000;
+          log("-> the weapon put away, then PS_Magic and the cast (a teleport, Fix 1188)");
+          return;
+          }
+        log("-> PS_Magic and the cast at once (a teleport, Fix 1188)");
+        castSelected();
+        return;
+        }
       // (Fix 973, [ours]) chosen here, cast with the magic button: the same slot again puts it away
       if(magicSel==name) {
         runePutAway("the rune put away (the same quick slot)");
@@ -7199,6 +7369,7 @@ void Viewer::editPointer(const MouseEvent& e, bool down, bool up) {
     // what is under the finger: a button, the stick, the quick bar
     editSel = -1;
     for(int b=0; b<BtnCount; ++b) {
+      if(!isButton(b)) continue;
       const Float3 p = buttonPos(b);
       if((x-p.x)*(x-p.x)+(y-p.y)*(y-p.y)<=p.z*p.z*1.3f) { editSel = b; editDx = p.x-x; editDy = p.y-y; break; }
       }
@@ -7247,7 +7418,7 @@ void Viewer::paintEditor(Painter& p) {
   // the selected control: a frame
   if(editSel>=0) {
     float x = 0, y = 0, sz = 0, sw = 0;
-    if(editSel<BtnCount) { auto b = buttonPos(editSel); x = b.x-b.z; y = b.y-b.z; sz = b.z*2; sw = sz; }
+    if(isButton(editSel)) { auto b = buttonPos(editSel); x = b.x-b.z; y = b.y-b.z; sz = b.z*2; sw = sz; }
     else if(editSel==kStick) { auto h = stickHome(); const float r = stickRadius(); x = h.x-r; y = h.y-r; sz = r*2; sw = sz; }
     else if(editSel==kBars) {
       barsBox(x,y,sw,sz);
@@ -7591,7 +7762,8 @@ void Viewer::paintHud(Painter& p) {
   for(int b=0; b<BtnCount; ++b) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
                                           "settings","weapon","attack","block","finish","target","cast","pierce",
-                                          nullptr,nullptr,nullptr,"character"};
+                                          nullptr,nullptr,nullptr,"character",nullptr,nullptr,nullptr,nullptr,
+                                          "quicksave","quickload"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
@@ -7601,7 +7773,10 @@ void Viewer::paintHud(Painter& p) {
     if(auto* tex = icon(n)) {
       const Float3 bp = buttonPos(b);
       const float  s  = bp.z*1.05f;
-      const float  a  = (b==BtnAction && !focus.valid) ? 0.4f : 0.95f;
+      float a = (b==BtnAction && !focus.valid) ? 0.4f : 0.95f;
+      // (Fix 1189) greyed: every button but the pause with the hero down; talk to one lying (AssessTalk)
+      if(b!=BtnPause && heroDownLocked) a = 0.25f;
+      if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) a = 0.3f;
       p.setBrush(Brush(*tex,Color(1,1,1,a),PaintDevice::Alpha,ClampMode::ClampToEdge));
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
       }
@@ -7686,6 +7861,11 @@ void Viewer::paintHud(Painter& p) {
       p.setFont(fontSmall);
       p.setBrush(Brush(Color(0.85f,0.8f,0.7f,0.85f)));
       p.drawText(int(x+qs*0.1f),int(y+qs*0.32f),n);
+      }
+    if(heroDownLocked && !editLayout) {
+      // (Fix 1189) the hero down: the bar greyed, as the buttons
+      p.setBrush(Brush(Color(0.f,0.f,0.f,0.55f)));
+      p.drawRect(int(o.x),int(o.y),int(qs*10.f),int(qs));
       }
     }
   if(walk)
@@ -11517,6 +11697,26 @@ void Viewer::fightTick(float dt) {
     rt.perk2 = heroFightIn.crossbow2; rt.perk3 = heroFightIn.crossbow3;
     world->magicUpdate(dt,heroPos,heroYaw);      // the hero's cast (src/magic.cpp), before the projectiles fly
     if(runePutAwayPending && !world->heroCasting()) runePutAway("after the cast");   // Fix 1107
+    {
+      // (Fix 1189) the lock of the buttons while the hero is down
+      std::string why;
+      const bool lock = heroDownLock(&why);
+      if(lock!=heroDownLocked) {
+        heroDownLocked = lock;
+        heroDownTaps = 0;
+        if(world->onLog) world->onLog(lock ? "HUD: buttons locked - the hero is down (" + why + "), only the pause works (Fix 1189)" :
+                                             std::string("HUD: buttons unlocked - the hero is up again (Fix 1189)"));
+        }
+    }
+    // (Fix 1188) a teleport chosen on the quick bar with a weapon drawn: cast once the weapon is away
+    if(teleportCastPendingUntil!=0) {
+      if(Application::tickCount()>teleportCastPendingUntil || magicSel.empty()) teleportCastPendingUntil = 0;
+      else if(!world->heroArmed() && !world->heroCasting()) {
+        teleportCastPendingUntil = 0;
+        if(world->onLog) world->onLog("quick slot: " + magicSel + " - the weapon away, the teleport cast now (Fix 1188)");
+        castSelected();
+        }
+      }
     // the timers MagicSpeedUp / MagicKeepStamina set: OnTick (0x100b0ef0) of the hero, once a second (gCNPCAdmin::TickNPCs
     // 0x10142ab0: 1.0 x 1000 ms), runs 0x100b0dc0: while UsedByPlayer is set SecondsTransformRemain falls by DAT_101074d8
     // (to 0, then UsedByPlayer false); while GuardStatus is 0 LastDistToGuardPoint falls the same (then GuardStatus 3)
@@ -13763,23 +13963,27 @@ void Viewer::paintFiles(Painter& p) {
     p.drawText(int(x),int(base),s);
     };
   if(slotInfoStale) {
-    for(int i=0; i<kSlots; ++i)
+    for(int i=0; i<kSlots+kQuickSlots; ++i)
       slotInfo[size_t(i)] = readSlotInfo(i);
     pcSaveSeen = pcSaveFile();
     slotInfoStale = false;
     }
   const bool saving = screen==Screen::Save;
-  const bool sel    = filesSel>=0 && filesSel<kSlots;
+  // (Fix 1190) loading: the five saves, then the five quick saves (as the PC game lists its QuickSave only when loading,
+  // gCHUDFileManager mode 1 leaves it out of the save list)
+  const int  rows   = saving ? kSlots : kSlots+kQuickSlots;
+  const bool compact = rows>kSlots;
+  const bool sel    = filesSel>=0 && filesSel<rows;
   const bool used   = sel && slotInfo[size_t(filesSel)].used;
 
   // the list (337,89 - 889,641): a row for each slot
-  const float lx = 337, ly = 89, lw = 552, rh = 552.f/float(kSlots);
-  for(int i=0; i<kSlots; ++i) {
+  const float lx = 337, ly = 89, lw = 552, rh = 552.f/float(rows);
+  for(int i=0; i<rows; ++i) {
     const auto& si = slotInfo[size_t(i)];
     const float y  = ly+rh*float(i);
     const bool  on = i==filesSel;
     // the picture of the moment saved
-    const float tx = lx, ty = y+5, tw = 100, th = rh-10;
+    const float tx = lx, ty = y+(compact ? 3 : 5), th = rh-(compact ? 6 : 10), tw = compact ? th*4.f/3.f : 100;
     sprite(p,hud::stoneDark,X(tx),Y(ty),tw*S,th*S,Color(0.14f,0.10f,0.08f,1.f));
     if(si.used && !slotThumbLooked[size_t(i)]) {
       slotThumbLooked[size_t(i)] = true;
@@ -13802,11 +14006,19 @@ void Viewer::paintFiles(Painter& p) {
       }
     sprite(p,hud::frameGold,X(tx),Y(ty),tw*S,th*S,Color(0.82f,0.72f,0.56f,1.f));
     // the text: name, day, hour and date
-    const float px = lx+108, pw = lw-108;
+    const float px = lx+tw+8, pw = lw-tw-8;
     sprite(p,hud::stoneDark,X(px),Y(ty),pw*S,th*S,on ? Color(0.36f,0.24f,0.18f,1.f) : Color(0.22f,0.14f,0.11f,1.f));
     sprite(p,hud::frameThin,X(px),Y(ty),pw*S,th*S,Color(0.85f,0.75f,0.58f,1.f));
-    const std::string name = text("HUD_File_SaveGame_Format2","Zapis gry nr") + std::to_string(i+1);
-    if(si.used) {
+    const std::string name = i>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(i-kSlots+1) :
+                             text("HUD_File_SaveGame_Format2","Zapis gry nr") + std::to_string(i+1);
+    if(si.used && compact) {
+      // (Fix 1190) ten rows: the name, then the day, the hour and the date in one line
+      char hh[16];
+      std::snprintf(hh,sizeof(hh),"%02d:%02d",int(si.hour),int((si.hour-std::floor(si.hour))*60.f));
+      put(15,name,X(px+16),Y(ty+th*0.42f),on ? goldC : light);
+      put(14,std::to_string(si.day) + ". dzień   " + hh + "   " + si.date,X(px+16),Y(ty+th*0.86f),light);
+      }
+    else if(si.used) {
       char hh[16];
       std::snprintf(hh,sizeof(hh),"%02d:%02d",int(si.hour),int((si.hour-std::floor(si.hour))*60.f));
       put(16,name,X(px+30),Y(ty+28),on ? goldC : light);
@@ -13814,6 +14026,8 @@ void Viewer::paintFiles(Painter& p) {
       put(16,hh,X(px+30),Y(ty+70),light);
       put(16,si.date,X(px+160),Y(ty+70),light);
       }
+    else if(compact)
+      put(15,i>=kSlots ? name + "  —" : std::string("—"),X(px+16),Y(ty+th*0.62f),on ? goldC : dim);
     else
       put(16,saving ? text("HUD_File_SaveGame_Empty","Nowy zapis") : "—",X(px+30),Y(ty+28),on ? goldC : dim);
     if(saving || si.used)
@@ -14211,6 +14425,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Pasek szybki",{"ukryty","widoczny"},&st.quickBar,ActQuickBar,true);
       add("Przyciski mikstur",{"ukryte","widoczne"},&st.potionButtons,ActPotionButtons);
       add("Przycisk postaci",{"ukryty","widoczny"},&st.charButton,ActCharButton);
+      add("Szybki zapis i wczytanie",{"ukryte","widoczne"},&st.quickSaveButtons,ActQuickSaveButtons);
       break;
     case 5:
       // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)

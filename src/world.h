@@ -1818,6 +1818,9 @@ class World {
     bool heroCastStart(const std::string& item, const std::string& spellGuid, int itemCategory, bool permanent,
                        int focusNpc, std::string& why);
     bool heroCasting() const { return heroCast.phase!=0; }
+    // (Fix 1188) MagicTeleport (0x100573d0) ran in the Cast phase: HoldStacks(FindStackIndex(2), -1) empties the right hand and
+    // AniState 2 (Stand) - the rest of the cast motion and PS_Magic_Reload -> PS_Magic_Loop do not follow (magicUpdate)
+    void heroCastCutByTeleport() { if(heroCast.phase!=0) heroCastCut = true; }
     std::string heroCastSpell() const;   // the name of the spell being cast (Spl_Teleport_Ardea), "" none
     // PS_Magic_Reload (0x1007ca40): after a cast the next one waits ReloadDelaySeconds of its spell
     bool heroCastReloading() const { return heroCastReloadLeft>0.f; }
@@ -1979,6 +1982,7 @@ class World {
     bool heroMagic = false;          // PS_Magic: the rune in the hand
     void heroMagicEnter(const std::string& spell);
     void heroCastAbort(const char* why);
+    void heroCastEndTeleported();   // (Fix 1188) MagicTeleport ended the cast (src/magic.cpp)
     bool animalFormAllowed(int npc) const;
     bool duskToDawnBlocked(std::string& why) const;
     void heroCastFire();
@@ -2081,6 +2085,7 @@ class World {
     const GpuMesh*            heroRuneMesh = nullptr;   // the rune or the scroll in his right hand (PS_Magic)
     bool                      heroRuneShown = false;
     float                     heroRuneHideLeft = 0;     // the holster motion running: the rune goes when it ends
+    bool                      heroCastCut = false;      // (Fix 1188) MagicTeleport ended the cast (heroCastCutByTeleport)
     bool areaHitHero(const AreaSpell& a, int dmg);           // fight.cpp
     const GpuMesh*            heroAmmoMesh = nullptr;   // the arrow or the bolt in his right hand
     bool                      heroAmmoInstance(Instance& out) const;

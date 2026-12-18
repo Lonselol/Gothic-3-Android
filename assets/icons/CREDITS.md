@@ -19,6 +19,9 @@
 - `character` (przycisk okna postaci, Fix 1185): `human.png` z [borsuczyna/opengothic-android](https://github.com/borsuczyna/opengothic-android)
   (`android/assets/touch-icons`, commit `91755e0`; MIT), bez zmian.
 
+- `quicksave`, `quickload` (Fix 1190): nowe ikony dyskietki ze strzałką w dół / w górę, narysowane dla portu skryptem
+  (PIL), CC0.
+
 Kształty części ikon przypominają ikony Font Awesome Free; jeśli nimi są, obowiązuje też licencja CC BY 4.0
 (https://fontawesome.com/license/free).
 

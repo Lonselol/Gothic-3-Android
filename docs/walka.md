@@ -396,6 +396,29 @@ GUID-u (miejsce wyliczone z GUID-ów występujących w jednym pliku), inaczej pl
 `templates by GUID: …` i `template GUID … in N files: … -> …`. **[zgad]** reguła wyboru (pól nagłówka nie czytamy po
 nazwie). Brak w porcie: `Smn_Light` / `Smn_Mist` / `Smn_Timebubble` przy teleporcie.
 
+Fix 1188 (dokładniej z 0x100573d0): po `HoldStacks(FindStackIndex(2), -1)` idzie `FUN_10002e50(DAT_10118ab4, -1)` (dla
+gracza zapisuje 0x10118ab4 bez zmian i 0x10118ab8 = −1) i `PropertyAniState = 2` (Stand), dopiero potem drużyna i
+`Entity::Teleport`. Port: `World::heroCastEndTeleported` – reszta ruchu rzucania przerwana, prawa ręka pusta, bez
+`PS_Magic_Reload` / `PS_Magic_Loop` (AutoReload). Licznik `heroRuneHideLeft` (`HoldRight_End`) odlicza w `magicUpdate`.
+
+### Rozmowa z leżącym: `AssessTalk` (`Script_Game.dll` 0x10030d50) – Fix 1189
+
+Gracz i postać: `PSNpc::IsFrozen` postaci → brak rozmowy. Gdy pole `iStack_53c` (nieodczytane) jest 0 i `HasInfo` – od razu
+`ZS_Talk` obu. Dalej: skok (`IsJumping`) → nic; zadanie postaci `ZS_FetchWeapon` albo zawierające `ZS_Unconscious` → brak
+rozmowy (wynik 0). Potem postawa (`FUN_1000e3b0` ≠ 4), strefa (`FUN_10052640` – `StartSayZoneRefuse`), `AIMode` postaci
+różny od 3, 4, 5, nie przemieniona, `AIMode` gracza ≠ 10, gracz nie spada, nie płynie, nie nurkuje, `HasInfo` → `ZS_Talk`
+(drużyna z wolną linią wzroku też). Port (Fix 1189): przycisk rozmowy nic nie robi przy postaci `knocked` albo z zadaniem
+`ZS_Unconscious` / `ZS_FetchWeapon`.
+
+### Szybki zapis (`Game.dll`) – Fix 1190
+
+`gCGUIManager::HandleMessage` (0x1007d9e0): komunikat 0x8001 – gdy `gCSession::IsSaveAllowed` (0x101743a0), zapis pod nazwą
+`QuickSave`, komunikat `HUD_QuickSave` (rodzaj 4), błąd `HUD_File_SaveFailed`; 0x8002 – gdy nie trwa rozmowa
+(`gCInfoManager_PS` +0x14 ≠ 1) i nie jest otwarta żadna strona, wczytanie `QuickSave` (błąd `HUD_File_LoadFailed`).
+`IsSaveAllowed`: rozmowa nie trwa, pole sesji +0x28 = 0, gracz nie martwy (`gCEntity::IsDead`), flaga +0xa4 właściwości
+0x3c gracza ≠ 1. Lista plików strony zapisów (`gCHUDFileManager`, pole strony +0xd8): w trybie zapisu (+0xd8 = 1) `QuickSave` pominięty, przy wczytywaniu nazwany
+`HUD_QuickSave_Game`. Port: 5 miejsc po kolei (nasze), lista wczytywania z nimi, lista zapisu bez nich.
+
 ## Śmierć czy nieprzytomność: `IsDeadlyDamage` (`Script_Game.dll` 0x1002db80)
 
 `AssessHit` (0x1002b580), gdy cios zabiera resztę życia (życie ≤ obrażenia): `IsDeadlyDamage(trafiony, zadający)`
