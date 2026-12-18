@@ -3201,11 +3201,7 @@ void Viewer::menuAction(int a) {
       return;
       }
     if(a==2800) return;           // (no "fry all" on the game's page - Fix 1157 took it away)
-    fryPick = {};
-    lootFry = false;
-    lootList.clear();
-    screen = Screen::Game;
-    interactEnd("OnInteract_HUD_Loop: the fry window closed");
+    closeFry("OnInteract_HUD_Loop: the fry window closed");
     return;
     }
   if(a==2800 || a==2801) {
@@ -6071,6 +6067,7 @@ void Viewer::dropHeroHandItems(const char* why) {
     // (a shield is gEUseType 9 in its template; the port knows it by its name when the template has no use type)
     if(!mesh.empty() && (ut<0 || g3::rules::dropsFromHand(ut)) && world->dropHeroItem(mesh,true,why)) {
       const std::string n = shield;
+      keepQuick.insert(n);        // (Fix 1170) its key of the quick bar stays
       giveItem(n,-1);
       equipShield("");
       dropped += n + " (left hand) ";
@@ -6083,6 +6080,7 @@ void Viewer::dropHeroHandItems(const char* why) {
     if(!mesh.empty() && world->dropHeroOffWeapon(mesh,why)) {
       const std::string n = offWeapon;
       offWeapon.clear();
+      keepQuick.insert(n);        // (Fix 1170)
       giveItem(n,-1);
       dropped += n + " (left hand) ";
       }
@@ -6093,6 +6091,7 @@ void Viewer::dropHeroHandItems(const char* why) {
     if(!mesh.empty() && (ut<0 || g3::rules::dropsFromHand(ut)) && world->dropHeroItem(mesh,false,why)) {
       const std::string n = weapon;
       world->heroHolsterNow();
+      keepQuick.insert(n);        // (Fix 1170)
       giveItem(n,-1);
       equipWeapon("");
       dropped += n + " (right hand) ";
@@ -6691,6 +6690,11 @@ void Viewer::useQuick(int i) {
   for(size_t j=0; j<inventory.size(); ++j)
     if(inventory[j].tmpl.name==quick[size_t(i)]) { k = j; break; }
   if(k==inventory.size()) {
+    if(keepQuick.count(quick[size_t(i)])) {
+      // (Fix 1170) dropped from the hands (DropHandItems): the key waits till it is picked up again
+      if(world && world->onLog) world->onLog("quick bar: key " + std::to_string((i+1)%10) + " " + quick[size_t(i)] + " - lies on the ground, the key kept (Fix 1170)");
+      return;
+      }
     quick[size_t(i)].clear();   // no more in the bag
     return;
     }
@@ -8003,6 +8007,8 @@ void Viewer::useArrive(const World::Focus& f) {
       }
       log(u.state + " " + f.owner + ": _AI_AniStateAction SitGround 79,"+ held + ", _AI_ChangeAction Fry 73 (" + why +
           ")" + event() + ", GUI2::OpenFry: " + std::to_string(lootList.size()) + " stacks to fry");
+      // (Fix 1169, ours) nothing raw to fry: no empty window, the hero gets up again (the game opens the empty page)
+      if(lootList.empty()) closeFry("nothing raw to fry - no fry window (Fix 1169, ours)");
       return;
       }
     case 87: {
@@ -8103,6 +8109,16 @@ void Viewer::fryStack(const std::string& raw, int n) {
       }
   if(world && world->onLog) world->onLog("OnPlayerFryStack (0x1006a740): " + (done.empty() ? raw + " x" + std::to_string(n) + ": not fried" : done));
   lootList = fryList();           // ArrangeStacks
+  // (Fix 1169, ours) nothing raw left: the window closes by itself (the game leaves the empty page open)
+  if(lootFry && lootList.empty()) closeFry("nothing left to fry - the window closes by itself (Fix 1169, ours)");
+  }
+
+void Viewer::closeFry(const std::string& why) {
+  fryPick = {};
+  lootFry = false;
+  lootList.clear();
+  screen = Screen::Game;
+  interactEnd(why);
   }
 
 std::vector<std::pair<std::string,int>> Viewer::fryList() const {
@@ -8234,6 +8250,16 @@ void Viewer::giveItem(const std::string& name, int n) {
   if(n==0 || world==nullptr)
     return;
   if(n>0) itemReceived(name);      // OnItemReceived (Fix 837)
+  if(n>0 && !keepQuick.empty()) {
+    for(auto it=keepQuick.begin(); it!=keepQuick.end(); ++it)
+      if(g3::lowerName(*it)==g3::lowerName(name)) {
+        int key = -1;
+        for(int q=0; q<10; ++q) if(quick[size_t(q)]==*it) key = q;
+        if(world && world->onLog) world->onLog("quick bar: " + *it + " back in the bag" + (key>=0 ? ", still on key " + std::to_string((key+1)%10) : std::string(", its key was given to another")) + " (Fix 1170)");
+        keepQuick.erase(it);
+        break;
+        }
+    }
   if(g3::lowerName(name)=="it_gold") {
     gold = std::max(0,gold+n);
     return;
@@ -8242,7 +8268,8 @@ void Viewer::giveItem(const std::string& name, int n) {
     if(g3::lowerName(inventory[i].tmpl.name)==g3::lowerName(name)) {
       inventory[i].count += n;
       if(inventory[i].count<=0) {
-        for(auto& q:quick) if(q==inventory[i].tmpl.name) q.clear();
+        // (Fix 1170, ours) a thing that fell from the hero's hands keeps its key of the quick bar
+        for(auto& q:quick) if(q==inventory[i].tmpl.name && !keepQuick.count(q)) q.clear();
         if(weapon==inventory[i].tmpl.name) equipWeapon(std::string());
         if(shield==inventory[i].tmpl.name) equipShield(std::string());
         if(offWeapon==inventory[i].tmpl.name) equipOffWeapon(std::string(),"none left in the bag");

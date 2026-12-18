@@ -520,6 +520,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interakcje, rzemiosło, pulpity, handel, przedmioty
 
+- **[nasze]** Fix 1169: okno smażenia zamyka się samo bez surowego mięsa (gra zostawia pustą stronę `OpenFry`).
 - **[brak]** Ruchy czynności (Fix 641): żyła rudy, kłoda, bęben, ruszt, beczka, tablica – bohater tylko się obraca,
   efekt (ruda, zdarzenie gry) od razu; nazwy ruchów akcji nieodczytane. Klucze nazw `FO_PickOre`, `FO_SawLog` … –
   zgadnięte (inaczej polskie). `UsedByPlayer` żyły zapamiętane jako `G3A_Used_<id>` w zapisie.
@@ -632,6 +633,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
+- **[nasze]** Fix 1170: klawisz paska szybkiego wyboru zostaje przy broni/tarczy, która wypadła z rąk (gra go czyści). Lista `keepQuick` nie jest zapisywana – po wczytaniu gry pusty klawisz zostanie wyczyszczony przy pierwszym użyciu.
 - **[brak]** Strony umiejętności/zaklęć tylko pokazują – nauka nadal u nauczyciela; zaklęć nie da się stąd rzucić
   ani położyć na pasek.
 - **[częściowo] Interfejs gry:** natywne strony portu blokują sterowanie i walkę podczas ekwipunku, mapy, dziennika

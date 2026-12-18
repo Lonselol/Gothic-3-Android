@@ -183,6 +183,8 @@ class Viewer final : public Tempest::Window {
     bool                     sprintOn = false, fastTime = false;
     // the quick bar: 10 slots with items of the inventory (by template name)
     std::array<std::string,10> quick;
+    // (Fix 1170, ours) things fallen from the hero's hands (DropHandItems): their keys of the quick bar stay till picked up
+    std::set<std::string>    keepQuick;
     std::string              weapon;               // template of the weapon he wears (empty: none)
     // the stack of arrows or bolts in the slot of his right hand (gESlot 0xe; FUN_10002af0 takes it first when it
     // fits the weapon): chosen in the inventory, else the first of the game's order the bag has
@@ -831,6 +833,7 @@ class Viewer final : public Tempest::Window {
     struct FryPick { std::string name; int max = 0, n = 0; };
     FryPick                  fryPick;
     void                     fryStack(const std::string& raw, int n);
+    void                     closeFry(const std::string& why);   // (Fix 1169) the fry window shut, PS_Interact_End
     int                      chestStacksAtOpen = 0;  // DAT_10118a94: the stacks of the chest when opened
     void                     useArrive(const World::Focus& f);
     void                     interactUpdate(float dt);
