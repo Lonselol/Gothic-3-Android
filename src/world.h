@@ -1241,6 +1241,7 @@ class World {
       int                                   offHand = -1, offBack = -1;
       Mat4                                  offLocal;
       bool                                  offOk = false, offWorn = false;
+      std::unordered_set<int>               offLogged;   // (Fix 1175) the motions the two blades were logged in
       int                                   drawBeginD = -1, drawEndD = -1;
       Set                                   singleSet, dualSet;
       float                                 rateReach = 1, rateOut = 1, rateIn = 1, rateDown = 1;

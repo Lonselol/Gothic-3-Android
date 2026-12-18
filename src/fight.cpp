@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <unordered_set>
 
@@ -61,6 +62,8 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   auto leftWord = [&](const std::string& p) { return word(p,3); };
   // (Fix 1171) the motions the pair has no file for (the one-weapon motion stands in, or none at all), for the log
   std::vector<std::string> noPair;
+  // (Fix 1175) the roles the pair has a file for (as named, or its Fwd one as sAICombatMoveStart falls back to)
+  std::vector<std::string> pairRoles, pairFwd;
   auto first = [&](const std::vector<std::string>& prefixes, std::string* name = nullptr) -> int {
     std::vector<std::string> all, rest;
     if(left!="none") {
@@ -77,6 +80,45 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     else
       rest = prefixes;
     const size_t own = all.size();
+    // (Fix 1175) with the pair, as sAICombatMoveStart (Game.dll 0x1016abb0) looks a motion up: the name of GetAniName
+    // (always with the left hand's UseType); missing (IsAnimationMissed / QueryMotionDataEntity) - the same name with
+    // its 9th word, the side, put to "Fwd"; missing again - AddMissingAnimation and the command fails. The engine
+    // never takes the one-weapon motion (Stand_None_1H_...) nor another pose or weapon in its place. So a blow of the
+    // pair (any *attack_ role) is the pair's file or its Fwd one, else none; only the other roles (reactions, the
+    // parade, sitting) keep the one-weapon stand-in of Fix 1171 (OURS: the game would play nothing there either)
+    if(own>0) {
+      const size_t sideFrom = all.size();
+      for(size_t q=0; q<own; ++q)
+        for(const char* s:{"_n_left_","_n_right_","_o_left_","_o_right_"})
+          if(const auto at = all[q].find(s); at!=std::string::npos) {
+            std::string fw = all[q];
+            fw.replace(at,std::strlen(s),s[1]=='n' ? "_n_fwd_" : "_o_fwd_");
+            all.push_back(fw);
+            }
+      const bool blowRole = all[0].find("attack_")!=std::string::npos;
+      ++looked;
+      for(size_t q=0; q<all.size(); ++q) {
+        const auto& p = all[q];
+        for(auto& f:vfs.findPrefix(p))
+          if(f.starts_with(p) && f.ends_with(".xmot")) {
+            const int i = load(f);
+            if(i<0) continue;
+            if(name) *name = f;
+            ++fromLeft;
+            if(q<sideFrom) pairRoles.push_back(all[0]+"* = "+f);
+            else pairFwd.push_back(all[0]+"* -> Fwd "+f);
+            return i;
+            }
+        }
+      if(blowRole) {
+        // no stand-in: the command fails in the game (sAICombatMoveStart returns false); a Raise missing - the port
+        // plays the Hit at once, a Hit missing - the role is empty
+        noPair.push_back(all[0]+"* (none: AddMissingAnimation)");
+        return -1;
+        }
+      --looked;
+      all.resize(sideFrom);
+      }
     all.insert(all.end(),rest.begin(),rest.end());
     ++looked;
     for(size_t q=0; q<all.size(); ++q) {
@@ -191,7 +233,10 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   std::vector<std::string> recFiles;
   if(left!="none") recFiles = vfs.findPrefix(k+"_stand_"+left+"_"+ws[0]+"_p");
   const size_t recPair = recFiles.size();
-  for(auto& f:vfs.findPrefix(k+"_stand_none_"+ws[0]+"_p")) recFiles.push_back(f);
+  // (Fix 1175) the pair: only its own Recovers - the engine names the Recover with the left hand's UseType and falls
+  // back only to its Fwd side (recoverAfter), never to the one-weapon one
+  if(left=="none")
+    for(auto& f:vfs.findPrefix(k+"_stand_none_"+ws[0]+"_p")) recFiles.push_back(f);
   int recFromPair = 0;
   for(size_t rf=0; rf<recFiles.size(); ++rf) {
     const auto& f = recFiles[rf];
@@ -419,6 +464,28 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     log += "; (Fix 1171) recovers of the pair " + std::to_string(recFromPair) + " of " + std::to_string(ms.recovers.size()) +
            ", sit " + sitDownName + " / " + sitUpName + ", lying " + fileOf(ms.dead) +
            "; without a file of the pair " + std::to_string(nMiss) + ":" + (nMiss ? miss : std::string(" none"));
+    // (Fix 1175) the set of the pair role by role: the file each took (as named / by its Fwd side), the stand-ins
+    log += "\n" + k + " two 1H set (Fix 1175, sAICombatMoveStart 0x1016abb0: the pair's name, else its Fwd side, else none): roles of the pair " +
+           std::to_string(pairRoles.size()) + ":";
+    std::unordered_set<std::string> once;
+    for(auto& r:pairRoles) if(once.insert(r).second) log += " " + r + ";";
+    log += " | by the Fwd side " + std::to_string(pairFwd.size()) + ":";
+    for(auto& r:pairFwd) if(once.insert(r).second) log += " " + r + ";";
+    int nSub = 0, nNone = 0;
+    std::string sub, none;
+    for(auto& m:seen) {
+      if(m.find("(1H: ")!=std::string::npos) { sub += " " + m + ";"; ++nSub; }
+      else { none += " " + m + ";"; ++nNone; }
+      }
+    log += " | one-weapon stand-ins (not blows; OURS, the game has none) " + std::to_string(nSub) + ":" + sub +
+           " | none (the game plays nothing) " + std::to_string(nNone) + ":" + none;
+    std::string poses;
+    for(int c=0; c<3; ++c) {
+      const auto& b0 = ms.blows[0][size_t(c)]; const auto& b1 = ms.posed[0][0][size_t(c)];
+      if(b0.hit.valid) poses += std::string(" P0") + sides[c] + ">" + b0.hit.endPoseName;
+      if(b1.hit.valid) poses += std::string(" P1") + sides[c] + ">" + b1.hit.endPoseName;
+      }
+    log += " | combination by the end poses:" + poses + ", recovers of the pair " + std::to_string(ms.recovers.size());
     }
   return ms;
   }

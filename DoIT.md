@@ -728,12 +728,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     - ten sam szablon w obu rękach niemożliwy (port trzyma jeden stos na szablon, brak `SplitStack`);
     - **[zgad]** obrażenia ciosu zawsze z broni prawej ręki; czy gra przy trafieniu lewym ostrzem liczy jej
       `DamageAmount` (`gCTouchDamage`, `Game.dll`) – nie sprawdzone;
-    - ruchy pary `Hero_*_1H_1H_*` (walka, chód): używane, gdy pliki istnieją, inaczej ruchy jednej broni (Fix 1171:
-      też Recover po ciosie, siad/leżenie po powaleniu, wirowanie `_Stand_1H_1H_`). **[nasz dodatek]** zastępowanie
-      brakującego ruchu pary ruchem jednej broni – `GetAniName` (`Game.dll` 0x1016f840) składa nazwę zawsze z
-      `UseType` lewej ręki, czy gra ma gdzieś zastępstwo, nie sprawdzone; listy w logu: `without a file of the pair`
-      (role bez pliku pary) i `hero motions of two 1H no role takes` (pliki pary, których port nie używa, np.
-      `Parade_1H_1H_P0_Move_Run_*`, `Move_Turn90_*`, `Ambient_Loop`);
+    - ruchy pary `Hero_*_1H_1H_*`: ciosy i Recovery tylko z plików pary albo ich wersji `Fwd`, jak
+      `sAICombatMoveStart` 0x1016abb0 (Fix 1175). **[nasz dodatek]** ruchy niebędące ciosami (np.
+      `QuickStumble`, którego para nie ma) nadal zastępowane jednoręcznymi – gra nie gra wtedy nic; lista w logu
+      `hero two 1H set`. **[brak]** postawa i chód w pozie P1 (`Stand_1H_1H_P1_Move_*`, `Parade_1H_1H_P1_*`,
+      `Ambient_Loop`): po ciosie kończącym się w P1 gra zostaje w P1 (`GetPrimaryPoseExt` 0x10144230: P2→P0, P3→P1
+      poza ciosami), port wraca do postawy P0; `Parade_1H_1H_P0_Move_Run_*`, `Move_Turn90_*` – nieużywane;
+    - **[brak]** która broń rani przy parze: `_AI_QuickAttack` 0x10048340 przy parze i pozie P1 włącza smugę innego
+      slotu (lewej ręki), na końcu oba sloty do grupy kolizji 5 – port rani zawsze prawym ostrzem;
+    - **[do sprawdzenia]** „lewy miecz zwisa” (wideo 18.12): linia `hero two 1H in …` (Fix 1175) pokaże kierunek osi Z
+      obu ostrzy; przy odwrotnym znaku lewego – obrót modelu w `Slot_LeftHand_Weapon` (jak gra to robi, nieodczytane);
     - `IsInParadePose` (0x1000d980: poza 1 lub 2 przy parze) – port nie sprawdza pozy parady;
     - `ZS_HeavyParadeStumble` 0,7 i cios mocy 0,9 przy parze tylko w zwykłej grze; alternatywna równowaga (0x101075a0
       0,9 / 0x10107608) – nieprzeniesiona;

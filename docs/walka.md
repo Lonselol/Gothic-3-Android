@@ -2514,6 +2514,19 @@ tarczę: `UseType` 3, 5, 6, 8, 0xc, 0x33 i 0x34. Tarcza (`UseType` 9) jest dopus
   `1H_1H`, np. `Stand_1H_1H_P0_WhirlAttack`), Recover według pozy z `Stand_1H_1H_Pn_*` przed jednoręcznymi, siad
   i leżenie po powaleniu z plików, których trzecie słowo to trzymana lewa ręka (`None` przy jednej broni, `1H` przy
   parze).
+- Szukanie ruchu (`sAICombatMoveStart`, `Game.dll` 0x1016abb0): nazwa z `GetAniName` + rozszerzenie;
+  `IsAnimationMissed` albo brak `QueryMotionDataEntity` → `AddMissingAnimation`, w nazwie 9. słowo (kierunek)
+  zamienione na `Fwd` i drugie szukanie; znów brak → `AddMissingAnimation`, funkcja zwraca false (polecenie
+  przepada). Innego zastępstwa nie ma (ani `None` lewej ręki, ani innej pozy/broni). Port (Fix 1175): przy parze role
+  ciosów (`*attack_*`) i Recovery tylko z pary, z tym zastępstwem `Fwd`.
+- `GetPrimaryPoseExt` (`Game.dll` 0x10144230): dla akcji 1, 3, 4, 5, 0x19–0x1c w fazie 3 (Recover) poza surowa
+  (+0x1a0), inaczej sprowadzona do P0–P3 (wartości 2/6/10/14/18 → P1, 3/7/11/15/19 → P2, 4/8/12/16/20 → P3); dla
+  akcji spoza ciosów (1–5, 0x10–0x12, 0x19–0x1c, 0x7a, 0x38 w fazach 0xc/0xf) P2 → P0 i P3 → P1, zapisane jako
+  bieżąca poza.
+- Para – pozy końcowe ciosów z nazw plików: P0 Fwd > p1, P0 Left > p0, P0 Right > p11, P1 Fwd > p0, P1 Left > p21,
+  P1 Right > p31, PowerAttack P0 > p0, P1 > p1; Recovery `P11/P21/P31_Attack_Recover`, `P61_QuickAttackL_Recover`.
+  Para nie ma póz P2/P3 (poza `P3_QuickAttackL_Hit`), `Attack_Raise_N_Fwd`, `HackAttack`, Raise wirowania i ciosu
+  kończącego.
 
 **Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
 broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej

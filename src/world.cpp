@@ -900,7 +900,8 @@ void World::loadHeroMotions() {
       if(pw.valid && size_t(pw.clip)<a.speed.size() && pw.speed>0.f) a.speed[size_t(pw.clip)] = pw.speed;
     // (Fix 1171) the whole line of the pair's set (the files each role took, what has no file of the pair)
     const auto at = dl.find("; (Fix 1165)");
-    heroLog += "hero fight motions with two 1H" + (at==std::string::npos ? std::string(": none of the pair") : dl.substr(at+1)) + "\n";
+    const auto nl = dl.find('\n',at==std::string::npos ? 0 : at);
+    heroLog += "hero fight motions with two 1H" + (at==std::string::npos ? std::string(": none of the pair") : dl.substr(at+1,nl==std::string::npos ? std::string::npos : nl-at-1)) + "\n";
     heroLog += "hero fight motions with two 1H (Fix 1171), the roles: " + dl + "\n";
   }
   a.drawBegin  = motion(sword+"holdright_begin_n_fwd_",true);
@@ -2041,6 +2042,21 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
             m.m[r*4+c] = g.r[c][r];
         m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
         a.offLocal = m;
+        // (Fix 1175) for the test: in each motion played with two 1H drawn (once per motion), where the two blades
+        // are - the distance of the two hand slots, the height and the up part of the local Z axis (the blade axis of
+        // the default strip) of each weapon at this moment. A left blade far below the right one or pointing down
+        // (z up < 0 while the right one points up) is the "hanging" sword of the 18.12 video
+        if(a.inHand && a.rangedKind==0 && a.offWorn && a.cur>=0 && onLog && a.offLogged.insert(a.cur).second &&
+           a.offLogged.size()<64) {
+          const Mat4& r = a.weaponLocal;
+          const float dx = m.m[12]-r.m[12], dy = m.m[13]-r.m[13], dz = m.m[14]-r.m[14];
+          auto f1 = [](float v) { return std::to_string(int(std::lround(v*100.f))); };
+          onLog("hero two 1H in " + (size_t(a.cur)<a.motions.size() && a.motions[size_t(a.cur)] ? a.motions[size_t(a.cur)]->name : std::string("?")) +
+                ": left " + a.skeleton.nodeName(os) + " height " + std::to_string(int(m.m[13])) + " cm, right height " +
+                std::to_string(int(r.m[13])) + " cm, apart " + std::to_string(int(std::sqrt(dx*dx+dy*dy+dz*dz))) +
+                " cm; blade Z up (x100) left " + f1(m.m[9]) + " right " + f1(r.m[9]) + ", model left " +
+                (heroOffWeapon ? "yes" : "none") + " (Fix 1175)");
+          }
         }
     }
     // the shield changes over with the sword: on the forearm while the weapon is in the hand
@@ -4199,6 +4215,7 @@ void World::setHeroOffWeapon(const std::string& meshName) {
   if(heroAnim) {
     auto& a = *heroAnim;
     a.offWorn = dual;
+    a.offLogged.clear();
     // the moving set of the stance: the pair's (its own motions or the 1H ones), kept aside while a bow is in use
     auto& target = a.rangedKind==0 ? a.sets[1] : a.meleeSet;
     target = dual ? a.dualSet : a.singleSet;
