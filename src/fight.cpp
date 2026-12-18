@@ -33,7 +33,8 @@ bool kindParades(const std::string& kind) {
 // ---- the motions of the fight ---------------------------------------------------------------------------------
 
 combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::unique_ptr<g3::Motion>>& list,
-                                  const std::function<int(const std::string&)>& addFile, std::string& log) {
+                                  const std::function<int(const std::string&)>& addFile, std::string& log,
+                                  const std::string& left) {
   combat::MoveSet ms;
   std::unordered_map<std::string,int> got;     // a file loaded once even when several roles take it
   std::unordered_map<int,std::string> filesByClip;
@@ -45,13 +46,29 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     if(i>=0) filesByClip[i] = f;
     return i;
     };
+  // (Fix 1165) with a left hand given ("1h": the pair of one-handers), each motion is looked for first in the files of
+  // the pair (<Actor>_<State>_1H_<W>_..., the engine's GetAniName puts the UseType of the left hand in the third word),
+  // then as for one weapon (left None)
+  int fromLeft = 0, looked = 0;
   auto first = [&](const std::vector<std::string>& prefixes, std::string* name = nullptr) -> int {
-    for(auto& p:prefixes)
+    std::vector<std::string> all;
+    if(left!="none")
+      for(auto& p:prefixes) {
+        const std::string none = "_none_";
+        const auto at = p.find(none,k.size());
+        if(at!=std::string::npos) all.push_back(p.substr(0,at)+"_"+left+"_"+p.substr(at+none.size()));
+        }
+    const size_t own = all.size();
+    all.insert(all.end(),prefixes.begin(),prefixes.end());
+    ++looked;
+    for(size_t q=0; q<all.size(); ++q) {
+      const auto& p = all[q];
       for(auto& f:vfs.findPrefix(p))
         if(f.starts_with(p) && f.ends_with(".xmot")) {
           const int i = load(f);
-          if(i>=0) { if(name) *name = f; return i; }
+          if(i>=0) { if(name) *name = f; if(q<own) ++fromLeft; return i; }
           }
+      }
     return -1;
     };
   // the hit of a blow harms in its middle part (from 15 to 85 % of the motion) - GUESSED: the frames in which the
@@ -350,6 +367,9 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
          fileOf(ms.paradeStumble) + ", parade walk " + fileOf(ms.paradeWalk[0]) + " / " + fileOf(ms.paradeWalk[1]) +
          " / " + fileOf(ms.paradeWalk[2]) + " / " + fileOf(ms.paradeWalk[3]) + ", hit reaction " + fileOf(ms.quickStumble) + " / " +
          fileOf(ms.stumbleL) + " / " + fileOf(ms.stumbleR) + ", dodge " + fileOf(ms.dodge);
+  if(left!="none")
+    log += "; (Fix 1165) left hand " + left + ": " + std::to_string(fromLeft) + " of " + std::to_string(looked) +
+           " motions from the files of the pair (" + k + "_*_" + left + "_" + ws[0] + "_*), the rest as with one weapon";
   return ms;
   }
 
@@ -2401,7 +2421,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // CanBeKilled (0x1002da00): the protection of a beginner is off while the hero is transformed (IsTransformed)
   hd.canBeKilled = !(difficulty<=1 && hf.level<3 && !heroTransformed());
   hd.unconsciousTime = 5.f;                                   // FUN_10007790: the player 5 s
-  hd.canParade = hf.armed && !heroRangedDrawn(); hd.shield = hf.shield; hd.shieldPerk2 = hf.shieldPerk2; hd.staffParade = hf.staffParade; hd.radius = 40.f; hd.height = 180.f; hd.team = 0;
+  hd.canParade = hf.armed && !heroRangedDrawn(); hd.shield = hf.shield; hd.shieldPerk2 = hf.shieldPerk2; hd.dualWield = hf.dual && !hf.shield; hd.staffParade = hf.staffParade; hd.radius = 40.f; hd.height = 180.f; hd.team = 0;
   if(F.heroMass<0.f) {
     std::string why;
     combat::FighterData t = hd;
@@ -2420,8 +2440,17 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   if(F.hero==combat::kNone) {
     F.hero = cs.add(hd,hw,heroMoves,&F.heroBody,&F.heroDrv,nullptr);
     cs.setPlayer(F.hero);
+    heroMovesChanged = false;
     }
-  else { cs.setData(F.hero,hd); cs.setWeapon(F.hero,hw); }
+  else {
+    cs.setData(F.hero,hd); cs.setWeapon(F.hero,hw);
+    // (Fix 1165) the motions of two 1H or of one weapon, after the second 1H was put on or taken off
+    if(heroMovesChanged) {
+      cs.setMoves(F.hero,heroMoves);
+      heroMovesChanged = false;
+      if(onLog) onLog(std::string("fight: the hero's motions now of ") + (heroMovesAreDual ? "two 1H (Hero_*_1H_1H_* first)" : "one weapon") + " (Fix 1165)");
+      }
+    }
   formFightSync(hf);
   bodyFightSync(hf);
   // dead is dead (ZS_RagDollDead of the player: the game is over until one is loaded; fightReset on loading)

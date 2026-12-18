@@ -188,6 +188,11 @@ class Viewer final : public Tempest::Window {
     std::string              ammoSlot;
     std::string              armour;               // template of the armour he wears (empty: none)
     std::string              shield;               // template of the shield he carries (empty: none)
+    // (Fix 1165) the second one-handed weapon (Perk_1H1H_1): gESlot 5 BackLeft, held in the left hand (gESlot 2) while
+    // drawn, in place of a shield (FUN_10002550 case 2 / case 9, FUN_10003650). Empty: none
+    std::string              offWeapon;
+    void                     equipOffWeapon(const std::string& name, const char* why = "inventory");
+    bool                     dualWield() const;    // FUN_100040f0(2,2): a 1H in each hand
     static bool              isShield(const g3::ItemTemplate& t);
     // gCInventory_PS::CanEquip (Game.dll 0x100b7dc0) with PrintMissingRequirements: RequiredSkill1..2 learned and
     // ReqAttrib met, each requirement lowered by OnPlayerGetEquipBonus of the stack's quality; else refused with
@@ -580,6 +585,7 @@ class Viewer final : public Tempest::Window {
       int         fightLevel = 0;
       std::string perk;
       bool        shieldPerk2 = false, staffMagic = false, crossbow2 = false, crossbow3 = false;
+      bool        dual = false;          // (Fix 1165) FUN_100040f0(2,2)
     } heroFightIn;
     // the skills page (its 7 groups HL_Skills_STR..Misc), the spell book (HL_Innos, HL_Beliar, HL_Adanos), the
     // documents: the group shown, the entry selected

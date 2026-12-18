@@ -38,7 +38,8 @@ int combat::blowDamage(const DamageInput& in, bool alt) {
   static uint32_t roll = 12345u;
   roll = roll*1664525u+1013904223u;
   dmg = rules::afterProtection(dmg,prot,alt && v.hero && !ranged,gameAction(in.action),int((roll>>16)&1u));
-  return rules::blowByMove(dmg,gameAction(in.action),in.phase>=2);
+  // (Fix 1165) OnHit 0x1002c271: a PowerAttack / SprintAttack of one with a 1H in each hand doubles only in its last phase
+  return rules::blowByMove(dmg,gameAction(in.action),in.phase>=2,in.attacker && in.attacker->dualWield && !in.missile);
   }
 
 std::string combat::protectionNote(const DamageInput& in, bool alt) {
@@ -67,13 +68,13 @@ int combat::blowBeforeProtection(const DamageInput& in) {
 
 int combat::blowStrength(const DamageInput& in) {
   if(!in.attacker || !in.victim) return 0;
-  return rules::hitStrength(rules::hitForce(gameAction(in.action),in.phase),in.attacker->fightLevel,in.victim->fightLevel,
+  return rules::hitStrength(rules::hitForce(gameAction(in.action),in.phase,in.attacker->dualWield),in.attacker->fightLevel,in.victim->fightLevel,
                             in.victim->shield);
   }
 
 Reel combat::reelOfBlow(const DamageInput& in) {
   if(!in.attacker || !in.victim) return Reel::Stumble;
-  const int force = rules::hitForce(gameAction(in.action),in.phase);
+  const int force = rules::hitForce(gameAction(in.action),in.phase,in.attacker->dualWield);   // (Fix 1165) 0x1002b3a0
   const int s = rules::hitStrength(force,in.attacker->fightLevel,in.victim->fightLevel,in.victim->shield);
   switch(rules::reelOf(s,humanOrOrc(*in.victim),in.victimArmed,true)) {
     case rules::Reel::None:    return Reel::None;

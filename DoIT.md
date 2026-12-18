@@ -649,7 +649,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   odczytanie pól szablonu; kod silnika (rozkład `Trophy`) do sprawdzenia w `Game.dll`. Liczba trofeów (Min/Max
   stosów) jak przy innych zestawach.
 - **[zgad]** Poziom walki bohatera (Fix 586) dla topora / 2H / halabardy (`Perk_Axe_*`) i kija (`Perk_Staff_*`) –
-  grupy z `GetPlayerSkillDamageBonus`; w 0x1002afc0 nie sprawdzone. Dwie bronie 1H (`Perk_1H1H_*`) – brak.
+  grupy z `GetPlayerSkillDamageBonus`; w 0x1002afc0 nie sprawdzone. Dwie bronie 1H (Fix 1165): `Perk_1H1H_SecretBonus` 2, `Perk_1H1H_2` 1.
 - **[zgad]** `SayKeepItUp` (Fix 605, 607): okrzyk SVM `KeepItUp` nauczyciela – pliki są dla każdego głosu, ale że
   polecenie gra właśnie je (i bez napisu) – z nazwy polecenia; kod w `Game.dll` nieczytany. Usta poruszają się
   od Fix 663, według `.xlip`.
@@ -705,8 +705,19 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     naturalnej (`Fist`, `TrollFist`, miecz demona lub topór ogra), jeśli jej szablon znaleziono w danych gry.
     Znalezionych statystyk broni nie zastępuje fallback, gdy nie udało się załadować jej modelu; brakujący
     `DamageType` jest jawnie logowany, a istniejący typ obrażeń pozostaje bez zmian.
-  - **[brak]** Dwie bronie jednoręczne z `Perk_1H1H_1`: model ekwipunku i walka obsługują tylko jedną broń oraz
-    tarczę; nie znamy pełnej tabeli kompatybilności `FUN_10002d30`.
+  - **[częściowo]** Dwie bronie 1H (Fix 1165): druga broń do lewej ręki według `FUN_10002550` (przypadki 2 i 9) i
+    `FUN_10003650`. Zostało:
+    - tabela póz `FUN_10002d30` (`DAT_10118ac0`) jest budowana w czasie działania – nieodczytana; port dopuszcza
+      parę tylko jako 1H + 1H;
+    - ten sam szablon w obu rękach niemożliwy (port trzyma jeden stos na szablon, brak `SplitStack`);
+    - **[zgad]** obrażenia ciosu zawsze z broni prawej ręki; czy gra przy trafieniu lewym ostrzem liczy jej
+      `DamageAmount` (`gCTouchDamage`, `Game.dll`) – nie sprawdzone;
+    - ruchy pary `Hero_*_1H_1H_*` (walka, chód): używane, gdy pliki istnieją, inaczej ruchy jednej broni; które są
+      w danych gry – sprawdzić linie logu `hero motions of two 1H` i `hero fight motions with two 1H`;
+    - `IsInParadePose` (0x1000d980: poza 1 lub 2 przy parze) – port nie sprawdza pozy parady;
+    - `ZS_HeavyParadeStumble` 0,7 i cios mocy 0,9 przy parze tylko w zwykłej grze; alternatywna równowaga (0x101075a0
+      0,9 / 0x10107608) – nieprzeniesiona;
+    - **[zgad]** lewa broń na plecach: ten z `Slot_MeleeBackLeft`/`Slot_MeleeBackRight`, którego nie używa prawa broń.
   - **[brak]** Losowe narzędzia niewolników/robotników przy aktywacji enklawy: brakuje potwierdzonego warunku
     wyzwolenia tego `AssureItems` i źródłowego generatora losowego; rutynowe narzędzia pracy są już rysowane.
   - **[częściowo]** Łupy czytają `TreasureSet1..5` i zakres `MinTransferStacks..MaxTransferStacks`; rozkłady
@@ -724,7 +735,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[brak]** `IsFrozen` bohatera w bramce okien (port nie ma zamrożenia bohatera), `PS_StopForMenu` bez czekania
     500 ms (ekran i tak zatrzymuje bohatera), kamera w trybie 5 i `AIMode` 6.
   - **[brak]** `PS_HUD_Equip` / `PS_HUD_UnEquip` (`LastWeaponConfig`, `_AI_EquipInventoryWeapons`), kostur w slocie 1
-    (`_AI_TransferItem`), pochodnia i pięść na szybkim slocie, druga broń 1H (`Perk_1H1H_1`).
+    (`_AI_TransferItem`), pochodnia i pięść na szybkim slocie.
   - **[brak]** `SplitStack` przy przypisaniu do slotu: port trzyma sloty po nazwie szablonu, nie po stosie.
   - **[zgad]** Bit jakości 0x80 (premia −10 do wymagań, +10 obrażeń): nazwa nieodczytana.
   - **[zgad]** Czar runy nauczony: `G3A_Skill_<Spell_X>` z nazwy `It_Spell_X` albo `Spl_X` (port nie ma listy

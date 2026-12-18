@@ -3304,9 +3304,29 @@ void Viewer::menuAction(int a) {
     else if(a>=1100 && a<1200) { invTab = a-1100; invScroll = 0; invSel = -1; }
     else if(a==1311) {
       if(invSel>=0 && size_t(invSel)<inventory.size()) {
-        const auto& n = inventory[size_t(invSel)].tmpl.name;
-        if(weapon==n || canEquip(inventory[size_t(invSel)].tmpl,inventory[size_t(invSel)].quality))
-          equipWeapon(weapon==n ? std::string() : n);
+        const auto& e = inventory[size_t(invSel)];
+        const std::string n = e.tmpl.name;
+        int rightUse = -1;
+        for(const auto& x:inventory) if(!weapon.empty() && x.tmpl.name==weapon) rightUse = x.tmpl.useType;
+        if(weapon==n) {
+          // (Fix 1165) PS_HUD_UnEquip -> FUN_10003650: a 1H taken off BackRight (6) takes the 1H or the shield of
+          // BackLeft (5) off with it
+          if(e.tmpl.useType==2 && (!offWeapon.empty() || !shield.empty())) {
+            if(world!=nullptr && world->onLog)
+              world->onLog("equipment: " + n + " taken off the right hand; FUN_10003650 takes off the left hand too (" +
+                           (offWeapon.empty() ? shield : offWeapon) + ")");
+            equipOffWeapon("","FUN_10003650");
+            equipShield("");
+            }
+          equipWeapon(std::string());
+          }
+        else if(offWeapon==n)
+          equipOffWeapon("","taken off in the inventory");
+        else if(canEquip(e.tmpl,e.quality)) {
+          // (Fix 1165) FUN_10002550 case 2: with Perk_1H1H_1 a 1H beside a 1H in the right hand goes into the left
+          if(e.tmpl.useType==2 && rightUse==2 && itemCount("Perk_1H1H_1")>0) equipOffWeapon(n,"inventory, FUN_10002550 case 2");
+          else equipWeapon(n);
+          }
         }
       }
     else if(a==1315) {
@@ -4904,7 +4924,8 @@ void Viewer::paintInventory(Painter& p) {
       };
     if(e.count>1)
       stat("Ilość",std::to_string(e.count),light);
-    if(weapon==e.tmpl.name || armour==e.tmpl.name || shield==e.tmpl.name || std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end())
+    if(weapon==e.tmpl.name || armour==e.tmpl.name || shield==e.tmpl.name || offWeapon==e.tmpl.name ||
+       std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end())
       stat("Założone","",green);
     stat(text("HUD_GoldValue","Wartość w złocie"),thousands(e.tmpl.gold),goldC);
     // what it does: the damage of a weapon, the protection of armour, what eating or drinking gives
@@ -5002,7 +5023,7 @@ void Viewer::paintInventory(Painter& p) {
       // (ours) every rune (magic, summon, druid's transformation) can be taken into the hand here, as from the quick bar
       button(vx+147,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
     else if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
-      button(vx+147,vy+358,140,weapon==e.tmpl.name ? "Zdejmij" : "Załóż",1311);
+      button(vx+147,vy+358,140,weapon==e.tmpl.name || offWeapon==e.tmpl.name ? "Zdejmij" : "Załóż",1311);
     else if(isShield(e.tmpl))
       button(vx+147,vy+358,140,shield==e.tmpl.name ? "Zdejmij" : "Załóż",1315);
     else if(e.tmpl.armor)
@@ -5160,6 +5181,8 @@ bool Viewer::saveGame(int i) {
         out << "armour=" << armour << "\n";
       if(!shield.empty())
         out << "shield=" << shield << "\n";
+      if(!offWeapon.empty())
+        out << "offweapon=" << offWeapon << "\n";   // (Fix 1165) the second 1H (gESlot 5)
       for(size_t j=0; j<jewels.size(); ++j)
         if(!jewels[j].empty())
           out << "jewel" << j << "=" << jewels[j] << "\n";
@@ -5221,11 +5244,13 @@ void Viewer::resetGame() {
     }
   weapon.clear();
   shield.clear();
+  offWeapon.clear();
   jewels = {};
   if(!armour.empty()) equipArmour(std::string());
   if(world!=nullptr) {
     world->setHeroWeapon("");
     world->setHeroShield("");
+    world->setHeroOffWeapon("");
     for(const auto& [name,amount]:world->heroStartInventory)
       giveItem(name,amount);
     // the perks and spells he knows from the start (skill stacks of his inventory)
@@ -5523,7 +5548,7 @@ bool Viewer::importPcSave(std::string& why) {
       << at("SP",100) << " " << mx("SP",100) << "\n";
 
   int gold = 0, items = 0, skills = 0, unknown = 0;
-  std::string weaponN, armourN, shieldN, jewelN[3], quickN[10];
+  std::string weaponN, armourN, shieldN, offN, jewelN[3], quickN[10];
   std::map<std::string,int> bag;
   std::vector<std::string> order;
   for(const auto& st:ps.stacks) {
@@ -5566,7 +5591,10 @@ bool Viewer::importPcSave(std::string& why) {
     if(st.quick>=0 && st.quick<=9) quickN[st.quick==0 ? 9 : st.quick-1] = name;
     const auto* t = world->itemByName(name);
     switch(st.slot) {
-      case 1: case 5: case 6: if(t && t->damage>0 && weaponN.empty()) weaponN = name; break;
+      // (Fix 1165) BackLeft (5) with a 1H is the second weapon (FUN_10002550: the pair BackLeft + BackRight)
+      case 5:                 if(t && t->damage>0 && t->useType==2) { offN = name; break; }
+                              if(t && t->damage>0 && weaponN.empty()) weaponN = name; break;
+      case 1: case 6:         if(t && t->damage>0 && weaponN.empty()) weaponN = name; break;
       case 2: case 3:         if(t && isShield(*t)) shieldN = name; break;
       case 9:                 armourN = name; break;
       case 11:                jewelN[0] = name; break;
@@ -5586,6 +5614,8 @@ bool Viewer::importPcSave(std::string& why) {
   if(!weaponN.empty()) out << "weapon=" << weaponN << "\n";
   if(!armourN.empty()) out << "armour=" << armourN << "\n";
   if(!shieldN.empty()) out << "shield=" << shieldN << "\n";
+  if(weaponN.empty() && !offN.empty()) { weaponN = offN; offN.clear(); out << "weapon=" << weaponN << "\n"; }
+  if(!offN.empty() && offN!=weaponN) out << "offweapon=" << offN << "\n";
   for(int j=0; j<3; ++j) if(!jewelN[j].empty()) out << "jewel" << j << "=" << jewelN[j] << "\n";
   for(int q=0; q<10; ++q) if(!quickN[q].empty()) out << "quick" << q << "=" << quickN[q] << "\n";
   int quests = 0;
@@ -5608,7 +5638,7 @@ bool Viewer::importPcSave(std::string& why) {
   if(world->onLog)
     world->onLog("pc save: hero level " + std::to_string(level) + ", " + std::to_string(items) + " item stacks, " + std::to_string(skills) +
                  " skills, " + std::to_string(unknown) + " unknown, gold " + std::to_string(gold) + ", weapon '" + weaponN + "', armour '" +
-                 armourN + "', shield '" + shieldN + "', " + std::to_string(quests) + " quests (last spell " + ps.lastSpell + ") -> " + path);
+                 armourN + "', shield '" + shieldN + "', second weapon '" + offN + "', " + std::to_string(quests) + " quests (last spell " + ps.lastSpell + ") -> " + path);
   if(!loadGame(-1,path)) { why = "Nie udało się wczytać"; return false; }
   return true;
   }
@@ -5638,7 +5668,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::vector<std::pair<std::string,int>> uniqueSaved;   // Fix 1106
   std::set<uint64_t> spellUnlockedSaved;             // chests unlocked by a spell (Fix 709)
   std::vector<std::tuple<int,Float3,std::string>> story;   // going with the hero, staying elsewhere
-  std::string wpn, arm, shd;
+  std::string wpn, arm, shd, offw;
   std::array<std::string,3> jw;      // worn jewellery (its attributes are in the saved ones already)
   std::vector<std::pair<std::string,int>> battlesSaved;
   std::vector<std::pair<std::string,std::string>> routinesSaved;   // person, routine
@@ -5744,6 +5774,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     if(k=="weapon") wpn = v;
     if(k=="armour") arm = v;
     if(k=="shield") shd = v;
+    if(k=="offweapon") offw = v;
     if(k.size()==6 && k.rfind("jewel",0)==0 && k[5]>='0' && k[5]<='2') jw[size_t(k[5]-'0')] = v;
     if(k=="stats")  std::sscanf(v.c_str(),"%f %f %f %f %f %f",&st.hp,&st.hpMax,&st.mana,&st.manaMax,&st.sta,&st.staMax);
     if(k=="item") {
@@ -5856,9 +5887,12 @@ bool Viewer::loadGame(int i, const std::string& path) {
   placed = false; onGround = false; fallSpeed = 0; walk = true; started = true;
   world->setLandedItems(landedSaved);
   world->setTakenItems(taken);
+  offWeapon.clear();
+  if(world!=nullptr) world->setHeroOffWeapon("");
   equipWeapon(wpn);
   equipArmour(arm);
   equipShield(shd);
+  if(!offw.empty()) equipOffWeapon(offw,"game loaded");
   jewels = jw;
   if(world->onLog)
     world->onLog("loaded game " + (path.empty() ? std::to_string(i+1) : path) + ": " + std::to_string(inventory.size()) + " items, " +
@@ -5948,6 +5982,15 @@ void Viewer::equipWeapon(const std::string& name) {
       world->onLog("equipment: " + t->name + " (UseType " + std::to_string(t->useType) +
                    ") requires an empty second hand; unequipped " + removed + " (FUN_10002d30)");
     }
+  // (Fix 1165) the second 1H stays in the left hand only beside a 1H in the right (FUN_10002550 case 2: the pair
+  // UseType 2 + 2); another weapon in the right hand, none, or the same stack takes it off
+  if(!offWeapon.empty() && (t==nullptr || t->useType!=2 || t->name==offWeapon)) {
+    const std::string removed = offWeapon;
+    equipOffWeapon("","the right hand changed");
+    if(world!=nullptr && world->onLog)
+      world->onLog("equipment: second weapon " + removed + " off the left hand: right hand " + (t ? t->name + " (UseType " +
+                   std::to_string(t->useType) + ")" : std::string("empty")) + " (FUN_10002550: the pair needs UseType 2 + 2)");
+    }
   if(world!=nullptr)
     world->setHeroWeapon(mesh);
   // a bow (gEUseType 5) or a crossbow (6): PS_Ranged (src/ranged.cpp) with the ammunition of the bag
@@ -6008,6 +6051,17 @@ void Viewer::dropHeroHandItems(const char* why) {
       dropped += n + " (left hand) ";
       }
     }
+  // (Fix 1165) the second 1H of the left hand
+  if(!offWeapon.empty()) {
+    std::string mesh;
+    for(auto& e:inventory) if(e.tmpl.name==offWeapon) mesh = e.tmpl.mesh;
+    if(!mesh.empty() && world->dropHeroOffWeapon(mesh,why)) {
+      const std::string n = offWeapon;
+      offWeapon.clear();
+      giveItem(n,-1);
+      dropped += n + " (left hand) ";
+      }
+    }
   if(!weapon.empty() && world->heroItemInHand(false)) {
     std::string mesh; int ut = -1;
     for(auto& e:inventory) if(e.tmpl.name==weapon) { mesh = e.tmpl.mesh; ut = e.tmpl.useType; }
@@ -6045,8 +6099,61 @@ void Viewer::equipShield(const std::string& name) {
   std::string mesh;
   for(auto& e:inventory)
     if(!name.empty() && e.tmpl.name==name && isShield(e.tmpl)) { shield = name; mesh = e.tmpl.mesh; }
+  // (Fix 1165) FUN_10002550 case 9: the shield goes into the left hand - the second weapon held there comes off
+  if(!shield.empty() && !offWeapon.empty()) equipOffWeapon("","a shield into the left hand (FUN_10002550 case 9)");
   if(world!=nullptr)
     world->setHeroShield(mesh);
+  }
+
+// (Fix 1165) Two one-handed weapons (Script_Game.dll FUN_10002550, the stacks the hands hold when a stack is used):
+// a 1H (gEUseType 2) used while the right hand (gESlot 1) - or BackRight (6) - holds a 1H goes into the left hand
+// (gESlot 2; worn on BackLeft 5) when Perk_1H1H_1 is learned (IsSkillActive), else it takes the right hand. The pair
+// is checked by FUN_10002d30 (the table of poses by the UseTypes of the two hands, built at runtime - not read). A
+// shield used (case 9) takes the left hand from it; another weapon in the right hand (case 3/5/6/8/0xc/0x33/0x34)
+// needs both hands. The port keeps one stack a template: the same template twice (SplitStack) is not possible here.
+bool Viewer::dualWield() const {
+  if(offWeapon.empty() || weapon.empty() || offWeapon==weapon) return false;
+  int r = -1, l = -1;
+  for(const auto& e:inventory) {
+    if(e.tmpl.name==weapon) r = e.tmpl.useType;
+    if(e.tmpl.name==offWeapon) l = e.tmpl.useType;
+    }
+  return r==2 && l==2;
+  }
+
+void Viewer::equipOffWeapon(const std::string& name, const char* why) {
+  auto say = [&](const std::string& l) { if(world!=nullptr && world->onLog) world->onLog(l); };
+  if(name.empty()) {
+    if(offWeapon.empty()) return;
+    say("equipment: second weapon " + offWeapon + " off the left hand (" + why + ")");
+    offWeapon.clear();
+    if(world!=nullptr) world->setHeroOffWeapon("");
+    return;
+    }
+  const InvItem* it = nullptr;
+  int rightUse = -1;
+  for(const auto& e:inventory) {
+    if(e.tmpl.name==name) it = &e;
+    if(!weapon.empty() && e.tmpl.name==weapon) rightUse = e.tmpl.useType;
+    }
+  const bool perk = itemCount("Perk_1H1H_1")>0;
+  if(it==nullptr || it->tmpl.useType!=2 || name==weapon || rightUse!=2 || !perk) {
+    say("equipment: second weapon " + name + " refused (" + why + "): " + (it==nullptr ? std::string("not in the bag") :
+        it->tmpl.useType!=2 ? "UseType " + std::to_string(it->tmpl.useType) + ", not 1H" : name==weapon ? std::string("the same stack as the right hand") :
+        rightUse!=2 ? "the right hand holds UseType " + std::to_string(rightUse) + ", not 1H" : std::string("Perk_1H1H_1 not learned")) +
+        " (FUN_10002550 case 2)");
+    return;
+    }
+  if(!shield.empty()) {
+    const std::string removed = shield;
+    shield.clear();
+    if(world!=nullptr) world->setHeroShield("");
+    say("equipment: shield " + removed + " off the left hand for the second weapon (FUN_10002550 case 2)");
+    }
+  offWeapon = name;
+  if(world!=nullptr) world->setHeroOffWeapon(it->tmpl.mesh);
+  say("equipment: second weapon " + name + " into the left hand beside " + weapon + " (" + why +
+      "; FUN_10002550 case 2: Perk_1H1H_1, UseType 2 + 2; gESlot 5 BackLeft, 2 LeftHand drawn)");
   }
 
 void Viewer::equipArmour(const std::string& name) {
@@ -6613,9 +6720,19 @@ void Viewer::useQuick(int i) {
       }
     // a weapon (1H, 2H, Staff, Halberd, Axe, Bow, CrossBow)
     if(world==nullptr) return;
-    if(weapon==name && world->heroArmed()) {
+    if((weapon==name || (offWeapon==name && dualWield())) && world->heroArmed()) {
       world->heroToggleWeapon();
       log("-> PS_Normal (in the hand already: put away)");
+      return;
+      }
+    // (Fix 1165) FUN_10002550 case 2: with Perk_1H1H_1 a 1H used beside a 1H of the right hand (gESlot 1, or BackRight 6)
+    // goes into the left hand; the second weapon itself draws the pair
+    int rightUse = -1;
+    for(auto& x:inventory) if(!weapon.empty() && x.tmpl.name==weapon) rightUse = x.tmpl.useType;
+    if(ut==2 && weapon!=name && rightUse==2 && itemCount("Perk_1H1H_1")>0) {
+      if(offWeapon!=name) equipOffWeapon(name,"quick slot, FUN_10002550 case 2");
+      if(!world->heroArmed()) world->heroToggleWeapon();
+      log("-> PS_Melee with two 1H (left " + offWeapon + ", right " + weapon + ")");
       return;
       }
     if(weapon!=name) {
@@ -8103,6 +8220,7 @@ void Viewer::giveItem(const std::string& name, int n) {
         for(auto& q:quick) if(q==inventory[i].tmpl.name) q.clear();
         if(weapon==inventory[i].tmpl.name) equipWeapon(std::string());
         if(shield==inventory[i].tmpl.name) equipShield(std::string());
+        if(offWeapon==inventory[i].tmpl.name) equipOffWeapon(std::string(),"none left in the bag");
         inventory.erase(inventory.begin()+std::ptrdiff_t(i));
         if(invSel>=int(inventory.size())) invSel = -1;
         }
@@ -9563,7 +9681,8 @@ void Viewer::scriptSelfTest() {
     const auto& e = inventory[size_t(i)];
     s.name = e.tmpl.name; s.count = e.count; s.quality = e.quality; s.category = int(e.tmpl.category);
     s.useType = std::max(e.tmpl.useType,0);
-    s.slot = (!weapon.empty() && e.tmpl.name==weapon) ? 1 : (!shield.empty() && e.tmpl.name==shield) ? 2 : (!armour.empty() && e.tmpl.name==armour) ? 17 : 0;
+    s.slot = (!weapon.empty() && e.tmpl.name==weapon) ? 1 : (!shield.empty() && e.tmpl.name==shield) ? 2 :
+             (!offWeapon.empty() && e.tmpl.name==offWeapon) ? 2 : (!armour.empty() && e.tmpl.name==armour) ? 17 : 0;   // (Fix 1165) the second 1H: LeftHand
     s.quick = -1;
     for(size_t q=0; q<quick.size(); ++q) if(!quick[q].empty() && quick[q]==e.tmpl.name) { s.quick = int((q+1)%10); break; }
     s.mission = false;
@@ -9574,7 +9693,8 @@ void Viewer::scriptSelfTest() {
   // script acts. [zgad] a stack of another quality than the one of the entry is not a stack of its own here (the port keeps one
   // quality a name); gold (a stack of the engine, ours apart) is changed but gives no index (-1)
   auto wornSlot = [this](const InvItem& e) {
-    return (!weapon.empty() && e.tmpl.name==weapon) || (!shield.empty() && e.tmpl.name==shield) || (!armour.empty() && e.tmpl.name==armour);
+    return (!weapon.empty() && e.tmpl.name==weapon) || (!shield.empty() && e.tmpl.name==shield) || (!armour.empty() && e.tmpl.name==armour) ||
+           (!offWeapon.empty() && e.tmpl.name==offWeapon);
     };
   host.heroSetAmount = [this,wornSlot](int idx, int n, bool apply) {
     if(idx<0 || size_t(idx)>=inventory.size() || n<0) return false;
@@ -9609,13 +9729,14 @@ void Viewer::scriptSelfTest() {
     return -1;
     };
   host.heroSlotCategory = [this](int slot) {
-    const std::string& name = slot==2 ? shield : slot==17 ? armour : slot==1 ? weapon : std::string();
+    const std::string& name = slot==2 ? (shield.empty() ? offWeapon : shield) : slot==17 ? armour : slot==1 ? weapon : std::string();
     for(auto& e:inventory) if(!name.empty() && e.tmpl.name==name) return int(e.tmpl.category);
     return -1;
     };
   host.heroSlot      = [this](int slot, ScriptDll::WeaponInfo& w) {
-    // 2 LeftHand: the shield; 17 Body: the armour (the right hand: the weapon of the blow, ScriptDll::weapons)
-    const std::string& name = slot==2 ? shield : slot==17 ? armour : slot==1 ? weapon : std::string();
+    // 2 LeftHand: the shield or (Fix 1165) the second 1H - FUN_100040f0(2,2) of GetPlayerSkillDamageBonus / the fighting
+    // level sees the pair; 17 Body: the armour (the right hand: the weapon of the blow, ScriptDll::weapons)
+    const std::string& name = slot==2 ? (shield.empty() ? offWeapon : shield) : slot==17 ? armour : slot==1 ? weapon : std::string();
     if(name.empty()) return false;
     for(auto& e:inventory)
       if(e.tmpl.name==name) { w = ScriptDll::WeaponInfo{name,std::max(e.tmpl.damageType,0),std::max(e.tmpl.useType,0)}; return true; }
@@ -10999,7 +11120,7 @@ void Viewer::fightTick(float dt) {
   // (Fix 1049) the inputs from the bag made again when the equipment, the bag, the knowledge or the protections change
   // (and every second anyway): the same values as before, without ~40 lookups of the bag every frame
   {
-    std::string key = weapon + '\1' + armour + '\1' + shield + '\1' + perk;
+    std::string key = weapon + '\1' + armour + '\1' + shield + '\1' + offWeapon + '\1' + perk;
     for(auto& j:jewels) key += '\1' + j;
     key += '\1' + std::to_string(inventory.size()) + '/' + std::to_string(talkState.known.size()) + '/' +
            std::to_string(settings.altBalance);
@@ -11010,6 +11131,10 @@ void Viewer::fightTick(float dt) {
       c.key = std::move(key); c.at = nowMs;
       for(int k=0; k<6; ++k) c.protection[k] = heroProtection(k);
       c.fightLevel  = itemCount(std::string(perk)+"3")>0 ? 2 : itemCount(std::string(perk)+"2")>0 ? 1 : 0;
+      // (Fix 1165) 0x1002afc0: a 1H in each hand (FUN_100040f0(2,2)) - Perk_1H1H_SecretBonus 2, Perk_1H1H_2 1, else 0 (the
+      // Perk_1H_* do not count then)
+      c.dual = dualWield();
+      if(c.dual) c.fightLevel = itemCount("Perk_1H1H_SecretBonus")>0 ? 2 : itemCount("Perk_1H1H_2")>0 ? 1 : 0;
       c.shieldPerk2 = itemCount("Perk_Shield_2")>0;
       c.staffMagic  = itemCount("Perk_StaffMagic")>0;
       c.crossbow2   = itemCount("Perk_Crossbow_2")>0;
@@ -11030,10 +11155,12 @@ void Viewer::fightTick(float dt) {
       }
   }
   hf.fightLevel = heroFightIn.fightLevel;
-  if(const int key = hf.fightLevel*1000+ut; key!=lastFightLevelKey) {
+  hf.dual = heroFightIn.dual;
+  if(const int key = hf.fightLevel*1000+ut+(hf.dual ? 100000 : 0); key!=lastFightLevelKey) {
     lastFightLevelKey = key;
-    if(world->onLog) world->onLog("hero fighting level " + std::to_string(hf.fightLevel) + " (" + perk + "2/3, weapon " +
-                                  (weapon.empty() ? std::string("none") : weapon) + " useType " + std::to_string(ut) + ")");
+    if(world->onLog) world->onLog("hero fighting level " + std::to_string(hf.fightLevel) + " (" + (hf.dual ? std::string("Perk_1H1H_2/SecretBonus") : perk + std::string("2/3")) +
+                                  ", weapon " + (weapon.empty() ? std::string("none") : weapon) + " useType " + std::to_string(ut) +
+                                  (hf.dual ? ", second 1H " + offWeapon + " - two 1H: PowerAttack Hit x0.9, force 2/3, doubled only in its last phase (Fix 1165)" : std::string()) + ")");
     }
   for(int k=0; k<6; ++k) hf.protection[k] = heroFightIn.protection[k];
   hf.hp = stats.hp; hf.hpMax = stats.hpMax; hf.sp = stats.sta; hf.spMax = stats.staMax;
@@ -14027,7 +14154,7 @@ void Viewer::drawEffects(bool draw) {
   if(world==nullptr) return;
   bool any = false;
   for(int hand=0; hand<2; ++hand) {
-    const std::string& name = hand==0 ? weapon : shield;
+    const std::string& name = hand==0 ? weapon : (shield.empty() ? offWeapon : shield);   // (Fix 1165) the second 1H
     if(name.empty()) continue;
     for(auto& e:inventory) {
       if(e.tmpl.name!=name) continue;
@@ -15020,7 +15147,7 @@ std::vector<std::string> Viewer::tradeSellable() const {
   std::vector<std::string> out;
   for(auto& e:inventory) {
     const std::string& n = e.tmpl.name;
-    if(g3::lowerName(n)=="it_gold" || n==weapon || n==armour || n==shield || std::find(jewels.begin(),jewels.end(),n)!=jewels.end())
+    if(g3::lowerName(n)=="it_gold" || n==weapon || n==armour || n==shield || n==offWeapon || std::find(jewels.begin(),jewels.end(),n)!=jewels.end())
       continue;
     if(e.tmpl.gold<=0) continue;
     if(tradeTabOf(e.tmpl.category)!=tradeTab) continue;

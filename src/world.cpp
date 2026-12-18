@@ -682,6 +682,22 @@ void World::loadHeroMotions() {
     for(int d=0; d<4; ++d) { fill(s1.walk[d],s0.walk[d]); fill(s1.run[d],s0.run[d]); }
     for(int d=0; d<2; ++d) fill(s1.turn[d],s0.turn[d]);
   }
+  // (Fix 1165) moving with two 1H: Hero_Stand_1H_1H_P0_Move_* where the files have it, else the 1H set
+  {
+    a.singleSet = a.sets[1];
+    auto& sd = a.dualSet;
+    loadSet("hero_stand_1h_1h_p0_",sd);
+    int own = int(sd.stand>=0)+int(sd.sprint>=0);
+    for(int d=0; d<4; ++d) own += int(sd.walk[d]>=0)+int(sd.run[d]>=0);
+    const auto& s1 = a.sets[1];
+    auto fill = [](int& x, int y) { if(x<0) x = y; };
+    fill(sd.stand,s1.stand); fill(sd.sprint,s1.sprint); fill(sd.jump,s1.jump); fill(sd.fall,s1.fall); fill(sd.land,s1.land);
+    for(int d=0; d<4; ++d) { fill(sd.walk[d],s1.walk[d]); fill(sd.run[d],s1.run[d]); }
+    for(int d=0; d<2; ++d) fill(sd.turn[d],s1.turn[d]);
+    if(sd.idles.empty()) sd.idles = s1.idles;
+    heroLog += "hero moving with two 1H (Hero_Stand_1H_1H_P0_Move_*): " + std::to_string(own) + " motions of its own of 10" +
+               (own==0 ? " - the 1H set" : "") + "\n";
+  }
   // in water (gCCharacterMovement_PS::SetMovementMode, Game.dll 0x100e7630: wading 10, swimming 7): the sets of
   // Hero_Wade_ and Hero_Swim_ by the same names as on land; what a set lacks is taken by the way in the name
   // (_Fwd_, _Back_, _Left_, _Right_) of its other moving motions, a held one (_Stand_, _Idle_) for standing. The
@@ -872,11 +888,32 @@ void World::loadHeroMotions() {
     for(auto& pw:heroMoves.paradeWalk)
       if(pw.valid && size_t(pw.clip)<a.speed.size() && pw.speed>0.f) a.speed[size_t(pw.clip)] = pw.speed;
     heroLog += "hero fight motions:" + fl + "\n";
+    // (Fix 1165) the fight with a 1H in each hand (Perk_1H1H_1): the motions of the pair first (GetAniName: the UseType
+    // of the left hand in the third word, Hero_Stand_1H_1H_...), else the one-weapon ones
+    std::string dl;
+    heroMovesSingle = heroMoves;
+    heroMovesDual = fightMoves("hero",a.motions,[&](const std::string& f) {
+      const bool loop = f.find("_move_")!=std::string::npos || f.find("_loop")!=std::string::npos;
+      return add(f,0,!loop);
+      },dl,"1h");
+    for(auto& pw:heroMovesDual.paradeWalk)
+      if(pw.valid && size_t(pw.clip)<a.speed.size() && pw.speed>0.f) a.speed[size_t(pw.clip)] = pw.speed;
+    const auto at = dl.find("; (Fix 1165)");
+    heroLog += "hero fight motions with two 1H" + (at==std::string::npos ? std::string(": none of the pair") : dl.substr(at+1)) + "\n";
+    // every file of the hero with the pair's words, for the next test (the names only)
+    std::string pairFiles;
+    int nPair = 0;
+    for(auto& f:vfs.findPrefix("hero_"))
+      if(f.ends_with(".xmot") && f.find("_1h_1h_")!=std::string::npos && ++nPair<=60) pairFiles += " " + f;
+    heroLog += "hero motions of two 1H (_1H_1H_): " + std::to_string(nPair) + " files:" + pairFiles + "\n";
   }
   a.drawBegin  = motion(sword+"holdright_begin_n_fwd_",true);
   a.drawEnd    = motion(sword+"holdright_end_n_fwd_",true);
   a.drawBeginS = motion("hero_stand_shield_1h_p0_hold_begin_n_fwd_",true);
   a.drawEndS   = motion("hero_stand_shield_1h_p0_hold_end_n_fwd_",true);
+  // (Fix 1165) drawing two 1H: both hands (Hero_Stand_1H_1H_P0_Hold_Begin/_End, as with a shield)
+  a.drawBeginD = motion("hero_stand_1h_1h_p0_hold_begin_n_fwd_",true);
+  a.drawEndD   = motion("hero_stand_1h_1h_p0_hold_end_n_fwd_",true);
   // taking an item: from the ground and low places bending down, higher (tables, shelves) reaching with the
   // right hand
   a.bendBegin  = motion(base+"take_begin_n_fwd_",true);
@@ -1199,6 +1236,12 @@ void World::loadHeroMotions() {
         if(int k = a.skeleton.find(n); k>=0 && k!=a.backSlot) { a.shieldBack = k; break; }
     heroLog += "hero slots:" + slots + "\n";
     heroLog += "hero shield: forearm " + a.skeleton.nodeName(a.shieldHand) + ", back " + a.skeleton.nodeName(a.shieldBack) + "\n";
+    // (Fix 1165) the second 1H: in Slot_LeftHand_Weapon drawn, on the melee back slot the right weapon does not use
+    a.offHand = a.skeleton.find("Slot_LeftHand_Weapon");
+    for(const char* n:{"Slot_MeleeBackLeft","Slot_MeleeBackRight"})
+      if(int k = a.skeleton.find(n); k>=0 && k!=a.backSlot) { a.offBack = k; break; }
+    heroLog += "hero second 1H: hand " + a.skeleton.nodeName(a.offHand) + ", back " + a.skeleton.nodeName(a.offBack) +
+               "; drawing both " + std::to_string(a.drawBeginD) + "/" + std::to_string(a.drawEndD) + " (Hero_Stand_1H_1H_P0_Hold_Begin/_End)\n";
     // the motions of holding with the left hand (the shield): their names and lengths, for the next step
     std::string hl;
     for(auto& f:vfs.find("_hold"))
@@ -1592,7 +1635,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     // round into its sheath), then Begin backwards (the hand down). The weapon (and the shield) change over
     // between the two, where the hand is at the hilt.
     const bool sh = a.shieldWorn && a.drawBeginS>=0 && a.drawEndS>=0 && a.rangedKind==0;   // (a bow: the shield stays on the back)
-    const int  mb = sh ? a.drawBeginS : a.drawBegin, me = sh ? a.drawEndS : a.drawEnd;
+    // (Fix 1165) two 1H: both hands at once (Hero_Stand_1H_1H_P0_Hold_Begin/_End)
+    const bool du = a.offWorn && a.drawBeginD>=0 && a.drawEndD>=0 && a.rangedKind==0;
+    const int  mb = du ? a.drawBeginD : sh ? a.drawBeginS : a.drawBegin, me = du ? a.drawEndD : sh ? a.drawEndS : a.drawEnd;
     const int  m  = a.drawing==1 ? (a.drawPhase==0 ? mb : me) : (a.drawPhase==0 ? me : mb);
     const bool rev = a.drawing==2;
     if(a.cur!=m || a.reverse!=rev) {
@@ -1745,10 +1790,12 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     // cross-fade from the motion playing now; the gaits keep the phase of the steps
     const bool gait = a.cur>=0 && a.speed[size_t(a.cur)]>0 && a.speed[size_t(want)]>0;
     a.prevReverse = a.reverse;
-    a.reverse     = a.drawing==2 && want>=0 && (want==a.drawBegin || want==a.drawEnd || want==a.drawBeginS || want==a.drawEndS);
+    a.reverse     = a.drawing==2 && want>=0 && (want==a.drawBegin || want==a.drawEnd || want==a.drawBeginS || want==a.drawEndS ||
+                                                want==a.drawBeginD || want==a.drawEndD);
     // the two parts of drawing go on one into the other (the hand at the hilt in both): only the barest fade
     a.joinFade    = a.drawing!=0 && a.drawPhase==1 && a.cur>=0 && (a.cur==a.drawBegin || a.cur==a.drawEnd ||
-                                                                    a.cur==a.drawBeginS || a.cur==a.drawEndS);
+                                                                    a.cur==a.drawBeginS || a.cur==a.drawEndS ||
+                                                                    a.cur==a.drawBeginD || a.cur==a.drawEndD);
     a.prev  = a.cur;
     a.tPrev = a.t;
     a.fade  = a.cur>=0 ? 0.f : 1.f;
@@ -1767,8 +1814,8 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     rate = 0.65f;     // the flight of a jump lasts ~0.55 s: the motion past its crouch fills it
   // (the bow and the crossbow: HoldLeft as it is made - the speeds above are fitted to the sword)
   if(a.drawing!=0 && a.cur>=0 && a.rangedKind==0) {
-    const bool begin = a.cur==a.drawBegin || a.cur==a.drawBeginS;
-    const bool end   = a.cur==a.drawEnd || a.cur==a.drawEndS;
+    const bool begin = a.cur==a.drawBegin || a.cur==a.drawBeginS || a.cur==a.drawBeginD;
+    const bool end   = a.cur==a.drawEnd || a.cur==a.drawEndS || a.cur==a.drawEndD;
     if(begin) rate = a.drawing==1 ? a.rateReach : a.rateDown;
     if(end)   rate = a.drawing==1 ? a.rateOut : a.rateIn;
     }
@@ -1948,6 +1995,20 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
       a.heldLLocal = m;
       }
+    // (Fix 1165) the second 1H changes over with the first: in the left hand while the weapon is in the hand
+    {
+      const int os = a.inHand && a.rangedKind==0 ? a.offHand : a.offBack;
+      a.offOk = os>=0;
+      if(os>=0) {
+        const g3::Affine g = a.skeleton.global(a.mats,os);
+        Mat4 m;
+        for(int r=0; r<3; ++r)
+          for(int c=0; c<3; ++c)
+            m.m[r*4+c] = g.r[c][r];
+        m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
+        a.offLocal = m;
+        }
+    }
     // the shield changes over with the sword: on the forearm while the weapon is in the hand
     const int ss = a.inHand && a.rangedKind==0 ? a.shieldHand : a.shieldBack;
     a.shieldBackOk = ss>=0;
@@ -4096,6 +4157,38 @@ void World::setHeroShield(const std::string& meshName) {
   if(heroAnim) heroAnim->shieldWorn = heroShield!=nullptr;
   if(onLog && !meshName.empty())
     onLog("hero shield " + meshName + (heroShield ? "" : ": model missing"));
+  }
+
+void World::setHeroOffWeapon(const std::string& meshName) {
+  heroOffWeapon = meshName.empty() ? nullptr : mesh(meshName);
+  const bool dual = heroOffWeapon!=nullptr;
+  if(heroAnim) {
+    auto& a = *heroAnim;
+    a.offWorn = dual;
+    // the moving set of the stance: the pair's (its own motions or the 1H ones), kept aside while a bow is in use
+    auto& target = a.rangedKind==0 ? a.sets[1] : a.meleeSet;
+    target = dual ? a.dualSet : a.singleSet;
+    if(a.rangedKind==0 && a.stance==1) useSet(a,1);
+    }
+  // the fight's motions: the pair's while two 1H are worn (the combat system takes them in fightUpdate)
+  if(dual!=heroMovesAreDual && (dual ? heroMovesDual.blows[0][0].hit.valid || heroMovesDual.paradeBegin.valid : true)) {
+    heroMoves = dual ? heroMovesDual : heroMovesSingle;
+    heroMovesAreDual = dual;
+    heroMovesChanged = true;
+    }
+  if(onLog)
+    onLog("hero second 1H " + (meshName.empty() ? std::string("none") : meshName + (heroOffWeapon ? "" : ": model missing")) +
+          "; fight motions of " + (heroMovesAreDual ? "two 1H" : "one weapon") + " (Fix 1165)");
+  }
+
+bool World::heroOffWeaponInstance(Instance& out) const {
+  if(heroOffWeapon==nullptr || !heroVisible || form.active || !heroAnim || !heroAnim->offOk)
+    return false;
+  out.mesh   = heroOffWeapon;
+  out.model  = heroAnim->offLocal*heroModel;
+  out.center = out.model.transformPoint(heroOffWeapon->center);
+  out.radius = heroOffWeapon->radius;
+  return true;
   }
 
 bool World::heroShieldInstance(Instance& out) const {
@@ -13464,6 +13557,8 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     one(wpn);
   if(Instance sh; heroShieldInstance(sh))
     one(sh);
+  if(Instance ow; heroOffWeaponInstance(ow))
+    one(ow);
   if(Instance am; heroAmmoInstance(am))
     one(am);
   for(int k=0; k<2; ++k)
@@ -13869,6 +13964,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         drawList({wpn},false);
       if(Instance sh; heroShieldInstance(sh))
         drawList({sh},false);
+      if(Instance ow; heroOffWeaponInstance(ow))
+        drawList({ow},false);
       if(Instance am; heroAmmoInstance(am))
         drawList({am},false);
       for(int k=0; k<2; ++k)

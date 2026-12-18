@@ -75,6 +75,16 @@ bool World::dropHeroItem(const std::string& meshName, bool shield, const char* w
   return true;
   }
 
+// (Fix 1165) the second 1H falls from the left hand (DropHandItems: the item of gESlot 2 by FUN_10010970, UseType 2 falls)
+bool World::dropHeroOffWeapon(const std::string& meshName, const char* why) {
+  if(heroOffWeapon==nullptr || !heroAnim || !heroAnim->inHand || heroAnim->stance!=1 || heroAnim->rangedKind!=0 || !heroAnim->offOk)
+    return false;
+  const Mat4 m = heroAnim->offLocal*heroModel;
+  setHeroOffWeapon("");
+  dropWorldItem(meshName,m,why,-1,"hero");
+  return true;
+  }
+
 void World::dropWorldItem(const std::string& meshName, const Mat4& handWorld, const char* why, int owner, const std::string& who) {
   const GpuMesh* mesh = this->mesh(meshName);
   if(!mesh) return;

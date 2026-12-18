@@ -213,7 +213,9 @@ W silniku: `g3::motionMoveOf` (liczba z nazwy) i `Motion::move`. Przy zachwianiu
 - **Siła ciosu.** `siła = moc ruchu + poziom walki bijącego − poziom walki trafionego (−1 z tarczą)`, najmniej 1 (0x1002b3a0 − 0x1002b470).
 - **Moc ruchu** (0x1002b3a0):
   - Attack, SimpleWhirl, Whirl, Pierce: 2;
-  - PowerAttack i SprintAttack: 2–4, zależnie od fazy;
+  - PowerAttack i SprintAttack: 4; z 1H w każdej ręce (`FUN_100040f0(2,2)`) 2 przy `StatePosition` < 2, inaczej 3
+    (Fix 1165; wcześniej odczytane jako 2–3 dla wszystkich – w pseudokodzie bez pary przypadek przechodzi do 4 HackAttack);
+  - gEAction 0x1e: 2;
   - Hack: 4;
   - szybkie ciosy, obroty i reszta: 0.
 - **Poziom walki** (0x1002afc0):
@@ -2457,8 +2459,29 @@ każdy z bitów 0x20, 0x40, 0x80 – ten sam wynik co `GetQualityBonus`.
 
 **Ręce i broń (`FUN_10002d30`).** Przy założeniu broni wymagającej pustej drugiej ręki port zdejmuje założoną
 tarczę: `UseType` 3, 5, 6, 8, 0xc, 0x33 i 0x34. Tarcza (`UseType` 9) jest dopuszczona tylko z jednoręczną bronią
-(`UseType` 2) albo bez broni. Druga broń jednoręczna z perkiem `Perk_1H1H_1` nie jest obsługiwana: obecny model
-postaci ma tylko prawą broń i tarczę na lewej ręce, a pełna tabela `FUN_10002d30` nie jest odczytana.
+(`UseType` 2) albo bez broni. Pełna tabela `FUN_10002d30` nie jest odczytana.
+
+**Dwie bronie 1H (Fix 1165).** Sloty: 1 RightHand, 2 LeftHand (trzymane w rękach), 5 BackLeft, 6 BackRight (założone).
+- `FUN_10002550` (użycie stosu z paska i ekwipunku, `OnPlayerUseStack` 0x10069d60), przypadek `UseType` 2:
+  - stos w lewej ręce → lewa pusta, prawa bez zmian; stos w prawej → obie puste (pochodnia w lewej zostaje);
+  - `IsSkillActive(Perk_1H1H_1)` i 1H w prawej ręce (`FUN_10003370`) → nowy do lewej, prawa zostaje;
+  - perk i 1H na BackRight (inny stos) → nowy do lewej, BackRight do prawej;
+  - bez perku: nowy do prawej, w lewej tarcza z BackLeft albo nic.
+- przypadek 9 (tarcza): tarcza do lewej przy 1H w prawej (albo na BackRight).
+- `FUN_10003650` (`PS_HUD_UnEquip` 0x100694b0): zdjęcie 1H z BackRight zdejmuje też 1H albo tarczę z BackLeft.
+- `OnPlayerUseStack`: przy ilości > 1 `SplitStack` – w grze dwie sztuki tego samego miecza; port nie.
+- Para `FUN_100040f0(2,2)` (lewa 2, prawa 2):
+  - poziom walki 0x1002afc0: `Perk_1H1H_SecretBonus` 2, `Perk_1H1H_2` 1, inaczej 0 (perki `Perk_1H_*` się nie liczą);
+  - `GetPlayerSkillDamageBonus` 0x1002e410: `SecretBonus` 25, `_2` +25;
+  - szybkość 0x100042a0: Hit ciosu mocy 0,9 (0x10107528), `HeavyParadeStumble` 0,7 (0x10107634); alternatywna
+    równowaga: Hit ciosu mocy 0,9 (0x101075a0), `HeavyParadeStumble` 0x10107608 (nieodczytana);
+  - moc ciosu 0x1002b3a0: PowerAttack/SprintAttack 2/3 według `StatePosition` (bez pary 4);
+  - `OnHit` 0x1002c271: PowerAttack/SprintAttack podwojony tylko przy `StatePosition` 2 (bez pary zawsze);
+  - `CanParadeMoveOf` 0x1000d640: z bajtem opcji +0x1eb cios mocy bijącego parą paruje tylko tarcza;
+  - `IsInParadePose` 0x1000d980: poza 1 albo 2.
+- Port: `Viewer::offWeapon` (zapis `offweapon=`, import gESlot 5), model w `Slot_LeftHand_Weapon` / na plecach,
+  dobycie `Hero_Stand_1H_1H_P0_Hold_Begin/_End`, ruchy walki i chodu z plików `_1H_1H_` (inaczej jednej broni),
+  `FighterData::dualWield`.
 
 **Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
 broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej

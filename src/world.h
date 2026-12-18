@@ -468,6 +468,7 @@ class World {
       bool  armed = false, shield = false, invulnerable = false;
       bool  staffParade = false;         // UseType 0xc / 0xf and Perk_StaffMagic (HasStaffMagicParade 0x1000dc20)
       bool  shieldPerk2 = false;         // Perk_Shield_2: the parade with a shield costs half (AssessHit 0x1002c67e)
+      bool  dual = false;                // (Fix 1165) a 1H in each hand (FUN_100040f0(2,2)), Perk_1H1H_1
       bool  weaponPoisoned = false;      // the weapon in hand has quality 0x4 (a poison potion put on it)
       uint32_t weaponQuality = 0;        // gEItemQuality of the weapon in hand (its template's Quality and what was put on it)
       };
@@ -777,6 +778,7 @@ class World {
     // (the viewer takes it out of his bag); false when it is not in the hand
     bool  dropHeroItem(const std::string& meshName, bool shield, const char* why);
     bool  heroItemInHand(bool shield) const;
+    bool  dropHeroOffWeapon(const std::string& meshName, const char* why);   // (Fix 1165) the second 1H of the left hand
     void  setTakenItems(const std::unordered_set<uint64_t>& t);   // the cells load again (update / loading screen)
     const g3::ItemTemplate* itemByName(const std::string& name) const;
     // (Fix 986) a template GUID of a PC savegame's inventory: an item or a skill (kind "item", "skill"), as the hero's
@@ -1064,6 +1066,10 @@ class World {
     bool heroHasWeapon() const { return heroWeapon!=nullptr; }
     void setHeroShield(const std::string& mesh);
     bool heroHasShield() const { return heroShield!=nullptr; }
+    // (Fix 1165) the second one-handed weapon (Perk_1H1H_1): on Slot_MeleeBackLeft, drawn into Slot_LeftHand_Weapon
+    // with Hero_Stand_1H_1H_P0_Hold_Begin/_End; the hero's fight then takes the pair's motions (heroMovesDual)
+    void setHeroOffWeapon(const std::string& mesh);
+    bool heroHasOffWeapon() const { return heroOffWeapon!=nullptr; }
     bool heroArmed() const { return heroAnim && (heroAnim->stance==1 || heroAnim->drawing==1); }
     // draws or puts away the weapon (with the motions); false when there is no weapon or no motions
     bool heroToggleWeapon();
@@ -1222,6 +1228,14 @@ class World {
       bool                                  reverse = false, prevReverse = false;   // played backwards
       bool                                  joinFade = false;   // the change between the two parts of drawing
       bool                                  shieldWorn = false;
+      // (Fix 1165) the second 1H: Slot_LeftHand_Weapon drawn, Slot_MeleeBackLeft (the back slot the right weapon does not
+      // use) put away; drawing with both hands Hero_Stand_1H_1H_P0_Hold_Begin/_End; the moving set of the pair
+      // (Hero_Stand_1H_1H_P0_Move_*, the 1H one where the files have none)
+      int                                   offHand = -1, offBack = -1;
+      Mat4                                  offLocal;
+      bool                                  offOk = false, offWorn = false;
+      int                                   drawBeginD = -1, drawEndD = -1;
+      Set                                   singleSet, dualSet;
       float                                 rateReach = 1, rateOut = 1, rateIn = 1, rateDown = 1;
       bool                                  takeMirror = false;  // taking with the left hand (the right holds the weapon)
       std::vector<int>                      mirrorOf;         // per node: its node of the other side (Left <-> Right)
@@ -1683,6 +1697,8 @@ class World {
     bool                      heroWeaponInstance(Instance& out) const;
     bool                      heroShieldInstance(Instance& out) const;
     const GpuMesh*            heroShield = nullptr;
+    bool                      heroOffWeaponInstance(Instance& out) const;
+    const GpuMesh*            heroOffWeapon = nullptr;     // (Fix 1165)
     // the bow and the crossbow (src/ranged.cpp)
     RangedWeapon              rangedWeapon;
     enum class RPhase { Off, Walk, Raise, PowerAim, AimLoop, Shoot, AimReload, Reload };
@@ -2543,10 +2559,16 @@ class World {
     std::set<std::string>             creatureAttitudeLogged, creatureLifeLogged;   // (logged once per kind)
     MotionSet                         personFight;        // indices into npcMotions
     combat::MoveSet                   heroMoves;          // the hero's motions of the fight (into heroAnim->motions)
+    // (Fix 1165) the hero's fight with one weapon and with two 1H (Hero_*_1H_1H_* first, the one-weapon motion where the
+    // files have none); heroMoves is the one in use
+    combat::MoveSet                   heroMovesSingle, heroMovesDual;
+    bool                              heroMovesAreDual = false;
+    bool                              heroMovesChanged = false;   // the combat system takes heroMoves anew
     // the motions of the fight of a kind (k: "hero" for people and the hero, "orc", "wolf"...): find(prefix) loads the
     // first file of that beginning and gives its index, any(word, start) the first with the word in it
     combat::MoveSet                   fightMoves(const std::string& k, const std::vector<std::unique_ptr<g3::Motion>>& list,
-                                                 const std::function<int(const std::string&)>& addFile, std::string& log);
+                                                 const std::function<int(const std::string&)>& addFile, std::string& log,
+                                                 const std::string& left = "none");   // (Fix 1165) "1h": the pair's motions first
     struct FightImpl;
     struct FightDel { void operator()(FightImpl* p) const; };   // (FightImpl is complete only in fight.cpp)
     std::unique_ptr<FightImpl,FightDel> fightImpl;

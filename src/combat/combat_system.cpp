@@ -783,7 +783,7 @@ int CombatSystem::sideOf(Fighter& f, Action a) {
 
 float CombatSystem::speedOf(const Fighter& f, Action a, bool powerHit) const {
   const int useType = f.weapon.fist ? 8 : f.weapon.useType ? f.weapon.useType : f.moves.useType;
-  return g3::rules::combatMoveSpeed(gameAction(a),useType,f.data.species,powerHit) *
+  return g3::rules::combatMoveSpeed(gameAction(a),useType,f.data.species,powerHit,f.data.dualWield) *
          g3::rules::combatMoveModifier(f.data.hero,f.data.diseased,f.data.hardArena);
   }
 
@@ -1076,6 +1076,9 @@ bool CombatSystem::paradeMoveOk(const Fighter& att, const Fighter& vic) const {
   // byte +0x1eb the Pierce, Whirl and Finishing attacks are not parried at all
   if(att.action==Action::PierceAttack || att.action==Action::HackAttack) { if(!vic.data.shield) return false; }
   if(tuning_.altParade && (att.action==Action::PierceAttack || att.action==Action::WhirlAttack || att.action==Action::FinishingAttack)) return false;
+  // (Fix 1165) CanParadeMoveOf 0x1000d640: with the option byte +0x1eb the PowerAttack of one with a 1H in each hand
+  // (FUN_100040f0(2,2) of the one striking) is parried only with a shield (FUN_100040f0(9,2))
+  if(tuning_.altParade && att.action==Action::PowerAttack && att.data.dualWield && !vic.data.shield) return false;
   if(att.weapon.fist) return att.data.humanoid && vic.weapon.fist && vic.data.humanoid;
   if(vic.weapon.fist) return false;
   return true;
@@ -1290,7 +1293,7 @@ Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, boo
         // HeavyParadeStumble (_AI_HeavyParadeStumble 0x10043490: gEAction 24, AniState 2 - out of the parade):
         // its own motion is not read into the port, the stumble of the side of the blow plays
         vic.paradeT = 0.f;
-        vic.nextSpeed = g3::rules::combatMoveSpeed(24,0,vic.data.species);
+        vic.nextSpeed = g3::rules::combatMoveSpeed(24,0,vic.data.species,false,vic.data.dualWield);   // (Fix 1165) two 1H 0.7
         stagger(vic,Reel::Stumble,e.dir,att.move ? att.move->side : 0);
         return e.outcome;
         }

@@ -90,6 +90,7 @@ struct FighterData {
   bool  shield     = false;      // a shield (rules::hitStrength: -1)
   bool  staffParade = false;    // HasStaffMagicParade (0x1000dc20): a staff in the hand and Perk_StaffMagic (the hero) / gEClass 1 (an NPC)
   bool  shieldPerk2 = false;     // the hero has Perk_Shield_2: his shield halves the stamina a parade costs
+  bool  dualWield  = false;      // (Fix 1165) a 1H in each hand (FUN_100040f0(2,2)): speeds, hit force, damage, parade
   bool  summoned   = false;      // gEPartyMemberType Summoned (rules::creatureBlowOnPerson: half, not a tenth)
   float radius     = 40.f;       // the capsule of its body (cm): the port's personRadius / the template's shape
   float height     = 180.f;

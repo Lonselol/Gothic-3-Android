@@ -210,7 +210,9 @@ inline float rangedMoveSpeed(int action, bool diseased, bool hardArena) {
 inline float combatMoveModifier(bool hero, bool diseased, bool hardArena) {
   return hero ? 1.f : (diseased ? 0.75f : 1.f)*(hardArena ? 1.25f : 1.f);
   }
-inline float combatMoveSpeed(int action, int useType, int species, bool powerHit = false) {
+// (Fix 1165) pair: a 1H in each hand (FUN_100040f0(2,2)) - the Hit of a PowerAttack 0.9 (0x10107528, not for an orc),
+// HeavyParadeStumble (0x18) 0.7 (0x10107634)
+inline float combatMoveSpeed(int action, int useType, int species, bool powerHit = false, bool pair = false) {
   switch(action) {
     case 1:
       if(useType==2) return 0.6f;
@@ -218,7 +220,9 @@ inline float combatMoveSpeed(int action, int useType, int species, bool powerHit
       return species==2 ? 1.4f : 1.f;
     case 2:
       if(!powerHit) return species==5 ? 1.f : 1.5f;
-      return species==5 ? 0.7f : 1.f;
+      return species==5 ? 0.7f : pair ? 0.9f : 1.f;
+    case 24:
+      return pair ? 0.7f : 1.f;
     case 9:
       return 1.5f;
     case 6: case 16: case 17: case 18: case 26: case 27: case 28:
@@ -517,10 +521,12 @@ template<class Rnd> int freeMove(const FreeChoice& c, Rnd&& rnd) {
 // ---- what a blow does to the one it lands on (Script_Game.dll OnHit, 0x1002b580; docs/walka.md "Trafienie").
 // The force of the blow by the move of the one striking (0x1002b3a0): Attack, SimpleWhirl, Whirl, Pierce 2; a power
 // attack and a sprint attack 2 to 4 (by the phase of the move); Hack 4; quick attacks, turns, others 0.
-inline int hitForce(int action, int phase = 0) {
+// (Fix 1165) read again: the 2 / 3 by the phase (StatePosition < 2) is only for one with a 1H in each hand
+// (FUN_100040f0(2,2)); else PowerAttack and SprintAttack fall through to the 4 of the HackAttack. gEAction 0x1e: 2.
+inline int hitForce(int action, int phase = 0, bool pair = false) {
   switch(action) {
-    case 1: case 6: case 10: case 11: return 2;
-    case 2: case 9:                   return phase<2 ? 2 : 3;
+    case 1: case 6: case 10: case 11: case 30: return 2;
+    case 2: case 9:                   return pair ? (phase<2 ? 2 : 3) : 4;
     case 14:                          return 4;
     default:                          return 0;
     }
