@@ -826,12 +826,20 @@ nieodczytany; port: alfa × saturate((END − odległość) / (d + ext)) przed t
   dostaje czynnik (`AddWeatherStateBlendFactor`). Suma ≥ 1 (stała 0x1042612c = 1,0) kończy; reszta 1 − suma idzie na
   środowisko domyślne. Klimat (`eEAmbientClimate`) – środowiska o największym czynniku (gdy strefa nie ma
   `MusicLocation`).
+- Środowisko strefy (Fix 1181): `AddWeatherStateBlending` bierze je przez `eCWeatherAdmin::GetWeatherEnvironmentByName`
+  – jeden obiekt na nazwę z listy administratora (+0x180), każdy przeliczany raz na klatkę (`eCWeatherEnvironment::Process`
+  dla wszystkich). Strefa o środowisku `Myrtana` daje więc ten sam stan co reszta świata. Środowisko znalezione, ale bez
+  bieżącego/następnego stanu (+0x18/+0x1c puste): nic nie dodaje, a czynnik i tak wchodzi do sumy. Reszta 1 − suma idzie
+  na **pierwsze** środowisko listy (bez listy – środowisko domyślne admina +0x18c). Wygładzania w czasie nie ma: udział
+  strefy zależy tylko od odległości (zanik = OuterRadius − InnerRadius, np. koła `Myrtana` wokół wiosek: 100 cm),
+  w czasie zmienia się tylko przejście między stanami środowiska (czas losowany z [min, max]).
 
 **Port (Fix 509, strefy Fix 546):** `g3::loadWeatherLibrary`, `g3::WeatherSequencer`, `g3::WeatherZone`,
 `Viewer::updateWeather`/`lighting`. Środowisko bazowe według krainy (nordmar → Nordmar, varant → Varant, reszta
 Myrtana); strefy z wczytanych komórek (`World::loadedWeatherZones`). Kolejność stref według objętości z promienia /
 rozmiaru zewnętrznego (gra: pudełko encji). Stan bazowy strefy bez środowiska (`FUN_10290340` stanu administratora)
-port bierze jako stan krainy – odczyt niepewny.
+port bierze jako stan krainy – odczyt niepewny. Jeden sekwencer na środowisko (Fix 1181): strefa o środowisku krainy
+bierze sekwencer krainy, zmiana krainy zachowuje sekwencer poprzedniej pod jej nazwą.
 Słońce = LightDiffuse × LightIntensity × 0,4, otoczenie = AmbientGeneral × AmbientIntensity × 0,4 (0,4 – nasze:
 shader portu nie ma HDR gry), niebo: SkyColor w zenicie, HazeColor przy horyzoncie (też mgła portu). Kształt łuku
 słońca – portu. Nieużywane jeszcze: FogStart/End, chmury, Glow (specular od Fix 1159).

@@ -845,6 +845,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Strefy pogody (Fix 546): kolejność według objętości z promienia / rozmiaru (gra: pudełko encji), stan
   bazowy strefy bez `WeatherEnvironment` = stan krainy (odczyt `FUN_10290340` niepewny). Gdy log nie ma linii
   `weather zone at …`, strefy leżą w plikach, których port nie czyta – poprosić o listę plików z `eCWeatherZone_PS`.
+- **[nasze]** Środowisko krainy (Fix 1181): port wybiera je według regionu (Nordmar / Varant / Myrtana), gra daje resztę
+  1 − suma pierwszemu środowisku listy, a krainy pewnie nadają wielkie strefy. Środowisko strefy bez stanów: port daje
+  stan krainy, gra nie dodaje nic (czynnik liczony do sumy – ciemniej) – nie przeniesione. Sekwencery środowisk innych niż
+  bieżące port przelicza tylko, gdy strefa ich używa (gra: wszystkie co klatkę); zapis gry trzyma tylko sekwencer krainy.
 - **[zgad]** HDR (Fix 550): nie wiadomo, czy gra na PC ma HDR włączony (`EnableHDR`, opcje) – port zawsze mapuje tony
   z `IP_HDRI.fx`. Bloom (`IP_MaskHighLights`, `BloomImage`) nierysowany. Ogień i cząsteczki (`fire.frag`,
   `particle.frag`) bez mapowania tonów. Sekcja `ge3.ini` wartości `Render.HDR*` przyjęta jako `Engine.Setup`.

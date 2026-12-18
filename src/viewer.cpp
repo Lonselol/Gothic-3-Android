@@ -344,6 +344,16 @@ void Viewer::updateWeather() {
       }
     weatherSaved.clear();
     }
+  // eCWeatherAdmin keeps one eCWeatherEnvironment per name (its list at +0x180, each processed every frame by
+  // eCWeatherEnvironment::Process); the port keeps one sequencer per environment too: when the land changes, the
+  // sequencer of the old land is kept by its name and the new land goes on with its own (before: drawn anew)
+  if(weatherSeq.env!=nullptr && weatherSeq.env!=env) {
+    weatherZoneSeq[weatherSeq.env->name] = weatherSeq;
+    auto it = weatherZoneSeq.find(env->name);
+    if(it!=weatherZoneSeq.end()) { weatherSeq = it->second; weatherZoneSeq.erase(it); }
+    if(world->onLog) world->onLog("weather: land environment " + env->name + " (its own sequencer, " +
+                                  (weatherSeq.current ? weatherSeq.current->name : std::string("new")) + ")");
+    }
   if(weatherSeq.process(*weatherLib,*env,time,[]{ return float(std::rand())/float(RAND_MAX); }) && world->onLog &&
      weatherSeq.current!=nullptr)
     world->onLog("weather: " + env->name + ": " + weatherSeq.current->name + " -> " +
@@ -381,7 +391,7 @@ void Viewer::updateWeather() {
     const float pos[3] = {at.x,at.y,at.z};
     g3::WeatherState acc;
     float sum = 0;
-    std::string line;
+    std::string line, detail;
     std::string zoneMusic;
     for(auto& [z,m]:zones) {
       float b = z->blendFactor(pos,m);
@@ -395,18 +405,46 @@ void Viewer::updateWeather() {
       g3::WeatherState zs = landState;
       const g3::WeatherEnvironment* ze = z->environment.empty() ? nullptr : weatherLib->environment(z->environment);
       bool own = false;
+      // (Fix 1181) AddWeatherStateBlending (0x102970b0) takes the environment by
+      // eCWeatherAdmin::GetWeatherEnvironmentByName: the one object of that name, the same the land's rest goes to.
+      // A zone of the land's own environment (the 2D circles 'Myrtana' around Ardea and other villages, 1 m of fade)
+      // so gives the land's state; before, the port drew a second sequencer for it, so inside the zone it could
+      // rain under a dark sky while outside the sun shone, switched over the zone's 1 m edge in one frame.
+      const char* src = "";
+      std::string stName;
       if(ze!=nullptr && !ze->probabilities.empty()) {
-        auto& q = weatherZoneSeq[ze->name];
-        q.process(*weatherLib,*ze,time,[]{ return float(std::rand())/float(RAND_MAX); });
-        if(q.current!=nullptr) { zs = stateOf(q); own = true; addEnv(q,ze,b); }
+        const bool land = ze==env;
+        auto& q = land ? weatherSeq : weatherZoneSeq[ze->name];
+        if(!land) q.process(*weatherLib,*ze,time,[]{ return float(std::rand())/float(RAND_MAX); });
+        if(q.current!=nullptr) { zs = stateOf(q); own = true; addEnv(q,ze,b); src = land ? " land's" : " own"; stName = q.current->name; }
         }
       z->overwrite(zs);
       acc.addScaled(zs,b);
       sum += b;
-      char buf[160];
-      std::snprintf(buf,sizeof(buf)," [%s%s %d%%]",z->environment.empty() ? "-" : z->environment.c_str(),
-                    own ? "" : (ze!=nullptr ? " (no states)" : z->environment.empty() ? "" : " (unknown)"),int(b*10.f+0.5f)*10);
+      // the log: the zone's place, its shape and fade (circle / sphere: the distance to its outer edge), the
+      // sequencer its state comes from
+      char shp[96];
+      if(z->shape==0 || z->shape==2) {
+        const float dx = pos[0]-m[12], dy = z->shape==2 ? pos[1]-m[13] : 0.f, dz = pos[2]-m[14];
+        std::snprintf(shp,sizeof(shp),"%s %d-%d, %d cm to edge of fade %d cm",z->shape==0 ? "circle" : "sphere",
+                      int(z->innerRadius),int(z->outerRadius),int(z->outerRadius-std::sqrt(dx*dx+dy*dy+dz*dz)),
+                      int(z->outerRadius-z->innerRadius));
+        } else {
+        std::snprintf(shp,sizeof(shp),"%s fade %d %d %d cm",z->shape==1 ? "rect" : "box",
+                      int(z->outerExtends[0]-z->innerExtends[0]),int(z->outerExtends[1]-z->innerExtends[1]),
+                      int(z->outerExtends[2]-z->innerExtends[2]));
+        }
+      char buf[200];
+      std::snprintf(buf,sizeof(buf)," [%s%s %d%%, zone at %d,%d%s%s%s]",z->environment.empty() ? "-" : z->environment.c_str(),
+                    own ? "" : (ze!=nullptr ? " (no states)" : z->environment.empty() ? "" : " (unknown)"),int(b*10.f+0.5f)*10,
+                    int(m[12]),int(m[14]),own ? ", state " : "",stName.c_str(),src);
       line += buf;
+      // the same with the factor in hundredths and the distances (not in the key: they change every step)
+      char dbuf[400];
+      std::snprintf(dbuf,sizeof(dbuf)," [%s factor %.2f, zone at %d,%d,%d, %s%s%s%s]",z->environment.empty() ? "-" : z->environment.c_str(),
+                    b,int(m[12]),int(m[13]),int(m[14]),shp,own ? ", state " : "",stName.c_str(),
+                    own ? (src[1]=='l' ? " (the land's sequencer)" : " (own sequencer)") : "");
+      detail += dbuf;
       if(sum>=1.f) break;
       }
     if(sum<1.f) {
@@ -419,9 +457,9 @@ void Viewer::updateWeather() {
     // the log: a line when the zones or their factors (in tens of percents) change
     const std::string key = line.empty() ? std::string(" none") : line;
     if(key!=weatherZoneLogged && world->onLog) {
-      char buf[200];
+      char buf[1200];
       std::snprintf(buf,sizeof(buf),"weather zones at %d,%d,%d:%s (of %zu loaded); ambient %.2f %.2f %.2f x%.2f, sun x%.2f",
-                    int(at.x),int(at.y),int(at.z),key.c_str(),zones.size(),acc.ambientGeneral[0],acc.ambientGeneral[1],
+                    int(at.x),int(at.y),int(at.z),line.empty() ? " none" : detail.c_str(),zones.size(),acc.ambientGeneral[0],acc.ambientGeneral[1],
                     acc.ambientGeneral[2],acc.ambientIntensity,acc.lightIntensity);
       world->onLog(buf);
       }
