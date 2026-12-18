@@ -10754,6 +10754,17 @@ void Viewer::scriptSelfTest() {
     scriptDll.reset();
     return;
     }
+  // (Fix 1199) the addresses of the scripts, their constants and the patched places (gamescript_index.inc,
+  // docs/walka.md) are read off one Script_Game.dll: 1 265 664 bytes (Gothic 3 1.75 - Community Patch / Enhanced
+  // Edition). Another version (a tester's "original files": 2 457 600 bytes, its constants 0xCDCDCDCD, AssessActive-
+  // Perception at 0x100295f0 is an int3 there) runs the scripts at wrong places: no perception (a wolf that never
+  // threatens), wrong numbers. Said in the log and on the screen
+  if(scriptDll->fileSize!=1265664) {
+    log("scriptdll: WARNING: Script_Game.dll of " + std::to_string(scriptDll->fileSize) + " bytes - the port is made for the one of 1265664 bytes "
+        "(Gothic 3 1.75, Community Patch / Enhanced Edition): the scripts run at wrong addresses, the AI and the story will not work right (Fix 1199)");
+    toast = "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – zainstaluj Gothic 3 1.75 (Community Patch / Enhanced Edition), inaczej SI nie działa";
+    toastUntil = Application::tickCount()+15000;
+    }
   // Fix 704: the numbers the spell scripts compare against (the interpreter reads them itself from .rdata; written down
   // here so docs/walka.md can name their values): square radii of MagicDispel (0x10107694), MagicCallAnimals
   // (0x10107764), MagicBloodlust (0x10107680); the range of MagicHypnosis (0x10107480); Telekinesis (0x1010779c,

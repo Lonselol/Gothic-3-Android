@@ -20,6 +20,8 @@
 
 class ScriptDll {
   public:
+    size_t   fileSize = 0;   // (Fix 1199) the size of the Script_Game.dll read
+
     // the entities of our world as the scripts see them: handles (an Entity object of the scripts is 0xa8 bytes,
     // made of wrappers of its property sets; each of its dwords holds the handle, so every wrapper finds it)
     static constexpr uint32_t kNone = 0, kHero = 0xE0FFFFFFu, kWorld = 0xE0FFFFFEu;

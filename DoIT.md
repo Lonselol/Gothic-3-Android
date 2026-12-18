@@ -797,6 +797,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interpreter `Script_Game.dll` i zdarzenia silnika
 
+- **[brak]** Fix 1199: port działa tylko z `Script_Game.dll` 1 265 664 B (1.75 CP/EE). Inne wersje (np. 2 457 600 B, „oryginalne pliki”) mają skrypty pod innymi adresami – trzeba by szukać funkcji po nazwach/wzorcach zamiast stałych adresów z `gamescript_index.inc`. Na razie tylko ostrzeżenie.
 - **[częściowo] Interpreter – importy silnika (Fix 865–868, 997):** `x86check` (874 funkcje skryptów na sucho) pokazuje
   114 brakujących funkcji silnika (Fix 997; wcześniej 127; starsze liczby 142/187 są nieaktualne); w całej tabeli
   importów `Script_Game.dll` (943) bez funkcji hosta zostaje 466 (`x86check DLL --unbound`; większość to konstruktory

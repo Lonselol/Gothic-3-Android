@@ -114,6 +114,7 @@ bool ScriptDll::load(const std::string& path, Host h) {
   log("scriptdll: "+path+": "+std::to_string(file.size())+" bytes, "+std::to_string(m.sectionList().size())+" sections, "+
       std::to_string(m.importList().size())+" imports ("+std::to_string(bound)+" bound to our world, "+std::to_string(data)+
       " variables), "+std::to_string(scripts.size())+" script functions found");
+  fileSize = file.size();
   ok = !scripts.empty();
   return ok;
   }
