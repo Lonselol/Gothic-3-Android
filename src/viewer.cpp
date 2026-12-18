@@ -2144,7 +2144,7 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
     const int kind = b==BtnMode ? 4 : 8;
     float ring = b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f;
-    if(b!=BtnPause && heroDownLocked) ring = 0.25f;     // (Fix 1189) the hero down: only the pause
+    if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) ring = 0.25f;     // (Fix 1189/1191) the hero down: the pause and the quick load
     if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) ring = 0.3f;
     item(p.x,p.y,p.z,kind,on,ring);
     }
@@ -2337,7 +2337,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     const Point o = quickOrigin();
     const float qs = quickSlot();
     const bool onBar = walk && settings.quickBar && float(e.y)>=float(o.y) && float(e.y)<=float(o.y)+qs && float(e.x)>=float(o.x) && float(e.x)<=float(o.x)+qs*10.f;
-    if((b!=BtnNone && b!=BtnPause) || onBar) {
+    // (Fix 1191) the quick load stays as the pause: a way back to a save with the hero down
+    if((b!=BtnNone && b!=BtnPause && b!=BtnQuickLoad) || onBar) {
       std::string why;
       heroDownLock(&why);
       if(world!=nullptr && world->onLog && heroDownTaps++<20)
@@ -7775,7 +7776,7 @@ void Viewer::paintHud(Painter& p) {
       const float  s  = bp.z*1.05f;
       float a = (b==BtnAction && !focus.valid) ? 0.4f : 0.95f;
       // (Fix 1189) greyed: every button but the pause with the hero down; talk to one lying (AssessTalk)
-      if(b!=BtnPause && heroDownLocked) a = 0.25f;
+      if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) a = 0.25f;   // (Fix 1191) the quick load too
       if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) a = 0.3f;
       p.setBrush(Brush(*tex,Color(1,1,1,a),PaintDevice::Alpha,ClampMode::ClampToEdge));
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
