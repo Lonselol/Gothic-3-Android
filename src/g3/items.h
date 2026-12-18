@@ -65,6 +65,9 @@ struct ItemTemplate {
   // gCItem_PS SortOrder when the template has one (the order of the skill items in the view of the skills)
   int         sortOrder = 0;
   bool        hasSortOrder = false;
+  // (Fix 1166) an arrow or a bolt: its gCProjectile_PS EffectPointImpact / EffectTargetHit / FuncOnTargetHit (empty
+  // when the template has none) and all the strings of the template (" Key=value ...", for the log)
+  std::string projImpactFx, projTargetFx, projOnHit, projStrings;
   };
 // A spell (gCMagic_PS of Spells/*.tple, Game.dll): what _AI_StartCastPhase (Script_Game.dll 0x10039760) and
 // GetCastAction (0x10052a10) read of it

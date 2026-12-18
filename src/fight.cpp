@@ -1247,7 +1247,9 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     // game seconds in place of the stumble. Only the hero's melee weapons here (the projectiles' fire and ice: not done)
     // CanBurn (0x1002d530) for a projectile of the hero: an arrow of quality 0x8 (FireArrow, ExplosiveArrow) shot with a
     // HitMultiplier of at least 0x10107468 (0.5) - the life left does not count for it
-    if(e.attacker==hero && missile.on && (missile.quality&0x8) && e.damage>0)
+    // (Fix 1167) CanBurn asks the damager only (its quality and HitMultiplier), not who shot it: an arrow of a person
+    // sets burning as well (before: only the hero's)
+    if(missile.on && (missile.quality&0x8) && e.damage>0)
       if(auto* s = slotOf(e.victim)) {
         auto& n = w.npcs[s->npc];
         const auto v = cs->view(e.victim);
@@ -1908,6 +1910,8 @@ void World::npcShoot(size_t i, const char* why) {
   p.damageType = ammo && ammo->damageType>0 ? ammo->damageType : 3;
   p.useType = ammo ? ammo->useType : 4;
   p.quality = ammo ? ammo->quality : 0;
+  // (Fix 1166) gCProjectile_PS of the ammunition's template (_AI_Shoot spawns it as Shoot does): its OnTouch effects
+  if(ammo) { p.impactFx = ammo->projImpactFx; p.targetFx = ammo->projTargetFx; p.onHit = ammo->projOnHit; }
   p.shooter = int(i);
   projectiles.push_back(p);
   if(onLog)
@@ -2040,6 +2044,11 @@ bool World::missileStrikeHero(const Projectile& p, const Float3& at, bool head) 
   // CanBurn (0x1002d530) / CanFreeze (0x1002d7b0) with the player as the victim: a Fire (4) / Ice (5) projectile of PathStyle 3
   // (a PowerCast: homing) or an area spell's damage; the player with Perk_ResistHeat / Perk_ResistCold never. A frozen one:
   // ZS_Freeze for max(5, blow/20) x 12 game seconds, only when he lives on (as AssessHit)
+  // (Fix 1167) CanBurn for an arrow / a bolt of a person: quality 0x8 (FireArrow, ExplosiveArrow) and HitMultiplier at
+  // least 0x10107468 (0.5); the player with Perk_ResistHeat never (heroSetStatus)
+  if(!p.spell && (o==combat::Outcome::Hit || o==combat::Outcome::Killed) && g3::rules::missileBurns(p.quality,p.mult,0,rangedConst))
+    heroSetStatus("burning",true,p.name + " of " + sh.e.name + " (CanBurn 0x1002d530: projectile of quality 0x8, HitMultiplier " +
+                  std::to_string(p.mult).substr(0,4) + ", Fix 1167)");
   if(p.spell && (p.pathStyle3 || p.area) && (o==combat::Outcome::Hit || o==combat::Outcome::Killed)) {
     if(p.damageType==4) heroSetStatus("burning",true,p.name + " of " + sh.e.name + " (CanBurn)");
     else if(p.damageType==5 && o==combat::Outcome::Hit && F.cs->view(F.hero).hp>0.f)

@@ -127,7 +127,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 ## Statusy i ochrony
 
 - **[brak]** Lód z pocisków (czary Ice ze ścieżką 3) i ogień z czarów oraz od broni NPC na bohatera
-  (`Perk_ResistHeat`/`ResistCold`). Ogień ze strzał bohatera jest od Fix 660, z broni wręcz od Fix 656.
+  (`Perk_ResistHeat`/`ResistCold`). Ogień ze strzał bohatera jest od Fix 660, ze strzał NPC (także na bohatera) od Fix 1167, z broni wręcz od Fix 656.
 - **[brak]** Choroba (status 8): żadna broń nie ma jakości 0x2; drugi warunek `CanBeDiseased` (pole Entity +0x94
   zadającego) nieodczytany; skutki (regeneracja 1 zamiast 10, prędkość × `DAT_101075e0`) nie zrobione.
 - **[brak]** Alternatywny balans: połowa obrażeń w walce z powodem `Arena` (18) i mnożnik pocisków na trudnym poziomie –
@@ -598,8 +598,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** Kamera celowania (tryb 2 w `PS_Ranged`), animacja cięciwy (`StartPlayAni` na przedmiocie łuku), dźwięki
   strzału poza efektem `eff_ani_fight_bow_shoot_01`, skradanie z łukiem/kuszą (`PS_Ranged_Sneak`,
   `PS_Ranged_CrossBowSneak_Loop`), skok z łukiem (`PS_Ranged_Jump`), klawisz przeładowania (0x27) na ekranie.
-- **[brak]** Strzała wybuchowa (jakość 0x8 jak ognista – wybuch i obszar nieodczytane), strzała tępa i ostra: tylko
-  obrażenia i typ z szablonu.
+- **[zgad]** Fix 1166: `FuncOnTargetHit` z szablonu strzały uruchamiany tylko dla strzału bohatera w osobę, z wiązaniem
+  portu (self = bohater, other = cel); gra: self = trafiony, other = pocisk. Które strzały mają `EffectPointImpact` /
+  `EffectTargetHit` / `FuncOnTargetHit` – wyjdzie z logu (`gCProjectile_PS of …`); obszaru wybuchu w DLL nie ma
+  (`DoExplode` pusty), więc port go nie dodaje.
 - **[częściowo]** Podstawowe strzelanie NPC istnieje (`FAI_Ranged`, `npcShoot`, `ZS_Attack_Shoot`).
   Do sprawdzenia z DLL i dokończenia: `_AI_Reload`/uzupełnianie amunicji, naprowadzanie pocisku NPC na kręgosłup celu
   (ścieżka 0), animacje oraz zachowanie amunicji. Nie opisuj już portu jako walczącego wyłącznie wręcz.

@@ -3076,6 +3076,27 @@ Szybkość ruchu `FUN_100042a0`: zwykły balans – napinanie kuszy (0x2b) gracz
 - `CanBePoisoned`: pocisk dystansowy zatruwa przy jakości 0x4 (`PoisonArrow`); `CanBurn`: jakość 0x8 i
   `HitMultiplier ≥ DAT_10107468`.
 
+### Strzały specjalne i koniec `gCProjectile_PS::OnTouch` (Fix 1166–1167)
+
+- `Shoot` (0x10086450) i `_AI_Shoot` tworzą pocisk z **szablonu samej amunicji** (`Entity::Spawn` z `GetTemplate`), więc
+  jego `gCProjectile_PS` pochodzi z szablonu strzały/bełtu. Skrypt ustawia tylko `PathStyle`, `TouchBehavior` 3,
+  `ShootVelocity`, tłumienie, `DamageHitMultiplier`, `Quality` (stos) i `DamageAmount` (+ łuk);
+- koniec `gCProjectile_PS::OnTouch` (`Game.dll` 0x10152650): dotknięty bez `gCNPC_PS` (świat) – skrypt
+  `OnProjectileTouchsLevel` (0x100b5ac0: cel bliżej niż obecny wróg → `ZS_Attack_ChangePosition`) i efekt
+  `EffectPointImpact` (+0x6c) w miejscu pocisku; dotknięta postać – efekt `EffectTargetHit` (+0x70) i, gdy niepuste,
+  `FuncOnTargetHit` (+0x74) z self = dotknięty, other = pocisk;
+- **obszaru i obrażeń wybuchu w DLL nie ma**: `gCEntity::DoExplode` (0x1008f130) to wspólna funkcja zwracająca tylko
+  `true`, `gCDamage_PS` nie ma promienia, a `Script_Game.dll` zna strzały specjalne tylko z nazwy: kolejność amunicji
+  (`FUN_10002af0`), „Explosive” jak „Fire” na szkielety i lodowe golemy (`FUN_10007250`), jakość 0x8 w `CanBurn`
+  (`ExplosiveArrow` podpala jak ognista). Reszta różnic (obrażenia, typ – tępa Impact ogłusza człekokształtnych,
+  `IsDeadlyDamage`; ostra/`Bolt_Sharp` – inne `DamageAmount`/typ) to wartości szablonów;
+- `CanBurn` pyta tylko o zadającego (jakość, mnożnik), nie o strzelającego – strzała NPC też podpala, także bohatera
+  (bez `Perk_ResistHeat`).
+
+Port: `ItemTemplate::projImpactFx/projTargetFx/projOnHit` (szablony o `UseType` 4/7), `World::ammoTouchLevel` /
+`ammoTouchCharacter` (`src/ranged.cpp`). `FuncOnTargetHit` strzały uruchamiany tylko dla strzału bohatera w osobę, z
+wiązaniem portu (self = bohater, other = cel) – w grze self = trafiony, other = pocisk (zgadywane, do sprawdzenia).
+
 Ochrony Fire/Ice/Lightning NPC nie są jeszcze odczytywane z danych postaci. Stany podpalenia i zamrożenia po trafieniu
 czarem NPC nie są też stosowane do bohatera; efekty na NPC są obsługiwane w `missileStrike`.
 

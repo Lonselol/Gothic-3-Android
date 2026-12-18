@@ -427,7 +427,9 @@ class World {
     g3::rules::RangedConst rangedConst;    // PS_Ranged's constants (the viewer reads them from Script_Game.dll)
     g3::rules::AttackConst attackConst;    // the constants of the ZS_Attack states (the viewer reads them from Script_Game.dll)
     // an arrow or a bolt of the bag (its template: the model of the projectile, DamageAmount, damage type, quality)
-    struct Ammo { std::string name, mesh; int damage = 0, damageType = 3, useType = 4, count = 0; uint32_t quality = 0; };
+    struct Ammo { std::string name, mesh; int damage = 0, damageType = 3, useType = 4, count = 0; uint32_t quality = 0;
+                  // (Fix 1166) gCProjectile_PS of its template: EffectPointImpact, EffectTargetHit, FuncOnTargetHit, all strings
+                  std::string impactFx, targetFx, onHit, strings; };
     // FUN_10002af0: the ammunition of the bag that fits the weapon, in the game's order (the viewer); false: none
     std::function<bool(bool crossbow, Ammo& out)> pickAmmo;
     // Shoot (0x10086450): one of the stack taken off the bag
@@ -1727,6 +1729,8 @@ class World {
       uint32_t shots = 0;
       };
     RangedState               ranged;
+    // (Fix 1166) the ammunition templates whose gCProjectile_PS strings went to the log (once each)
+    std::unordered_set<std::string> ammoStringsLogged;
     struct Projectile {
       const GpuMesh* mesh = nullptr;
       std::string    name;
@@ -1754,12 +1758,17 @@ class World {
       bool           pathStyle3 = false;   // MagicProjectile of a PowerCast: PathStyle 3 (AssessHit x2, CanBurn / CanFreeze)
       std::string    onHit;
       std::string    impactFx;     // (Fix 1103) EffectPointImpact of the spawned template: where it strikes
+      std::string    targetFx;     // (Fix 1166) an arrow / bolt: EffectTargetHit of its template (a character touched)
       std::vector<uint32_t> fx;
       // the damage of an area spell (MagicAreaDamageTick -> gCEntity::DoDamage): the damager is the spawned entity,
       // no projectile (0x1002af20 false: no min(blow,100) x2), Fire / Ice burn and freeze (CanBurn / CanFreeze)
       bool           area = false;
       };
     std::vector<Projectile>   projectiles;
+    // (Fix 1166) gCProjectile_PS::OnTouch (Game.dll 0x10152650) of an arrow / a bolt: EffectPointImpact on the level,
+    // EffectTargetHit and FuncOnTargetHit on a character (victim -1: the hero)
+    void ammoTouchLevel(const Projectile& p, const Float3& at);
+    void ammoTouchCharacter(const Projectile& p, const Float3& at, int victim);
     // DropHandItems (Script_Game.dll 0x10024d10, src/dropitems.cpp): the weapon of the one who dies falls from his hand
     struct DroppedItem {
       const GpuMesh* mesh = nullptr;

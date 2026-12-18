@@ -182,6 +182,17 @@ bool g3::loadItemTemplate(const std::vector<uint8_t>& d, const std::string& file
   out.name = itemTemplateName(fileName,out.useType);
   if(out.amount<=0)
     out.amount = 1;
+  // (Fix 1166) an arrow or a bolt (gEUseType 4 / 7): Shoot (Script_Game.dll 0x10086450) spawns the ammunition's own
+  // template as the projectile, so its gCProjectile_PS is the one gCProjectile_PS::OnTouch (Game.dll 0x10152650) reads:
+  // EffectPointImpact (+0x6c, the level touched), EffectTargetHit (+0x70, a character touched) and FuncOnTargetHit
+  // (+0x74, the script run on the character touched). All its strings are kept for the log
+  if(out.useType==4 || out.useType==7)
+    for(auto& [k,v]:templateStrings(d)) {
+      out.projStrings += " " + k + "=" + v;
+      if(k=="EffectPointImpact") out.projImpactFx = v;
+      else if(k=="EffectTargetHit") out.projTargetFx = v;
+      else if(k=="FuncOnTargetHit") out.projOnHit = v;
+      }
   return true;
   }
 

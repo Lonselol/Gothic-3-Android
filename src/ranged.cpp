@@ -433,6 +433,13 @@ void World::rangedShoot(const RangedTick& in) {
   p.damageType = ranged.ammo.damageType>0 ? ranged.ammo.damageType : 3;
   p.useType = ranged.ammo.useType;
   p.quality = ranged.ammo.quality;
+  // (Fix 1166) the projectile is the ammunition's own template (Shoot: Entity::Spawn of GetTemplate), so its
+  // gCProjectile_PS effects and script are those gCProjectile_PS::OnTouch uses (Game.dll 0x10152650)
+  p.impactFx = ranged.ammo.impactFx; p.targetFx = ranged.ammo.targetFx; p.onHit = ranged.ammo.onHit;
+  if(onLog && ammoStringsLogged.insert(p.name).second)
+    onLog("ranged: gCProjectile_PS of " + p.name + ": EffectPointImpact '" + p.impactFx + "', EffectTargetHit '" + p.targetFx +
+          "', FuncOnTargetHit '" + p.onHit + "', quality " + std::to_string(p.quality) + ", damage type " + std::to_string(p.damageType) +
+          "; strings of the template:" + (ranged.ammo.strings.empty() ? std::string(" none") : ranged.ammo.strings) + " (Fix 1166)");
   projectiles.push_back(p);
   ++ranged.shots;
   startEffect("eff_ani_fight_bow_shoot_01",hand,"Shoot",false);
@@ -446,6 +453,34 @@ void World::rangedShoot(const RangedTick& in) {
   if(spendAmmo) spendAmmo(ranged.ammo.name);
   ranged.nocked = false;
   heroAmmoMesh = nullptr;
+  }
+
+// (Fix 1166) gCProjectile_PS::OnTouch (Game.dll 0x10152650), the end: touching the level (the one touched has no
+// gCNPC_PS) it calls OnProjectileTouchsLevel and plays EffectPointImpact (+0x6c) at the projectile; touching a
+// character it plays EffectTargetHit (+0x70) and, when FuncOnTargetHit (+0x74) is not empty, runs that script with
+// self the one touched and other the projectile. The special arrows (ExplosiveArrow, BluntArrow, SharpArrow,
+// Bolt_Sharp) have nothing else in the DLLs: no area, no blast damage (gCEntity::DoExplode 0x1008f130 only returns
+// true); Script_Game.dll knows them only by name in FUN_10002af0 (the order of the ammunition) and FUN_10007250
+// ("Explosive" as "Fire" on skeletons and ice golems), and by quality 0x8 in CanBurn - the rest is their template
+// (DamageAmount, DamageType, Quality, these strings)
+void World::ammoTouchLevel(const Projectile& p, const Float3& at) {
+  if(p.spell || p.impactFx.empty()) return;
+  const bool shown = startEffect(p.impactFx,at,"EffectPointImpact",false);
+  if(onLog) onLog("ranged: gCProjectile_PS::OnTouch level: " + p.name + " EffectPointImpact " + p.impactFx + (shown ? "" : " (no such effect)") + " (Fix 1166)");
+  }
+
+void World::ammoTouchCharacter(const Projectile& p, const Float3& at, int victim) {
+  if(p.spell || (p.targetFx.empty() && p.onHit.empty())) return;
+  const std::string who = victim<0 ? std::string("the hero") : size_t(victim)<npcs.size() ? npcs[size_t(victim)].e.name : std::string("?");
+  bool shown = false;
+  if(!p.targetFx.empty()) shown = startEffect(p.targetFx,at,"EffectTargetHit",false);
+  // FuncOnTargetHit: the port's script call (spellScript) binds self to the hero and other to the target, the game
+  // self to the one touched and other to the projectile - run only for the hero's shot at a person (GUESSED binding)
+  bool ran = false;
+  if(!p.onHit.empty() && victim>=0 && p.shooter<0 && spellScript) ran = spellScript(p.onHit,victim);
+  if(onLog) onLog("ranged: gCProjectile_PS::OnTouch character " + who + ": " + p.name +
+                  (p.targetFx.empty() ? std::string("") : " EffectTargetHit " + p.targetFx + (shown ? "" : " (no such effect)")) +
+                  (p.onHit.empty() ? std::string("") : " FuncOnTargetHit " + p.onHit + (ran ? " run" : " not run")) + " (Fix 1166)");
   }
 
 // gCProjectile_PS (Game.dll): PathStyle 2 for the player - a body of PhysX flying freely (gravity, the damping of
@@ -531,6 +566,7 @@ void World::rangedProjectiles(float dt) {
           const Float3 at = p.pos+d*th;
           p.dir = d;
           missileStrikeHero(p,at,hh);
+          ammoTouchCharacter(p,at,-1);
           p.life = 99.f;     // gone (the hero's body has no attachment of ours)
           done = true;
           break;
@@ -541,6 +577,7 @@ void World::rangedProjectiles(float dt) {
         const Float3 at = p.pos+d*tp;
         p.dir = d;
         const bool hit = missileStrike(size_t(who),p,at,head);
+        ammoTouchCharacter(p,at,who);
         // stuck in the body (not more than 8, not in the head: AddAttachment) - else it falls away
         int on = 0;
         for(auto& o:projectiles) if(o.stuck && o.npc==who) ++on;
@@ -563,6 +600,7 @@ void World::rangedProjectiles(float dt) {
         p.dir = d;
         p.stuck = true;
         if(p.shooter>=0 && !p.spell) npcProjectileTouchesLevel(size_t(p.shooter),p.pos);   // (Fix 852)
+        ammoTouchLevel(p,p.pos);
         // OnItemTouchesLevel (Script_Game.dll 0x100b5c20, Fix 837): the shot of another farther than 500 cm from
         // the hero (DAT_101073d8 = 250000, the square) shows nothing; an arrow: eff_col_arrow_<material>_01
         // (Entity::GetMaterialName of the level hit), not there: eff_col_arrow_earth_01

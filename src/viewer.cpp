@@ -6004,6 +6004,7 @@ void Viewer::equipWeapon(const std::string& name) {
         out.name = e.tmpl.name; out.mesh = e.tmpl.mesh; out.damage = e.tmpl.damage;
         out.damageType = e.tmpl.damageType>0 ? e.tmpl.damageType : 3; out.useType = e.tmpl.useType; out.count = e.count;
         out.quality = e.quality | uint32_t(e.tmpl.quality);
+        out.impactFx = e.tmpl.projImpactFx; out.targetFx = e.tmpl.projTargetFx; out.onHit = e.tmpl.projOnHit; out.strings = e.tmpl.projStrings;
         return true;
         };
       const int fits = crossbow ? 7 : 4;
