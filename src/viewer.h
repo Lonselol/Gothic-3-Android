@@ -276,6 +276,7 @@ class Viewer final : public Tempest::Window {
     // talking (the dialogues of the game): what the player knows, the quests; the talk going on
     Dialogs::State           talkState;
     bool                     quickLoot = false;
+    bool                     quickLootBody = false;   // (Fix 1193) the action button held 1 s on a body: all taken
     mutable std::unordered_map<std::string,int> invIndex;   // (Fix 1007) itemCount: the bag's names (lower case)
     mutable uint64_t         invIndexSig = ~0ull;    // (Fix 983) the chest opened by holding the action button: all taken
     struct Talk {

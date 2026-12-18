@@ -687,6 +687,18 @@ void Viewer::tick(float dt) {
         openChestNow(focus);
         if(!lootChest) quickLoot = false;
         }
+      // (Fix 1193, ours) the same on a body (knocked out or dead): he bends down as for the window, and all is taken
+      // at once when it would open
+      else if(t.hold>=1.f && focus.valid && focus.corpse && !world->heroBusy() && bodyPending.stage<0) {
+        t.longAction = true;
+        quickLootBody = true;
+        heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
+        bodyPending.npc   = focus.npc;
+        bodyPending.at    = Application::tickCount();
+        bodyPending.stage = 0;
+        if(world->heroArmed()) world->heroToggleWeapon();
+        if(world->onLog) world->onLog("quickloot: action button held 1 s on the body of " + world->npcEntity(focus.npc) + " (Fix 1193)");
+        }
       }
     if(!t.active || !t.move)
       continue;
@@ -1655,8 +1667,15 @@ void Viewer::render() {
           if(world->onLog) world->onLog(std::string("loot body: the window opens (") + how + ", " +
                                         std::to_string(int(now-bodyPending.at)) + " ms)");
           bodyPending.stage = -1;
+          if(quickLootBody && screen==Screen::Loot && !lootChest) {
+            // (Fix 1193) quickloot: "Weź wszystko" at once, as at a chest
+            quickLootBody = false;
+            if(world->onLog) world->onLog("quickloot: all of the body taken (" + std::to_string(lootList.size()) + " stacks, Fix 1193)");
+            menuAction(2800);
+            }
+          quickLootBody = false;
           };
-        if(screen!=Screen::Game) bodyPending.stage = -1;           // something else came between: no window
+        if(screen!=Screen::Game) { bodyPending.stage = -1; quickLootBody = false; }   // something else came between: no window
         else if(bodyPending.stage==0) {
           if(!world->heroArmed() && !world->heroBusy()) {
             bodyPending.at = now;
@@ -2109,10 +2128,11 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
   push.screen[0] = float(std::max(1,w()));
   push.screen[1] = float(std::max(1,h()));
   enc.setPipeline(psoUi);
+  Float3 tint{0.92f,0.88f,0.80f};
   auto item = [&](float x, float y, float r, int kind, bool active, float alpha) {
     push.rect[0] = x; push.rect[1] = y; push.rect[2] = r; push.rect[3] = float(kind);
     push.screen[2] = active ? 1.f : 0.f;
-    push.color[0] = 0.92f; push.color[1] = 0.88f; push.color[2] = 0.80f; push.color[3] = alpha;
+    push.color[0] = tint.x; push.color[1] = tint.y; push.color[2] = tint.z; push.color[3] = alpha;
     enc.setPushData(push);
     enc.draw(nullptr,0,6);
     };
@@ -2146,7 +2166,10 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
     float ring = b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f;
     if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) ring = 0.25f;     // (Fix 1189/1191) the hero down: the pause and the quick load
     if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) ring = 0.3f;
+    // (Fix 1194, ours) the quick save green, the quick load red: not to mix them up
+    tint = b==BtnQuickSave ? Float3{0.35f,0.90f,0.40f} : b==BtnQuickLoad ? Float3{0.95f,0.32f,0.28f} : Float3{0.92f,0.88f,0.80f};
     item(p.x,p.y,p.z,kind,on,ring);
+    tint = Float3{0.92f,0.88f,0.80f};
     }
   // frames per second, top left, and the hour
   {
@@ -7778,7 +7801,9 @@ void Viewer::paintHud(Painter& p) {
       // (Fix 1189) greyed: every button but the pause with the hero down; talk to one lying (AssessTalk)
       if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) a = 0.25f;   // (Fix 1191) the quick load too
       if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) a = 0.3f;
-      p.setBrush(Brush(*tex,Color(1,1,1,a),PaintDevice::Alpha,ClampMode::ClampToEdge));
+      // (Fix 1194) the icons of the quick save / load in their colour too
+      const Color ic = b==BtnQuickSave ? Color(0.45f,1.f,0.50f,a) : b==BtnQuickLoad ? Color(1.f,0.42f,0.38f,a) : Color(1,1,1,a);
+      p.setBrush(Brush(*tex,ic,PaintDevice::Alpha,ClampMode::ClampToEdge));
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
       }
     }
