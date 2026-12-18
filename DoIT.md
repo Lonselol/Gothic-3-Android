@@ -633,7 +633,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
-- **[nasze]** Fix 1170: klawisz paska szybkiego wyboru zostaje przy broni/tarczy, która wypadła z rąk (gra go czyści). Lista `keepQuick` nie jest zapisywana – po wczytaniu gry pusty klawisz zostanie wyczyszczony przy pierwszym użyciu.
+- **[zgad]** Fix 1170: `_AI_TakeItem` – port ma jedno miejsce na broń białą i łuk/kuszę (`weapon`), więc podniesiony łuk zakłada się tylko bez broni; w grze łuk ma osobny slot 7 i zakłada się obok miecza.
 - **[brak]** Strony umiejętności/zaklęć tylko pokazują – nauka nadal u nauczyciela; zaklęć nie da się stąd rzucić
   ani położyć na pasek.
 - **[częściowo] Interfejs gry:** natywne strony portu blokują sterowanie i walkę podczas ekwipunku, mapy, dziennika

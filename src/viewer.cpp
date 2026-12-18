@@ -3643,7 +3643,57 @@ void Viewer::takeItem(const World::Focus& what) {
     theftCount(1,"PS_Normal_Take " + it.name,-1,true);
   theftPerception(it,at,dropped);
   addTaken(it,"taken");
+  aiTakeItemEquip(it);
   focus = World::Focus{};
+  }
+
+// (Fix 1170) _AI_TakeItem (Script_Game.dll 0x1004adb0), the player's part: a weapon picked up while its slot is free
+// is put on (after PrintMissingRequirements) and given the first free quick slot 1..9 (FindStackIndexByQuickSlot ->
+// AssignStackToQuickSlot). By gEUseType:
+//   2 (1H): right hand (6) free and the left (5) empty or 1H/shield -> slot 6, LastWeaponConfig 0; right hand a 1H,
+//           left empty and Perk_1H1H_1 active -> slot 5 (the second 1H); both with a quick slot
+//   3, 0x33, 0x34 (2H, halberd, axe), 0xc (staff): both hands free -> put on, quick slot
+//   5, 6 (bow, crossbow): its slot 7 free -> put on (LastWeaponConfig 1 when the right hand is free), quick slot
+//   9 (shield): left free and a 1H in the right -> slot 5, no quick slot
+// The port has one slot for the melee weapon and the bow (`weapon`): a bow or crossbow is put on only when it is
+// empty [guess - the game's bow slot 7 is apart]
+void Viewer::aiTakeItemEquip(const g3::ItemTemplate& it) {
+  int ut = it.useType, q = 0;
+  for(auto& e:inventory) if(e.tmpl.name==it.name) { ut = e.tmpl.useType; q = int(e.quality); }
+  auto useOf = [&](const std::string& n) { for(auto& e:inventory) if(e.tmpl.name==n) return e.tmpl.useType; return 0; };
+  const int right = weapon.empty() ? 0 : useOf(weapon);
+  const bool leftFree = shield.empty() && offWeapon.empty();
+  std::string what;
+  bool quickSlot = true;
+  if(ut==2) {
+    if(weapon.empty()) {
+      if(canEquip(it,uint32_t(q),false)) { equipWeapon(it.name); what = "slot 6 (right hand), LastWeaponConfig 0"; }
+      }
+    else if(right==2 && leftFree && itemCount("Perk_1H1H_1")>0 && canEquip(it,uint32_t(q),false)) {
+      equipOffWeapon(it.name,"_AI_TakeItem 0x1004adb0"); what = "slot 5 (the second 1H, Perk_1H1H_1)";
+      }
+    }
+  else if(ut==3 || ut==0x33 || ut==0x34 || ut==0xc) {
+    if(weapon.empty() && leftFree && canEquip(it,uint32_t(q),false)) { equipWeapon(it.name); what = "both hands, LastWeaponConfig 3"; }
+    }
+  else if(ut==5 || ut==6) {
+    if(weapon.empty() && canEquip(it,uint32_t(q),false)) { equipWeapon(it.name); what = "slot 7 (ranged), LastWeaponConfig 1"; }
+    }
+  else if(ut==9 || isShield(it)) {
+    quickSlot = false;
+    if(shield.empty() && offWeapon.empty() && right==2 && canEquip(it,uint32_t(q),false)) { equipShield(it.name); what = "slot 5 (shield)"; }
+    }
+  if(what.empty()) return;
+  int key = -1;
+  if(quickSlot) {
+    bool on = false;
+    for(auto& k:quick) if(k==it.name) on = true;
+    for(int i=1; i<10 && !on; ++i)
+      if(quick[size_t(i-1)].empty()) { quick[size_t(i-1)] = it.name; key = i; break; }
+    }
+  if(world && world->onLog)
+    world->onLog("_AI_TakeItem (0x1004adb0): " + it.name + " (gEUseType " + std::to_string(ut) + ") put on into " + what +
+                 (key>0 ? ", quick slot " + std::to_string(key) + " (AssignStackToQuickSlot)" : quickSlot ? ", no free quick slot / on it already" : "") + " (Fix 1170)");
   }
 
 // an item taken from the world into the bag (the purse for coins), with its line on the screen
@@ -6067,7 +6117,6 @@ void Viewer::dropHeroHandItems(const char* why) {
     // (a shield is gEUseType 9 in its template; the port knows it by its name when the template has no use type)
     if(!mesh.empty() && (ut<0 || g3::rules::dropsFromHand(ut)) && world->dropHeroItem(mesh,true,why)) {
       const std::string n = shield;
-      keepQuick.insert(n);        // (Fix 1170) its key of the quick bar stays
       giveItem(n,-1);
       equipShield("");
       dropped += n + " (left hand) ";
@@ -6080,7 +6129,6 @@ void Viewer::dropHeroHandItems(const char* why) {
     if(!mesh.empty() && world->dropHeroOffWeapon(mesh,why)) {
       const std::string n = offWeapon;
       offWeapon.clear();
-      keepQuick.insert(n);        // (Fix 1170)
       giveItem(n,-1);
       dropped += n + " (left hand) ";
       }
@@ -6091,7 +6139,6 @@ void Viewer::dropHeroHandItems(const char* why) {
     if(!mesh.empty() && (ut<0 || g3::rules::dropsFromHand(ut)) && world->dropHeroItem(mesh,false,why)) {
       const std::string n = weapon;
       world->heroHolsterNow();
-      keepQuick.insert(n);        // (Fix 1170)
       giveItem(n,-1);
       equipWeapon("");
       dropped += n + " (right hand) ";
@@ -6690,11 +6737,6 @@ void Viewer::useQuick(int i) {
   for(size_t j=0; j<inventory.size(); ++j)
     if(inventory[j].tmpl.name==quick[size_t(i)]) { k = j; break; }
   if(k==inventory.size()) {
-    if(keepQuick.count(quick[size_t(i)])) {
-      // (Fix 1170) dropped from the hands (DropHandItems): the key waits till it is picked up again
-      if(world && world->onLog) world->onLog("quick bar: key " + std::to_string((i+1)%10) + " " + quick[size_t(i)] + " - lies on the ground, the key kept (Fix 1170)");
-      return;
-      }
     quick[size_t(i)].clear();   // no more in the bag
     return;
     }
@@ -8250,16 +8292,6 @@ void Viewer::giveItem(const std::string& name, int n) {
   if(n==0 || world==nullptr)
     return;
   if(n>0) itemReceived(name);      // OnItemReceived (Fix 837)
-  if(n>0 && !keepQuick.empty()) {
-    for(auto it=keepQuick.begin(); it!=keepQuick.end(); ++it)
-      if(g3::lowerName(*it)==g3::lowerName(name)) {
-        int key = -1;
-        for(int q=0; q<10; ++q) if(quick[size_t(q)]==*it) key = q;
-        if(world && world->onLog) world->onLog("quick bar: " + *it + " back in the bag" + (key>=0 ? ", still on key " + std::to_string((key+1)%10) : std::string(", its key was given to another")) + " (Fix 1170)");
-        keepQuick.erase(it);
-        break;
-        }
-    }
   if(g3::lowerName(name)=="it_gold") {
     gold = std::max(0,gold+n);
     return;
@@ -8268,8 +8300,7 @@ void Viewer::giveItem(const std::string& name, int n) {
     if(g3::lowerName(inventory[i].tmpl.name)==g3::lowerName(name)) {
       inventory[i].count += n;
       if(inventory[i].count<=0) {
-        // (Fix 1170, ours) a thing that fell from the hero's hands keeps its key of the quick bar
-        for(auto& q:quick) if(q==inventory[i].tmpl.name && !keepQuick.count(q)) q.clear();
+        for(auto& q:quick) if(q==inventory[i].tmpl.name) q.clear();
         if(weapon==inventory[i].tmpl.name) equipWeapon(std::string());
         if(shield==inventory[i].tmpl.name) equipShield(std::string());
         if(offWeapon==inventory[i].tmpl.name) equipOffWeapon(std::string(),"none left in the bag");
