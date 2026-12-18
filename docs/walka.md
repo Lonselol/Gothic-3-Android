@@ -2482,6 +2482,13 @@ tarczę: `UseType` 3, 5, 6, 8, 0xc, 0x33 i 0x34. Tarcza (`UseType` 9) jest dopus
 - Port: `Viewer::offWeapon` (zapis `offweapon=`, import gESlot 5), model w `Slot_LeftHand_Weapon` / na plecach,
   dobycie `Hero_Stand_1H_1H_P0_Hold_Begin/_End`, ruchy walki i chodu z plików `_1H_1H_` (inaczej jednej broni),
   `FighterData::dualWield`.
+- Nazwa ruchu (`gCScriptProcessingUnit::GetAniName`, `Game.dll` 0x1016f840): `<Aktor>_<Stan>_<Lewa>_<Prawa>_<Poza>_
+  <Akcja>_<Faza>_<N|O>_<Kierunek>_00`, gdzie Lewa/Prawa to `g_ppszUseTypes[UseType]` stosu ze slotu 2 (LeftHand) i 1
+  (RightHand), `None`, gdy slot pusty (albo akcja 0x3c). Przy parze 1H każdy ruch ma więc słowo `1H_1H` – bez
+  zastępstwa w samej funkcji. Port (Fix 1171): dla każdej roli najpierw plik pary (także prefiksy zapisane od razu z
+  `1H_1H`, np. `Stand_1H_1H_P0_WhirlAttack`), Recover według pozy z `Stand_1H_1H_Pn_*` przed jednoręcznymi, siad
+  i leżenie po powaleniu z plików, których trzecie słowo to trzymana lewa ręka (`None` przy jednej broni, `1H` przy
+  parze).
 
 **Broń naturalna NPC.** `AssureItems` używa statystyk z szablonu przedmiotu znalezionego w danych gry. Jeżeli szablon
 broni z zestawu skarbów istnieje, ale modelu nie udało się załadować, fallback broni naturalnej nie nadpisuje jej

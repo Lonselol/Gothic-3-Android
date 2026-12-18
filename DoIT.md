@@ -716,8 +716,12 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     - ten sam szablon w obu rękach niemożliwy (port trzyma jeden stos na szablon, brak `SplitStack`);
     - **[zgad]** obrażenia ciosu zawsze z broni prawej ręki; czy gra przy trafieniu lewym ostrzem liczy jej
       `DamageAmount` (`gCTouchDamage`, `Game.dll`) – nie sprawdzone;
-    - ruchy pary `Hero_*_1H_1H_*` (walka, chód): używane, gdy pliki istnieją, inaczej ruchy jednej broni; które są
-      w danych gry – sprawdzić linie logu `hero motions of two 1H` i `hero fight motions with two 1H`;
+    - ruchy pary `Hero_*_1H_1H_*` (walka, chód): używane, gdy pliki istnieją, inaczej ruchy jednej broni (Fix 1171:
+      też Recover po ciosie, siad/leżenie po powaleniu, wirowanie `_Stand_1H_1H_`). **[nasz dodatek]** zastępowanie
+      brakującego ruchu pary ruchem jednej broni – `GetAniName` (`Game.dll` 0x1016f840) składa nazwę zawsze z
+      `UseType` lewej ręki, czy gra ma gdzieś zastępstwo, nie sprawdzone; listy w logu: `without a file of the pair`
+      (role bez pliku pary) i `hero motions of two 1H no role takes` (pliki pary, których port nie używa, np.
+      `Parade_1H_1H_P0_Move_Run_*`, `Move_Turn90_*`, `Ambient_Loop`);
     - `IsInParadePose` (0x1000d980: poza 1 lub 2 przy parze) – port nie sprawdza pozy parady;
     - `ZS_HeavyParadeStumble` 0,7 i cios mocy 0,9 przy parze tylko w zwykłej grze; alternatywna równowaga (0x101075a0
       0,9 / 0x10107608) – nieprzeniesiona;

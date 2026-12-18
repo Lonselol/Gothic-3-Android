@@ -898,14 +898,10 @@ void World::loadHeroMotions() {
       },dl,"1h");
     for(auto& pw:heroMovesDual.paradeWalk)
       if(pw.valid && size_t(pw.clip)<a.speed.size() && pw.speed>0.f) a.speed[size_t(pw.clip)] = pw.speed;
+    // (Fix 1171) the whole line of the pair's set (the files each role took, what has no file of the pair)
     const auto at = dl.find("; (Fix 1165)");
     heroLog += "hero fight motions with two 1H" + (at==std::string::npos ? std::string(": none of the pair") : dl.substr(at+1)) + "\n";
-    // every file of the hero with the pair's words, for the next test (the names only)
-    std::string pairFiles;
-    int nPair = 0;
-    for(auto& f:vfs.findPrefix("hero_"))
-      if(f.ends_with(".xmot") && f.find("_1h_1h_")!=std::string::npos && ++nPair<=60) pairFiles += " " + f;
-    heroLog += "hero motions of two 1H (_1H_1H_): " + std::to_string(nPair) + " files:" + pairFiles + "\n";
+    heroLog += "hero fight motions with two 1H (Fix 1171), the roles: " + dl + "\n";
   }
   a.drawBegin  = motion(sword+"holdright_begin_n_fwd_",true);
   a.drawEnd    = motion(sword+"holdright_end_n_fwd_",true);
@@ -914,6 +910,22 @@ void World::loadHeroMotions() {
   // (Fix 1165) drawing two 1H: both hands (Hero_Stand_1H_1H_P0_Hold_Begin/_End, as with a shield)
   a.drawBeginD = motion("hero_stand_1h_1h_p0_hold_begin_n_fwd_",true);
   a.drawEndD   = motion("hero_stand_1h_1h_p0_hold_end_n_fwd_",true);
+  // (Fix 1171) every file of the hero with the pair's words (all of them, the names only), and those no role of the
+  // fight, the moving set or the drawing took - for the next test
+  {
+    std::unordered_set<std::string> loaded;
+    for(auto& m:a.motions) if(m) loaded.insert(m->name);
+    std::string pairFiles, unused;
+    int nPair = 0, nUnused = 0;
+    for(auto& f:vfs.findPrefix("hero_"))
+      if(f.ends_with(".xmot") && f.find("_1h_1h_")!=std::string::npos) {
+        ++nPair;
+        pairFiles += " " + f;
+        if(!loaded.count(f)) { ++nUnused; unused += " " + f; }
+        }
+    heroLog += "hero motions of two 1H (_1H_1H_): " + std::to_string(nPair) + " files:" + pairFiles + "\n";
+    heroLog += "hero motions of two 1H no role takes (Fix 1171): " + std::to_string(nUnused) + " of " + std::to_string(nPair) + ":" + unused + "\n";
+  }
   // taking an item: from the ground and low places bending down, higher (tables, shelves) reaching with the
   // right hand
   a.bendBegin  = motion(base+"take_begin_n_fwd_",true);

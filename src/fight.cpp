@@ -50,25 +50,49 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   // the pair (<Actor>_<State>_1H_<W>_..., the engine's GetAniName puts the UseType of the left hand in the third word),
   // then as for one weapon (left None)
   int fromLeft = 0, looked = 0;
+  // the third word of a name (<Actor>_<State>_<Left>_<Right>_...): the UseType of the left hand
+  auto word = [&](const std::string& p, int n) -> std::string {   // n: 3 the left hand, 4 the right hand
+    size_t s = k.size();
+    for(int w=2; w<n && s!=std::string::npos; ++w) s = p.find('_',s+1);
+    if(s==std::string::npos) return {};
+    const size_t e = p.find('_',s+1);
+    return p.substr(s+1,e==std::string::npos ? std::string::npos : e-s-1);
+    };
+  auto leftWord = [&](const std::string& p) { return word(p,3); };
+  // (Fix 1171) the motions the pair has no file for (the one-weapon motion stands in, or none at all), for the log
+  std::vector<std::string> noPair;
   auto first = [&](const std::vector<std::string>& prefixes, std::string* name = nullptr) -> int {
-    std::vector<std::string> all;
-    if(left!="none")
+    std::vector<std::string> all, rest;
+    if(left!="none") {
       for(auto& p:prefixes) {
         const std::string none = "_none_";
         const auto at = p.find(none,k.size());
-        if(at!=std::string::npos) all.push_back(p.substr(0,at)+"_"+left+"_"+p.substr(at+none.size()));
+        // only the melee motions of the right hand's weapon (UseType 1H beside 1H): not casting, drinking, the bow
+        if(at!=std::string::npos && at==p.find('_',k.size()+1) && word(p,4)==left) all.push_back(p.substr(0,at)+"_"+left+"_"+p.substr(at+none.size()));
         }
+      // (Fix 1171) a prefix written with the pair's word already (<Actor>_Stand_1H_1H_P0_WhirlAttack_...) is one of
+      // the pair's own too: before, it stood after the one-weapon prefixes and the one-weapon file won
+      for(auto& p:prefixes) (leftWord(p)==left ? all : rest).push_back(p);
+      }
+    else
+      rest = prefixes;
     const size_t own = all.size();
-    all.insert(all.end(),prefixes.begin(),prefixes.end());
+    all.insert(all.end(),rest.begin(),rest.end());
     ++looked;
     for(size_t q=0; q<all.size(); ++q) {
       const auto& p = all[q];
       for(auto& f:vfs.findPrefix(p))
         if(f.starts_with(p) && f.ends_with(".xmot")) {
           const int i = load(f);
-          if(i>=0) { if(name) *name = f; if(q<own) ++fromLeft; return i; }
+          if(i>=0) {
+            if(name) *name = f;
+            if(q<own) ++fromLeft;
+            else if(own>0) noPair.push_back(all[0]+"* (1H: "+f+")");
+            return i;
+            }
           }
       }
+    if(own>0) noPair.push_back(all[0]+"* (none)");
     return -1;
     };
   // the hit of a blow harms in its middle part (from 15 to 85 % of the motion) - GUESSED: the frames in which the
@@ -162,7 +186,15 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     }
   // the Recovers by the pose they begin in, as written (P1, P10, P22...) and the side: the engine names the Recover
   // after a Hit by the end pose of the Hit (sAICombatMoveStartRecover)
-  for(const auto& f:vfs.findPrefix(k+"_stand_none_"+ws[0]+"_p")) {
+  // (Fix 1171) with two 1H the pair's Recovers first (<Actor>_Stand_1H_1H_Pn_..._Recover_...): the name of the
+  // engine (GetAniName) has the left hand's UseType in its third word; the one-weapon ones fill what the pair lacks
+  std::vector<std::string> recFiles;
+  if(left!="none") recFiles = vfs.findPrefix(k+"_stand_"+left+"_"+ws[0]+"_p");
+  const size_t recPair = recFiles.size();
+  for(auto& f:vfs.findPrefix(k+"_stand_none_"+ws[0]+"_p")) recFiles.push_back(f);
+  int recFromPair = 0;
+  for(size_t rf=0; rf<recFiles.size(); ++rf) {
+    const auto& f = recFiles[rf];
     if(!f.ends_with(".xmot") || f.find("_recover_n_")==std::string::npos) continue;
     std::string n = f;
     if(auto sl = n.find_last_of("/\\"); sl!=std::string::npos) n = n.substr(sl+1);
@@ -172,7 +204,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     const std::string key = w[5]+"_"+w[4]+"_"+w[8];
     if(ms.recovers.count(key)) continue;
     const combat::MoveData m = data(load(f));
-    if(m.valid) ms.recovers[key] = m;
+    if(m.valid) { ms.recovers[key] = m; if(rf<recPair) ++recFromPair; }
     }
   // the blows from the poses P1..P3 (the combination: each blow begins where the last one ended)
   std::string posedLog;
@@ -244,9 +276,14 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   for(const auto& w:ws) {
     std::string downName, upName;
     int down = -1, up = -1;
+    // (Fix 1171) first the files whose left hand word is the one held (None with one weapon, 1H with two 1H - as the
+    // engine names them, GetAniName), then any: before, the first file by name won, so one weapon could get the
+    // pair's (Hero_Stand_1H_1H_... sorts before Hero_Stand_None_1H_...)
+    for(int pass=0; pass<2; ++pass)
     for(const auto& f:own) {
       if(f.find("sitknockdown")==std::string::npos) continue;
       if(!f.ends_with(".xmot") || f.find("_"+w+"_")==std::string::npos) continue;
+      if(pass==0 && leftWord(f)!=left) continue;
       if(down<0 && f.starts_with(k+"_stand_")) { down = load(f); if(down>=0) downName = f; }
       if(up<0 && f.starts_with(k+"_sitknockdown_") && f.find("_stand_")!=std::string::npos) {
         up = load(f); if(up>=0) upName = f;
@@ -311,7 +348,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   if(!ms.sitDown.valid && ms.fall.valid) {
     std::string weapon = "none";
     for(const auto& w:ws)
-      if(fallName.find("_stand_none_"+w+"_p")!=std::string::npos) { weapon = w; break; }
+      if(fallName.find("_stand_none_"+w+"_p")!=std::string::npos || fallName.find("_stand_"+left+"_"+w+"_p")!=std::string::npos) { weapon = w; break; }
     std::string getUpName;
     const int getUp = first({k+"_lieknockdown_none_"+weapon+"_p0_stand_begin_n_fwd_",
                              k+"_lieknockdown_shield_"+weapon+"_p0_stand_begin_n_fwd_",
@@ -330,7 +367,9 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
     }
   {
     std::string w = "none";
-    for(auto& x:ws) if(fallName.find("_stand_none_"+x+"_p")!=std::string::npos) { w = x; break; }
+    // (Fix 1171) a fall of the pair (Hero_Stand_1H_1H_P0_LieKnockDown_...) is of the 1H too: lying with two 1H
+    // then takes Hero_LieKnockDown_1H_1H_P0_Ambient_Loop (first() puts the left hand in), before None_None
+    for(auto& x:ws) if(fallName.find("_stand_none_"+x+"_p")!=std::string::npos || fallName.find("_stand_"+left+"_"+x+"_p")!=std::string::npos) { w = x; break; }
     ms.dead = data(first({k+"_lieknockdown_none_"+w+"_p0_ambient_loop_n_fwd_",k+"_lieknockdown_none_none_p0_ambient_loop_n_fwd_"}));
     }
   auto has = [](const combat::MoveData& m) { return m.valid ? "+" : "-"; };
@@ -370,6 +409,17 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   if(left!="none")
     log += "; (Fix 1165) left hand " + left + ": " + std::to_string(fromLeft) + " of " + std::to_string(looked) +
            " motions from the files of the pair (" + k + "_*_" + left + "_" + ws[0] + "_*), the rest as with one weapon";
+  if(left!="none") {
+    // (Fix 1171) which motions the pair has no file for, by name (each once), and its Recovers
+    std::unordered_set<std::string> seen;
+    std::string miss;
+    int nMiss = 0;
+    for(auto& m:noPair)
+      if(seen.insert(m).second) { miss += (nMiss ? ", " : " ") + m; ++nMiss; }
+    log += "; (Fix 1171) recovers of the pair " + std::to_string(recFromPair) + " of " + std::to_string(ms.recovers.size()) +
+           ", sit " + sitDownName + " / " + sitUpName + ", lying " + fileOf(ms.dead) +
+           "; without a file of the pair " + std::to_string(nMiss) + ":" + (nMiss ? miss : std::string(" none"));
+    }
   return ms;
   }
 
