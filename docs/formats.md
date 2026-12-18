@@ -327,6 +327,12 @@ opcjonalnie GENOMFLE (napisy jako indeksy u16), u32 liczba grup, ich nazwy (`bCS
 (`eCImageGroup::Read` 0x1010d640): u32 wersja 2, 4 × `bCString`, `bCPoint`, `bCRect`, pole czytane wirtualnie, 2 × u32,
 i32 liczba obrazków, każdy: `bCString` nazwa pliku `.tga`, `bCString` arkusz (`compiled/…_NN.dds`), `bCRect` (lewo,
 góra, prawo, dół) na arkuszu. Port szuka rekordów obrazków (nazwa, arkusz, prostokąt) w całym pliku.
+Ikona stosu w listach HUD: `gCInventoryStack::GetIconFileNames` (`Game.dll` 0x100c0ae0) – pole `Texture` `gCItem_PS`
+(zestaw właściwości 0x30, +0x2c); pusta → nazwa z tablicy według `Category` (+0x28, `DAT_103f3c10`); druga nazwa to ta
+sama z dopiskiem `_Grey` (`GetIcon` 0x100c0a40 bierze ją dla stosu o liczbie 0). `CreateIcons` (0x100c0a60) tworzy z nich
+bitmapy, lista ekwipunku wstawia je przez `FUN_100a2c90` (`CFFGFCImageList::ReplaceImage`). Od Fix 1183 port rysuje tak każdy
+przedmiot. Strony HUD w `Game.dll`: `gCHUDPage{Inventory,Skills,Spells,Documents,Quests,Loot,Trade,Synth,Transform,Dialog,…}`;
+osobnej strony postaci nie ma – widok `gCHUDViewCharacter2` jest częścią stron ekwipunku i umiejętności.
 Klucze opisu umiejętności / zaklęcia w widoku przedmiotu: `HUD_Req_<znacznik atrybutu>`, `HUD_Req_Skill`, `HUD_Req_MP`
 (`gCMagic_PS` `MinManaCost`).
 

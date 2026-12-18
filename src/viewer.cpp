@@ -1999,6 +1999,9 @@ Float3 Viewer::defaultButtonPos(int b) const {
     case BtnPotionHealth:  return { r*3.4f, r*4.2f, r*0.7f };
     case BtnPotionMana:    return { r*5.0f, r*4.2f, r*0.7f };
     case BtnPotionStamina: return { r*6.6f, r*4.2f, r*0.7f };
+    // (Fix 1185, ours) the character window (stats, skills, spells): above the bag, at the top left as the button
+    // "character" of OpenGothic-Android (common/ui/mobilecontrolsmodel.cpp: left(122), top(36), next to the menu; MIT)
+    case BtnChar:   return { r*1.5f, r*2.4f, r*0.75f };
     }
   return {};
   }
@@ -2046,6 +2049,8 @@ bool Viewer::buttonShown(int b) const {
     return (walk && world!=nullptr && world->heroArmed() && !world->heroRangedDrawn() && !world->heroSitting()) || editLayout;
   if(b==BtnWeapon)
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
+  if(b==BtnChar)
+    return editLayout || (walk && settings.charButton);
   if(b>=BtnPotionHealth && b<=BtnPotionStamina) {
     // (Fix 1162, ours) shown with the option on and a stack of that potion in the bag (FindStackIndex of 0x10064b50)
     if(editLayout) return true;
@@ -2734,6 +2739,10 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       hudOpen(7,"PlayerOpenInventory");
       for(auto& tt:touches) tt = Touch{};
       return;
+      } else if(t.button==BtnChar) {
+      openCharacterWindow("the character button");
+      for(auto& tt:touches) tt = Touch{};
+      return;
       } else if(t.button==BtnPause) {
       screen = Screen::Pause;
       if(settings.scriptReport && dbg::scriptSeq()!=scriptReportSeq) writeScriptReport("pause");
@@ -2872,6 +2881,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
     if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
     if(k=="potionbuttons") settings.potionButtons = std::clamp(v,0,1);
+    if(k=="charbutton") settings.charButton = std::clamp(v,0,1);
     if(k=="logmode") { settings.logMode = std::clamp(v,0,2); dbg::setLogMode(settings.logMode); }
     if(k=="videos")  settings.videos  = std::clamp(v,0,1);
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
@@ -2954,6 +2964,7 @@ void Viewer::saveSettings() const {
       << "scriptreport=" << settings.scriptReport << "\n"
       << "quickbar=" << settings.quickBar << "\n"
       << "potionbuttons=" << settings.potionButtons << "\n"
+      << "charbutton=" << settings.charButton << "\n"
       << "logmode=" << settings.logMode << "\n"
       << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
@@ -3147,7 +3158,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3474,7 +3485,9 @@ void Viewer::menuAction(int a) {
     else if(a>=1400 && a<1410) {
       // the pages of the side bar: inventory, skills, spells, documents, quests
       invPage = a-1400; questSel = -1;
-      if(invPage>4) invPage = 0;
+      if(invPage>5) invPage = 0;
+      if(world!=nullptr && world->onLog) world->onLog("HUD page " + std::to_string(invPage) + " (0 items, 1 skills, 2 spells, 3 documents, 4 quests, 5 stats) in the " +
+                                                    (invPage==5 || invPage==1 || invPage==2 ? "character" : "bag") + " window (Fix 1185)");
       if(invPage==3) docGamePage = docTab==4 ? 1 : 2;   // [zgad] the tab Maps is the page Map, the others the page Book
       }
     else if(a==1318 && invPage==2 && !spellSelItem.empty()) {
@@ -3618,6 +3631,11 @@ void Viewer::menuAction(int a) {
     case ActPotionButtons:
       settings.potionButtons = 1-settings.potionButtons;
       dbg::log(std::string("potion buttons: ") + (settings.potionButtons ? "shown" : "hidden") + " (option Przyciski mikstur, ours: the keys 0x2d..0x2f of OnPlayerPotionQuickUse 0x10064b50)");
+      saveSettings();
+      break;
+    case ActCharButton:
+      settings.charButton = 1-settings.charButton;
+      dbg::log(std::string("character button: ") + (settings.charButton ? "shown" : "hidden") + " (option Przycisk postaci, Fix 1185, ours: the PC opens the character view with the pages of PS_HUD)");
       saveSettings();
       break;
     case ActQuickBar:
@@ -4027,8 +4045,12 @@ const g3::ItemTemplate* Viewer::itemTemplateCached(const std::string& name) {
 
 // Fix 1008: a rune or scroll (gEUseType 15) is drawn with the picture its template names (Texture, e.g. IT_Teleport_King.tga) from
 // g3.igl, as the PC inventory does: the teleport stones share one model, so their rendered thumbnails were all alike (and not white)
+// Fix 1183: every item so. gCInventoryStack::GetIconFileNames (Game.dll 0x100c0ae0) gives every stack the Texture of its
+// gCItem_PS (an empty one: a picture by its Category from a table of the DLL, not read - ours: the model's thumbnail) and
+// the list of the bag draws it (CreateIcons 0x100c0a60, FUN_100a2c90 ReplaceImage); the "_Grey" twin for a stack of 0.
+// Before only runes had it, the rest were thumbnails of the models - small and dark (a sword seen from its corner)
 bool Viewer::itemPicture(const g3::ItemTemplate& t, HudSprite& out) {
-  if(t.useType!=15 || t.icon.empty()) return false;
+  if(t.icon.empty()) return false;
   std::string key = g3::lowerName(t.icon);
   if(auto k = key.rfind('.'); k!=std::string::npos) key.resize(k);
   const g3::UiImage* im = uiImage(key);
@@ -4375,6 +4397,35 @@ void Viewer::paintInventory(Painter& p) {
     sprite(p,hud::stoneDark,x,y,sz,sz,fill);
     sprite(p,hud::frameGold,x,y,sz,sz,Color(frame,frame*0.86f,frame*0.66f,1.f));
     };
+  // (Fix 1184, ours) a view of the game drawn larger than its picture: the corners and borders (edge, in units of the
+  // page = pixels of the sheet) keep their size, the middle stretches - the windows of the touch screen are wider than
+  // the views of g3.gui.res
+  auto panel = [&](const HudSprite& sp, float x, float y, float w, float h, float edge) {
+    const float ex = std::min(edge,std::min(sp.w,w)*0.5f), ey = std::min(edge,std::min(sp.h,h)*0.5f);
+    const float sx[3] = {sp.x,sp.x+ex,sp.x+sp.w-ex}, sw[3] = {ex,sp.w-2*ex,ex};
+    const float sy[3] = {sp.y,sp.y+ey,sp.y+sp.h-ey}, sh[3] = {ey,sp.h-2*ey,ey};
+    const float px[3] = {x,x+ex,x+w-ex}, pw[3] = {ex,w-2*ex,ex};
+    const float py[3] = {y,y+ey,y+h-ey}, ph[3] = {ey,h-2*ey,ey};
+    for(int r=0; r<3; ++r)
+      for(int c=0; c<3; ++c)
+        if(pw[c]>0 && ph[r]>0)
+          sprite(p,HudSprite{sp.file,sx[c],sy[r],sw[c],sh[r]},X(px[c]),Y(py[r]),pw[c]*S,ph[r]*S);
+    };
+  // (Fix 1183) the picture of a stack as gCInventoryStack::GetIconFileNames (Game.dll 0x100c0ae0) takes it: the Texture
+  // of its gCItem_PS, found in g3.igl; without one the thumbnail of its model (ours)
+  auto itemIcon = [&](const g3::ItemTemplate& t, float x, float y, float sz) {
+    if(HudSprite ip; itemPicture(t,ip)) {
+      const float k = std::min(sz/ip.w,sz/ip.h);
+      sprite(p,ip,x+(sz-ip.w*k)*0.5f,y+(sz-ip.h*k)*0.5f,ip.w*k,ip.h*k);
+      return true;
+      }
+    thumb(t.mesh,x,y,sz);
+    return false;
+    };
+  // (Fix 1185) the bag window holds the items, the documents and the quests; the character window (the button with the
+  // figure) the stats (page 5, ours), the skills and the spells
+  const bool charWindow = invPage==5 || invPage==1 || invPage==2;
+  invListRect = {0,0,0,0};
 
   // the world behind stays visible, a little darker
   p.setBrush(Brush(Color(0.f,0.f,0.f,0.25f)));
@@ -4383,21 +4434,26 @@ void Viewer::paintInventory(Painter& p) {
   if(invPage==4)
     paintQuests(p,pg);
   else {
-  // ---- the character (IDD_VIEW_CHARACTER at 14,16): experience, attributes, protection
-  if(invPage!=2 && invPage!=3) {
-    const float vx = 14, vy = 16;
-    sprite(p,hud::character,X(vx),Y(vy),312*S,638*S);
+  // ---- the character (IDD_VIEW_CHARACTER at 14,16): experience, attributes, protection. Fix 1185: on the page of the
+  // skills as on the PC (gCHUDViewCharacter2 is a view of gCHUDPageInventory and gCHUDPageSkills; Game.dll has no page
+  // of its own for it), and alone, wider and with larger letters, on the page of the stats of the character window
+  // (ours: the bag window shows only the items)
+  if(invPage==1 || invPage==5) {
+    const bool  big = invPage==5;
+    const float vw = big ? 560 : 312, vx = big ? 475-vw*0.5f : 14, vy = 16, fk = big ? 1.15f : 1.f;
+    if(big) panel(hud::character,vx,vy,vw,638,40);
+    else    sprite(p,hud::character,X(vx),Y(vy),312*S,638*S);
     auto row = [&](float top, const std::string& l, const std::string& v) {
-      put(fontItem,16,l,X(vx+24),Y(vy+top+16),light);
-      right(fontItem,16,v,X(vx+290),Y(vy+top+16),light);
+      put(fontItem,16*fk,l,X(vx+24),Y(vy+top+16),light);
+      right(fontItem,16*fk,v,X(vx+vw-22),Y(vy+top+16),light);
       };
     const int level = attr.level, xp = attr.xp;
-    centred(fontTitle,22,text("HL_Experience","Doświadczenie"),X(vx+24),X(vx+284),Y(vy+29),head);
+    centred(fontTitle,22*fk,text("HL_Experience","Doświadczenie"),X(vx+24),X(vx+vw-28),Y(vy+29),head);
     row(44, text("GO_Level","Poziom"),std::to_string(level));
     row(68, text("GO_XP","Doświadczenie"),thousands(xp));
     row(92, text("GO_XPNext","Kolejny poziom"),thousands(int(std::min<int64_t>(g3::rules::nextLevelXp(level),std::numeric_limits<int>::max()))));
     row(116,text("GO_LearningPoints","Punkty nauki"),std::to_string(attr.lp));
-    centred(fontTitle,22,text("HL_Attributes","Atrybuty"),X(vx+24),X(vx+284),Y(vy+185),head);
+    centred(fontTitle,22*fk,text("HL_Attributes","Atrybuty"),X(vx+24),X(vx+vw-28),Y(vy+185),head);
     auto pair = [](float a, float b) { return std::to_string(int(std::lround(a))) + " / " + std::to_string(int(std::lround(b))); };
     row(196,text("ATTRIB_STR","Siła"),std::to_string(attr.str));
     row(219,text("ATTRIB_DEX","Zdolności łowieckie"),std::to_string(attr.dex));
@@ -4408,7 +4464,7 @@ void Viewer::paintInventory(Painter& p) {
     row(334,text("ATTRIB_HP","Energia życiowa"),pair(stats.hp,stats.hpMax));
     row(357,text("ATTRIB_SP","Wytrzymałość"),pair(stats.sta,stats.staMax));
     row(380,text("ATTRIB_MP","Mana"),pair(stats.mana,stats.manaMax));
-    centred(fontTitle,22,text("HL_Armor","Ochrona pancerza"),X(vx+24),X(vx+284),Y(vy+449),head);
+    centred(fontTitle,22*fk,text("HL_Armor","Ochrona pancerza"),X(vx+24),X(vx+vw-28),Y(vy+449),head);
     const float tops[6] = {464,488,512,532,556,580};
     const char* keys[6] = {"ATTRIB_PROT_BLADE","ATTRIB_PROT_IMPACT","ATTRIB_PROT_MISSILE","ATTRIB_PROT_FIRE",
                            "ATTRIB_PROT_ICE","ATTRIB_PROT_LIGHTNING"};
@@ -4924,8 +4980,10 @@ void Viewer::paintInventory(Painter& p) {
         }
     }
     }
-  else {
-  // ---- the bag (IDD_VIEW_INVENTORY at 634,16): the category, its five tabs, the list, the gold
+  else if(invPage==0) {
+  // ---- the bag (IDD_VIEW_INVENTORY): the category, its five tabs, the list, the gold. Fix 1184 (ours): without the
+  // character beside it the bag takes the place of two views (14..614, the picture of the view stretched in the middle),
+  // seven larger squares a row; the selected item on the right (624..936), taller than IDD_VIEW_ITEM
   // gEItemCategory: 0 armour, 1 weapons, 2 shields and jewellery, 3 magic, 4 alchemy and food, 5..7 other
   static const char* tabKey[5]  = {"HL_INV_Weapons","HL_INV_Armor","HL_INV_Artefacts","HL_INV_Alchemy","HL_INV_Misc"};
   static const char* tabFall[5] = {"Broń","Pancerz","Obiekty magiczne","Żywność i trucizny","Inne"};
@@ -4945,29 +5003,31 @@ void Viewer::paintInventory(Painter& p) {
     if(tabOf(inventory[i].tmpl.category)==invTab)
       shown.push_back(int(i));
   {
-    const float vx = 634, vy = 16;
-    sprite(p,hud::inventory,X(vx),Y(vy),312*S,638*S);
-    centred(fontTitle,22,text(tabKey[invTab],tabFall[invTab]),X(vx+26),X(vx+284),Y(vy+33),head);
+    const float vx = 14, vy = 16, vw = 600;
+    panel(hud::inventory,vx,vy,vw,638,48);
+    centred(fontTitle,24,text(tabKey[invTab],tabFall[invTab]),X(vx+26),X(vx+vw-26),Y(vy+34),head);
     for(int i=0; i<5; ++i) {
-      const float tx = vx+30+50.f*float(i), ty = vy+46, tw = 50, th = 26;
+      const float tw = 100, th = 31, tx = vx+(vw-5*tw)*0.5f+tw*float(i), ty = vy+45;
       const bool  sel = i==invTab;
-      sprite(p,hud::stoneDark,X(tx+1),Y(ty+1),(tw-2)*S,(th-2)*S,sel ? Color(0.20f,0.52f,0.26f,1.f) : Color(0.10f,0.32f,0.15f,1.f));
-      sprite(p,hud::frameThin,X(tx+1),Y(ty+1),(tw-2)*S,(th-2)*S,sel ? Color(1.f,0.95f,0.75f,1.f) : Color(0.75f,0.65f,0.48f,1.f));
+      sprite(p,hud::stoneDark,X(tx+2),Y(ty+1),(tw-4)*S,(th-2)*S,sel ? Color(0.20f,0.52f,0.26f,1.f) : Color(0.10f,0.32f,0.15f,1.f));
+      sprite(p,hud::frameThin,X(tx+2),Y(ty+1),(tw-4)*S,(th-2)*S,sel ? Color(1.f,0.95f,0.75f,1.f) : Color(0.75f,0.65f,0.48f,1.f));
       const HudSprite& ic = *tabIcon[i];
-      const float k = std::min((tw-14)/ic.w,(th-6)/ic.h);
+      const float k = std::min((tw-30)/ic.w,(th-7)/ic.h);
       sprite(p,ic,X(tx+tw*0.5f-ic.w*k*0.5f),Y(ty+th*0.5f-ic.h*k*0.5f),ic.w*k*S,ic.h*k*S);
       menuItems.push_back({X(tx),Y(ty),tw*S,th*S,1100+i});
       }
-    // the list: five columns, a scroll bar on the right
-    const float lx = vx+26, ly = vy+85, lw = 258-16, lh = 482;
-    const int   cols = 5;
-    const float cell = std::min(lw/float(cols),lh/10.f);
+    // the list: seven columns, a scroll bar on the right
+    const float sx = vx+vw-44, sw = 16;
+    const float lx = vx+26, ly = vy+86, lw = sx-8-lx, lh = 482;
+    const int   cols = 7;
+    const float cell = lw/float(cols);
     const int   rows = int(lh/cell);
     const int   maxScroll = std::max(0,(int(shown.size())+cols-1)/cols-rows);
     invScroll = std::clamp(invScroll,0.f,float(maxScroll));
     invListRect = {X(lx),Y(ly),lw*S,lh*S};
     invCellPx   = cell*S;
     const int first = int(invScroll)*cols;
+    int icons = 0, models = 0;
     for(int r=0; r<rows; ++r)
       for(int c=0; c<cols; ++c) {
         const float x = lx+cell*float(c), y = ly+cell*float(r);
@@ -4976,22 +5036,36 @@ void Viewer::paintInventory(Painter& p) {
         int onBar = -1;
         if(e!=nullptr)
           for(int q=0; q<10; ++q) if(quick[size_t(q)]==e->tmpl.name) onBar = q;
-        Color fill(0.52f,0.28f,0.21f,1.f);                       // brown, as the slots of the game
-        if(onBar>=0) fill = Color(0.22f,0.42f,0.64f,1.f);          // on the quick bar: blue
-        if(e!=nullptr && shown[size_t(k)]==invSel) fill = Color(1.f,0.90f,0.70f,1.f);
-        tile(X(x+1),Y(y+1),(cell-2)*S,fill,0.8f);
+        // the squares darker than before, the icons over them in their own colours (Fix 1184: the light squares and
+        // the dark thumbnails of the models hid the items)
+        Color fill(0.34f,0.20f,0.15f,1.f);                       // brown, as the slots of the game
+        if(onBar>=0) fill = Color(0.16f,0.30f,0.46f,1.f);          // on the quick bar: blue
+        const bool sel = e!=nullptr && shown[size_t(k)]==invSel;
+        if(sel) fill = Color(0.62f,0.48f,0.28f,1.f);
+        tile(X(x+1),Y(y+1),(cell-2)*S,fill,sel ? 1.15f : 0.8f);
         if(e==nullptr)
           continue;
-        if(HudSprite ip; itemPicture(e->tmpl,ip)) sprite(p,ip,X(x+5),Y(y+5),(cell-10)*S,(cell-10)*S);
-        else thumb(e->tmpl.mesh,X(x+5),Y(y+5),(cell-10)*S);
+        const float in = cell*0.11f;
+        if(itemIcon(e->tmpl,X(x+in),Y(y+in),(cell-2*in)*S)) ++icons; else ++models;
         if(e->count>1)
-          right(fontSmall,14,std::to_string(e->count),X(x+cell-6),Y(y+cell-6),goldC);
+          right(fontSmall,16,std::to_string(e->count),X(x+cell-7),Y(y+cell-7),goldC);
         if(onBar>=0)
-          put(fontSmall,13,std::to_string(onBar+1),X(x+5),Y(y+16),light);
+          put(fontSmall,15,std::to_string((onBar+1)%10),X(x+6),Y(y+18),light);
         menuItems.push_back({X(x),Y(y),cell*S,cell*S,kInvEntryAct+shown[size_t(k)]});
         }
+    // the trace in the log: once for each layout and tab
+    {
+      const std::string key = std::to_string(invTab) + "/" + std::to_string(int(cell*S)) + "/" + std::to_string(icons) + "/" + std::to_string(models);
+      if(key!=invLayoutLogged && world!=nullptr && world->onLog) {
+        invLayoutLogged = key;
+        world->onLog("inventory (bag window, Fix 1184): tab " + std::string(tabKey[invTab]) + ", grid " + std::to_string(cols) + "x" +
+                     std::to_string(rows) + ", square " + std::to_string(int(cell*S)) + " px, icon " + std::to_string(int((cell*0.78f)*S)) +
+                     " px; " + std::to_string(icons) + " icons from g3.igl (gCInventoryStack::GetIconFileNames: Texture of gCItem_PS), " +
+                     std::to_string(models) + " model thumbnails (no picture); back g3_hud_view_inventory_back (" + hud::inventory.file +
+                     ") stretched to " + std::to_string(int(vw)) + " x 638, item view g3_hud_view_item_back (" + hud::item.file + ")");
+        }
+    }
     // the scroll bar of the theme
-    const float sx = vx+268, sw = 16;
     sprite(p,hud::scrollTrack,X(sx+3),Y(ly+sw),(sw-6)*S,(lh-sw*2)*S,Color(0.45f,0.33f,0.25f,1.f));
     if(maxScroll>0) {
       const float th = std::max(24.f,(lh-sw*2)*float(rows)/float(rows+maxScroll));
@@ -5000,31 +5074,36 @@ void Viewer::paintInventory(Painter& p) {
       }
     sprite(p,hud::arrowUp,  X(sx),Y(ly),sw*S,sw*S);
     sprite(p,hud::arrowDown,X(sx),Y(ly+lh-sw),sw*S,sw*S);
-    menuItems.push_back({X(sx-6),Y(ly-6),(sw+12)*S,(sw+30)*S,1050});
-    menuItems.push_back({X(sx-6),Y(ly+lh-sw-24),(sw+12)*S,(sw+30)*S,1051});
+    menuItems.push_back({X(sx-10),Y(ly-6),(sw+20)*S,(sw+40)*S,1050});
+    menuItems.push_back({X(sx-10),Y(ly+lh-sw-34),(sw+20)*S,(sw+40)*S,1051});
     // the gold
-    put(fontItem,17,text("HUD_GoldAmount","Złoto"),X(vx+32),Y(vy+596),light);
-    right(fontItem,17,thousands(gold),X(vx+278),Y(vy+596),light);
+    put(fontItem,19,text("HUD_GoldAmount","Złoto"),X(vx+32),Y(vy+597),light);
+    right(fontItem,19,thousands(gold),X(vx+vw-34),Y(vy+597),light);
   }
 
-  // ---- the selected item (IDD_VIEW_ITEM at 336,16): name, picture, description, values; our buttons below it
+  // ---- the selected item (IDD_VIEW_ITEM): name, picture, description, values; our buttons below it
   if(invSel>=0 && size_t(invSel)<inventory.size()) {
     const auto& e  = inventory[size_t(invSel)];
-    const float vx = 336, vy = 16;
-    sprite(p,hud::item,X(vx),Y(vy),287*S,350*S);
-    centred(fontBig,19,e.title,X(vx+24),X(vx+260),Y(vy+28),head);
-    if(HudSprite ip; itemPicture(e.tmpl,ip)) sprite(p,ip,X(vx+18),Y(vy+42),48*S,48*S);
-    else thumb(e.tmpl.mesh,X(vx+18),Y(vy+42),48*S);
-    // the description in italics, wrapped to its place (90..264, 40..106)
+    const float vx = 624, vy = 16, vw = 312, vh = 560;
+    panel(hud::item,vx,vy,vw,vh,40);
+    centred(fontBig,20,e.title,X(vx+24),X(vx+vw-24),Y(vy+30),head);
+    // the picture, large, in a square of the list
+    const float pic = 104, px0 = vx+20, py0 = vy+44;
+    tile(X(px0),Y(py0),pic*S,Color(0.34f,0.20f,0.15f,1.f),0.9f);
+    itemIcon(e.tmpl,X(px0+8),Y(py0+8),(pic-16)*S);
+    // the description in italics: beside the picture, then under it the whole width
     std::string desc = world!=nullptr ? world->itemDescription(e.tmpl) : std::string();
-    fontTitle.setPixelSize(14*S);
+    fontTitle.setPixelSize(15*S);
+    const float nearW = vw-pic-48, fullW = vw-40, nearX = px0+pic+12, lineH = 18;
+    const int   nearRows = int(pic/lineH);
     std::vector<std::string> lines;
     {
       std::string line, word;
+      auto width = [&]() { return (int(lines.size())<nearRows ? nearW : fullW)*S; };
       auto flush = [&]() {
         if(word.empty()) return;
         const std::string t = line.empty() ? word : line + " " + word;
-        if(!line.empty() && textW(fontTitle,t)>174*S) { lines.push_back(line); line = word; }
+        if(!line.empty() && textW(fontTitle,t)>width()) { lines.push_back(line); line = word; }
         else line = t;
         word.clear();
         };
@@ -5035,18 +5114,21 @@ void Viewer::paintInventory(Painter& p) {
       flush();
       if(!line.empty()) lines.push_back(line);
     }
-    float dy = vy+54;
-    for(auto& l:lines) {
-      if(dy>vy+106) break;
-      put(fontTitle,14,l,X(vx+90),Y(dy),light);
-      dy += 16;
+    float dy = py0+14;
+    for(size_t i=0; i<lines.size(); ++i) {
+      const bool nearPic = int(i)<nearRows;
+      if(!nearPic && dy<py0+pic+16) dy = py0+pic+16;
+      if(dy>vy+300) break;
+      put(fontTitle,15,lines[i],X(nearPic ? nearX : px0),Y(dy),light);
+      dy += lineH;
       }
     // the values: label on the left, number on the right
-    float sy = vy+128;
+    float sy = std::max(dy,py0+pic+16)+16;
     auto stat = [&](const std::string& l, const std::string& v, Color c) {
-      put(fontItem,16,l,X(vx+18),Y(sy),c);
-      right(fontItem,16,v,X(vx+264),Y(sy),c);
-      sy += 20;
+      if(sy>vy+vh-16) return;
+      put(fontItem,17,l,X(vx+20),Y(sy),c);
+      right(fontItem,17,v,X(vx+vw-20),Y(sy),c);
+      sy += 22;
       };
     if(e.count>1)
       stat("Ilość",std::to_string(e.count),light);
@@ -5131,11 +5213,15 @@ void Viewer::paintInventory(Painter& p) {
     int onBar = -1;
     for(int i=0; i<10; ++i)
       if(quick[size_t(i)]==e.tmpl.name) onBar = i;
-    auto button = [&](float bx, float by, float bw, const std::string& s, int action) {
+    // (Fix 1184) under the taller view, 150 x 42 (larger to touch); the places of the calls below are the old ones
+    auto button = [&](float bx, float by, float, const std::string& s, int action) {
+      const float bh = 42, bw = 150;
+      bx = bx==vx ? vx : vx+vw-bw;
+      by = vy+vh+8+(by-(vy+358));
       const bool down = menuPressed==action;
-      sprite(p,down ? hud::buttonDown : hud::button,X(bx),Y(by),bw*S,34*S);
-      centred(fontItem,16,s,X(bx),X(bx+bw),Y(by+23),down ? goldC : light);
-      menuItems.push_back({X(bx),Y(by),bw*S,34*S,action});
+      sprite(p,down ? hud::buttonDown : hud::button,X(bx),Y(by),bw*S,bh*S);
+      centred(fontItem,18,s,X(bx),X(bx+bw),Y(by+28),down ? goldC : light);
+      menuItems.push_back({X(bx),Y(by),bw*S,bh*S,action});
       };
     // (Fix 991, ours) a rune of teleport: no quick slot - taken into the hand here, cast with the magic button
     const bool tpRune = e.tmpl.useType==15 && g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos;
@@ -5177,12 +5263,29 @@ void Viewer::paintInventory(Painter& p) {
       menuItems.push_back({X(bx),Y(by),sz*S,sz*S,action});
       };
     pageButton(vx+8,vy+48,hud::pageExit,menuPressed==1000,1000);
-    const HudSprite* pages[5] = {&hud::pageInventory,&hud::pageSkills,&hud::pageSpells,&hud::pageDocuments,&hud::pageQuests};
-    for(int i=0; i<5; ++i)
-      pageButton(vx+8,vy+144+60.8f*float(i),*pages[i],i==invPage,1400+i);
+    // (Fix 1185) the pages of this window only: the bag - items, documents, quests; the character window - stats,
+    // skills, spells. The stats have no icon in g3_hud_icons_00 we know of: the figure of the character button (ours)
+    if(charWindow) {
+      const float bx = vx+8, by = vy+144, sz = 46;
+      const bool  sel = invPage==5;
+      tile(X(bx),Y(by),sz*S,sel ? Color(0.20f,0.42f,0.42f,1.f) : Color(0.09f,0.22f,0.22f,1.f),sel ? 1.f : 0.75f);
+      if(auto* tex = icon("character")) {
+        const float k = sz-12;
+        p.setBrush(Brush(*tex,Color(0.93f,0.84f,0.62f,sel ? 1.f : 0.85f),PaintDevice::Alpha,ClampMode::ClampToEdge));
+        p.drawRect(X(bx+6),Y(by+6),k*S,k*S,0.f,0.f,float(tex->w()),float(tex->h()));
+        }
+      menuItems.push_back({X(bx),Y(by),sz*S,sz*S,1405});
+      pageButton(vx+8,vy+144+60.8f,hud::pageSkills,invPage==1,1401);
+      pageButton(vx+8,vy+144+60.8f*2,hud::pageSpells,invPage==2,1402);
+      }
+    else {
+      pageButton(vx+8,vy+144,hud::pageInventory,invPage==0,1400);
+      pageButton(vx+8,vy+144+60.8f,hud::pageDocuments,invPage==3,1403);
+      pageButton(vx+8,vy+144+60.8f*2,hud::pageQuests,invPage==4,1404);
+      }
   }
   if(!toast.empty() && Application::tickCount()<toastUntil)
-    centred(fontItem,17,toast,X(336),X(623),Y(440),goldC);
+    centred(fontItem,17,toast,X(14),X(936),Y(652),goldC);
   }
 
 // ---- saved games ------------------------------------------------------------------------------------------------
@@ -6937,7 +7040,8 @@ bool Viewer::potionQuickUse(int kind) {
 int Viewer::gamePage() const {
   switch(screen) {
     case Screen::Pause: case Screen::Options: case Screen::About: case Screen::Save: case Screen::Load: return 0x11;
-    case Screen::Inventory: return invPage==0 ? 7 : invPage==1 ? 4 : invPage==2 ? 5 : invPage==3 ? docGamePage : invPage==4 ? 6 : -1;
+    // (Fix 1185) the stats of the character window: the view of the inventory page on the PC [zgad: 7]
+    case Screen::Inventory: return invPage==0 || invPage==5 ? 7 : invPage==1 ? 4 : invPage==2 ? 5 : invPage==3 ? docGamePage : invPage==4 ? 6 : -1;
     case Screen::Dialog:    return 9;
     case Screen::Loot:      return 10;
     case Screen::Trade:     return 8;
@@ -6968,6 +7072,19 @@ bool Viewer::hudOpen(int page, const char* fn) {
     return true;
     }
   return openGamePage(page,fn,-1);
+  }
+
+// (Fix 1185, ours) the character window of the touch screen: the button with the figure opens the page of the stats
+// (experience, attributes, protection: gCHUDViewCharacter2), beside it the skills and the spells. Through the gate of
+// PS_HUD as the bag (OnHUDHandleInput); on the PC this view is on the inventory and skills pages (no page of its own)
+bool Viewer::openCharacterWindow(const char* why) {
+  if(!hudOpen(7,"PlayerOpenInventory (the character window)"))
+    return false;
+  invPage = 5;
+  if(world!=nullptr && world->onLog)
+    world->onLog(std::string("HUD: character window opened by ") + why + ": page stats (g3_hud_view_character_back on " +
+                 hud::character.file + ", stretched to 560 x 638), tabs stats / skills / spells (Fix 1185)");
+  return true;
   }
 
 // Fix 953: GUI2::Open<Page> (Script.dll -> gCGUIManager): the page set on the screen of the port, without the gate and the toggle of
@@ -7410,7 +7527,8 @@ void Viewer::paintHud(Painter& p) {
   // the pictures of the buttons over their rings (drawControls), the gold under the bag
   for(int b=0; b<BtnCount; ++b) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
-                                          "settings","weapon","attack","block","finish","target","cast","pierce"};
+                                          "settings","weapon","attack","block","finish","target","cast","pierce",
+                                          nullptr,nullptr,nullptr,"character"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
@@ -14029,6 +14147,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Przewijanie",{"1,5×","2×","2,5×","3×"},&st.speed,ActSpeed,true);
       add("Pasek szybki",{"ukryty","widoczny"},&st.quickBar,ActQuickBar,true);
       add("Przyciski mikstur",{"ukryte","widoczne"},&st.potionButtons,ActPotionButtons);
+      add("Przycisk postaci",{"ukryty","widoczny"},&st.charButton,ActCharButton);
       break;
     case 5:
       // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
@@ -15822,6 +15941,14 @@ void Viewer::paintTrade(Painter& p) {
     p.setBrush(Brush(textureCast<const Texture2d&>(it->second),PaintDevice::Alpha,ClampMode::ClampToEdge));
     p.drawRect(x,y,sz,sz,0.f,0.f,float(kThumb),float(kThumb));
     };
+  // (Fix 1183) the icon of the item from g3.igl (Texture of gCItem_PS, as the PC lists), else the model's thumbnail
+  auto itemPic = [&](const g3::ItemTemplate& t, float x, float y, float sz) {
+    if(HudSprite ip; itemPicture(t,ip)) {
+      const float k = std::min(sz/ip.w,sz/ip.h);
+      sprite(p,ip,x+(sz-ip.w*k)*0.5f,y+(sz-ip.h*k)*0.5f,ip.w*k,ip.h*k);
+      }
+    else thumb(t.mesh,x,y,sz);
+    };
   auto wrap = [&](Font& f, float px, const std::string& source, float width) {
     f.setPixelSize(px*scale);
     std::vector<std::string> lines;
@@ -15928,7 +16055,7 @@ void Viewer::paintTrade(Painter& p) {
         sprite(p,hud::frameGold,x0,y0,cell,cell,selected ? Color(1.f,0.90f,0.55f,1.f) : Color(0.62f,0.58f,0.52f,0.85f));
         if(!has) continue;
         const auto* item = world->itemByName(list[k].first);
-        if(item) thumb(item->mesh,x0+cell*0.14f,y0+cell*0.06f,cell*0.68f);
+        if(item) itemPic(*item,x0+cell*0.14f,y0+cell*0.06f,cell*0.68f);
         const int left = list[k].second, inOffer = offered(side,list[k].first);
         if(left!=1 || inOffer>0) {
           fontSmall.setPixelSize(14*scale);
@@ -15998,7 +16125,7 @@ void Viewer::paintTrade(Painter& p) {
       const float cx = fx+3.f+float(k)*(cs+4.f), cy = fy+(fh-cs)*0.5f;
       sprite(p,hud::stoneDark,cx,cy,cs,cs,Color(0.36f,0.33f,0.29f,1.f));
       sprite(p,hud::frameGold,cx,cy,cs,cs,Color(0.70f,0.66f,0.60f,0.92f));
-      if(const auto* it = world->itemByName(v[k].first)) thumb(it->mesh,cx+cs*0.1f,cy+cs*0.1f,cs*0.8f);
+      if(const auto* it = world->itemByName(v[k].first)) itemPic(*it,cx+cs*0.1f,cy+cs*0.1f,cs*0.8f);
       put(fontSmall,13,std::to_string(v[k].second),cx+cs*0.62f,cy+cs*0.92f,light);
       menuItems.push_back({cx,cy,cs,cs,(side==0 ? 5300 : 5350)+int(k)});
       }
@@ -16025,7 +16152,7 @@ void Viewer::paintTrade(Painter& p) {
     const float img = std::min(detailW*0.40f,panelH*0.17f);
     p.setBrush(Brush(Color(0.03f,0.04f,0.05f,0.9f)));
     p.drawRect(int(dL),int(y),int(img),int(img));
-    thumb(selectedItem->mesh,dL+img*0.06f,y+img*0.06f,img*0.88f);
+    itemPic(*selectedItem,dL+img*0.06f,y+img*0.06f,img*0.88f);
     // beside the picture: the price and how many
     auto stat = [&](float sy, const std::string& label, const std::string& value, Color c) {
       put(fontItem,16,label,dL+img+10.f*scale,sy,dim);
@@ -16551,7 +16678,10 @@ void Viewer::paintLoot(Painter& p) {
     // a dark cell under the picture, the thumbnail of its model
     p.setBrush(Brush(Color(0.f,0.f,0.f,0.35f)));
     p.drawRect(int(LX(14+30)),int(Y(y)),int(48*S),int(48*S));
-    if(t!=nullptr) {
+    // (Fix 1183) the icon of g3.igl (Texture of gCItem_PS) as the lists of the game, else the model's thumbnail
+    if(HudSprite ip; t!=nullptr && itemPicture(*t,ip))
+      sprite(p,ip,LX(14+30),Y(y),48*S,48*S);
+    else if(t!=nullptr) {
       auto it = thumbs.find(t->mesh);
       if(it==thumbs.end()) {
         if(std::find(thumbWanted.begin(),thumbWanted.end(),t->mesh)==thumbWanted.end())

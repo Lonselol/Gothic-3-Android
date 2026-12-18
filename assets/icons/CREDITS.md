@@ -16,6 +16,9 @@
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+- `character` (przycisk okna postaci, Fix 1185): `human.png` z [borsuczyna/opengothic-android](https://github.com/borsuczyna/opengothic-android)
+  (`android/assets/touch-icons`, commit `91755e0`; MIT), bez zmian.
+
 Kształty części ikon przypominają ikony Font Awesome Free; jeśli nimi są, obowiązuje też licencja CC BY 4.0
 (https://fontawesome.com/license/free).
 

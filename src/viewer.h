@@ -168,7 +168,7 @@ class Viewer final : public Tempest::Window {
     // touch controls (as in OpenGothic): a stick at the bottom left, buttons at the bottom right
     enum Button { BtnNone=-1, BtnJump=0, BtnRun=1, BtnMode=2, BtnTime=3, BtnPause=4, BtnAction=5, BtnSprint=6, BtnBag=7,
                   BtnGear=8, BtnWeapon=9, BtnAttack=10, BtnParry=11, BtnFinish=12, BtnTarget=13, BtnMagic=14, BtnPierce=15,
-                  BtnPotionHealth=16, BtnPotionMana=17, BtnPotionStamina=18, BtnCount=19 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
+                  BtnPotionHealth=16, BtnPotionMana=17, BtnPotionStamina=18, BtnChar=19, BtnCount=20 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
     // where the player put a control (fractions of the screen, -1: the default place) and its size
     struct Place { float x = -1, y = -1, scale = 1; };
     // places of the stick and the quick bar: fixed numbers (saved in settings.ini), after room for more buttons
@@ -203,6 +203,7 @@ class Viewer final : public Tempest::Window {
     // Fix 856: OnHUDHandleInput (0x100699d0) and PS_HUD (0x10068860): the HUD page opened (page: the number of
     // PS_HUD, 7 inventory, 4 skills, 5 spells, 6 quests); false when the hero may not open it now (the reason logged)
     bool                     hudOpen(int page, const char* fn);
+    bool                     openCharacterWindow(const char* why);   // (Fix 1185, ours) stats, skills, spells
     bool                     openGamePage(int page, const char* fn, int stack);
     std::string              docWant;   // the item the documents page selects when it is drawn next
     // Fix 859: OnPlayerPotionQuickUse (0x10064b50): 0 It_Potion_Health, 1 It_Potion_Mana, 2 It_Potion_Stamina
@@ -661,6 +662,7 @@ class Viewer final : public Tempest::Window {
       int speed   = 1;   // fast-forward: 0 x1.5, 1 x2, 2 x2.5, 3 x3
       int test    = 0;   // test mode: the strongest sword and a paladin armour
       int potionButtons = 1; // Fix 1162 (ours): the three potion buttons (OnPlayerPotionQuickUse 0..2) shown (1) or hidden (0)
+      int charButton = 1;    // Fix 1185 (ours): the button of the character window (stats, skills, spells) shown (1) or hidden (0)
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
@@ -937,6 +939,7 @@ class Viewer final : public Tempest::Window {
     bool                     optPointer(float x, float y, bool down, bool up);
     void                     optSet(const OptHit& h, int v);
     std::array<float,4>      invListRect = {0,0,0,0};
+    std::string              invLayoutLogged;      // (Fix 1184) the last layout of the bag written to the log
     float                    invCellPx = 1;
     // saved games: the selected slot, small pictures of the moment saved (slot<N>.png next to the save)
     int                      filesSel = -1;

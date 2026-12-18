@@ -645,6 +645,16 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
+- **[nasze]** Fix 1184–1185: podział na okno torby (Przedmioty, Dokumenty, Zadania) i okno postaci (Statystyki, Umiejętności,
+  Zaklęcia) z przyciskiem z ludzikiem – na PC jest jedno okno ze stronami `PS_HUD` (widok postaci na stronie ekwipunku
+  i umiejętności, `Game.dll` nie ma `gCHUDPageCharacter`). Strona statystyk liczy się dla skryptów jako strona 7
+  (Inventory) **[zgad]**. Położenia i rozmiary torby (14..614, 7 kolumn), widoku przedmiotu (624..936, wys. 560),
+  przycisków (150 × 42) i rozciągnięcie obrazów widoków (środek rozciągnięty, brzegi 40–48 jedn.) – nasze; ikona strony
+  statystyk na pasku bocznym to ikona przycisku (w `g3_hud_icons_00` nie znaleźliśmy obrazka postaci).
+- **[brak]** Fix 1183: obrazek przedmiotu bez `Texture` – gra bierze nazwę z tablicy według `Category`
+  (`GetIconFileNames` 0x100c0ae0, `DAT_103f3c10`, dane DLL nieodczytane); port rysuje miniaturę modelu. Szara wersja
+  `<ikona>_Grey` (stos o liczbie 0) nieużywana. Widok przedmiotu na PC może pokazywać obracany model
+  (`EnableItemRendering`) – nieodczytane, port pokazuje ikonę.
 - **[nasze/zgad]** Fix 1182: strony opcji na obrazie `g3_hud_view_menu_options_video_back` (`g3_hud_backgrounds_08.dds`) dla wszystkich grup – osobnych obrazów dźwięku (05) i wydajności (04) nie używamy; zakładamy, że ramka, panel i zwój „Wróć” są na tym obrazie (do sprawdzenia na zrzucie). Suwak (linia, znaczniki kroków, kwadratowy uchwyt) i ciemny panel pod wierszami rysuje port – elementu suwaka z `theme_g3.thm` (`theme_g3_element_*`) nie czytamy; układ kolumn z zrzutu PC (nazwa do 440, suwak 462–644, wartość od 666 w jednostkach strony 1024 × 768), wiersze wyższe niż na PC (50 jedn.) i przewijane. Strony gry (`IDD_MENU_OPTIONS_*` z `g3.gui.res`, położenia kontrolek) nieodczytane; grupy portu (Rozgrywka, Testy i logi, Ognik) nie mają odpowiednika w grze.
 - **[zgad]** Fix 1170: `_AI_TakeItem` – port ma jedno miejsce na broń białą i łuk/kuszę (`weapon`), więc podniesiony łuk zakłada się tylko bez broni; w grze łuk ma osobny slot 7 i zakłada się obok miecza.
 - **[brak]** Strony umiejętności/zaklęć tylko pokazują – nauka nadal u nauczyciela; zaklęć nie da się stąd rzucić
