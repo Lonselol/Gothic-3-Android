@@ -3383,6 +3383,10 @@ void Viewer::menuAction(int a) {
     // inventory: 1000 close, 1100+ tab, kInvEntryAct (100000)+ entry, 1050/1051 scroll, 1400+ page of the side bar
     if(a==1000)
       screen = Screen::Game;
+    else if(a>=1110 && a<1114) {   // (Fix 1186, ours) the kinds of weapons
+      invWeaponKind = a-1110; invScroll = 0; invSel = -1;
+      if(world && world->onLog) world->onLog("inventory: weapons shown " + std::string(a==1110 ? "all" : a==1111 ? "1H" : a==1112 ? "2H" : "ranged") + " (Fix 1186, ours)");
+      }
     else if(a>=1100 && a<1200) { invTab = a-1100; invScroll = 0; invSel = -1; }
     else if(a==1311) {
       if(invSel>=0 && size_t(invSel)<inventory.size()) {
@@ -4998,9 +5002,19 @@ void Viewer::paintInventory(Painter& p) {
       default: return 4;
       }
     };
+  // (Fix 1186, ours - the game has no such filter) the weapons by gEUseType: 1H (2), 2H (3, staff 0xc, halberd 0x33,
+  // axe 0x34), ranged (bow 5, crossbow 6, arrows 4, bolts 7); "all" shows the rest too (torches, tools)
+  auto weaponKind = [](int ut) {
+    if(ut==2) return 1;
+    if(ut==3 || ut==0xc || ut==0x33 || ut==0x34) return 2;
+    if(ut==5 || ut==6 || ut==4 || ut==7) return 3;
+    return 0;
+    };
+  invWeaponKind = std::clamp(invWeaponKind,0,3);
   std::vector<int> shown;
   for(size_t i=0; i<inventory.size(); ++i)
-    if(tabOf(inventory[i].tmpl.category)==invTab)
+    if(tabOf(inventory[i].tmpl.category)==invTab &&
+       (invTab!=0 || invWeaponKind==0 || weaponKind(inventory[i].tmpl.useType)==invWeaponKind))
       shown.push_back(int(i));
   {
     const float vx = 14, vy = 16, vw = 600;
@@ -5018,7 +5032,22 @@ void Viewer::paintInventory(Painter& p) {
       }
     // the list: seven columns, a scroll bar on the right
     const float sx = vx+vw-44, sw = 16;
-    const float lx = vx+26, ly = vy+86, lw = sx-8-lx, lh = 482;
+    float ly = vy+86, lh = 482;
+    if(invTab==0) {
+      // (Fix 1186) a row of the kinds of weapons under the tabs, in the look of the tabs
+      static const char* kindName[4] = {"Wszystkie","Jednoręczna","Dwuręczna","Łuki i kusze"};
+      const float bw = (vw-52)/4.f, bh = 34, by = ly;
+      for(int i=0; i<4; ++i) {
+        const float bx = vx+26+bw*float(i);
+        const bool  sel = i==invWeaponKind;
+        sprite(p,hud::stoneDark,X(bx+2),Y(by),(bw-4)*S,bh*S,sel ? Color(0.20f,0.52f,0.26f,1.f) : Color(0.10f,0.32f,0.15f,1.f));
+        sprite(p,hud::frameThin,X(bx+2),Y(by),(bw-4)*S,bh*S,sel ? Color(1.f,0.95f,0.75f,1.f) : Color(0.75f,0.65f,0.48f,1.f));
+        centred(fontSmall,17,kindName[i],X(bx+4),X(bx+bw-4),Y(by+bh*0.5f+6),sel ? head : light);
+        menuItems.push_back({X(bx),Y(by),bw*S,bh*S,1110+i});
+        }
+      ly += bh+6; lh -= bh+6;
+      }
+    const float lx = vx+26, lw = sx-8-lx;
     const int   cols = 7;
     const float cell = lw/float(cols);
     const int   rows = int(lh/cell);

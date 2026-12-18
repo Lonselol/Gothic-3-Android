@@ -645,6 +645,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
+- **[nasze]** Fix 1186: filtry rodzajów broni w torbie (Wszystkie / Jednoręczna / Dwuręczna / Łuki i kusze) – gra ich nie ma.
 - **[nasze]** Fix 1184–1185: podział na okno torby (Przedmioty, Dokumenty, Zadania) i okno postaci (Statystyki, Umiejętności,
   Zaklęcia) z przyciskiem z ludzikiem – na PC jest jedno okno ze stronami `PS_HUD` (widok postaci na stronie ekwipunku
   i umiejętności, `Game.dll` nie ma `gCHUDPageCharacter`). Strona statystyk liczy się dla skryptów jako strona 7
