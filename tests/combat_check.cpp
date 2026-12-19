@@ -3,6 +3,7 @@
 #include "combat/combat_system.h"
 #include "combat/hit_detection.h"
 #include "combat/targeting.h"
+#include "combat/move_names.h"
 #include "grounding.h"
 #include "g3/rules.h"
 #include "mat.h"
@@ -93,7 +94,12 @@ struct Events : ICombatEvents {
   void onStagger(FighterId, Reel r, const Vec3&) override { ++staggers; lastReel = r; }
   void onDeath(FighterId, FighterId) override  { ++deaths; }
   void onEnemyKilled(FighterId, int x) override { xp += x; }
-  void onLog(const std::string& s) override    { std::printf("  %s\n",s.c_str()); }
+  std::vector<std::string> logs;
+  int wokeUps = 0, knockOuts = 0;
+  void onWokeUp(FighterId, FighterId) override { ++wokeUps; }
+  void onKnockedOut(const HitEvent&) override  { ++knockOuts; }
+  void onLog(const std::string& s) override    { std::printf("  %s\n",s.c_str()); logs.push_back(s); }
+  int  logged(const char* part) const { int n = 0; for(auto& l:logs) if(l.find(part)!=std::string::npos) ++n; return n; }
   };
 
 int failures = 0;
@@ -560,14 +566,21 @@ int main() {
     FighterData hero; hero.name = "PC_Hero"; hero.hero = true; hero.level = 1; hero.strength = 40;
     hero.hpMax = 200; hero.spMax = 100; hero.canBeKilled = false; hero.unconsciousTime = 5.f;
     auto d = lastBlow(false,wolf,20.f,&hero);
-    expect(d->ev.deaths==0 && d->cs.resources(d->hero)->hp()==20.f,
-           "CanBeKilled false: a blow greater than the life left does nothing");
-    d->cs.setResources(d->hero,200.f,200.f,100.f,100.f);
-    d->ev.outcomes.clear();
-    d->run(1.f);
-    d->cs.input(d->orc,Action::Attack);
-    for(int i=0; i<120 && d->ev.outcomes.empty(); ++i) d->cs.update(1.f/60.f);
-    expect(d->cs.resources(d->hero)->hp()>=170.f,"CanBeKilled false: at most 30 a blow");
+    // Fix 881 (AssessHit 0x1002cb89: the cap only when victim != GetPlayer): the hero with CanBeKilled false takes the
+    // whole blow and goes down unconscious; the "blow greater than the life left does nothing" rule is for NPCs
+    // (checked on an NPC below). The old expectation (hero kept 20 life) predates Fix 881
+    expect(d->ev.deaths==0 && d->cs.view(d->hero).state==State::KnockDown && d->cs.resources(d->hero)->hp()==1.f,
+           "CanBeKilled false: the hero is knocked out, not killed and not capped (Fix 881)");
+  }
+  {
+    // the cap of 30 a blow is for NPCs only (Fix 881; on the hero it was vacuous: he lay and the blow passed over him)
+    FighterData npc; npc.name = "Immortal"; npc.team = 1; npc.hpMax = 200; npc.spMax = 100;
+    npc.attitudeToHero = 4; npc.canBeKilled = false;
+    FighterData hero; hero.name = "PC_Hero"; hero.hero = true; hero.level = 5; hero.strength = 400;
+    hero.hpMax = 200; hero.spMax = 100;
+    auto d = lastBlow(true,npc,200.f,&hero);
+    const float hp = d->cs.resources(d->orc)->hp();
+    expect(hp<200.f && hp>=170.f,"CanBeKilled false (NPC): at most 30 a blow");
   }
   {
     FighterData npc; npc.name = "Bandit"; npc.team = 1; npc.hpMax = 200; npc.spMax = 100; npc.attitudeToHero = 4;
@@ -596,6 +609,14 @@ int main() {
     npc.attitudeToHero = 4; npc.canBeKilled = false;
     auto d = lastBlow(true,npc,30.f);
     expect(d->ev.kills==0 && d->cs.view(d->orc).state!=State::Dead,"Immortal (CanBeKilled false) is never killed");
+  }
+  {
+    // the cap of AssessHit for an NPC with CanBeKilled false (0x1002cb89): a blow greater than the life left does nothing
+    FighterData npc; npc.name = "Immortal"; npc.team = 1; npc.hpMax = 200; npc.spMax = 100;
+    npc.attitudeToHero = 4; npc.canBeKilled = false;
+    auto d = lastBlow(true,npc,5.f);
+    expect(d->ev.kills==0 && d->cs.resources(d->orc)->hp()==5.f,
+           "CanBeKilled false (NPC): a blow greater than the life left does nothing");
   }
   {
     Duel d(200,80.f,false);
@@ -832,7 +853,9 @@ int main() {
     MoveSet moves; moves.blows[0][0].recover.valid = true; moves.blows[0][0].recover.duration = 0.5f;
     d.cs.setMoves(d.hero,moves);
     d.ha.blade = true;
-    d.ha.bladeA = {-100,100,90}; d.ha.bladeB = {-100,100,140};
+    // Fix 1172: the blade strikes the WeaponTrigger (movement capsule r 40 + 100 = 140 cm), so "outside" is beyond
+    // 140 cm of the orc's axis now (before Fix 1172 it was -100: outside the 40 cm body)
+    d.ha.bladeA = {-200,100,90}; d.ha.bladeB = {-200,100,140};
     d.cs.input(d.hero,Action::Attack);
     d.run(0.45f);
     expect(d.ev.outcomes.empty() && d.cs.resources(d.orc)->hp()==200.f,"a blade outside the body does not hit");
@@ -860,12 +883,14 @@ int main() {
     WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
     d.cs.setWeapon(d.hero,sword);
     d.cs.setAutoTarget(false);
-    Body otherBody; otherBody.p = {110,0,120};
+    // Fix 1172: the blade has to be outside the orc's WeaponTrigger (r 140 cm) and inside the other's; before Fix 1172
+    // the other stood at x 110 (outside the orc's 40 cm body, now inside its trigger)
+    Body otherBody; otherBody.p = {200,0,120};
     Anim otherAnim;
     FighterData other; other.name = "Other"; other.team = 1; other.hpMax = 200;
     const FighterId otherId = d.cs.add(other,sword,MoveSet{},&otherBody,&otherAnim);
     d.ha.blade = true;
-    d.ha.bladeA = {110,100,100}; d.ha.bladeB = {110,100,140};
+    d.ha.bladeA = {200,100,100}; d.ha.bladeB = {200,100,140};
     d.cs.input(d.hero,Action::Attack);
     d.run(0.7f);
     expect(d.cs.resources(d.orc)->hp()==200.f && d.cs.resources(otherId)->hp()<200.f,
@@ -1032,12 +1057,35 @@ int main() {
     d.run(1.5f);
     const bool down = d.cs.view(d.hero).state==State::KnockDown;
     d.cs.setTarget(d.orc,kNone);
-    d.run(3.f);
+    // Fix 1112: he gets up by himself 3 s after sitting down (ours, from the PC recording), so the wait before his
+    // attack is shorter than those 3 s now (before Fix 1112 he sat till his command: the test waited 3 s)
+    d.run(0.5f);
     const bool still = d.cs.view(d.hero).state==State::KnockDown;
     d.cs.input(d.hero,Action::Attack);
     d.run(1.5f);
-    std::printf("  down %d, still after 3 s %d, state now %s\n",down,still,stateName(d.cs.view(d.hero).state));
+    std::printf("  down %d, still after 0.5 s %d, state now %s\n",down,still,stateName(d.cs.view(d.hero).state));
     expect(down && still && d.cs.view(d.hero).state!=State::KnockDown,"the player sits till his attack, then gets up");
+  }
+  {
+    // Fix 1112: without a command the hero knocked to sitting gets up by himself after 3 s
+    MoveSet moves;
+    moves.sitDown.valid = moves.sitHold.valid = moves.sitUp.valid = true;
+    moves.sitDown.clip = 30; moves.sitDown.duration = 0.6f;
+    moves.sitHold.clip = 31; moves.sitHold.duration = 1.0f;
+    moves.sitUp.clip = 32; moves.sitUp.duration = 0.5f;
+    Duel d(1000,80.f,false,{},false,moves);
+    FighterData orc; orc.name = "Orc"; orc.kind = "orc"; orc.species = 5; orc.level = 10; orc.strength = 200;
+    orc.hpMax = 1000; orc.spMax = 100; orc.team = 1; orc.fightLevel = 2; orc.attitudeToHero = 4;
+    d.cs.setData(d.orc,orc);
+    d.cs.setResources(d.hero,2000.f,2000.f,100.f,100.f);
+    d.cs.input(d.orc,Action::Attack);
+    d.run(1.5f);
+    const bool down = d.cs.view(d.hero).state==State::KnockDown;
+    d.cs.setTarget(d.orc,kNone);
+    d.run(4.5f);
+    expect(down && d.cs.view(d.hero).state!=State::KnockDown &&
+           std::find(d.ha.clips.begin(),d.ha.clips.end(),32)!=d.ha.clips.end(),
+           "Fix 1112: the player knocked to sitting gets up by himself after 3 s");
   }
   std::printf("-- peaceful NPCs are knocked down, not killed by the hero\n");
   {
@@ -1086,12 +1134,16 @@ int main() {
     d.cs.input(d.orc,Action::BlockPress);
     d.run(0.5f);
     d.cs.input(d.hero,Action::Attack);
+    // the stamina read in the frame of the block: NPCs get 10 a second back (Fix 884, OnTick), so one second later
+    // it is no longer 75 (before Fix 884 the test read it after d.run(1.0))
+    float spAtBlock = -1.f;
+    for(int i=0; i<60 && spAtBlock<0.f; ++i) { d.cs.update(1.f/60.f); if(d.saw(Outcome::Blocked)) spAtBlock = d.cs.resources(d.orc)->sp(); }
     d.run(1.0f);
     expect(d.saw(Outcome::Blocked),"blocked");
     expect(d.cs.resources(d.orc)->hp()==200.f,"the parade stops the blow");
     // AssessHit: half the blow before the protection (the hero: weapon 30 + half of STR 40 = 50) -> 25
-    std::printf("  stamina of the orc: %.0f\n",d.cs.resources(d.orc)->sp());
-    expect(std::fabs(d.cs.resources(d.orc)->sp()-75.f)<0.5f,"holding it cost half the blow in stamina");
+    std::printf("  stamina of the orc at the block: %.1f\n",spAtBlock);
+    expect(std::fabs(spAtBlock-75.f)<0.5f,"holding it cost half the blow in stamina");
   }
   std::printf("-- pushed back holding the parade: ParadeStumble played (Fix 493)\n");
   {
@@ -1819,6 +1871,126 @@ int main() {
   // Fix 995: FUN_100042a0 for ranged moves: the crossbow's cock 1.5, the rest 1.0, x disease 0.75 x Arena on Hard 1.25
   expect(g3::rules::rangedMoveSpeed(0x2b,false,false)==1.5f && g3::rules::rangedMoveSpeed(0x29,false,false)==1.f &&
          g3::rules::rangedMoveSpeed(0x2c,true,false)==0.75f && g3::rules::rangedMoveSpeed(0x2b,true,true)==1.5f*0.75f*1.25f,"ranged move speed modifiers");
+
+  // ---- regressions of the user's reports (each with the number of its fix) --------------------------------------
+  std::printf("-- Fix 1198: the hero knocked out while getting up lies down again and wakes\n");
+  for(int variant=0; variant<2; ++variant) {
+    // variant 0: knocked out in the plain getting up (knockDownPhase 2, SitUp); variant 1: in the getting up with a
+    // blow (knockDownPhase 3, ZS_SitKnockDown_GetUpAttack, his attack key while he lies)
+    MoveSet moves;
+    moves.sitDown.valid = moves.sitUp.valid = true;
+    moves.sitDown.clip = 30; moves.sitDown.duration = 0.2f;
+    moves.sitUp.clip = 31; moves.sitUp.duration = 2.0f;       // long: the second blow lands while he gets up
+    for(int i=0; i<3; ++i) {
+      moves.getUpAttack[size_t(i)].valid = true; moves.getUpAttack[size_t(i)].clip = 40+i;
+      moves.getUpAttack[size_t(i)].duration = 0.8f;
+      }
+    auto d = std::make_unique<Duel>(200,80.f,false,MoveSet{},false,moves);
+    FighterData hero; hero.name = "PC_Hero"; hero.hero = true; hero.level = 5; hero.strength = 40;
+    hero.hpMax = 200; hero.spMax = 100; hero.unconsciousTime = 5.f;
+    d->cs.setData(d->hero,hero);
+    FighterData npc; npc.name = "Townsman"; npc.team = 1; npc.hpMax = 200; npc.spMax = 100; npc.attitudeToHero = 2;
+    d->cs.setData(d->orc,npc);
+    d->cs.setResources(d->hero,5.f,200.f,50.f,100.f);
+    d->cs.input(d->orc,Action::Attack);
+    bool stuck = false;                      // ZS_Unconscious on a fighter standing in Idle (the "pillar of salt")
+    auto step = [&](float s) {
+      for(float t=0; t<s; t+=1.f/60.f) {
+        d->cs.update(1.f/60.f);
+        const FighterView v = d->cs.view(d->hero);
+        if(v.unconscious && v.state==State::Idle) stuck = true;
+        }
+      };
+    for(int i=0; i<120 && d->ev.knockOuts==0; ++i) step(1.f/60.f);
+    const bool firstDown = d->ev.knockOuts==1 && d->cs.view(d->hero).state==State::KnockDown;
+    const int upClip = variant==0 ? 31 : 40;
+    if(variant==1) { step(1.f); d->cs.input(d->hero,Action::Attack); }      // GetUpAttack (Fix 1031)
+    bool gettingUp = false;
+    for(int i=0; i<600 && !gettingUp; ++i) {
+      step(1.f/60.f);
+      gettingUp = !d->ha.clips.empty() && d->ha.clips.back()==upClip;
+      }
+    // the last life taken again while he gets up
+    d->cs.setResources(d->hero,1.f,200.f,50.f,100.f);
+    d->cs.setTarget(d->orc,d->hero);
+    d->ev.outcomes.clear();
+    d->cs.input(d->orc,Action::Attack);
+    for(int i=0; i<60 && d->ev.knockOuts<2; ++i) step(1.f/60.f);
+    const FighterView v = d->cs.view(d->hero);
+    std::printf("  variant %d: first down %d, getting up %d, knocked out %d times, state %s, unconscious %d\n",
+                variant,firstDown,gettingUp,d->ev.knockOuts,stateName(v.state),v.unconscious);
+    expect(firstDown && gettingUp && d->ev.knockOuts==2 && v.state==State::KnockDown && v.unconscious &&
+           d->ev.logged("knocked out while getting up - down again (Fix 1198)")==1,
+           variant==0 ? "Fix 1198: knocked out in the SitUp (phase 2) - down again from the start"
+                      : "Fix 1198: knocked out in the GetUpAttack (phase 3) - down again from the start");
+    d->cs.setTarget(d->orc,kNone);
+    step(5.f+2.5f);                            // unconsciousTime, then the SitUp
+    const FighterView w = d->cs.view(d->hero);
+    expect(w.state!=State::KnockDown && !w.unconscious && d->ev.logged("gets up after ZS_Unconscious")>=1,
+           "Fix 1198: after unconsciousTime he gets up again");
+    expect(!stuck,"Fix 1198: never ZS_Unconscious while standing (Idle)");
+    // the safety of update (ZS_Unconscious with no lying wakes him) must not be what got him up: a warning if it did
+    const int safety = d->ev.logged("ZS_Unconscious ended without lying");
+    if(safety) std::printf("  WARNING: the safety in CombatSystem::update woke him %d times (Fix 1198): the lying did not start\n",safety);
+    expect(safety==0,"Fix 1198: the safety in update did not have to wake him");
+  }
+  std::printf("-- Fix 1172: a blade strikes the WeaponTrigger, so a longer weapon reaches farther\n");
+  {
+    // the orc 300 cm away: its WeaponTrigger (r 40 + 100) begins 160 cm before him; the hand 40 cm before the hero
+    auto blow = [&](float bladeLen) {
+      Duel d(200,80.f,false);
+      d.ob.p = {0,0,300};
+      WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
+      d.cs.setWeapon(d.hero,sword);
+      d.ha.blade = true;
+      d.ha.bladeA = {0,100,40}; d.ha.bladeB = {0,100,40.f+bladeLen};
+      d.cs.input(d.hero,Action::Attack);
+      d.run(1.f);
+      return d.saw(Outcome::Hit) && d.cs.resources(d.orc)->hp()<200.f;
+      };
+    const bool shortHits = blow(60.f), longHits = blow(150.f);
+    std::printf("  blade 60 cm hits %d, blade 150 cm hits %d\n",shortHits,longHits);
+    expect(!shortHits,"Fix 1172: a short blade (60 cm) misses the WeaponTrigger 300 cm away");
+    expect(longHits,"Fix 1172: a long blade (150 cm) touches the WeaponTrigger 300 cm away");
+  }
+  std::printf("-- Fix 1165 / 1175: two 1H - the blows only from the files of the pair\n");
+  {
+    // a made-up list of names (no game data): the pair has Attack_Hit only Fwd, PowerAttack and the parade not at all
+    const std::vector<std::string> files = {
+      "hero_stand_none_1h_p0_attack_hit_n_fwd_p0_x.xmot",
+      "hero_stand_none_1h_p0_attack_hit_n_left_p0_x.xmot",
+      "hero_stand_none_1h_p0_powerattack_hit_n_fwd_p0_x.xmot",
+      "hero_stand_none_2h_p0_quickattackr_raise_n_fwd_p0_x.xmot",
+      "hero_stand_none_1h_p0_parade_begin_n_fwd_p0_x.xmot",
+      "hero_stand_1h_1h_p0_attack_hit_n_fwd_p0_x.xmot",
+      "hero_stand_1h_1h_p0_attack_hit_n_right_p1_x.xmot",
+    };
+    auto find = [&](const std::string& p) {
+      std::vector<std::string> v; for(auto& f:files) if(f.starts_with(p)) v.push_back(f); return v;
+      };
+    auto load = [&](const std::string& f) {
+      for(size_t i=0; i<files.size(); ++i) if(files[i]==f) return int(i); return -1;
+      };
+    auto pre = [](const std::string& act) {
+      std::vector<std::string> v; for(const char* w:{"1h","2h","fist","none"}) v.push_back(std::string("hero_stand_none_")+w+"_p0_"+act); return v;
+      };
+    using combat::MotionPick;
+    const auto right = combat::lookUpFightMotion("hero",pre("attack_hit_n_right_"),"1h",find,load);
+    expect(right.pick==MotionPick::Pair && right.file==files[6],"Fix 1165: the pair's own file first (Hero_Stand_1H_1H_...)");
+    const auto left = combat::lookUpFightMotion("hero",pre("attack_hit_n_left_"),"1h",find,load);
+    expect(left.pick==MotionPick::PairFwd && left.file==files[5],
+           "Fix 1175: a side the pair lacks - its Fwd file (sAICombatMoveStart), not the one-weapon Left");
+    const auto power = combat::lookUpFightMotion("hero",pre("powerattack_hit_n_fwd_"),"1h",find,load);
+    expect(power.pick==MotionPick::PairNoBlow && power.index<0,
+           "Fix 1175: a blow the pair has no file for - none (AddMissingAnimation), not the one-weapon one");
+    const auto quick = combat::lookUpFightMotion("hero",pre("quickattackr_raise_n_fwd_"),"1h",find,load);
+    expect(quick.index<0,"Fix 1175: never a 2H motion in place of the pair's");
+    const auto parade = combat::lookUpFightMotion("hero",pre("parade_begin_n_fwd_"),"1h",find,load);
+    expect(parade.pick==MotionPick::PairStandIn && parade.file==files[4],
+           "Fix 1171: a role that is not a blow keeps the one-weapon stand-in (ours)");
+    const auto one = combat::lookUpFightMotion("hero",pre("attack_hit_n_left_"),"none",find,load);
+    expect(one.pick==MotionPick::OneWeapon && one.file==files[1],"one weapon: the one-weapon file as named");
+  }
   std::printf(failures ? "%d failed\n" : "all passed\n",failures);
   return failures ? 1 : 0;
   }

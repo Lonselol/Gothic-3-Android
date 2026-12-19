@@ -39,6 +39,11 @@ nie kopiowana.
 - W środowisku Claude: `cmake` w `/tmp/g3build` (Tempest z `/tmp/tempest-probe`), potem `ninja -k 0`. Linkowanie
   i część Tempesta nie przechodzą (brak nagłówków Vulkan/X11) – liczą się tylko błędy kompilacji naszych plików
   (`src/*.cpp`, `shader/*`). Sprawdzić, że `*.cpp.o` / `*.sprv` są nowsze od źródeł.
+- **Testy bez gry:** przed commitem zmian walki (`src/combat/`, `fight.cpp`) uruchomić `ninja check_combat` (buduje
+  i uruchamia `combat_check`, musi skończyć się „all passed”); wszystkie testy bez plików gry: `ctest` w katalogu
+  budowania. Nieudany test: albo błąd kodu, albo zachowanie zmienione świadomie – wtedy poprawić oczekiwanie testu
+  z komentarzem (która poprawka i dlaczego). Zgłoszenie użytkownika naprawione w `src/combat` dostaje test z numerem
+  poprawki.
 - Na telefonie (Termux): `build-g3.sh` buduje APK do `Download`.
 - W odpowiedzi zawsze uczciwie: „kompiluje się, w grze nie sprawdzone”, dopóki użytkownik nie przetestuje.
 

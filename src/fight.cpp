@@ -10,6 +10,7 @@
 #include "combat/game_data.h"
 #include "combat/targeting.h"
 #include "combat/damage.h"
+#include "combat/move_names.h"
 
 #include <algorithm>
 #include <cctype>
@@ -64,78 +65,24 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
   std::vector<std::string> noPair;
   // (Fix 1175) the roles the pair has a file for (as named, or its Fwd one as sAICombatMoveStart falls back to)
   std::vector<std::string> pairRoles, pairFwd;
+  // (Fix 1202) the rule of the lookup (Fix 1165 / 1171 / 1175) is combat::lookUpFightMotion (combat/move_names.cpp),
+  // engine-free so that combat_check tests it on a made-up list of names; here the counters and the log
   auto first = [&](const std::vector<std::string>& prefixes, std::string* name = nullptr) -> int {
-    std::vector<std::string> all, rest;
-    if(left!="none") {
-      for(auto& p:prefixes) {
-        const std::string none = "_none_";
-        const auto at = p.find(none,k.size());
-        // only the melee motions of the right hand's weapon (UseType 1H beside 1H): not casting, drinking, the bow
-        if(at!=std::string::npos && at==p.find('_',k.size()+1) && word(p,4)==left) all.push_back(p.substr(0,at)+"_"+left+"_"+p.substr(at+none.size()));
-        }
-      // (Fix 1171) a prefix written with the pair's word already (<Actor>_Stand_1H_1H_P0_WhirlAttack_...) is one of
-      // the pair's own too: before, it stood after the one-weapon prefixes and the one-weapon file won
-      for(auto& p:prefixes) (leftWord(p)==left ? all : rest).push_back(p);
-      }
-    else
-      rest = prefixes;
-    const size_t own = all.size();
-    // (Fix 1175) with the pair, as sAICombatMoveStart (Game.dll 0x1016abb0) looks a motion up: the name of GetAniName
-    // (always with the left hand's UseType); missing (IsAnimationMissed / QueryMotionDataEntity) - the same name with
-    // its 9th word, the side, put to "Fwd"; missing again - AddMissingAnimation and the command fails. The engine
-    // never takes the one-weapon motion (Stand_None_1H_...) nor another pose or weapon in its place. So a blow of the
-    // pair (any *attack_ role) is the pair's file or its Fwd one, else none; only the other roles (reactions, the
-    // parade, sitting) keep the one-weapon stand-in of Fix 1171 (OURS: the game would play nothing there either)
-    if(own>0) {
-      const size_t sideFrom = all.size();
-      for(size_t q=0; q<own; ++q)
-        for(const char* s:{"_n_left_","_n_right_","_o_left_","_o_right_"})
-          if(const auto at = all[q].find(s); at!=std::string::npos) {
-            std::string fw = all[q];
-            fw.replace(at,std::strlen(s),s[1]=='n' ? "_n_fwd_" : "_o_fwd_");
-            all.push_back(fw);
-            }
-      const bool blowRole = all[0].find("attack_")!=std::string::npos;
-      ++looked;
-      for(size_t q=0; q<all.size(); ++q) {
-        const auto& p = all[q];
-        for(auto& f:vfs.findPrefix(p))
-          if(f.starts_with(p) && f.ends_with(".xmot")) {
-            const int i = load(f);
-            if(i<0) continue;
-            if(name) *name = f;
-            ++fromLeft;
-            if(q<sideFrom) pairRoles.push_back(all[0]+"* = "+f);
-            else pairFwd.push_back(all[0]+"* -> Fwd "+f);
-            return i;
-            }
-        }
-      if(blowRole) {
-        // no stand-in: the command fails in the game (sAICombatMoveStart returns false); a Raise missing - the port
-        // plays the Hit at once, a Hit missing - the role is empty
-        noPair.push_back(all[0]+"* (none: AddMissingAnimation)");
-        return -1;
-        }
-      --looked;
-      all.resize(sideFrom);
-      }
-    all.insert(all.end(),rest.begin(),rest.end());
+    const combat::MotionLookup r = combat::lookUpFightMotion(k,prefixes,left,
+        [&](const std::string& p) { return vfs.findPrefix(p); },load);
     ++looked;
-    for(size_t q=0; q<all.size(); ++q) {
-      const auto& p = all[q];
-      for(auto& f:vfs.findPrefix(p))
-        if(f.starts_with(p) && f.ends_with(".xmot")) {
-          const int i = load(f);
-          if(i>=0) {
-            if(name) *name = f;
-            if(q<own) ++fromLeft;
-            else if(own>0) noPair.push_back(all[0]+"* (1H: "+f+")");
-            return i;
-            }
-          }
+    if(r.index>=0 && name) *name = r.file;
+    switch(r.pick) {
+      case combat::MotionPick::Pair:        ++fromLeft; pairRoles.push_back(r.role+"* = "+r.file); break;
+      case combat::MotionPick::PairFwd:     ++fromLeft; pairFwd.push_back(r.role+"* -> Fwd "+r.file); break;
+      case combat::MotionPick::PairNoBlow:  noPair.push_back(r.role+"* (none: AddMissingAnimation)"); break;
+      case combat::MotionPick::PairAgain:   ++fromLeft; break;
+      case combat::MotionPick::PairStandIn: noPair.push_back(r.role+"* (1H: "+r.file+")"); break;
+      case combat::MotionPick::PairNone:    noPair.push_back(r.role+"* (none)"); break;
+      case combat::MotionPick::OneWeapon:
+      case combat::MotionPick::None:        break;
       }
-    if(own>0) noPair.push_back(all[0]+"* (none)");
-    return -1;
+    return r.index;
     };
   // the hit of a blow harms in its middle part (from 15 to 85 % of the motion) - GUESSED: the frames in which the
   // weapon of the game touches (gCTouchDamage_PS) are not read

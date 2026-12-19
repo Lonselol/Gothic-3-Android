@@ -130,6 +130,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `cell …: AI zones`), więc nie wiadomo, czy komórki świata je mają. Fix 1155 szuka właściciela także wśród encji samej
   komórki i nazywa w logu strefy bez znalezionego właściciela (`… owner GUID … not found …`). Potrzebny nowy log z
   wejścia do Reddock.
+- **Testy bez gry (Fix 1202):** `combat_check` (moduł `src/combat`, `ninja check_combat`) i `ctest` przechodzą w całości.
+  Poza zasięgiem testów (potrzebują `World` z `src/fight.cpp` / `viewer.cpp`, więc tylko test w grze): Fix 1197 (orkowie
+  napadu walczą dalej z innymi, gdy bohater padnie – `FightImpl`/`World`), Fix 1192/808 (pierwszy cios w spokojnego –
+  ostrzeżenie `ZS_ReactToDamage`, drugi – walka; okno wejścia do walki i reakcje są w `fight.cpp`/`world.cpp`/`viewer.cpp`).
+  `g3check` i `x86check` wymagają plików gry / `Script_Game.dll`, nie są w `ctest`.
 
 ## Statusy i ochrony
 

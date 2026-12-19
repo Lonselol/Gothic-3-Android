@@ -150,6 +150,9 @@ void CombatSystem::input(FighterId id, Action a) {
   // is the Attack (1); held past 100 ms it is the PowerAttack (the branch of PropertyDurationPressedMSecs > 100).
   // Before, the press itself struck at once and no power blow came from the hero
   if(id==player_ && a==Action::Attack && f->state==State::Idle) {
+    // (Fix 1200) an earlier press still pending with the key not held was a tap (let go): its Attack is kept, as
+    // setAttackHeld(false) keeps it - a new press no longer swallows it
+    if(f->pressT>=0.f && !f->attackHeld) f->in.push(Action::Attack,f->pressT);
     f->pressT = clock_;
     return;
     }
@@ -446,7 +449,15 @@ void CombatSystem::advance(Fighter& f, float dt) {
   // (Fix 1030) the attack key held past 100 ms while he stands ready: PowerAttack (OnPlayerAction 0x10062480)
   if(f.id==player_ && f.pressT>=0.f) {
     if(f.state!=State::Idle || f.in.blockHeld()) f.pressT = -1.f;
-    else if(f.attackHeld && clock_-f.pressT>0.1f) {
+    else if(!f.attackHeld) {
+      // (Fix 1200) the press came without the key held (released before this update, or a caller that sends no
+      // held state, as combat_check): a key let go within 200 ms is the Attack (OnPlayerAction 0x10062480). Before,
+      // such a press stayed pending for good and the hero never struck
+      f.pressT = -1.f;
+      f.in.push(Action::Attack,clock_);
+      log("fight: " + f.data.name + " attack key let go before the fight saw it held -> Attack (OnPlayerAction 0x10062480, Fix 1200)");
+      }
+    else if(clock_-f.pressT>0.1f) {
       f.pressT = -1.f;
       log("fight: " + f.data.name + " attack key held past 100 ms -> PowerAttack (OnPlayerAction 0x10062480)");
       startAction(f,Action::PowerAttack);

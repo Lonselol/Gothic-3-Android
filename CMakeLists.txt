@@ -55,7 +55,8 @@ add_library(g3combat STATIC
   src/combat/attack_tokens.cpp
   src/combat/impulse.cpp
   src/combat/bone_hits.cpp
-  src/combat/game_data.cpp)
+  src/combat/game_data.cpp
+  src/combat/move_names.cpp)
 target_include_directories(g3combat PUBLIC src)
 
 set(APP_SOURCES src/main.cpp src/particles.cpp src/precipitation.cpp src/viewer.cpp src/console.cpp src/gamescript.cpp src/world.cpp src/fight.cpp src/ambience.cpp src/music.cpp src/dialog.cpp src/video.cpp
@@ -99,6 +100,14 @@ if(NOT ANDROID)
   target_include_directories(particles_check PRIVATE src)
   add_executable(effects_check tests/effects_check.cpp)
   target_link_libraries(effects_check PRIVATE g3formats)
+  # (Fix 1202) the checks that need no game files: `ctest` runs them all; `ninja check_combat` builds and runs the fight
+  # regressions in one command (before a commit that touches the fight)
+  enable_testing()
+  foreach(t combat_check npc_check material_check performance_check quest_check particles_check effects_check)
+    add_test(NAME ${t} COMMAND ${t})
+  endforeach()
+  add_custom_target(check_combat COMMAND combat_check DEPENDS combat_check USES_TERMINAL
+                    COMMENT "combat_check: the fight against stand-in bodies (exit 1 on a failure)")
 endif()
 
 if(ANDROID)

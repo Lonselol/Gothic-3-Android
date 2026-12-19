@@ -2541,7 +2541,10 @@ tarczę: `UseType` 3, 5, 6, 8, 0xc, 0x33 i 0x34. Tarcza (`UseType` 9) jest dopus
   `IsAnimationMissed` albo brak `QueryMotionDataEntity` → `AddMissingAnimation`, w nazwie 9. słowo (kierunek)
   zamienione na `Fwd` i drugie szukanie; znów brak → `AddMissingAnimation`, funkcja zwraca false (polecenie
   przepada). Innego zastępstwa nie ma (ani `None` lewej ręki, ani innej pozy/broni). Port (Fix 1175): przy parze role
-  ciosów (`*attack_*`) i Recovery tylko z pary, z tym zastępstwem `Fwd`.
+  ciosów (`*attack_*`) i Recovery tylko z pary, z tym zastępstwem `Fwd`. Fix 1201: rolą ciosu jest każda z `attack`
+  w nazwie akcji, także `QuickAttackR` / `QuickAttackL` (`quickattackr_` nie zawiera `attack_`, więc wcześniej dostawały
+  zastępstwo jednoręczne lub 2H). Reguła jest w `src/combat/move_names.cpp` (`lookUpFightMotion`, Fix 1202) i ma test
+  w `combat_check` na sztucznej liście nazw.
 - `GetPrimaryPoseExt` (`Game.dll` 0x10144230): dla akcji 1, 3, 4, 5, 0x19–0x1c w fazie 3 (Recover) poza surowa
   (+0x1a0), inaczej sprowadzona do P0–P3 (wartości 2/6/10/14/18 → P1, 3/7/11/15/19 → P2, 4/8/12/16/20 → P3); dla
   akcji spoza ciosów (1–5, 0x10–0x12, 0x19–0x1c, 0x7a, 0x38 w fazach 0xc/0xf) P2 → P0 i P3 → P1, zapisane jako
