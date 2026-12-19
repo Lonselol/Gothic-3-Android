@@ -1096,7 +1096,7 @@ class World {
     uint32_t heroGrabs() const { return heroAnim ? heroAnim->grabs : 0; }
     // eating or drinking: the motion of using (to the mouth and back); not with the weapon in the hand. (Fix 1173)
     // item: the template used - held in his right hand while the motion plays (_AI_UseInventoryItem 0x1004cdd0)
-    bool     startHeroUse(bool drink, const std::string& item = {});
+    bool     startHeroUse(bool drink, const std::string& item = {}, bool leftHand = false);
 
   private:
     struct Part {
@@ -1259,6 +1259,10 @@ class World {
       Set                                   singleSet, dualSet;
       float                                 rateReach = 1, rateOut = 1, rateIn = 1, rateDown = 1;
       bool                                  takeMirror = false;  // taking with the left hand (the right holds the weapon)
+      bool                                  useLeft = false;
+      float                                 useLeftTime = 0.f;
+      std::vector<std::pair<int,int>>         useLeftBones;   // matching left/right nodes of the arm
+      int                                   useLeftParent = -1, useRightParent = -1;
       std::vector<int>                      mirrorOf;         // per node: its node of the other side (Left <-> Right)
       std::vector<g3::Affine>               mats2;
       std::vector<char>                     once;         // per motion: played once, not looped
@@ -1621,6 +1625,8 @@ class World {
       int                                   flee = 0;
       int                                   fleeFrom = -1;
       bool                                  ardeaRetreat = false;
+      bool                                  ardeaGateReached = false;
+      bool                                  fleeViaArdeaGate = false;
       int                                   fleePoint = -1;
       std::vector<int>                      blockedFleePoints;
       Float3                                fleeProgressOrigin;
@@ -2136,7 +2142,7 @@ class World {
     bool                      heroAmmoInstance(Instance& out) const;
     const GpuMesh*            heroHeldL = nullptr;      // (Fix 1158) HoldStacks of PS_Interact: left, right
     const GpuMesh*            heroHeldR = nullptr;
-    std::string               heroUseItem;              // (Fix 1173) the item eaten / drunk, in the right hand (empty: none)
+    std::string               heroUseItem;              // (Fix 1173) the item eaten / drunk (empty: none)
     bool                      heroHeldInstance(int hand, Instance& out) const;
     bool                      projectileInstance(const Projectile& p, Instance& out) const;
     void                      rangedEnter(RPhase ph, const char* why);
@@ -2540,6 +2546,7 @@ class World {
     struct FleeSpot { Float3 pos; std::string name, file; int net = -1; bool netKnown = false; };
     std::vector<FleeSpot>             fleePoints;
     g3::FleePointIndex                fleeIndex;
+    std::array<int,2>                  ardeaGatePoints = {-1,-1};
     bool                              fleeIndexDirty = true;
     bool                              fleeWorldDone = false;
     void                              fleePointsWorld();

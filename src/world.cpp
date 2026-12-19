@@ -1492,34 +1492,76 @@ bool World::startHeroTake(float height, bool plant) {
   return true;
   }
 
-bool World::startHeroUse(bool drink, const std::string& item) {
+bool World::startHeroUse(bool drink, const std::string& item, bool leftHand) {
   if(!heroAnim)
     return false;
   auto& a = *heroAnim;
-  if(a.taking!=0 || a.drawing!=0 || a.stance!=0 || a.inHand)
+  if(a.taking!=0 || a.drawing!=0)
     return false;
   const int b = drink ? a.drinkBegin : a.eatBegin, e = drink ? a.drinkEnd : a.eatEnd;
   if(b<0 || e<0)
     return false;
-  a.takeBegin  = b;
-  a.takeEnd    = e;
-  a.takeMirror = false;
-  a.taking     = 1;
-  ++a.uses;          // (the hand at the mouth counts no grab: nothing is taken)
-  // (Fix 1173) _AI_UseInventoryItem (Script_Game.dll 0x1004cdd0), first step: IsConsumingItem, Action 0x3f, then
-  // _AI_HoldInventoryItems(left, the stack used) - the item into the right hand (HoldStacks: the second stack to the
-  // right, Game.dll 0x100b8370); the stack of the left hand stays only when the pair of UseTypes is in the table of
-  // FUN_10002d30, else -1 (the port's hero holds nothing in the left hand here: he does not eat with a weapon drawn).
-  // Then GetAni(0x3f) twice (Use_Begin, Use_End), ConsumeItems, _AI_HoldInventoryItems(left, -1): the hand empty,
-  // DeleteItems - the item leaves the hand when the motion is over (World::animateHero)
-  if(!item.empty() && (heroHeldL!=nullptr || heroHeldR!=nullptr)) {
-    if(onLog) onLog("hero use: " + item + " not put in the hand: the hands hold the items of PS_Interact already");
+  if(leftHand) {
+    if(!a.inHand || heroHandUseType!=2 || heroHandDamageType!=2 || a.shieldWorn || a.offWorn || a.leftHandSlot<0 ||
+       heroHeldL!=nullptr || heroHeldR!=nullptr || a.kneel!=0 || !a.seq.empty() || heroFightBusy())
+      return false;
+    if(a.useLeftBones.empty()) {
+      auto opposite = [&](int i) {
+        std::string name = a.skeleton.nodeName(i);
+        for(const auto& [left,right]:{std::pair{"_Left_","_Right_"}, {"_L_","_R_"}, {" L "," R "}, {"LeftHand","RightHand"}})
+          if(const auto at = name.find(left); at!=std::string::npos) {
+            name.replace(at,std::strlen(left),right);
+            return a.skeleton.find(name);
+            }
+        return -1;
+        };
+      // Climb from the paired hand to the clavicle. Some rigs store the item slot as a separate helper.
+      int arm = -1;
+      for(const char* name:{"Bip01_L_Hand","Bip01 L Hand","Bip01_Left_Hand"}) {
+        arm = a.skeleton.find(name);
+        if(arm>=0 && opposite(arm)>=0) break;
+        arm = -1;
+        }
+      if(arm<0) arm = a.skeleton.parentOf(a.leftHandSlot);
+      if(arm<0 || opposite(arm)<0) return false;
+      for(int i=a.skeleton.parentOf(arm); i>=0 && opposite(i)>=0; i=a.skeleton.parentOf(i))
+        arm = i;
+      a.useLeftParent = a.skeleton.parentOf(arm);
+      a.useRightParent = a.skeleton.parentOf(opposite(arm));
+      if(a.useLeftParent<0 || a.useRightParent<0)
+        return false;
+      for(int i=0; size_t(i)<a.skeleton.size(); ++i)
+        for(int j=i; j>=0; j=a.skeleton.parentOf(j))
+          if(j==arm) {
+            int other = i;
+            while(opposite(other)<0 && other!=arm) other = a.skeleton.parentOf(other);
+            a.useLeftBones.emplace_back(i,opposite(other));
+            break;
+            }
+      if(std::none_of(a.useLeftBones.begin(),a.useLeftBones.end(),[&](const auto& pair) { return pair.first==a.leftHandSlot; })) {
+        const int rightSlot = opposite(a.leftHandSlot);
+        if(rightSlot<0) {
+          a.useLeftBones.clear();
+          return false;
+          }
+        a.useLeftBones.emplace_back(a.leftHandSlot,rightSlot);
+        }
+      }
     }
-  else if(!item.empty()) {
-    const std::string held = setHeroHeld(nullptr,item.c_str());
+  else if(a.stance!=0 || a.inHand)
+    return false;
+  a.takeBegin   = b;
+  a.takeEnd     = e;
+  a.takeMirror  = false;
+  a.useLeft     = leftHand;
+  a.useLeftTime = 0.f;
+  a.taking      = 1;
+  ++a.uses;
+  if(!item.empty() && heroHeldL==nullptr && heroHeldR==nullptr) {
+    const std::string held = setHeroHeld(leftHand ? item.c_str() : nullptr,leftHand ? nullptr : item.c_str());
     heroUseItem = item;
-    if(onLog) onLog("hero use: _AI_UseInventoryItem 0x1004cdd0: _AI_HoldInventoryItems(-1, " + item + ") - in the right hand:" + held +
-                    (drink ? " (drinks)" : " (eats)"));
+    if(onLog) onLog("hero use: " + item + (leftHand ? " in the left hand:" : " in the right hand:") +
+                    held + (drink ? " (drinks)" : " (eats)"));
     }
   return true;
   }
@@ -1537,11 +1579,13 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   dt = std::clamp(dt,0.f,0.1f);
   // (Fix 1173) _AI_UseInventoryItem (0x1004cdd0): the motion of eating or drinking over (or cut short) -
   // _AI_HoldInventoryItems(left, -1) and DeleteItems: the item is gone from his hand
-  if(!heroUseItem.empty() && !heroConsuming()) {
-    heroHeldL = heroHeldR = nullptr;
-    if(onLog) onLog("hero use: " + heroUseItem + " used up, the right hand empty again (_AI_HoldInventoryItems(-1, -1), DeleteItems)");
+  auto releaseUsedItem = [&]() {
+    if(heroUseItem.empty()) return;
+    (a.useLeft ? heroHeldL : heroHeldR) = nullptr;
+    if(onLog) onLog("hero use: " + heroUseItem + " leaves the hand");
     heroUseItem.clear();
-    }
+    };
+  if(!heroConsuming()) releaseUsedItem();
   if(soul.active)
     dt *= transformConst.ghostTimeScale;   // MagicSoulTravel: SetTimeScale of the ghost (DAT_10107554)
   auto rnd  = [&]() { a.rng = a.rng*1664525u+1013904223u; return float(a.rng>>8)/float(1u<<24); };
@@ -1635,6 +1679,19 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   // (held: standing and walking by the moving motions from now on; the arm of the rune over them below)
   const bool runeWalk = runeHeld && !st.air;
   const bool fightMotion = a.fightClip>=0 && size_t(a.fightClip)<a.motions.size() && a.drawing==0 && !runeWalk;
+  if(a.useLeft && a.taking!=0) {
+    if(st.air || st.water!=0 || st.slide || !a.inHand || a.shieldWorn || a.offWorn || heroFightBusy())
+      a.taking = 0;
+    else {
+      a.useLeftTime += dt;
+      if(a.taking==1 && a.useLeftTime>=dur(a.takeBegin)) {
+        a.useLeftTime -= dur(a.takeBegin);
+        a.taking = 2;
+        }
+      if(a.taking==2 && a.useLeftTime>=dur(a.takeEnd)) a.taking = 0;
+      }
+    if(a.taking==0) releaseUsedItem();
+    }
   const bool fightHeld = a.fightHold>0.f;
   a.fightHold = std::max(0.f,a.fightHold-dt);
   // walking holding the parade: the steps of Parade_..._Move_Walk_N_<way> where the game has them, else the legs of
@@ -1732,7 +1789,7 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
     else if(a.kneel==2 && a.kL>=0 && a.cur!=a.kL && a.cur!=a.kA) { want = a.kL; restart = true; }
     else want = a.cur;
     }
-  else if(a.taking!=0 && !st.air) {
+  else if(a.taking!=0 && !a.useLeft && !st.air) {
     // taking: down to the item, the hand closes on it, up again
     if(a.taking==1 && a.cur==a.takeBegin && done()) {
       if(a.takeBegin!=a.eatBegin && a.takeBegin!=a.drinkBegin) ++a.grabs;
@@ -1893,6 +1950,12 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   auto isTake  = [&](int m) { return m>=0 && (m==a.bendBegin || m==a.bendEnd || m==a.reachBegin || m==a.reachEnd); };
   const bool mirCur  = a.takeMirror && isTake(a.cur);
   const bool mirPrev = a.takeMirror && isTake(a.prev);
+  auto reflectX = [](g3::Affine m) {
+    m.r[0][1] = -m.r[0][1]; m.r[0][2] = -m.r[0][2];
+    m.r[1][0] = -m.r[1][0]; m.r[2][0] = -m.r[2][0];
+    m.t[0] = -m.t[0];
+    return m;
+    };
   auto mirror = [&](std::vector<g3::Affine>& m) {
     if(a.mirrorOf.size()!=m.size()) {
       // the pairs of nodes: names with Left and Right exchanged
@@ -1910,15 +1973,9 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         a.mirrorOf[i] = k>=0 ? k : int(i);
         }
       }
-    std::vector<g3::Affine> src = m;
-    for(size_t i=0; i<m.size(); ++i) {
-      const g3::Affine& o = src[size_t(a.mirrorOf[i])];
-      g3::Affine& r = m[i];
-      r = o;
-      r.r[0][1] = -o.r[0][1]; r.r[0][2] = -o.r[0][2];
-      r.r[1][0] = -o.r[1][0]; r.r[2][0] = -o.r[2][0];
-      r.t[0]    = -o.t[0];
-      }
+    const auto src = m;
+    for(size_t i=0; i<m.size(); ++i)
+      m[i] = reflectX(src[size_t(a.mirrorOf[i])]);
     };
   if(mirCur || mirPrev) {
     // each pose on its own, mirrored where needed; the fade between them on the matrices
@@ -1982,6 +2039,24 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         a.skeleton.overlayMasked(a.bound[size_t(o)],std::min(ranged.clipT,dur(o)),a.upperMask,std::fabs(pt)*a.rClipW,a.mats);
       }
   }
+  if(a.useLeft && a.taking!=0) {
+    // Reflect only the drinking/eating arm and attach it to the current torso pose. The right arm and its weapon
+    // slot stay in the armed pose; the item follows the real left-hand slot rather than the reflected weapon mesh.
+    const int clip = a.taking==1 ? a.takeBegin : a.takeEnd;
+    a.skeleton.pose(a.bound[size_t(clip)],a.useLeftTime,nullptr,0.f,0.f,a.mats2);
+    const auto align = g3::affineMul(a.mats[size_t(a.useLeftParent)],
+                                    g3::affineInverse(reflectX(a.mats2[size_t(a.useRightParent)])));
+    const float edge = a.taking==1 ? a.useLeftTime : dur(clip)-a.useLeftTime;
+    const float weight = std::clamp(edge/0.15f,0.f,1.f);
+    for(auto [left,right]:a.useLeftBones) {
+      const auto overlay = g3::affineMul(align,reflectX(a.mats2[size_t(right)]));
+      auto& pose = a.mats[size_t(left)];
+      for(int r=0; r<3; ++r) {
+        for(int c=0; c<3; ++c) pose.r[r][c] += (overlay.r[r][c]-pose.r[r][c])*weight;
+        pose.t[r] += (overlay.t[r]-pose.t[r])*weight;
+        }
+      }
+    }
   if(a.speaking && a.lip) {
     a.lipT = float(speechClock()-a.lipStart);
     const auto& k = a.lipKeys;
@@ -7979,8 +8054,12 @@ void World::npcFlee(size_t i, int from, bool revolution) {
   const bool again = n.flee!=0;
   const bool retreat = revolution && n.e.kind=="orc" && g3::lowerName(n.town)=="ardea";
   if(again && n.ardeaRetreat && (!retreat || n.fleeFrom==from)) return;
+  if(retreat && (!again || !n.ardeaRetreat)) {
+    n.ardeaGateReached = false;
+    n.blockedFleePoints.clear();
+    n.fleeEscapeAttempts = 0;
+    }
   n.ardeaRetreat = retreat;
-  if(!again && retreat) { n.blockedFleePoints.clear(); n.fleeEscapeAttempts = 0; }
   if(retreat) {
     n.spellFoe = -1;
     n.foeReason = 0x11;
@@ -8613,6 +8692,20 @@ void World::fleeIndexBuild() {
     p.x = fp.pos.x; p.y = fp.pos.y; p.z = fp.pos.z; p.net = fp.net;
     fleeIndex.add(p);
     }
+  // Existing UseType 115 points beyond the two exits of Ardea: west towards Reddock, and east.
+  constexpr Float3 exits[] = {{85070,4834,-9745}, {96640,5084,-7578}};
+  ardeaGatePoints.fill(-1);
+  for(size_t gate=0; gate<ardeaGatePoints.size(); ++gate) {
+    float closest = 50.f;
+    for(size_t i=0; i<fleePoints.size(); ++i) {
+      const auto& fp = fleePoints[i];
+      if(fp.net<0) continue;
+      const float d = (fp.pos-exits[gate]).length();
+      if(d>=closest) continue;
+      closest = d;
+      ardeaGatePoints[gate] = int(i);
+      }
+    }
   fleeIndex.build();
   fleeIndexDirty = false;
   if(onLog) onLog("flee points: grid of " + std::to_string(fleePoints.size()) + " built (cells " + std::to_string(int(fleeIndex.cell)) +
@@ -8680,6 +8773,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
   auto dist = [](const Float3& p, const Float3& q) { return (p-q).length(); };
   n.fleeT = 0; n.fleeWatchT = 0; n.fleeStuck = 0;
   n.fleePoint = -1;
+  n.fleeViaArdeaGate = false;
   n.fleeProgressT = n.fleeEscapeT = 0.f;
   n.fleeProgressOrigin = n.pos;
   n.fleeRetry = false;
@@ -8700,23 +8794,49 @@ void World::fleePick(Npc& n, const Float3& hero) {
     else if(fleeIndexDirty) how = "the flee points wait for the navigation";
     else {
       const std::span<const int> blocked = n.ardeaRetreat ? std::span<const int>(n.blockedFleePoints) : std::span<const int>{};
-      const float limit = n.ardeaRetreat ? 9000.f : std::numeric_limits<float>::infinity();
-      auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f,blocked,limit);
-      // After a blocked route, another exit can be safer even if it isn't directly away from the attacker.
-      const bool alternate = r.index<0 && n.ardeaRetreat;
-      if(alternate) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,false,a.x,a.z,1000.f,blocked,limit);
-      if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
-        found = true;
-        n.fleePoint = r.index;
-        const auto& fp = fleePoints[size_t(r.index)];
-        n.fleeTo = fp.pos;
-        n.fleeName = (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) + "," +
-                     std::to_string(int(fp.pos.z)) + " (flee point, gCNavigationMap::GetNearestFleePoint: net " + std::to_string(net) + ", " +
-                     (alternate ? "another local exit; " :
-                      r.behind ? "the nearest beyond it from the attacker; " : "none beyond it, the nearest of the rest; ") +
-                     std::to_string(r.looked) + " of " + std::to_string(fleePoints.size()) + " looked at)";
+      if(n.ardeaRetreat && !n.ardeaGateReached) {
+        // Prefer a short route. Spread the raiders out and penalize exits that are closer to their pursuer.
+        float best = std::numeric_limits<float>::infinity();
+        for(int i:ardeaGatePoints) {
+          if(i<0 || std::find(blocked.begin(),blocked.end(),i)!=blocked.end()) continue;
+          const auto& fp = fleePoints[size_t(i)];
+          if(fp.net!=net) continue;
+          const float travel = std::sqrt(flat2(n.pos,fp.pos));
+          const float threat = std::sqrt(flat2(a,fp.pos));
+          if(travel>9000.f) continue;
+          const auto sharing = std::count_if(npcs.begin(),npcs.end(),[&](const Npc& other) {
+            return &other!=&n && other.flee==1 && other.fleeViaArdeaGate && other.fleePoint==i && !other.down() && !other.off;
+            });
+          const float score = travel + std::max(0.f,travel-threat)*0.5f + 700.f*float(sharing);
+          if(score>=best) continue;
+          best = score;
+          n.fleePoint = i;
+          }
+        if(n.fleePoint>=0) {
+          found = n.fleeViaArdeaGate = true;
+          n.fleeTo = fleePoints[size_t(n.fleePoint)].pos;
+          n.fleeName = n.fleePoint==ardeaGatePoints[0] ? "Ardea west gate (towards Reddock)" : "Ardea east gate";
+          }
         }
-      else how = std::to_string(fleePoints.size()) + " flee points known, none in its net " + std::to_string(net) + " at 1000 cm or more nearer it than the attacker";
+      if(!found && (!n.ardeaRetreat || !n.ardeaGateReached)) {
+        const float limit = n.ardeaRetreat ? 9000.f : std::numeric_limits<float>::infinity();
+        auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f,blocked,limit);
+        // After a blocked route, another exit can be safer even if it isn't directly away from the attacker.
+        const bool alternate = r.index<0 && n.ardeaRetreat;
+        if(alternate) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,false,a.x,a.z,1000.f,blocked,limit);
+        if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
+          found = true;
+          n.fleePoint = r.index;
+          const auto& fp = fleePoints[size_t(r.index)];
+          n.fleeTo = fp.pos;
+          n.fleeName = (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) + "," +
+                       std::to_string(int(fp.pos.z)) + " (flee point, gCNavigationMap::GetNearestFleePoint: net " + std::to_string(net) + ", " +
+                       (alternate ? "another local exit; " :
+                        r.behind ? "the nearest beyond it from the attacker; " : "none beyond it, the nearest of the rest; ") +
+                       std::to_string(r.looked) + " of " + std::to_string(fleePoints.size()) + " looked at)";
+          }
+        else how = std::to_string(fleePoints.size()) + " flee points known, none in its net " + std::to_string(net) + " at 1000 cm or more nearer it than the attacker";
+        }
       }
   }
   // 2. the interactive entities of the ROI
@@ -8748,6 +8868,21 @@ void World::fleePick(Npc& n, const Float3& hero) {
     n.flee = 1;
     n.task = "ZS_Flee_GotoFleePoint";
     if(n.ardeaRetreat) n.route = navRoute(n.pos,n.fleeTo);
+    if(n.fleeViaArdeaGate) {
+      // The room graph sees the street and the far side of the palisade as the same outdoor room.
+      // Follow the world nav paths through the gate; moveTo still checks the raider's body along each leg.
+      const Float3 entry = n.route.empty() ? n.pos : n.route.back();
+      const auto viaGate = roadRoute(entry,n.fleeTo);
+      float length = 0.f;
+      Float3 last = entry;
+      for(const auto& p:viaGate) {
+        length += std::sqrt(flat2(last,p));
+        last = p;
+        }
+      length += std::sqrt(flat2(last,n.fleeTo));
+      if(length<=2.f*std::sqrt(flat2(entry,n.fleeTo))+800.f)
+        n.route.insert(n.route.end(),viaGate.begin(),viaGate.end());
+      }
     std::string src;
     const float v = npcGotoSpeed(n,3,&src);
     if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GotoFleePoint to " + n.fleeName + " at " +
@@ -8894,7 +9029,8 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     const Float3 p = n.fleeTo;
     // OnFlee_GotoFleePoint (0x1001dff0): within 500 cm of its point (Entity::GetDistanceTo); with its attacker still
     // its current target ZS_Flee again (the next point), else ObserveFollower
-    if(look && (n.pos-p).length()<=500.f) {
+    if(look && (n.pos-p).length()<=(n.fleeViaArdeaGate ? 180.f : 500.f)) {
+      if(n.fleeViaArdeaGate) n.ardeaGateReached = true;
       if(onLog) onLog("flee: " + n.e.name + " at its flee point " + n.fleeName + ", attacker " +
                       std::to_string(int(dA)) + " cm away: ZS_Flee again");
       fleePick(n,hero);
