@@ -170,7 +170,12 @@ bool World::heroRangedBusy() const {
   return heroRangedDrawn() && ranged.phase!=RPhase::Walk && ranged.phase!=RPhase::Off;
   }
 
+bool World::rangedAimInterrupted() const {
+  return heroSitting() || heroKnockedOut() || heroFightDead();
+  }
+
 bool World::rangedCrosshair(float& size) const {
+  if(rangedAimInterrupted()) return false;
   size = ranged.crossSize;
   // PS_Ranged_Sneak (0x100860c0): a crossbow in the hands of the one sneaking - GUI2::ShowCrossHair(false) and
   // EnableAutoAiming(false), PS_Ranged_CrossBowSneak_Loop (0x10086320) until the sneaking ends
@@ -202,7 +207,7 @@ bool World::rangedTargetPoint(size_t i, Float3& point) const {
   }
 
 bool World::rangedTargetLocked() const {
-  return (heroRangedDrawn() || heroSpellAim) && ranged.lock>=0;
+  return !rangedAimInterrupted() && (heroRangedDrawn() || heroSpellAim) && ranged.lock>=0;
   }
 
 bool World::rangedLockedPoint(Float3& point) const {
@@ -215,7 +220,7 @@ bool World::rangedLockedPoint(Float3& point) const {
 void World::updateSpellFocus(const Float3& camPos, const Float3& camDir) {
   const int before = spellFocus;
   spellFocus = -1;
-  if(!heroSpellAim || ranged.lock>=0) return;
+  if(rangedAimInterrupted() || !heroSpellAim || ranged.lock>=0) return;
   const Float3 dir = normalize(camDir);
   const Float3 origin = translationOf(heroModel);
   float best = 0.f;
@@ -235,7 +240,7 @@ void World::updateSpellFocus(const Float3& camPos, const Float3& camDir) {
   }
 
 void World::toggleRangedTarget(const Float3& camPos, const Float3& camDir) {
-  if(ranged.lock>=0 || (!heroRangedDrawn() && !heroSpellAim)) { ranged.lock = -1; return; }
+  if(rangedAimInterrupted() || ranged.lock>=0 || (!heroRangedDrawn() && !heroSpellAim)) { ranged.lock = -1; return; }
   const Float3 dir = normalize(camDir);
   const Float3 origin = translationOf(heroModel);
   float best = 0.f;
@@ -253,6 +258,7 @@ void World::toggleRangedTarget(const Float3& camPos, const Float3& camDir) {
   }
 
 void World::heroRangedAttack(bool held) {
+  if(rangedAimInterrupted()) return;
   // PS_Ranged_CrossBowSneak_Loop (0x10086320) takes no input (gEAction 0x28 / 0x29 are not asked): no aiming and no shot
   // with a crossbow while sneaking
   if(rangedWeapon.kind==2 && heroSneaking && heroRangedDrawn()) {
@@ -276,6 +282,7 @@ void World::heroRangedAttack(bool held) {
   }
 
 void World::heroRangedReload() {
+  if(rangedAimInterrupted()) return;
   if(rangedWeapon.kind==2 && heroSneaking) return;     // PS_Ranged_CrossBowSneak_Loop: no input
   if(heroRangedDrawn())
     ranged.reloadQueued = true;
@@ -400,6 +407,7 @@ bool World::projectileInstance(const Projectile& p, Instance& out) const {
 
 // Shoot (0x10086450)
 void World::rangedShoot(const RangedTick& in) {
+  if(rangedAimInterrupted()) return;
   (void)in;
   for(uint32_t id:ranged.raiseFx) particles.stop(id);    // eff_ani_fight_bow_raise_01 stopped
   ranged.raiseFx.clear();
@@ -675,6 +683,17 @@ void World::appendProjectileTrails(const Float3& camPos) {
 
 void World::rangedUpdate(float dt, const RangedTick& in, float& heroYaw) {
   rangedProjectiles(dt);
+  if(rangedAimInterrupted()) {
+    // A hit can knock the player down after the attack key release queued a shot.
+    // Clear the input and overlay, keeping already launched arrows and any unspent ammunition.
+    ranged.lock = spellFocus = -1;
+    ranged.held = ranged.shootQueued = ranged.reloadQueued = ranged.cross = false;
+    for(uint32_t id:ranged.raiseFx) particles.stop(id);
+    ranged.raiseFx.clear();
+    rangedClip(-1,-1,-1,1.f,false);
+    if(ranged.phase!=RPhase::Off) rangedEnter(RPhase::Off,"hero knocked down");
+    return;
+    }
   if(rangedWeapon.kind==2 && heroSneaking) { ranged.shootQueued = ranged.reloadQueued = false; ranged.held = false; }
   if(!heroRangedDrawn()) {
     // (Fix 1018) a spell in the hand keeps its lock while the one locked can still be aimed at

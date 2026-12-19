@@ -7979,7 +7979,7 @@ void World::npcFlee(size_t i, int from, bool revolution) {
   const bool retreat = revolution && n.e.kind=="orc" && g3::lowerName(n.town)=="ardea";
   if(again && n.ardeaRetreat && (!retreat || n.fleeFrom==from)) return;
   n.ardeaRetreat = retreat;
-  if(!again && retreat) n.blockedFleePoints.clear();
+  if(!again && retreat) { n.blockedFleePoints.clear(); n.fleeEscapeAttempts = 0; }
   if(retreat) {
     n.spellFoe = -1;
     n.foeReason = 0x11;
@@ -8679,7 +8679,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
   auto dist = [](const Float3& p, const Float3& q) { return (p-q).length(); };
   n.fleeT = 0; n.fleeWatchT = 0; n.fleeStuck = 0;
   n.fleePoint = -1;
-  n.fleeProgressT = 0.f;
+  n.fleeProgressT = n.fleeEscapeT = 0.f;
   n.fleeProgressOrigin = n.pos;
   n.fleeRetry = false;
   if(n.ardeaRetreat) { n.detourT = 0.f; n.route.clear(); n.routeAt = 0; }
@@ -8774,6 +8774,67 @@ void World::fleePick(Npc& n, const Float3& hero) {
 // The Ardea retreat keeps its destination across that pause so the survivors do not return to their posts.
 // Ours: GoBack runs straight away from the attacker (the goal of its _AI_Goto_Ext is not read); an attacker that is
 // down ends it (not read)
+bool World::findRetreatEscape(Npc& n, const Float3& attacker) {
+  if(!col.valid) return false;
+  Float3 wall;
+  const bool embedded = npcWall(n,n.pos,Float3{},wall);
+  const Float3 away = n.pos-attacker;
+  const float yaw = std::hypot(away.x,away.z)>1.f ? std::atan2(away.x,away.z) : n.yaw;
+  const unsigned attempt = n.fleeEscapeAttempts++;
+  Float3 recovery;
+  bool canRecover = false;
+  auto clearPath = [&]() {
+    n.detourT = n.pathT = n.fleeStuck = 0.f;
+    n.path.clear();
+    };
+  for(float dist : {200.f,350.f,500.f}) for(int i=0; i<12; ++i) {
+    // Alternate the starting direction on successive attempts when a corner offers several exits.
+    const float angle = yaw+float((i+attempt)%12)*0.523598776f;
+    const Float3 dir{std::sin(angle),0.f,std::cos(angle)};
+    Float3 point = n.pos+dir*dist;
+    float y = n.pos.y;
+    bool supported = true;
+    for(float t=40.f; t<=dist+39.f; t+=40.f) {
+      const Float3 p = n.pos+dir*std::min(t,dist);
+      float next = 0.f;
+      if(!groundHeight(p.x,p.z,y+100.f,next) || next-y>45.f || !movement::canStepFromFloor(true,true,y,next)) {
+        supported = false;
+        break;
+        }
+      y = next;
+      }
+    point.y = y;
+    if(!supported || std::fabs(point.y-n.pos.y)>100.f || !clearLine(n.pos,point) ||
+       npcWall(n,point,Float3{},wall)) continue;
+    bool occupied = heroVisible && std::fabs(heroAt.y-point.y)<170.f &&
+                    std::hypot(heroAt.x-point.x,heroAt.z-point.z)<personRadius(n)+40.f;
+    for(const auto& other:npcs) {
+      if(occupied) break;
+      if(&other==&n || other.off || other.down() || std::fabs(other.pos.y-point.y)>=170.f) continue;
+      const float r = personRadius(n)+personRadius(other);
+      if(std::hypot(other.pos.x-point.x,other.pos.z-point.z)<r) { occupied = true; break; }
+      }
+    if(occupied) continue;
+    if(!npcWall(n,n.pos,dir*dist,wall)) {
+      n.fleeEscape = point;
+      n.fleeEscapeT = 2.5f;
+      clearPath();
+      return true;
+      }
+    if(embedded && dist<=350.f && !canRecover) { recovery = point; canRecover = true; }
+    }
+  if(!canRecover) return false;
+  // The body already intersects the obstacle. Move only a short distance on supported ground,
+  // with the centre path clear and the full body clear at the destination.
+  n.pos = recovery;
+  n.prevSet = false;
+  clearPath();
+  n.blockedFleePoints.clear();
+  placeNpc(n);
+  if(onLog) onLog("flee: " + n.e.name + " freed from collision beside its retreat path");
+  return true;
+  }
+
 bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(n.fleeSayT>0.f) n.fleeSayT -= dt;
   auto end = [&](const char* why) {
@@ -8817,6 +8878,17 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   n.fleeT += dt;
   const bool look = n.fleeT>0.5f;
   if(look) n.fleeT = 0;
+  if(n.ardeaRetreat && n.fleeEscapeT>0.f) {
+    n.fleeEscapeT = std::max(0.f,n.fleeEscapeT-dt);
+    if(d2(n.pos,n.fleeEscape)>25.f && n.fleeEscapeT>0.f) {
+      run(n.fleeEscape,2);
+      return true;
+      }
+    n.fleeEscapeT = 0.f;
+    n.fleeProgressT = 0.f;
+    n.fleeProgressOrigin = n.pos;
+    n.detourT = n.pathT = 0.f; n.path.clear();
+    }
   if(n.flee==1) {
     const Float3 p = n.fleeTo;
     // OnFlee_GotoFleePoint (0x1001dff0): within 500 cm of its point (Entity::GetDistanceTo); with its attacker still
@@ -8848,12 +8920,14 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
         n.blockedFleePoints.push_back(n.fleePoint);
         if(onLog) onLog("flee: " + n.e.name + " cannot reach " + n.fleeName + "; trying another destination");
         fleePick(n,hero);
+        findRetreatEscape(n,a);
         }
       }
     return true;
     }
   if(n.flee==2) {
-    if(look && dA>2000.f) {
+    // Do not settle beside a house just because the attacker is over 20 m away.
+    if(look && dA>2000.f && (!n.ardeaRetreat || cityAt(n.pos)!="ardea")) {
       n.flee = 3; n.fleeWatchT = 0; n.walk = 2; n.action = 0; n.path.clear();
       n.task = "ZS_Flee_ObserveFollower";
       if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_ObserveFollower, the attacker " + std::to_string(int(dA)) + " cm away");
@@ -8861,6 +8935,12 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       }
     const float ax = n.pos.x-a.x, az = n.pos.z-a.z, al = std::max(1.f,std::sqrt(ax*ax+az*az));
     run(Float3{n.pos.x+ax/al*300.f,n.pos.y,n.pos.z+az/al*300.f},2);
+    if(n.ardeaRetreat && (n.fleeProgressT+=dt)>=3.f) {
+      const bool stalled = d2(n.pos,n.fleeProgressOrigin)<120.f;
+      n.fleeProgressT = 0.f;
+      n.fleeProgressOrigin = n.pos;
+      if(stalled && findRetreatEscape(n,a) && n.fleeEscapeT<=0.f) fleePick(n,hero);
+      }
     return true;
     }
   // ZS_Flee_ObserveFollower

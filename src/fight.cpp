@@ -1944,8 +1944,12 @@ void World::formFightSync(const HeroFight& hf) {
   }
 
 void World::heroFightInput(combat::Action a) {
-  // a bow or a crossbow drawn: PS_Ranged takes the attack button (heroFightAttackHeld), no blow, no parade
-  if(heroRangedDrawn()) return;
+  // The ranged weapon cannot shoot while sitting. The attack button still lets the hero get up.
+  if(heroRangedDrawn()) {
+    if(heroSitting() && (a==combat::Action::Attack || a==combat::Action::BlockPress))
+      fightImpl->cs->input(fightImpl->control(),combat::Action::BlockPress);
+    return;
+    }
   if(fightImpl && fightImpl->control()!=combat::kNone) fightImpl->cs->input(fightImpl->control(),a);
   // (Fix 1192) a blow of the hero: the people before him may be struck though they are not in the fight
   if(a==combat::Action::Attack || a==combat::Action::PowerAttack || a==combat::Action::QuickAttack) heroSwingT = 0.8f;
@@ -2456,7 +2460,7 @@ bool World::enemyBar(std::string& name, float& life, Float3& head) const {
   // (Fix 1083) the target locked with a bow, a crossbow, a rune or a scroll (ranged.lock): its bar and name too - before,
   // only the foe of the melee fight had them (the HUD of src/combat), aiming showed nothing
   // (Fix 1104) with a spell in the hand and nothing locked: the person in the middle of the view (spellFocus)
-  const int shown = ranged.lock>=0 ? ranged.lock : (heroSpellAim ? spellFocus : -1);
+  const int shown = rangedAimInterrupted() ? -1 : ranged.lock>=0 ? ranged.lock : (heroSpellAim ? spellFocus : -1);
   if((heroRangedDrawn() || heroSpellAim) && shown>=0 && size_t(shown)<npcs.size()) {
     Float3 aim;
     if(!rangedTargetPoint(size_t(shown),aim)) return false;
