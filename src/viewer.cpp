@@ -8510,7 +8510,7 @@ void Viewer::useThing(const World::Focus& f) {
     if(!interactAllowed(f.useType,f.title))
       return;
     Float3 at; float yaw = 0; std::string why;
-    if(world->usePose(f,at,yaw,why)) {
+    if(world->usePose(f,at,yaw,why,&heroPos)) {
       // _AI_Goto_Ext to the point of the thing (gCNavOffset_PS), then the state
       chestWalk = ChestWalk{};
       chestWalk.on = true; chestWalk.focus = f; chestWalk.at = at; chestWalk.yaw = yaw; chestWalk.use = true;

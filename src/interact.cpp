@@ -52,7 +52,7 @@ void World::navPose(const float m[16], const float pos[3], const float rot[4], F
   why = std::string(buf) + ", local " + std::to_string(int(pos[0])) + "," + std::to_string(int(pos[1])) + "," + std::to_string(int(pos[2]));
   }
 
-bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why) const {
+bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why, const Float3* from) const {
   auto ci = cells.find(f.cell);
   if(!f.valid || !f.use || ci==cells.end() || f.item>=ci->second.uses.size()) return false;
   const auto& u = ci->second.uses[f.item];
@@ -62,6 +62,25 @@ bool World::usePose(const Focus& f, Float3& at, float& yaw, std::string& why) co
     }
   if(!u.nav) { why = "no gCNavOffset_PS in its record"; return false; }
   navPose(u.m,u.navPos,u.navRot,at,yaw,why);
+  // (Fix 1233) a campfire to roast at (UseType 88): as on the PC, from any side - the point of its gCNavOffset_PS
+  // turned round the fire to the side of the hero (the same distance), looking at the fire; where the ground there is
+  // not even (a wall, a slope): the point of the data
+  if(u.use==88 && from!=nullptr) {
+    const Float3 c{u.m[12],u.m[13],u.m[14]};
+    const float r = std::hypot(at.x-c.x,at.z-c.z);
+    const float dx = from->x-c.x, dz = from->z-c.z, dl = std::hypot(dx,dz);
+    if(r>20.f && dl>1.f) {
+      Float3 p{c.x+dx/dl*r,at.y,c.z+dz/dl*r};
+      float gy = 0;
+      const bool known = collisionReady() && groundHeight(p.x,p.z,at.y+150.f,gy);
+      if(!known || std::fabs(gy-at.y)<60.f) {
+        if(known) p.y = gy;
+        at = p;
+        yaw = std::atan2(c.x-p.x,c.z-p.z);
+        why += ", turned round the fire to the hero's side (" + std::to_string(int(r)) + " cm from it)";
+        }
+      }
+    }
   return true;
   }
 
