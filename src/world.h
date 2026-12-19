@@ -1624,6 +1624,9 @@ class World {
       int                                   fleePoint = -1;
       std::vector<int>                      blockedFleePoints;
       Float3                                fleeProgressOrigin;
+      Float3                                fleeEscape;
+      float                                 fleeEscapeT = 0.f;
+      unsigned                              fleeEscapeAttempts = 0;
       float                                 fleeProgressT = 0.f;
       bool                                  fleeRetry = false;
       Float3                                fleeTo;
@@ -2137,6 +2140,7 @@ class World {
     bool                      heroHeldInstance(int hand, Instance& out) const;
     bool                      projectileInstance(const Projectile& p, Instance& out) const;
     void                      rangedEnter(RPhase ph, const char* why);
+    bool                      rangedAimInterrupted() const;
     void                      rangedClip(int fwd, int up, int down, float rate, bool loop);
     bool                      rangedClipDone() const;
     bool                      rangedTargetPoint(size_t i, Float3& point) const;
@@ -2832,6 +2836,7 @@ class World {
     float                             freedCheck = 0;
     bool                              ransackStep(Npc& n, float dt, bool near);
     bool                              fleeStep(Npc& n, float dt, const Float3& hero, bool near);
+    bool                              findRetreatEscape(Npc& n, const Float3& attacker);
     void                              fleePick(Npc& n, const Float3& hero);
     void                              followHero(Npc& n, const Float3& hero, float dt, bool near);
     float                             worldMapArea[4] = {};
