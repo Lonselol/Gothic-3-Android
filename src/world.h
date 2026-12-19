@@ -27,6 +27,7 @@
 #include "g3/actor.h"
 #include "g3/animation.h"
 #include "g3/assets.h"
+#include "g3/fleepoints.h"
 #include "dialog.h"
 #include "g3/items.h"
 #include "g3/mesh.h"
@@ -2509,8 +2510,21 @@ class World {
     std::vector<IPoint>               ipoints;
     // Fix 1215: the flee points of the towns: gCInteraction_PS of UseType 115 (0x73), the ones
     // gCNavigationMap::CompileStaticNavigationScene (Game.dll 0x101294d0) puts in its list of flee points (+0xa4)
-    struct FleeSpot { Float3 pos; std::string name; };
+    // Fix 1222: of the whole world - every gCInteraction_PS registers with the navigation map
+    // (gCInteraction_PS::OnPropertySetAdded 0x101b12d0 -> RegisterInteractionPS 0x10122fd0), whatever its file:
+    // fleePointsWorld reads every entity file (.lrentdat, .node) once. file: where it was found; net: the net index
+    // of its zone (CompileStaticNavigationScene: GetZone of its position -> +0xb8), worked out with the navigation
+    // (netKnown); fleeIndex: the grid GetNearestFleePoint searches (g3/fleepoints.h)
+    struct FleeSpot { Float3 pos; std::string name, file; int net = -1; bool netKnown = false; };
     std::vector<FleeSpot>             fleePoints;
+    g3::FleePointIndex                fleeIndex;
+    bool                              fleeIndexDirty = true;
+    bool                              fleeWorldDone = false;
+    void                              fleePointsWorld();
+    bool                              fleeAddPoint(const Float3& p, const std::string& name, const std::string& file);
+    void                              fleeIndexBuild();
+    // Fix 1224: the speed of _AI_Goto_Ext's walk mode for this NPC (SetSpeedByMode) and where it comes from
+    float                             npcGotoSpeed(const Npc& n, int walkMode, std::string* source) const;
     // Fix 1215: what Entity::GetEntities (Script.dll 0x100145e0: the gCInteraction_PS in the ROI, gCInteractionAdmin::
     // GetInteractionsInROI, without equipped items) gives ZS_Flee's 0x100086e0 apart from the NPCs and the items
     // (Entity +0x30 gCNPC_PS and +0x28 gCItem_PS empty): the interaction points, seats, flee points of the towns

@@ -372,20 +372,18 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
   (`HasStatusEffects`) i jakość przedmiotu (`GetQuality`). `IsDropped` rozpoznaje przedmioty upuszczone przez NPC,
   także po wczytaniu zapisu; pozostałe źródła upuszczania nie są jeszcze obsługiwane.
-- **[do sprawdzenia na PC]** Dokąd uciekają orki najazdu na Ardeę i gdzie stoją potem (u użytkownika „w górach, obok Miltena”):
-  logger PC z `Watch` (Fix 1219) – czekamy na `G3Logger\g3dll-log.txt` (linie `watch … pos`, `watch … state ZS_Flee*`,
-  `StartGoto … [watch at …]`), potem porównać z punktami ucieczki `UseType` 115 portu.
-- **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
-  (92720, −5920) (`docs/walka.md`); w porcie sprawdzić `flee points N` i cele `ZS_Flee_GotoFleePoint`. Prędkość sprintu ucieczki
-  na PC ≥ ok. 510 cm/s (port 400 [zgad]).
-- **[zgad]** `ZS_Flee` (Fix 1215): punkty ucieczki `UseType` 115 czytane tylko z plików miast (`resolvePlaces`), nie z
-  całego świata; ich strefa nawigacji z położenia punktu (`navGetZone`), nie z odwołania `+0xb8` interakcji. Zapas
-  `GetEntities` to encje, które port zna: punkty interakcji, siedzenia i punkty ucieczki miast oraz skrzynie, drzwi,
-  łóżka, pulpity, kowadła, kapliczki, głazy i rzeczy do użycia wczytanych komórek, w ROI bohatera (inne encje
-  `gCInteraction_PS` – nieczytane). Sprint `GotoFleePoint` (tryb 3) jako bieg 400 cm/s, `GoBack` biegnie prosto od
-  napastnika. Koniec `ObserveFollower` po 30 s z napastnikiem daleko, poza zasięgiem bohatera albo gdy napastnik leży
-  (nasze – w DLL stan trwa). Przerwa kwestii 5 s na postać (nasze; rodzaje przerw 0x1000bc20 nieodczytane).
-  Zwierzęta (`IsAmbientCreature`, `CanAttack` 0x10057ce0) po ciosie nie uciekają.
+- **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221–1225): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
+  (92720, −5920), pierwszy cel ok. (94260, −9360) (`docs/walka.md`). Port czyta punkty 115 z całego świata (Fix 1222) – porównać
+  linię `flee points: … nearest to Ardea` i cele `ZS_Flee_GotoFleePoint` z tymi pozycjami; jeśli ich tam nie ma, punkty leżą w
+  plikach, których port nie czyta (np. inne rozszerzenie niż `.lrentdat` / `.node`), albo `findUsables` ich nie rozpoznaje.
+- **[zgad]** `ZS_Flee`: strefa punktu z położenia (`navGetZone`), jak `GetZone` w `CompileStaticNavigationScene`, ale
+  porównanie sieci na sieci portu (`roads.areas[].cluster`). Zapas `GetEntities` to encje, które port zna: punkty
+  interakcji, siedzenia, punkty ucieczki oraz skrzynie, drzwi, łóżka, pulpity, kowadła, kapliczki, głazy i rzeczy do
+  użycia wczytanych komórek, w ROI bohatera (inne encje `gCInteraction_PS` – nieczytane). Prędkość sprintu / biegu bez
+  `ForwardSpeedMax` / `FastModifier` w szablonie: 450 (500) × 1,4 (zapasy walki; domyślne wartości klasy nieodczytane).
+  `GoBack` biegnie prosto od napastnika (cel jego `_AI_Goto_Ext` typ 2 nieodczytany). Koniec ucieczki, gdy napastnik
+  leży (nasze). Przerwa kwestii 5 s na postać (nasze; rodzaje przerw 0x1000bc20 nieodczytane). Zwierzęta
+  (`IsAmbientCreature`, `CanAttack` 0x10057ce0) po ciosie nie uciekają.
 - **[brak]** `GetProtection` z DLL – gałąź
   zrównoważenia alternatywnego czyta obiekt zbroi silnika wprost; zostaje `rules::heroProtection`. Reszta
   `AssessHit` z DLL (zatrzymanie w kodzie CRT 0x100bee3a).

@@ -647,6 +647,46 @@ jest teleportowany (skoki ok. 2300–2550 cm w 5 s to bieg, nie przeskok), Milte
 Prędkość biegu ucieczki z tych pozycji: co najmniej ok. 510 cm/s (port: 400 cm/s, [zgad]; prawdziwą wartość wziąć
 z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z danych – port ma je znaleźć jako encje
 `UseType` 115; linia `seats of ardea: … flee points N` w logu portu pokaże, czy je czyta.
+**Punkty ucieczki całego świata, wybór, prędkość, koniec ucieczki (Fix 1222–1225, odczyt).**
+- Skąd lista: każda encja świata z `gCInteraction_PS` rejestruje się w mapie nawigacji przy dodaniu zestawu
+  (`gCInteraction_PS::OnPropertySetAdded` Game.dll 0x101b12d0 → `gCNavigationMap::RegisterInteractionPS` 0x10122fd0, lista
+  +0x98 bez powtórzeń; szablony (`eCTemplateEntity`) pominięte; `OnPropertySetRemoved` 0x101b1290 wyrejestrowuje).
+  `CompileStaticNavigationScene` (0x101294d0) daje każdej strefę (`GetZone` położenia → +0xb8, bez strefy „Critical
+  freepoint” w logu gry i odwołanie puste), a na końcu przepisuje do listy +0xa4 te z `UseType` (+0x58) = 0x73 (115).
+  Nie ma tu żadnego filtra pliku ani sektora: punkty ucieczki pochodzą z **całego świata**. Port (Fix 1222,
+  `World::fleePointsWorld`): raz, za ekranem wczytywania (razem z `ownerZonesOutside`), czyta wszystkie pliki encji
+  archiwów (`*.lrentdat`, `*.node`), punkty 115 dokłada do tych z plików miast (bez powtórzeń: 20 cm / 50 cm wysokości).
+  `findUsables` najpierw sprawdza jednym przejściem, czy plik ma `UseType` o szukanej wartości. Siatka 40 m
+  (`g3::FleePointIndex`, `src/g3/fleepoints.h`; nasza – gra przegląda całą listę) z numerem sieci strefy każdego punktu
+  liczonym raz (`navGetZone`), gdy nawigacja jest wczytana.
+- Wybór (`GetNearestFleePoint` 0x10123120, sprawdzony ponownie, Fix 1223): uciekający bez strefy – brak; numer sieci
+  strefy punktu = numer sieci strefy uciekającego (`gCNavZone_PS` +0x100 / `gCNavPath_PS` +0xc8); odległość 2D² ≥ 1000²
+  (`DAT_100fcf48` z 0x100086e0) i mniejsza od najlepszego punktu „za”; bliżej uciekającego niż napastnika (2D);
+  „za” = (ja − napastnik)·(punkt − napastnik) > 0 (y = 0). Wynik nie zależy od kolejności listy: najbliższy „za”,
+  inaczej najbliższy z reszty. **Reszta z napastnikiem nigdy nie zachodzi**: |p−s|² = |p−a|² − 2u·(p−a) + |u|² (u = s−a),
+  więc punkt z u·(p−a) ≤ 0 jest zawsze bliżej napastnika – zostaje sam najbliższy punkt „za”. Port szuka pierścieniami
+  siatki; test `npc_check` porównuje wynik z przejściem całej listy jak w grze.
+- Po dojściu: `ZS_Flee_GotoFleePoint` (0x1001ddb0) ustawia `OnFlee_GotoFleePoint`, `_AI_Goto_Ext` (encja punktu, tryb 3,
+  typ 1), a po końcu polecenia `ContinueRoutine`. `OnFlee_GotoFleePoint` (0x1001dff0) co 0,5 s (`0x10107468`): dalej niż
+  500 cm (`0x10107420`, `GetDistanceTo` 3D) – czeka; bliżej: `StopAIGoto`, bieżący cel (`GetCurrentTarget`) jest →
+  `ZS_Flee` (następny punkt), nie ma → `SetAlignmentTarget` i `ZS_Flee_ObserveFollower`. Sprint pokonuje 500 cm w
+  < 1 s, więc `ContinueRoutine` z końca polecenia w praktyce nie pada – zgadza się z logiem PC (ciągła zmiana punktów).
+  `ZS_Flee_ObserveFollower` (0x1001e130) co 0,5 s: cel skryptu bliżej niż 2000 cm (`0x10107480`) → `ZS_Flee`, inaczej
+  zostaje – **bez limitu czasu** (Fix 1225 usuwa nasze 30 s). Poza zasięgiem przetwarzania gra nie liczy postaci, a
+  `OnEnterProcessingRange` (0x100ab6c0) woła `ContinueRoutine` – port kończy ucieczkę z `ContinueRoutine`, gdy postać
+  wypada z zasięgu bohatera.
+- Prędkość (Fix 1224): tryb `_AI_Goto_Ext` 0–3 → tryb ruchu 2–5; `SetSpeedByMode` (0x100e9390): 3 `SlowModifier`,
+  4 → 1, 5 `FastModifier`, mnożone przez `ForwardSpeedMax` szablonu (`gCCharacterMovement_PS`). `GotoFleePoint` (tryb 3)
+  = `ForwardSpeedMax × FastModifier`, `GoBack` (tryb 2) = `ForwardSpeedMax`. Bez wartości w szablonie: 450 (ludzie,
+  orkowie) / 500 i 1,4 – zapasy walki (`fight.cpp`), **zgadywane** (domyślnych wartości klasy nie odczytano). Na PC
+  odcinek prosty między punktami: 2875 cm w 5 s (≈ 575 cm/s); przy `ForwardSpeedMax` 400 i `FastModifier` 1,5 wychodzi
+  600 cm/s. Ruch korzenia animacji sprintu nie jest użyty (gra też liczy prędkość z właściwości).
+- Log: `flee points: N in the world (… files; … new of … entity files read …), nearest to Ardea (x,z): nazwa@x,y,z
+  (… cm, net …, plik) …`, `flee points: grid of N built …, K in no navigation zone`, `flee: … ZS_Flee_GotoFleePoint to
+  nazwa@x,y,z (flee point, gCNavigationMap::GetNearestFleePoint: net …, the nearest beyond it …; K of N looked at) at
+  … cm, _AI_Goto_Ext sprint V cm/s = ForwardSpeedMax … x FastModifier … (…)`, `flee: … ends ZS_Flee (out of the hero's
+  reach: OnEnterProcessingRange …)`. Pozycje z PC (Fix 1221) nie są wpisane do kodu – porównać z linią `nearest to Ardea`.
+
 **Okrzyki z walki portu (Fix 581):** gdy walka portu (`fight.cpp`) daje postaci cel, `World::attackStarted` →
 `Viewer::sayAttackReasons` z `AttackReason` 9 (cel naciera na nią albo bohater ją uderzył) lub 12; tylko postacie
 z `Voice`. Log: `scriptdll: <postać> StartSayAttackReason, AttackReason N (Script_Game.dll): [StartSaySVM …]`.

@@ -5809,12 +5809,9 @@ void World::resolvePlaces(const std::string& city) {
     }
     // Fix 1215: the flee points (gCInteraction_PS UseType 115): gCNavigationMap::GetNearestFleePoint (Game.dll
     // 0x10123120) of ZS_Flee picks among them
-    for(auto& e:g3::findUsables(data,{115})) {
-      const Float3 fp{e.m[12],e.m[13],e.m[14]};
-      bool twice = false;
-      for(auto& o:fleePoints) { const float dx = o.pos.x-fp.x, dz = o.pos.z-fp.z; twice = twice || (dx*dx+dz*dz<20.f*20.f && std::fabs(o.pos.y-fp.y)<50.f); }
-      if(!twice) { fleePoints.push_back({fp,e.name}); ++fleeFound; }
-      }
+    // (Fix 1222: the rest of the world's by fleePointsWorld)
+    for(auto& e:g3::findUsables(data,{115}))
+      if(fleeAddPoint(Float3{e.m[12],e.m[13],e.m[14]},e.name,f)) ++fleeFound;
     // Fix 809: the places of the spectators (gEUseType 93 Spectator), where ZS_WatchFight_Spectator of an arena
     // fight goes (FUN_10008190(0x5d) of the game: among the interact points of its routine's anchor)
     for(auto& e:g3::findUsables(data,{93})) {
@@ -6054,6 +6051,7 @@ long World::indoorOwnerZoneAt(const Float3& p) const {
 // Once: every *navzone*_shyb.node not read with a town, its gCNavZone_PS with gCAIZone_PS (SecurityLevel > 0, an
 // owner); the owners by their GUIDs among the people of the world (*_npc_*.lrentdat), then sysdyn
 void World::ownerZonesOutside() {
+  fleePointsWorld();                 // Fix 1222: once, behind the loading screen as well
   if(zonesOutsideDone) return;
   zonesOutsideDone = true;
   const auto t0 = std::chrono::steady_clock::now();
@@ -8021,7 +8019,7 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
     return false;
     };
   if(n.hostile) { n.zone = 0; return false; }
-  if(!near) return end("out of reach");
+  if(!near) return end("out of the hero's reach: OnEnterProcessingRange 0x100ab6c0 continues its routine");
   if(n.zone>=6) return reactStep(n,dt,hero);
   // the overlay of ZS_Applaud (gEAction 130) plays on while it watches
   if(n.applaudT>0.f) { n.applaudT -= dt; if(n.applaudT<=0.f) n.action = 0; }
@@ -8147,6 +8145,120 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   return true;
   }
 
+// Fix 1222: one flee point (gCInteraction_PS UseType 115); the same entity in two files (a town's and the world's
+// pass) is kept once: within 20 cm and 50 cm of height (as the seats)
+bool World::fleeAddPoint(const Float3& fp, const std::string& name, const std::string& file) {
+  for(auto& o:fleePoints) {
+    const float dx = o.pos.x-fp.x, dz = o.pos.z-fp.z;
+    if(dx*dx+dz*dz<20.f*20.f && std::fabs(o.pos.y-fp.y)<50.f) return false;
+    }
+  FleeSpot sp;
+  sp.pos = fp; sp.name = name; sp.file = file;
+  fleePoints.push_back(std::move(sp));
+  fleeIndexDirty = true;
+  return true;
+  }
+
+// Fix 1222: the flee points of the whole world. In the game every gCInteraction_PS of a world entity registers with
+// the navigation map when its property set is added (gCInteraction_PS::OnPropertySetAdded 0x101b12d0 ->
+// gCNavigationMap::RegisterInteractionPS 0x10122fd0, list +0x98; templates left out), and
+// CompileStaticNavigationScene (0x101294d0) copies those of UseType 0x73 into the list of flee points (+0xa4) - from
+// any file of the world, not only the towns' (before: the files of the towns, resolvePlaces). Every entity file the
+// archives hold (.lrentdat, .node) is read once, behind the loading screen (with ownerZonesOutside). The log names
+// the count, the files and the five nearest to Ardea, to compare with the PC (docs/walka.md, Fix 1221)
+void World::fleePointsWorld() {
+  if(fleeWorldDone) return;
+  fleeWorldDone = true;
+  const auto t0 = std::chrono::steady_clock::now();
+  const size_t before = fleePoints.size();
+  std::set<std::string> files;
+  for(auto& f:vfs.find(".lrentdat")) if(g3::lowerName(f).ends_with(".lrentdat")) files.insert(f);
+  for(auto& f:vfs.find(".node")) if(g3::lowerName(f).ends_with(".node")) files.insert(f);
+  std::map<std::string,int> perFile;
+  size_t withUse = 0;
+  for(auto& f:files) {
+    const auto data = vfs.read(f);
+    static const std::string useType = "UseType";
+    if(std::search(data.begin(),data.end(),useType.begin(),useType.end())==data.end()) continue;
+    ++withUse;
+    for(auto& e:g3::findUsables(data,{115}))
+      if(fleeAddPoint(Float3{e.m[12],e.m[13],e.m[14]},e.name,f)) ++perFile[f];
+    }
+  std::set<std::string> allFiles;
+  for(auto& fp:fleePoints) allFiles.insert(fp.file);
+  fleeIndexBuild();
+  if(!onLog) return;
+  std::string near;
+  Float3 c;
+  if(cityCentre("ardea",c)) {
+    std::vector<std::pair<float,size_t>> d;
+    for(size_t i=0; i<fleePoints.size(); ++i) {
+      const float dx = fleePoints[i].pos.x-c.x, dz = fleePoints[i].pos.z-c.z;
+      d.push_back({dx*dx+dz*dz,i});
+      }
+    std::sort(d.begin(),d.end());
+    for(size_t k=0; k<d.size() && k<5; ++k) {
+      const auto& fp = fleePoints[d[k].second];
+      near += " " + (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) +
+              "," + std::to_string(int(fp.pos.z)) + " (" + std::to_string(int(std::sqrt(d[k].first))) + " cm, net " +
+              (fp.netKnown ? std::to_string(fp.net) : std::string("?")) + ", " + fp.file + ")";
+      }
+    near = ", nearest to Ardea (" + std::to_string(int(c.x)) + "," + std::to_string(int(c.z)) + "):" + (near.empty() ? std::string(" none") : near);
+    }
+  else near = ", Ardea's centre not known";
+  std::string pf;
+  for(auto& [f,n]:perFile) pf += " " + f + ":" + std::to_string(n);
+  onLog("flee points: " + std::to_string(fleePoints.size()) + " in the world (" + std::to_string(allFiles.size()) + " files; " +
+        std::to_string(fleePoints.size()-before) + " new of " + std::to_string(files.size()) + " entity files read, " + std::to_string(withUse) +
+        " with UseType; gCInteraction_PS UseType 115, RegisterInteractionPS / CompileStaticNavigationScene, Fix 1222, " +
+        std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms)" + near +
+        "; new by file:" + (pf.empty() ? std::string(" none") : pf));
+  }
+
+// Fix 1222-1223: the grid of the flee points with the net index of each point's zone (CompileStaticNavigationScene:
+// GetZone of the point -> +0xb8; GetNearestFleePoint compares gCNavZone_PS +0x100 / gCNavPath_PS +0xc8). The nets need
+// the navigation: before it is loaded the grid waits (fleeIndexDirty stays)
+void World::fleeIndexBuild() {
+  if(!fleeIndexDirty) return;
+  if(!roads.loaded || roads.areas.empty()) return;
+  fleeIndex.clear();
+  size_t noZone = 0;
+  for(auto& fp:fleePoints) {
+    if(!fp.netKnown) {
+      const long pz = navGetZone(fp.pos,true);
+      fp.net = pz>=0 && size_t(pz)<roads.areas.size() ? roads.areas[size_t(pz)].cluster : -1;
+      fp.netKnown = true;
+      }
+    if(fp.net<0) ++noZone;
+    g3::FleePointIndex::Point p;
+    p.x = fp.pos.x; p.y = fp.pos.y; p.z = fp.pos.z; p.net = fp.net;
+    fleeIndex.add(p);
+    }
+  fleeIndex.build();
+  fleeIndexDirty = false;
+  if(onLog) onLog("flee points: grid of " + std::to_string(fleePoints.size()) + " built (cells " + std::to_string(int(fleeIndex.cell)) +
+                  " cm), " + std::to_string(noZone) + " in no navigation zone (never taken: Critical freepoint of CompileStaticNavigationScene)");
+  }
+
+// Fix 1224: _AI_Goto_Ext's walk mode 0..3 -> gECharMovementMode 2..5 -> SetSpeedByMode (Game.dll 0x100e9390): the
+// modifier of the mode (SlowModifier, 1, FastModifier) times ForwardSpeedMax, both from gCCharacterMovement_PS of
+// the template. Not in the template: ForwardSpeedMax 450 (humans, orcs) / 500 and FastModifier 1.4, the fight's
+// fallbacks (fight.cpp - GUESSED, the class defaults are not read)
+float World::npcGotoSpeed(const Npc& n, int walkMode, std::string* source) const {
+  const bool humanoid = n.e.kind.empty() || n.e.kind=="orc";
+  const float v = g3::gotoSpeed(walkMode,n.fwdSpeedMax,n.slowMod,n.fastMod,humanoid ? 450.f : 500.f,1.4f);
+  if(source) {
+    const bool fwd = n.fwdSpeedMax>0.f;
+    const bool mod = walkMode==3 ? n.fastMod>0.f : walkMode==1 ? n.slowMod>0.f : true;
+    *source = std::string(fwd ? "ForwardSpeedMax " + std::to_string(int(n.fwdSpeedMax)) : std::string("ForwardSpeedMax not in the template, ") +
+              (humanoid ? "450" : "500") + " GUESSED") +
+              (walkMode==3 ? (mod ? " x FastModifier " + std::to_string(n.fastMod).substr(0,4) : std::string(" x FastModifier 1.4 GUESSED")) :
+               walkMode==1 ? (mod ? " x SlowModifier " + std::to_string(n.slowMod).substr(0,5) : std::string(" x SlowModifier 0.375 GUESSED")) :
+               std::string(" x 1")) + " (gCCharacterMovement_PS, SetSpeedByMode mode " + std::to_string(walkMode+2) + ")";
+    }
+  return v;
+  }
+
 // Fix 1215: what GetEntities gives 0x100086e0 apart from the NPCs and the items (World::fleeEntities in world.h)
 void World::fleeEntities(std::vector<FleeEntity>& out) const {
   out.clear();
@@ -8192,34 +8304,26 @@ void World::fleePick(Npc& n, const Float3& hero) {
   n.walk = 3;
   bool found = false;
   std::string how;
-  // 1. the flee points of the navigation
+  // 1. the flee points of the navigation (Fix 1223: the grid of the whole world's points, g3::FleePointIndex - the
+  // same choice as walking the game's list)
   {
+    fleeIndexBuild();
     const long z = navGetZone(n.pos,false);
     const int net = z>=0 && size_t(z)<roads.areas.size() ? roads.areas[size_t(z)].cluster : -1;
     if(z<0) how = "no zone of its own: no flee point of the navigation";
+    else if(fleeIndexDirty) how = "the flee points wait for the navigation";
     else {
-      const float min2 = 1000.f*1000.f;
-      float best = 1e30f, other = 1e30f;
-      int pick = -1, otherPick = -1;
-      for(size_t k=0; k<fleePoints.size(); ++k) {
-        const Float3& p = fleePoints[k].pos;
-        const long pz = navGetZone(p,true);
-        const int pnet = pz>=0 && size_t(pz)<roads.areas.size() ? roads.areas[size_t(pz)].cluster : -2;
-        if(pz<0 || pnet!=net) continue;
-        const float dS = flat2(p,n.pos);
-        if(dS<min2 || dS>=best) continue;
-        if(dS>=flat2(p,a)) continue;                       // nearer to the attacker than to it
-        const float ux = n.pos.x-a.x, uz = n.pos.z-a.z, vx = p.x-a.x, vz = p.z-a.z;
-        if(ux*vx+uz*vz>0.f) { best = dS; pick = int(k); }
-        else if(dS<other) { other = dS; otherPick = int(k); }
-        }
-      if(pick<0) pick = otherPick;
-      if(pick>=0) {
+      const auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f);
+      if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
         found = true;
-        n.fleeTo = fleePoints[size_t(pick)].pos;
-        n.fleeName = fleePoints[size_t(pick)].name + " (flee point, gCNavigationMap::GetNearestFleePoint)";
+        const auto& fp = fleePoints[size_t(r.index)];
+        n.fleeTo = fp.pos;
+        n.fleeName = (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) + "," +
+                     std::to_string(int(fp.pos.z)) + " (flee point, gCNavigationMap::GetNearestFleePoint: net " + std::to_string(net) + ", " +
+                     (r.behind ? "the nearest beyond it from the attacker" : "none beyond it, the nearest of the rest") + ", >= 1000 cm, nearer it than the attacker; " +
+                     std::to_string(r.looked) + " of " + std::to_string(fleePoints.size()) + " looked at)";
         }
-      else how = std::to_string(fleePoints.size()) + " flee points known, none in its net at 1000 cm or more";
+      else how = std::to_string(fleePoints.size()) + " flee points known, none in its net " + std::to_string(net) + " at 1000 cm or more nearer it than the attacker";
       }
   }
   // 2. the interactive entities of the ROI
@@ -8250,13 +8354,19 @@ void World::fleePick(Npc& n, const Float3& hero) {
   if(found) {
     n.flee = 1; n.fleePoint = 1;
     n.task = "ZS_Flee_GotoFleePoint";
+    std::string src;
+    const float v = npcGotoSpeed(n,3,&src);
     if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GotoFleePoint to " + n.fleeName + " at " +
-                    std::to_string(int(std::sqrt(flat2(n.pos,n.fleeTo)))) + " cm (0x100086e0, Fix 1215)");
+                    std::to_string(int(std::sqrt(flat2(n.pos,n.fleeTo)))) + " cm, _AI_Goto_Ext sprint " + std::to_string(int(v)) + " cm/s = " + src +
+                    " (0x100086e0, Fix 1215/1223/1224)");
     }
   else {
     n.flee = 2; n.fleePoint = -1;
     n.task = "ZS_Flee_GoBack";
-    if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GoBack (no flee point: " + how + "; away from the attacker)");
+    std::string src;
+    const float v = npcGotoSpeed(n,2,&src);
+    if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GoBack (no flee point: " + how + "; away from the attacker, _AI_Goto_Ext run " +
+                    std::to_string(int(v)) + " cm/s = " + src + ")");
     }
   }
 
@@ -8264,9 +8374,12 @@ void World::fleePick(Npc& n, const Float3& hero) {
 // (0x1001e130), each after 0.5 s in the state (DAT_10107468). At the flee point (within 500 cm, DAT_10107420):
 // with its attacker still there ZS_Flee again, else ObserveFollower. GoBack: the attacker farther than 2000 cm
 // (DAT_10107480) -> ObserveFollower. ObserveFollower: it watches the attacker (SetAlignmentTarget); nearer than
-// 2000 cm -> ZS_Flee again. Ours: GoBack runs straight away from the attacker (the goal of its _AI_Goto_Ext is not
-// read), running at 400 cm/s as the followers, ObserveFollower ends (ContinueRoutine) after 30 s with the attacker
-// far, or when it is gone or the person is out of reach of the hero
+// 2000 cm -> ZS_Flee again; else it stays in it (Fix 1225: no end after 30 s any more - the DLL has none).
+// Fix 1224: GotoFleePoint sprints (walk mode 3 -> SetSpeedByMode 5: ForwardSpeedMax x FastModifier), GoBack runs
+// (mode 2 -> 4: ForwardSpeedMax), npcGotoSpeed. Out of the hero's reach the flight ends with ContinueRoutine: the
+// game stops processing it there and OnEnterProcessingRange (0x100ab6c0) calls ContinueRoutine when he comes back.
+// Ours: GoBack runs straight away from the attacker (the goal of its _AI_Goto_Ext is not read); an attacker that is
+// down ends it (not read)
 bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(n.fleeSayT>0.f) n.fleeSayT -= dt;
   auto end = [&](const char* why) {
@@ -8287,14 +8400,14 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(!near) return end("out of reach");
   auto d2 = [](const Float3& p, const Float3& q) { const float x = p.x-q.x, z = p.z-q.z; return std::sqrt(x*x+z*z); };
   const float dA = d2(n.pos,a);
-  auto run = [&](const Float3& goal) {
+  auto run = [&](const Float3& goal, int mode) {
     const float gx = goal.x-n.pos.x, gz = goal.z-n.pos.z, dg = std::sqrt(gx*gx+gz*gz);
     if(dg<1.f) return;
     n.walk = 3;
     if(n.moveSpd<20.f && n.detourT<=0) n.fleeStuck += dt; else n.fleeStuck = 0;
     if(n.fleeStuck>1.5f) { n.fleeStuck = 0; startDetour(n,goal); }
     const Float3 before = n.pos;
-    moveTo(n,goal,std::min(400.f*dt,dg));
+    moveTo(n,goal,std::min(npcGotoSpeed(n,mode,nullptr)*dt,dg));
     float gy = 0;
     if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,gy) && movement::canFollowGround(n.pos.y,gy)) n.pos.y = gy;
     if(n.pos.y-before.y>120.f || before.y-n.pos.y>250.f) n.pos = before;
@@ -8315,7 +8428,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       fleePick(n,hero);
       return true;
       }
-    run(p);
+    run(p,3);
     return true;
     }
   if(n.flee==2) {
@@ -8326,7 +8439,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       return true;
       }
     const float ax = n.pos.x-a.x, az = n.pos.z-a.z, al = std::max(1.f,std::sqrt(ax*ax+az*az));
-    run(Float3{n.pos.x+ax/al*300.f,n.pos.y,n.pos.z+az/al*300.f});
+    run(Float3{n.pos.x+ax/al*300.f,n.pos.y,n.pos.z+az/al*300.f},2);
     return true;
     }
   // ZS_Flee_ObserveFollower
@@ -8336,7 +8449,6 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   placeNpc(n);
   if(look && dA<=2000.f) { if(onLog) onLog("flee: " + n.e.name + " the attacker comes near again (" + std::to_string(int(dA)) + " cm): ZS_Flee"); fleePick(n,hero); return true; }
   n.fleeWatchT += dt;
-  if(n.fleeWatchT>30.f) return end("the attacker stayed away 30 s");
   return true;
   }
 

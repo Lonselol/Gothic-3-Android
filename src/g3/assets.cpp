@@ -1591,6 +1591,26 @@ std::vector<g3::GuidEntity> g3::findUsables(const std::vector<uint8_t>& d, const
   const auto ut = std::find(S.begin(),S.end(),std::string("UseType"));
   if(ut==S.end())
     return out;
+  // Fix 1222: first whether any UseType property has a wanted value (one cheap pass): the flee points are looked for
+  // in every entity file of the world, most of them have none, and the search for the matrices costs more
+  auto isUse = [&](size_t q, uint32_t& v) {
+    uint16_t n = 0, t = 0;
+    uint32_t sz = 0;
+    std::memcpy(&n,d.data()+q,2);
+    if(n!=uint16_t(ut-S.begin())) return false;
+    std::memcpy(&t,d.data()+q+2,2);
+    std::memcpy(&sz,d.data()+q+6,4);
+    if(sz!=6 || t>=S.size() || S[t].find("gEUseType")==std::string::npos) return false;
+    std::memcpy(&v,d.data()+q+12,4);
+    return std::find(uses.begin(),uses.end(),int(v))!=uses.end();
+    };
+  {
+    bool any = false;
+    uint32_t v = 0;
+    for(size_t q=0; q+16<=end && !any; ++q) any = isUse(q,v);
+    if(!any)
+      return out;
+  }
   std::vector<size_t> ents;
   float a[16], b[16];
   for(size_t p=14; p+128<=end; ) {

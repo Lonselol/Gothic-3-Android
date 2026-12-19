@@ -2,7 +2,9 @@
 #include "g3/animation.h"
 #include "g3/items.h"
 #include "grounding.h"
+#include "g3/fleepoints.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -250,7 +252,53 @@ std::vector<uint8_t> hero() {
   }
 }
 
+
+// Fix 1222-1224: GetNearestFleePoint (Game.dll 0x10123120) on the grid against walking the list as the game does, the
+// rules of the choice on a made-up layout, and the speed of _AI_Goto_Ext's sprint (SetSpeedByMode 0x100e9390)
+bool fleePointsCheck() {
+  g3::FleePointIndex ix;
+  // self at the origin, the attacker 500 cm west of it
+  const float sx = 0, sz = 0, ax = -500, az = 0;
+  auto pt = [](float x, float z, int net) { g3::FleePointIndex::Point p; p.x = x; p.z = z; p.net = net; return p; };
+  ix.add(pt(800,0,1));        // 0: too near (< 1000 cm)
+  ix.add(pt(3000,0,1));       // 1: behind self (east), 3000 cm
+  ix.add(pt(0,1500,1));       // 2: beside, dot = 500*500 > 0 -> behind too, 1500 cm: the nearest behind
+  ix.add(pt(1200,0,2));       // 3: another net
+  ix.add(pt(-1500,200,1));    // 4: nearer the attacker
+  ix.build();
+  auto r = ix.nearest(sx,sz,1,true,ax,az,1000.f);
+  if(r.index!=2 || !r.behind) { std::fprintf(stderr,"flee point: the nearest behind was not taken (%d)\n",r.index); return false; }
+  if(ix.nearest(sx,sz,-1,true,ax,az,1000.f).index!=-1) { std::fprintf(stderr,"flee point: taken without a zone of its own\n"); return false; }
+  // a point "not behind" (dot <= 0) is always nearer the attacker: |p-s|^2 = |p-a|^2 - 2 u.(p-a) + |u|^2 with
+  // u = s-a, so the game's second choice never comes with an attacker - points only on the attacker's side: none
+  g3::FleePointIndex rest;
+  rest.add(pt(5000,0,1)); rest.add(pt(4500,1200,1));
+  rest.build();
+  auto r2 = rest.nearest(0,0,1,true,4000,0,1000.f);
+  if(r2.index!=-1) { std::fprintf(stderr,"flee point: a point nearer the attacker was taken (%d)\n",r2.index); return false; }
+  // the grid gives what the list gives, over a large world (spread like the map: 100 km)
+  g3::FleePointIndex big;
+  uint32_t seed = 12345;
+  auto rnd = [&]() { seed = seed*1664525u+1013904223u; return float(seed>>8)/float(1u<<24); };
+  for(int i=0; i<600; ++i) big.add(pt(rnd()*200000.f-100000.f,rnd()*200000.f-100000.f,int(rnd()*3.f)));
+  big.build();
+  for(int t=0; t<400; ++t) {
+    const float x = rnd()*200000.f-100000.f, z = rnd()*200000.f-100000.f;
+    const float a1 = x+(rnd()-0.5f)*4000.f, a2 = z+(rnd()-0.5f)*4000.f;
+    const int net = int(rnd()*3.f);
+    const auto g = big.nearest(x,z,net,true,a1,a2,1000.f), l = big.nearestLinear(x,z,net,true,a1,a2,1000.f);
+    if(g.index!=l.index || g.behind!=l.behind) { std::fprintf(stderr,"flee point: grid %d and list %d differ (case %d)\n",g.index,l.index,t); return false; }
+    }
+  // sprint: ForwardSpeedMax x FastModifier; run: ForwardSpeedMax; fallbacks when the template names none
+  if(std::fabs(g3::gotoSpeed(3,400.f,0.375f,1.5f,450.f,1.4f)-600.f)>0.01f || std::fabs(g3::gotoSpeed(2,400.f,0.f,0.f,450.f,1.4f)-400.f)>0.01f ||
+     std::fabs(g3::gotoSpeed(3,0.f,0.f,0.f,450.f,1.4f)-630.f)>0.01f) {
+    std::fprintf(stderr,"flee: _AI_Goto_Ext speeds by SetSpeedByMode wrong\n"); return false;
+    }
+  return true;
+  }
+
 int main() {
+  if(!fleePointsCheck()) return 1;
   g3::ItemTemplate arrow, bolt;
   if(!g3::isAmmoTemplatePath("_weapons_bows_world_arrow.tple") ||
      !g3::isAmmoTemplatePath("_weapons_crossbows_world_bolt_sharp.tple") ||
