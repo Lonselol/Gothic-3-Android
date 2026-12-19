@@ -307,6 +307,13 @@ void World::setNpcLooted(size_t i) {
   npcs[i].weapon = nullptr;
   }
 
+void World::setLivingNpcLooted(size_t i) {
+  if(i>=npcs.size() || npcs[i].down()) return;
+  if(!npcs[i].armed) armNpc(npcs[i]);
+  npcs[i].healthPotions = 0;
+  setNpcLooted(i);
+  }
+
 void World::updateDroppedItems(float dt) {
   for(size_t k=0; k<droppedItems.size();) {
     auto& d = droppedItems[k];

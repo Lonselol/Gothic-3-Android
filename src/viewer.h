@@ -615,6 +615,9 @@ class Viewer final : public Tempest::Window {
     // (Fix 1078) a body to search: its window waits for the weapon put away (stage 0) and the kneeling down (stage 1)
     struct BodyPending { size_t npc = 0; uint64_t at = 0; int stage = -1; uint32_t grab = 0; };
     BodyPending              bodyPending;
+    void                     beginBodyLoot(size_t npc, bool quick);
+    bool                     bodyFocusValid(size_t npc) const;
+    int                      transferAllLoot();
     std::map<std::string,std::pair<std::string,int>> spellTeachers;   // (Fix 1098) spell -> who teaches it, the gold
     uint64_t                 chestPending = 0;  // a chest opened: when (its window waits for the kneeling and the lid)
     std::map<std::string,uint64_t> guardTalkAt;   // guard/info: when it last began the talk itself (20 s apart)
@@ -1199,6 +1202,8 @@ class Viewer final : public Tempest::Window {
       int   x0 = 0, y0 = 0, x = 0, y = 0;
       float hold = 0.f;      // duration of the current button press
       bool  longAction = false;
+      size_t bodyNpc = SIZE_MAX;  // corpse focused when this press began
+      uint64_t bodyPressedAt = 0;
       };
     std::array<Touch,10> touches;
     int castTouch = -1;      // the finger on the quick bar slot of a cast: held 0.7 s it is a PowerCast (OnMagicHandleInput)

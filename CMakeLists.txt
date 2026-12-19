@@ -86,6 +86,8 @@ if(NOT ANDROID)
   # the fight module against stand-in bodies: combat_check
   add_executable(combat_check tests/combat_check.cpp)
   target_link_libraries(combat_check PRIVATE g3combat)
+  add_executable(quickloot_check tests/quickloot_check.cpp)
+  target_include_directories(quickloot_check PRIVATE src)
   add_executable(npc_check tests/npc_check.cpp)
   target_link_libraries(npc_check PRIVATE g3formats)
   add_executable(material_check tests/material_check.cpp)
@@ -103,7 +105,7 @@ if(NOT ANDROID)
   # (Fix 1202) the checks that need no game files: `ctest` runs them all; `ninja check_combat` builds and runs the fight
   # regressions in one command (before a commit that touches the fight)
   enable_testing()
-  foreach(t combat_check npc_check material_check performance_check quest_check particles_check effects_check)
+  foreach(t combat_check npc_check material_check performance_check quest_check particles_check effects_check quickloot_check)
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
   add_custom_target(check_combat COMMAND combat_check DEPENDS combat_check USES_TERMINAL

@@ -316,6 +316,8 @@ class World {
     // only marked hostile - there is no fight yet (the new one of src/combat is not wired in)
     // ZS_Flee: the person runs from its attacker (from -1: the hero); revolution: its town rises (RunRevolution)
     void           npcFlee(size_t i, int from, bool revolution);
+    bool           npcUnconscious(size_t i) const;
+    bool           npcLootable(size_t i) const;
     bool           npcKnocked(size_t i) const { return i<npcs.size() && npcs[i].knocked; }
     bool           npcDeadBody(size_t i) const { return i<npcs.size() && !npcs[i].off && npcs[i].down() && !npcs[i].knocked; }   // Fix 976
     bool           npcFleeing(size_t i) const { return i<npcs.size() && npcs[i].flee!=0; }
@@ -736,6 +738,10 @@ class World {
     void           setNpcDead(size_t i) { if(i<npcs.size()) { npcs[i].fight = 6; npcs[i].hp = 0; npcs[i].hpMax = 1; npcs[i].knocked = npcs[i].knockedInCombat = false; npcs[i].knockPhase = 0; npcs[i].knockTimer = 0; } }
     bool           npcLooted(size_t i) const { return i<npcs.size() && npcs[i].looted; }
     void           setNpcLooted(size_t i);
+    void           setLivingNpcLooted(size_t i);
+    bool           npcSaveLivingLoot(size_t i) const {
+      return i<npcs.size() && !npcs[i].down() && !npcs[i].summoned && !npcs[i].puppet && !npcs[i].infoSpawned;
+      }
     // DropHandItems of a person who is beaten or put to sleep (Defeat 0x10027510, ZS_MagicSleep 0x10059350) now
     void dropNpcHandsNow(size_t i, const char* why);
     void resetCharacterState(size_t i, const char* why);   // FUN_100247f0
