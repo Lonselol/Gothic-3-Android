@@ -1614,13 +1614,17 @@ class World {
       bool                                  embedLogged = false;
       bool                                  embedRecovered = false;
       // ZS_Flee (Script_Game.dll 0x1001da80): 0 none, 1 ZS_Flee_GotoFleePoint (to the point fleeTo, its entity
-      // fleeName; fleePoint 1 while it has one), 2 ZS_Flee_GoBack (away from the attacker), 3 ZS_Flee_ObserveFollower
+      // fleeName; fleePoint is its navigation index, or -1), 2 ZS_Flee_GoBack (away from the attacker), 3 ZS_Flee_ObserveFollower
       // (stands and watches it); fleeFrom: the attacker (-1 the hero), fleeT: to the next look of its callback (every
       // 0.5 s), fleeWatchT: watching it far
       int                                   flee = 0;
       int                                   fleeFrom = -1;
       bool                                  ardeaRetreat = false;
       int                                   fleePoint = -1;
+      std::vector<int>                      blockedFleePoints;
+      Float3                                fleeProgressOrigin;
+      float                                 fleeProgressT = 0.f;
+      bool                                  fleeRetry = false;
       Float3                                fleeTo;
       std::string                           fleeName;
       float                                 fleeT = 0, fleeWatchT = 0, fleeSayT = 0, fleeStuck = 0;
@@ -2728,6 +2732,7 @@ class World {
     void                              startBattle(int b);
     // a step of a person along (dx,dz): not into a wall (the collision around the hero); turned up to 80 degrees
     // aside to slide along it; false when every way is shut
+    bool                              npcWall(const Npc& n, const Float3& from, const Float3& step, Float3& normal, Float3* point = nullptr) const;
     bool                              stepNpc(Npc& n, float dx, float dz, float step);
     // the step of a body in a fight (its motion and the push of a blow): straight, along walls and round the other
     // people and the hero (not turned aside as the walking of stepNpc); what it moved (x, z)
@@ -2815,7 +2820,7 @@ class World {
     void                              startDetour(Npc& n, const Float3& goal);
     float                             frameDt = 0.016f;
     // a person goes towards goal along a found way (looked for again every 1.5 s or when the goal moved)
-    void                              moveTo(Npc& n, const Float3& goal, float step);
+    void                              moveTo(Npc& n, const Float3& goal, float step, bool useNav = true);
     int                               pathsThisFrame = 0;
     float                             overlapLog = 0;
     Float3                            heroAt;

@@ -2,6 +2,8 @@
 #include "g3/animation.h"
 #include "g3/items.h"
 #include "grounding.h"
+#include "bodywall.h"
+#include "combat/types.h"
 #include "g3/fleepoints.h"
 
 #include <cmath>
@@ -268,6 +270,12 @@ bool fleePointsCheck() {
   ix.build();
   auto r = ix.nearest(sx,sz,1,true,ax,az,1000.f);
   if(r.index!=2 || !r.behind) { std::fprintf(stderr,"flee point: the nearest behind was not taken (%d)\n",r.index); return false; }
+  // A raider whose route is blocked can try the next point without crossing to a different nav network.
+  const int blocked[] = {2};
+  if(ix.nearest(sx,sz,1,true,ax,az,1000.f,blocked).index!=1) {
+    std::fprintf(stderr,"flee point: did not fall back from the blocked point to the next point in its network\n");
+    return false;
+    }
   if(ix.nearest(sx,sz,-1,true,ax,az,1000.f).index!=-1) { std::fprintf(stderr,"flee point: taken without a zone of its own\n"); return false; }
   // a point "not behind" (dot <= 0) is always nearer the attacker: |p-s|^2 = |p-a|^2 - 2 u.(p-a) + |u|^2 with
   // u = s-a, so the game's second choice never comes with an attacker - points only on the attacker's side: none
@@ -297,8 +305,39 @@ bool fleePointsCheck() {
   return true;
   }
 
+static bool npcWallCheck() {
+  using V = combat::Vec3;
+  auto wall = [](V from, V step, float radius, float lo, float hi) {
+    movement::WallHit<V> hit;
+    movement::sweepWallTriangle(from,step,radius,50.f,195.f,V{0,lo,0},V{0,hi,0},V{0,lo,300},hit);
+    movement::sweepWallTriangle(from,step,radius,50.f,195.f,V{0,hi,300},V{0,lo,300},V{0,hi,0},hit);
+    return hit;
+    };
+  // An orc clips the wall here even though the centre of its step stays over 35 cm away.
+  const auto face = wall({70,0,150},{-15,0,10},62.f,0.f,250.f);
+  if(!face.blocked || std::fabs(face.time-8.f/15.f)>0.001f || face.normal.x<0.99f) return false;
+  // The centre misses the jamb; the body's edge still hits it. A centred NPC with clearance can pass.
+  if(!wall({90,0,-30},{-180,0,0},42.f,0.f,250.f).blocked ||
+      wall({90,0,-55},{-180,0,0},42.f,0.f,250.f).blocked) return false;
+  // Follow the wall or move out of an existing overlap, but never push farther into it.
+  if(wall({50,0,150},{0,0,25},62.f,0.f,250.f).blocked ||
+     wall({50,0,150},{20,0,0},62.f,0.f,250.f).blocked ||
+     !wall({50,0,150},{-20,0,0},62.f,0.f,250.f).blocked) return false;
+  // A recovery point must have room for the entire body even when no step is requested.
+  if(!wall({50,0,150},{},62.f,0.f,250.f).blocked ||
+      wall({65,0,150},{},62.f,0.f,250.f).blocked) return false;
+  // The slab sees a beam at shoulder height, but leaves a step and the lintel above the body to ground/ceiling logic.
+  return wall({90,0,150},{-180,0,0},62.f,145.f,180.f).blocked &&
+         !wall({90,0,150},{-180,0,0},62.f,0.f,40.f).blocked &&
+         !wall({90,0,150},{-180,0,0},62.f,205.f,250.f).blocked;
+  }
+
 int main() {
   if(!fleePointsCheck()) return 1;
+  if(!npcWallCheck()) {
+    std::fprintf(stderr,"NPC wall clearance, doorway or overlap recovery failed\n");
+    return 1;
+    }
   g3::ItemTemplate arrow, bolt;
   if(!g3::isAmmoTemplatePath("_weapons_bows_world_arrow.tple") ||
      !g3::isAmmoTemplatePath("_weapons_crossbows_world_bolt_sharp.tple") ||

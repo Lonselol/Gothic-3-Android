@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -45,7 +46,8 @@ struct FleePointIndex {
 
   // GetNearestFleePoint: self (sx,sz) in the net selfNet (< 0: self in no zone -> none), the attacker (ax,az) when
   // hasAttacker, minDist (Entity::GetNearestFleePoint of ZS_Flee's 0x100086e0: 1000 cm, DAT_100fcf48)
-  Result nearest(float sx, float sz, int selfNet, bool hasAttacker, float ax, float az, float minDist) const {
+  Result nearest(float sx, float sz, int selfNet, bool hasAttacker, float ax, float az, float minDist,
+                 std::span<const int> blocked = {}) const {
     Result r;
     if(selfNet<0 || pts.empty()) return r;
     const float min2 = minDist*minDist;
@@ -54,7 +56,7 @@ struct FleePointIndex {
     auto test = [&](int i) {
       const Point& p = pts[size_t(i)];
       ++r.looked;
-      if(p.net!=selfNet) return;
+      if(p.net!=selfNet || std::find(blocked.begin(),blocked.end(),i)!=blocked.end()) return;
       const float dx = sx-p.x, dz = sz-p.z, d = dx*dx+dz*dz;
       if(d<min2 || !(d<bestBehind)) return;
       if(!hasAttacker) { bestBehind = d; behind = i; return; }
