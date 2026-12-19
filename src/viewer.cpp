@@ -2472,7 +2472,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       } else if(t.button==BtnRun) {
       // walking slowly, then sneaking (Fix 644: gEAniState 3), then neither
       if(!runToggle && !sneakOn) runToggle = true;
-      else if(runToggle) { runToggle = false; sneakOn = true; }
+      else if(runToggle) { runToggle = false; sneakOn = itemCount("Perk_Sneak_1")>0; }
       else sneakOn = false;
       if(sneakOn && world) world->heroMagicEvent("sneak");
       if(world && world->onLog)
@@ -5699,7 +5699,7 @@ void Viewer::resetGame() {
   bodyPending = BodyPending{};
   quickLootBody = false;
   for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
-  sprintOn = fastTime = false;
+  sprintOn = fastTime = runToggle = sneakOn = false;
   if(world!=nullptr && (!world->takenItems().empty() || !world->landedItems().empty())) {
     world->setLandedItems({});
     world->setTakenItems({});
@@ -5720,7 +5720,10 @@ void Viewer::resetGame() {
       giveItem(name,amount);
     // the perks and spells he knows from the start (skill stacks of his inventory)
     for(const auto& sk:world->heroStartSkills) {
-      talkState.known.insert("G3A_Skill_"+g3::lowerName(sk));
+      const std::string name = g3::lowerName(sk);
+      if(name=="perk_sneak_1" || name=="perk_sneak_2" || name=="perk_trophyskin" || name=="perk_trophyfur")
+        continue;  // These skills require training in a new game.
+      talkState.known.insert("G3A_Skill_"+name);
       if(const auto* t = world->skillByName(sk))
         for(auto& g:t->guids) talkState.known.insert("G3A_Learned_"+g);
       }
@@ -5884,7 +5887,7 @@ std::string Viewer::partyScript(size_t npc, const std::string& name) {
   }
 
 std::string Viewer::startupSkills() {
-  static const char* learned[] = {"Perk_PotionHP","Perk_Bow_1","Perk_Smith_1","Perk_1H_1","Perk_LockPick_1","Perk_Sneak_1"};
+  static const char* learned[] = {"Perk_PotionHP","Perk_Bow_1","Perk_Smith_1","Perk_1H_1","Perk_LockPick_1"};
   std::string added;
   for(const char* p:learned) {
     if(talkState.known.insert("G3A_Skill_"+g3::lowerName(p)).second) added += std::string(" ") + p;
@@ -5915,10 +5918,10 @@ void Viewer::giveStartupItems() {
     if(s.hotKey>=1 && s.hotKey<=10) quick[size_t(s.hotKey-1)] = name;
     given += " " + name + " x" + std::to_string(s.amount) + (s.hotKey>=1 ? " [" + std::to_string(s.hotKey) + "]" : "");
     }
-  startupSkills();
+  const std::string learned = startupSkills();
   if(itemCount("It_1H_OrcSlayer_01")>0 && !settings.test) equipWeapon(world->findItemTemplate("It_1H_OrcSlayer_01")->name);
   if(world->onLog) world->onLog("InventoryAssureStartupItems (0x100784a0):" + given +
-                                "; learned Perk_PotionHP Perk_Bow_1 Perk_Smith_1 Perk_1H_1 Perk_LockPick_1 Perk_Sneak_1; worn " +
+                                "; learned:" + learned + "; worn " +
                                 (weapon.empty() ? std::string("none") : weapon) +
                                 (missing.empty() ? std::string() : "; no template:" + missing));
   }
@@ -6354,7 +6357,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   bodyPending = BodyPending{};
   quickLootBody = false;
   for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
-  sprintOn = fastTime = false;
+  sprintOn = fastTime = runToggle = sneakOn = false;
   heroPos = pos; heroYaw = hy; yaw = cy; pitch = cp; hour = std::fmod(std::max(0.f,hr),24.f);
   placed = false; onGround = false; fallSpeed = 0; walk = true; started = true;
   world->setLandedItems(landedSaved);
