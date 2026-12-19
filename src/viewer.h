@@ -171,11 +171,11 @@ class Viewer final : public Tempest::Window {
                   BtnPotionHealth=16, BtnPotionMana=17, BtnPotionStamina=18, BtnChar=19,
                   // (Fix 1190) quick save / quick load: after the places of the stick, the quick bar and the bars (20..23,
                   // saved in settings.ini by number), so the old layouts keep theirs; 20..23 are no buttons
-                  BtnQuickSave=24, BtnQuickLoad=25, BtnCount=26 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
+                  BtnQuickSave=24, BtnQuickLoad=25, BtnQuickLoot=26, BtnCount=27 };   // Fix 1162: the potion keys 0x2d..0x2f   // BtnRun: walk slowly, BtnSprint, BtnTime: toggles; BtnGear: layout
     // where the player put a control (fractions of the screen, -1: the default place) and its size
     struct Place { float x = -1, y = -1, scale = 1; };
     // places of the stick and the quick bar: fixed numbers (saved in settings.ini), after room for more buttons
-    static constexpr int kStick = 20, kQuick = 21, kBars = 22, kPlaces = 26;
+    static constexpr int kStick = 20, kQuick = 21, kBars = 22, kPlaces = 27;
     static bool isButton(int b) { return b>=0 && b<BtnCount && (b<kStick || b>=BtnQuickSave); }
     void barsBox(float& x, float& y, float& fw, float& fh) const;
     std::array<Place,kPlaces> places;
@@ -276,7 +276,7 @@ class Viewer final : public Tempest::Window {
     // talking (the dialogues of the game): what the player knows, the quests; the talk going on
     Dialogs::State           talkState;
     bool                     quickLoot = false;
-    bool                     quickLootBody = false;   // (Fix 1193) the action button held 1 s on a body: all taken
+    bool                     quickLootBody = false;   // collect all from the selected NPC
     mutable std::unordered_map<std::string,int> invIndex;   // (Fix 1007) itemCount: the bag's names (lower case)
     mutable uint64_t         invIndexSig = ~0ull;    // (Fix 983) the chest opened by holding the action button: all taken
     struct Talk {
@@ -749,6 +749,7 @@ class Viewer final : public Tempest::Window {
       int potionButtons = 1; // Fix 1162 (ours): the three potion buttons (OnPlayerPotionQuickUse 0..2) shown (1) or hidden (0)
       int charButton = 1;    // Fix 1185 (ours): the button of the character window (stats, skills, spells) shown (1) or hidden (0)
       int quickSaveButtons = 1;   // Fix 1190 (ours): the quick save / quick load buttons shown (1) or hidden (0)
+      int quickLoot = 1;     // quickloot button for fallen NPCs
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
@@ -1205,7 +1206,6 @@ class Viewer final : public Tempest::Window {
       float hold = 0.f;      // duration of the current button press
       bool  longAction = false;
       size_t bodyNpc = SIZE_MAX;  // corpse focused when this press began
-      uint64_t bodyPressedAt = 0;
       };
     std::array<Touch,10> touches;
     int castTouch = -1;      // the finger on the quick bar slot of a cast: held 0.7 s it is a PowerCast (OnMagicHandleInput)
