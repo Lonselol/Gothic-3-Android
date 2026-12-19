@@ -3,6 +3,7 @@
 #include "debuglog.h"
 
 #include <unordered_set>
+#include <limits>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -17,6 +18,74 @@ namespace {
 std::string hex(uint32_t v) { char b[16]; std::snprintf(b,sizeof(b),"0x%08x",v); return b; }
 std::string lower(std::string s) { for(auto& c:s) c = char(std::tolower(static_cast<unsigned char>(c))); return s; }
 std::string num(float v) { char b[32]; std::snprintf(b,sizeof(b),"%.0f",double(v)); return b; }
+}
+
+namespace {
+// (Fix 1212) the index of the scripts of the reference build (tools/skrypty.py: name, address, kind, source file),
+// here only to check the scan of the loaded DLL against it and to fill a name the scan misses in that build
+namespace gs { enum class Kind { Function, State, AiCommand, Callback, Routine, InfoCommand }; }
+struct IndexEntry { const char* name; uint32_t address; gs::Kind kind; const char* source; };
+const IndexEntry kIndex[] = {
+#include "gamescript_index.inc"
+  };
+
+// (Fix 1212) the constants of Script_Game.dll the port reads itself (ScriptDll::constant): the address in the
+// reference build, its width as the port reads it, its value there (from the logs of that build: "scriptdll: ...
+// constants") and the scripts that use it (the decompilation: the function that reads it, or for a helper FUN_ the
+// scripts that call it). In another build the same value is looked for where these scripts point
+struct ConstRef { uint32_t addr; bool isDouble; double value; const char* where; };
+const ConstRef kConsts[] = {
+  {0x101073e0,true, 75.0,   "OnTick,FAI_Active"},                      // the water that ends burning; ZS_Attack phase margin
+  {0x101073e8,false,1.0,    "ZS_Attack_Shoot,PS_Ranged_Aim,ZS_PiercedDead"},
+  {0x101073ec,false,4.0,    "ZS_ObserveSuspect_Loop,OnReactToZone,GetRoutineTime"},
+  {0x100fcee8,false,0.2,    "PS_Ranged,PS_Ranged_Aim_Reload,PS_Ranged_Reload"},
+  {0x100fcef4,false,12.0,   "PS_DuskToDawn_Loop"},
+  {0x100fcf04,false,100.0,  "OnGetAimAngle,Shoot,ResetAll"},
+  {0x10107408,true, 0.5,    "GetTransformDuration,ZS_EvadeLoop"},
+  {0x10107418,true, 200.0,  "Shoot,AssessHit"},
+  {0x10107420,true, 500.0,  "OnAttack_Positioning,ZS_Flee,OnAttack"},
+  {0x10107428,false,0.25,   "OnAI_Attack,OnAI_WhirlAttack,OnAI_SimpleWhirl"},
+  {0x10107440,true, 100.0,  "OnGetAimAngle,AssessHit,AssessTarget"},
+  {0x10107450,true, 0.4,    "OnAttack_GoBack"},
+  {0x10107468,false,0.5,    "ZS_Attack_WaitForFlee_Loop,OnFlee_GoBack"},
+  {0x1010746c,false,600.0,  "OnWatchFight_GoBack,OnWatchFight_Goto,FAI_Active"},
+  {0x10107480,true, 2000.0, "ZS_Attack_WaitForFlee_Loop,OnFlee_GoBack,OnAttack"},
+  {0x10107488,true, 0.6,    "OnAttack_Strafe,OnAttack_Turn"},
+  {0x101074c4,false,700.0,  "ZS_ObserveSuspect_Loop,ZS_Attack_Loop,AssessActivePerception"},
+  {0x101074cc,false,360.0,  "ResetAll,PS_DuskToDawn,PS_Magic_QuickCast"},
+  {0x101074d8,true, 1.0,    "AssessPlayerWeapon,OnTick"},
+  {0x101074f0,true, 60.0,   "GetTransformDuration,MagicSpeedUp,MagicKeepStamina"},
+  {0x101074f8,false,0.01,   "Shoot"},
+  {0x10107508,true, 0.8,    "OnPowerAim_Loop,OnAI_PierceAttack,OnGetAimAngle"},
+  {0x10107510,true, 4000.0, "OnGetAimAngle,OnTick"},
+  {0x10107518,false,2.0,    "AssessHit,ZS_EvadeLoop,OnAI_Parade"},
+  {0x10107530,false,3840.0, "PS_DuskToDawn"},
+  {0x10107534,false,8.0,    "OnReactToZone,ZS_Stunned_Loop"},
+  {0x10107550,false,-1.0,   "MagicSoulTravel,PS_Magic_Loop"},
+  {0x10107554,false,0.55,   "MagicSoulTravel"},
+  {0x10107558,false,0.2,    "MagicSoulTravel,ZS_RagDollDead"},
+  {0x10107560,true, 150.0,  "MagicTelekinesis,FAI_Active"},
+  {0x10107588,true, 1000.0, "ZS_Attack_WaitOnShore,OnGuidePlayer,OnReactToWeapon"},
+  {0x10107638,false,1.5,    "AssessHit,ZS_EvadeLeft,ZS_EvadeRight"},
+  {0x10107678,true, 24.0,   "PlayerSleep,ZS_Talk"},
+  {0x10107680,true, 1000000.0,"MagicBloodlust,MagicMistTick"},
+  {0x10107694,false,6250000.0,"MagicDispel"},
+  {0x101076b0,true, 25.0,   "FAI_Active"},
+  {0x101076c8,true, 0.2,    "OnPowerAim_Loop,OnPlayerAction"},
+  {0x101076d0,true, 1.95,   "OnPowerAim_Loop"},
+  {0x10107764,false,625000000.0,"MagicCallAnimals"},
+  {0x10107798,false,220.0,  "MagicTelekinesis"},
+  {0x1010779c,false,250.0,  "MagicTelekinesis"},
+  {0x101077a0,false,1.2,    "OnAI_FinishingAttack"},
+  {0x101075b8,true, 0.12,   "ZS_Attack,ZS_Attack_End"},                // the SVM pauses of FUN_1000bc20
+  {0x101075c0,true, 0.012,  "ZS_Attack,ZS_Attack_End"},
+  {0x101075c8,true, 0.006,  "ZS_Attack,ZS_Attack_End"},
+  {0x101075d0,true, 0.0018, "ZS_Attack,ZS_Attack_End,SendPerceptionFightSound"},
+  };
+const ConstRef* constRef(uint32_t addr) {
+  for(auto& c:kConsts) if(c.addr==addr) return &c;
+  return nullptr;
+  }
 }
 
 bool ScriptDll::load(const std::string& path, Host h) {
@@ -34,6 +103,7 @@ bool ScriptDll::load(const std::string& path, Host h) {
     return false;
     }
   m.log = [this](const std::string& s) { if(host.log) host.log("scriptdll: "+s); };
+  fileSize = file.size();
   spu = m.alloc(0x400,16);
   // g_fPosInfinity (Engine.dll, a float variable): +infinity. The table of what a person perceives (FUN_10008ad0,
   // FUN_100092f0 of AssessActivePerception) starts each slot at it and keeps the nearest below it; zeroed as the
@@ -64,6 +134,7 @@ bool ScriptDll::load(const std::string& path, Host h) {
         randState = randState*214013u+2531011u;
         c.ret((randState>>16)&0x7fff);
         });
+      randFound = true;
       if(host.log) { char b[96]; std::snprintf(b,sizeof(b),"scriptdll: rand of the C runtime at 0x%08x replaced (Fix 643)",unsigned(start)); host.log(b); }
       }
     else if(host.log) host.log("scriptdll: rand of the C runtime not found (its pattern): scripts calling it stop");
@@ -79,8 +150,10 @@ bool ScriptDll::load(const std::string& path, Host h) {
       const uint32_t name = m.alloc(16,16);
       m.mem.w32(name,newText("gCScriptAdmin"));
       m.hookCode(f,"FUN_10001280 (class name of gCScriptAdmin)",[name](x86::Machine& c) { c.ret(name); });
+      classNameFound = true;
       }
-    else if(host.log) host.log("scriptdll: FUN_10001280 not as expected: scripts calling other scripts may stop");
+    else if(host.log) host.log(fileSize==kReferenceSize ? "scriptdll: FUN_10001280 not as expected: scripts calling other scripts may stop"
+                                                       : "scriptdll: FUN_10001280 of the 1.75 build not here (another build): the class name getters are looked up by their code (Fix 1212)");
     // Fix 704: the same getter of a class name exists once per class the scripts look up (FUN_10001340 ...) and in
     // other builds of the DLL at other addresses: every function that calls bCClassNameBase::UnMangle right after its
     // "mov eax,[flags]" (A1) start gets the same hook (type_info::name of the C runtime needs the thread storage of Windows)
@@ -104,11 +177,13 @@ bool ScriptDll::load(const std::string& path, Host h) {
             }
           }
         }
+      if(hooked) classNameFound = true;
       if(hooked && host.log) host.log("scriptdll: " + std::to_string(hooked) + " more getters of class names replaced (Fix 704)");
       }
   }
   bindEngine();
   scanScripts();
+  checkVersion();
   // (Fix 1209) the info commands the port does not know how the game carries out: what their cases call
   for(auto [no,name]:{std::pair<int,const char*>{56,"Spawn"},{37,"MoveTo"}}) {
     const std::string c = switchCaseCalls("IS_Running_ProcessInfo",no);
@@ -119,7 +194,6 @@ bool ScriptDll::load(const std::string& path, Host h) {
   log("scriptdll: "+path+": "+std::to_string(file.size())+" bytes, "+std::to_string(m.sectionList().size())+" sections, "+
       std::to_string(m.importList().size())+" imports ("+std::to_string(bound)+" bound to our world, "+std::to_string(data)+
       " variables), "+std::to_string(scripts.size())+" script functions found");
-  fileSize = file.size();
   ok = !scripts.empty();
   return ok;
   }
@@ -187,7 +261,8 @@ std::string ScriptDll::switchCaseCalls(const std::string& function, int caseNo) 
 
 uint32_t ScriptDll::function(const std::string& name) const {
   // a function of the scripts by its address ("0x10031470": the helpers that take spu, self, other, param)
-  if(name.rfind("0x",0)==0) return uint32_t(std::stoul(name,nullptr,16));
+  // (Fix 1212: only in the reference build - elsewhere an address of ours points at something else)
+  if(name.rfind("0x",0)==0) return referenceBuild ? uint32_t(std::stoul(name,nullptr,16)) : 0u;
   auto it = scripts.find(name);
   return it==scripts.end() ? 0 : it->second;
   }
@@ -238,6 +313,232 @@ void ScriptDll::scanScripts() {
       }
     i += 4;
     }
+  }
+
+// (Fix 1212) an incremental-link thunk (jmp rel32: the debug-like builds call every function through one) -> its target
+uint32_t ScriptDll::followThunk(uint32_t a) const {
+  for(int k=0; k<4 && a!=0 && m.inImage(a+5) && m.mem.r8(a)==0xE9; ++k) {
+    const uint32_t t = a+5+m.mem.r32(a+1);
+    if(!m.inImage(t)) break;
+    a = t;
+    }
+  return a;
+  }
+
+void ScriptDll::codeOf(const char* names, bool callees, std::vector<std::pair<uint32_t,uint32_t>>& out) const {
+  const x86::Machine::Section* text = nullptr;
+  for(auto& s2:m.sectionList()) if(s2.name==".text") text = &s2;
+  if(text==nullptr || names==nullptr) return;
+  auto inText = [&](uint32_t a) { return a>=text->addr && a<text->addr+text->size; };
+  auto endOf = [&](uint32_t a, uint32_t limit) {
+    uint32_t e = std::min(a+limit,text->addr+text->size);
+    auto it = std::upper_bound(starts.begin(),starts.end(),a);
+    if(it!=starts.end() && *it<e) e = *it;
+    return e;
+    };
+  const std::string list(names);
+  for(size_t p=0; p<=list.size();) {
+    size_t q = list.find(',',p);
+    if(q==std::string::npos) q = list.size();
+    const std::string n = list.substr(p,q-p);
+    p = q+1;
+    auto it = scripts.find(n);
+    const uint32_t f = it==scripts.end() ? 0 : followThunk(it->second);
+    if(f==0 || !inText(f)) continue;
+    const uint32_t e = endOf(f,0x3000);
+    out.emplace_back(f,e);
+    if(!callees) continue;
+    // the functions it calls directly (call rel32 to the start of a function: after padding, or a thunk)
+    size_t k = 0;
+    for(uint32_t a=f; a+5<=e && k<48; ++a) {
+      if(m.mem.r8(a)!=0xE8) continue;
+      uint32_t t = a+5+m.mem.r32(a+1);
+      if(!inText(t) || t<=text->addr) continue;
+      const uint8_t before = m.mem.r8(t-1);
+      if(before!=0xCC && before!=0xC3 && before!=0x90 && m.mem.r8(t)!=0xE9) continue;
+      t = followThunk(t);
+      if(!inText(t)) continue;
+      out.emplace_back(t,endOf(t,0x800));
+      ++k;
+      }
+    }
+  }
+
+// (Fix 1212) a constant of the reference build in this one: an address the code of the scripts that use it holds (any
+// imm32 / disp32 into the image outside .text) where the same value lies, in the width the port reads; first the
+// scripts themselves, then the functions they call. 0: not there
+uint32_t ScriptDll::findConstant(const char* names, bool isDouble, double value, bool* asInt) const {
+  if(asInt) *asInt = false;
+  const x86::Machine::Section* text = nullptr;
+  for(auto& s2:m.sectionList()) if(s2.name==".text") text = &s2;
+  if(text==nullptr) return 0;
+  for(bool callees:{false,true}) {
+    std::vector<std::pair<uint32_t,uint32_t>> code;
+    codeOf(names,callees,code);
+    for(size_t r=0; r<code.size(); ++r) {
+      for(uint32_t a=code[r].first; a+4<=code[r].second; ++a) {
+        const uint32_t v = m.mem.r32(a);
+        if((v&3)!=0 || !m.inImage(v) || !m.inImage(v+7) || (v>=text->addr && v<text->addr+text->size)) continue;
+        double d;
+        if(isDouble) { const uint64_t b = uint64_t(m.mem.r32(v)) | (uint64_t(m.mem.r32(v+4))<<32); std::memcpy(&d,&b,8); }
+        else         { const uint32_t b = m.mem.r32(v); float f; std::memcpy(&f,&b,4); d = double(f); }
+        if(std::isfinite(d) && std::fabs(d-value)<=std::fabs(value)*1e-6) return v;
+        // the 1.60 builds load some whole numbers as an int (fild dword [v]: DB 05 v - OnWatchFight_Goto 600, FAI_Active 700)
+        if(!isDouble && asInt && a>=code[r].first+2 && m.mem.r8(a-2)==0xDB && m.mem.r8(a-1)==0x05 && value==std::floor(value) &&
+           int32_t(m.mem.r32(v))==int32_t(value)) { *asInt = true; return v; }
+        }
+      }
+    }
+  return 0;
+  }
+
+// (Fix 1212) the float table of the SVM pauses (reference 0x1011957c, 15 kinds): OnInit zeroes its 15 dwords one by one
+// (mov [D],0 / mov [D],reg), and FUN_1000bc20, which ZS_Attack calls, indexes it ([kind*4+D]). 0: not found
+uint32_t ScriptDll::findSvmTable(std::string* how) const {
+  std::vector<std::pair<uint32_t,uint32_t>> init, attack;
+  codeOf("OnInit",false,init);
+  codeOf("ZS_Attack,ZS_Attack_End",true,attack);
+  std::set<uint32_t> stores;
+  for(auto [b,e]:init)
+    for(uint32_t a=b; a+5<=e; ++a) {
+      const uint8_t o = m.mem.r8(a);
+      if(o==0xC7 && m.mem.r8(a+1)==0x05 && a+10<=e && m.mem.r32(a+6)==0) stores.insert(m.mem.r32(a+2));
+      else if(o==0xA3) stores.insert(m.mem.r32(a+1));
+      else if(o==0x89 && (m.mem.r8(a+1)&0xC7)==0x05 && a+6<=e) stores.insert(m.mem.r32(a+2));
+      }
+  for(uint32_t d:stores) {
+    if(!m.inImage(d) || (d&3)!=0 || stores.count(d-4)) continue;
+    int run = 1;
+    while(run<15 && stores.count(d+uint32_t(run)*4)) ++run;
+    if(run<15) continue;
+    for(auto [b,e]:attack)
+      for(uint32_t a=b; a+4<=e; ++a)
+        if(m.mem.r32(a)==d) { if(how) *how = "OnInit zeroes it, ZS_Attack reads it"; return d; }
+    }
+  // the 1.60 builds: the table is an object of its own (the pause function a thiscall: fld dword [edi+esi*4], the table
+  // at its start); ZS_Attack calls it with "mov ecx, table" and OnInit hands the same address to its initialiser
+  // ("mov ecx, table; call"). The function is the one that holds the SVM pause 0.0018 (0x101075d0 of the reference build)
+  const x86::Machine::Section* text = nullptr;
+  for(auto& s2:m.sectionList()) if(s2.name==".text") text = &s2;
+  if(text==nullptr) return 0;
+  auto inText = [&](uint32_t a) { return a>=text->addr && a<text->addr+text->size; };
+  const ConstRef* pause = constRef(0x101075d0);
+  const uint32_t pauseAt = pause ? findConstant(pause->where,true,pause->value,nullptr) : 0;
+  if(pauseAt==0) return 0;
+  std::set<uint32_t> found;
+  for(auto [b,e]:attack) {
+    for(uint32_t a=b; a+10<=e; ++a) {
+      if(m.mem.r8(a)!=0xB9 || m.mem.r8(a+5)!=0xE8) continue;
+      const uint32_t obj = m.mem.r32(a+1);
+      const uint32_t f = followThunk(a+10+m.mem.r32(a+6));
+      if(!m.inImage(obj) || inText(obj) || !inText(f)) continue;
+      bool holds = false, indexes = false;
+      for(uint32_t c=f; c+4<=f+0x200 && inText(c+4); ++c) {
+        if(m.mem.r32(c)==pauseAt) holds = true;
+        // fld dword [base + index*4] without a displacement (D9 04, SIB scale 4, base not ebp)
+        if(m.mem.r8(c)==0xD9 && m.mem.r8(c+1)==0x04 && (m.mem.r8(c+2)&0xC0)==0x80 && (m.mem.r8(c+2)&7)!=5) indexes = true;
+        }
+      if(!holds || !indexes) continue;
+      bool inInit = false;
+      for(auto [ib,ie]:init)
+        for(uint32_t c=ib; c+5<=ie && !inInit; ++c) inInit = m.mem.r8(c)==0xB9 && m.mem.r32(c+1)==obj;
+      if(inInit) found.insert(obj);
+      }
+    }
+  if(found.size()==1) { if(how) *how = "an object: ZS_Attack hands it to the pause function, OnInit to its initialiser"; return *found.begin(); }
+  if(found.size()>1 && how) *how = std::to_string(found.size()) + " candidates (ambiguous: none taken)";
+  return 0;
+  }
+
+void ScriptDll::checkVersion() {
+  auto log = [this](const std::string& s) { if(host.log) host.log(s); };
+  version = VersionReport{};
+  constAt.clear();
+  // the scripts: the names of the index (Script_Game.dll's own, address not 0) the scan found, and at which address
+  std::set<std::string> names;
+  std::vector<const IndexEntry*> missing;
+  std::vector<std::string> diff;
+  for(auto& e:kIndex) {
+    if(e.address==0 || !names.insert(e.name).second) continue;
+    auto it = scripts.find(e.name);
+    if(it==scripts.end()) { missing.push_back(&e); continue; }
+    ++version.scripts;
+    if(it->second==e.address) ++version.scriptsSame;
+    else if(diff.size()<8) diff.push_back(std::string(e.name) + " by name " + hex(it->second) + ", the index " + hex(e.address));
+    }
+  version.scriptsIndex = names.size();
+  referenceBuild = fileSize==kReferenceSize && version.scripts>0 && version.scriptsSame==version.scripts;
+  if(fileSize==kReferenceSize && !referenceBuild)
+    for(auto& d:diff) log("scriptdll: CHECK (Fix 1212): " + d + " - the size of the reference build, other addresses: taken as another build");
+  if(referenceBuild) {
+    // a name the scan misses in the reference build: its address of the index (the kind by the registrar of a script of the same kind)
+    static const char* sample[] = {"IsGateGuard","ZS_Arena","_AI_Action","OnArena","Rtn_Dead",""};
+    for(auto* e:missing) {
+      scripts.emplace(e->name,e->address);
+      auto r = registrar.find(sample[int(e->kind)]);
+      if(r!=registrar.end()) registrar.emplace(e->name,r->second);
+      ++version.scriptsFromIndex;
+      if(version.scriptsFromIndex<=8) log(std::string("scriptdll: ") + e->name + " not found by the scan: " + hex(e->address) + " of the index (reference build, Fix 1212)");
+      }
+    }
+  std::string miss;
+  auto addMiss = [&](const std::string& x) { if(miss.size()<600) miss += (miss.empty() ? "" : ", ") + x; };
+  if(!missing.empty() && !referenceBuild) {
+    std::string few;
+    for(size_t k=0; k<missing.size() && k<6; ++k) few += std::string(k ? " " : "") + missing[k]->name;
+    addMiss(std::to_string(missing.size()) + " scripts (" + few + (missing.size()>6 ? " ..." : "") + ")");
+    }
+  starts.clear();
+  for(auto& [n,a]:scripts) starts.push_back(followThunk(a));
+  std::sort(starts.begin(),starts.end());
+  starts.erase(std::unique(starts.begin(),starts.end()),starts.end());
+
+  // the constants (before the helpers: the SVM table of the 1.60 builds is found through one of them)
+  version.constsAll = std::size(kConsts);
+  constAsInt.clear();
+  versionDetail.clear();
+  std::string notFound;
+  for(auto& c:kConsts) {
+    bool asInt = false;
+    const uint32_t at = findConstant(c.where,c.isDouble,c.value,&asInt);
+    char line[200];
+    std::snprintf(line,sizeof(line),"constant %s %s %g (%s): %s%s\n",hex(c.addr).c_str(),c.isDouble ? "double" : "float",c.value,c.where,
+                  at ? hex(at).c_str() : "not found",asInt ? " as an int (fild)" : "");
+    versionDetail += line;
+    if(at==0) {
+      notFound += " " + hex(c.addr);
+      continue;
+      }
+    ++version.consts;
+    if(at==c.addr) ++version.constsSame;
+    else if(referenceBuild) log("scriptdll: CHECK (Fix 1212): constant " + hex(c.addr) + " found at " + hex(at) + " by " + c.where + " (the same value; the reference address is read)");
+    if(!referenceBuild) { constAt[c.addr] = at; if(asInt) constAsInt.insert(c.addr); }
+    }
+  if(!notFound.empty()) addMiss(std::string("constants") + notFound + (referenceBuild ? " (by reference; read at their addresses)" : " (the 1.75 values used)"));
+
+  // the helpers: rand of the C runtime and the class name getters (hooked by their code before), the SVM pause table
+  version.helpersAll = 3;
+  if(randFound) ++version.helpers; else addMiss("rand of the C runtime");
+  if(classNameFound) ++version.helpers; else addMiss("class name getters (FUN_10001280)");
+  std::string how;
+  const uint32_t table = findSvmTable(&how);
+  versionDetail += "SVM pause table: " + (table ? hex(table) + " (" + how + ")" : "not found" + (how.empty() ? std::string() : " (" + how + ")")) + "\n";
+  if(referenceBuild) {
+    svmTable = 0x1011957cu;
+    if(table!=svmTable) log("scriptdll: CHECK (Fix 1212): the SVM pause table found at " + hex(table) + ", the reference build has it at 0x1011957c (kept)");
+    }
+  else svmTable = table;
+  if(table!=0 && (!referenceBuild || table==svmTable)) ++version.helpers;
+  else addMiss(referenceBuild ? "SVM pause table by its code" : "SVM pause table (the port keeps its own times)");
+  if(!referenceBuild && table!=0) log("scriptdll: SVM pause table at " + hex(table) + ": " + how + " (Fix 1212)");
+  for(auto* e:missing) versionDetail += std::string("script not in this build: ") + e->name + "\n";
+
+  char b[256];
+  std::snprintf(b,sizeof(b),"scriptdll: version %zu B%s: scripts by name %zu/%zu (%zu at the index's addresses, %zu from the index), helpers found %zu/%zu, constants found %zu/%zu (%zu at the reference addresses)",
+                fileSize,referenceBuild ? " (the reference build, 1.75 CP/EE)" : " (another build)",version.scripts,version.scriptsIndex,
+                version.scriptsSame,version.scriptsFromIndex,version.helpers,version.helpersAll,version.consts,version.constsAll,version.constsSame);
+  version.missing = miss;
+  log(std::string(b) + "; missing: " + (miss.empty() ? std::string("none") : miss) + " (Fix 1212)");
   }
 
 ScriptDll::Kind ScriptDll::kindOf(const std::string& name) const {
@@ -1349,7 +1650,9 @@ void ScriptDll::bindEngine() {
     const int bytes = m.argBytesNow;
     ++nested;
     int att = 0;
-    try { att = int(m.call(0x1000f620,{spu,a,b,0},0,500'000)); }
+    // (Fix 1212: by its name - 0x1000f620 in the reference build)
+    const uint32_t gpa = function("GetPoliticalAttitude");
+    try { att = gpa ? int(m.call(gpa,{spu,a,b,0},0,500'000)) : 0; }
     catch(...) { --nested; m.heapFree(a); m.heapFree(b); throw; }
     --nested;
     m.argBytesNow = bytes;
@@ -2331,6 +2634,23 @@ void ScriptDll::bindEngine() {
 
 double ScriptDll::constant(uint32_t addr, bool isDouble, double def) const {
   if(!ok) return def;
+  if(!referenceBuild) {
+    // (Fix 1212) another build: never the reference build's address (in the 2 457 600 B build it held 0xCDCDCDCD);
+    // the constant where a script that uses it points (checkVersion), else the reference build's value of the table
+    // (a number of the game's code, said in the log), and asked as the other width: not a number (the caller's range
+    // checks then take its other reading or its own value)
+    const ConstRef* c = constRef(addr);
+    if(c==nullptr) {
+      if(constUnmapped.insert(addr).second && host.log)
+        host.log("scriptdll: constant " + hex(addr) + " not mapped for this Script_Game.dll: the port's value (Fix 1212)");
+      return def;
+      }
+    if(c->isDouble!=isDouble) return std::numeric_limits<double>::quiet_NaN();
+    auto it = constAt.find(addr);
+    if(it==constAt.end()) return c->value;
+    if(constAsInt.count(addr)) return double(int32_t(m.mem.r32(it->second)));
+    addr = it->second;
+    }
   if(isDouble) {
     const uint64_t bits = uint64_t(m.mem.r32(addr)) | (uint64_t(m.mem.r32(addr+4))<<32);
     double d; std::memcpy(&d,&bits,8);
@@ -2347,9 +2667,14 @@ double ScriptDll::constant(uint32_t addr, bool isDouble, double def) const {
 // 9, 10, 13: DAT_101075d0 (0.0018 h), 7, 14: DAT_101075b8 (0.12 h), 12: DAT_101075c0 (0.012 h), the rest none
 bool ScriptDll::svmPause(int kind, bool mark) {
   if(!ok || kind<0 || kind>15) return true;
-  const uint32_t at = 0x1011957cu+uint32_t(kind)*4;
-  const uint32_t bits = m.mem.r32(at);
-  float last; std::memcpy(&last,&bits,4);
+  // (Fix 1212) the table where this build has it (found by its code: checkVersion); not found - our own times
+  // (the scripts' own lines then keep their pause apart from the port's)
+  // (the table of the reference build has 15 kinds before the next variable; elsewhere nothing beyond kind 14 is written)
+  if(!referenceBuild && kind>14) return true;
+  const uint32_t at = svmTable!=0 ? svmTable+uint32_t(kind)*4 : 0;
+  float last = 0.f;
+  if(at!=0) { const uint32_t bits = m.mem.r32(at); std::memcpy(&last,&bits,4); }
+  else { auto it = svmOwn.find(kind); if(it!=svmOwn.end()) last = it->second; }
   const float now = host.playingTime ? host.playingTime() : 0.f;
   if(last!=0.f) {
     double gap = 0;
@@ -2362,12 +2687,19 @@ bool ScriptDll::svmPause(int kind, bool mark) {
       }
     if(now-last<float(gap)) return false;
     }
-  if(mark) { uint32_t b; std::memcpy(&b,&now,4); m.mem.w32(at,b); }
+  if(mark) {
+    if(at!=0) { uint32_t b; std::memcpy(&b,&now,4); m.mem.w32(at,b); }
+    else svmOwn[kind] = now;
+    }
   return true;
   }
 
 bool ScriptDll::callFunction(const std::string& name, uint32_t self, uint32_t other, int param, int& result) {
-  return callAddress(function(name),name,self,other,param,result);
+  const uint32_t a = function(name);
+  // (Fix 1212) a script this build does not register: not called (callAddress clears what the last call did)
+  if(a==0 && ok && notInDll.insert(name).second && host.log)
+    host.log("scriptdll: " + name + " not in this Script_Game.dll (" + std::to_string(fileSize) + " B): not called (Fix 1212)");
+  return callAddress(a,name,self,other,param,result);
   }
 
 bool ScriptDll::callAddress(uint32_t addr, const std::string& name, uint32_t self, uint32_t other, int param, int& result) {

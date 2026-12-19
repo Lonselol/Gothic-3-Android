@@ -804,9 +804,9 @@ void Viewer::scenPerception(float dt) {
   switch(s.step) {
     case 0: {
       if(!scriptDll) { scenEnd(1,"Script_Game.dll nie wczytany – brak percepcji (linie 'scriptdll' w logu)"); return; }
-      if(scriptDll->fileSize!=1265664) {
-        scenEnd(1,"Script_Game.dll ma " + std::to_string(scriptDll->fileSize) + " B, port wymaga 1265664 B (Gothic 3 1.75 Community Patch / Enhanced Edition): "
-                  "pod 0x100295f0 nie ma AssessActivePerception (Fix 1199)");
+      // (Fix 1212) the script by its name in any build; only a build without it stops the test
+      if(scriptDll->function("AssessActivePerception")==0) {
+        scenEnd(1,"Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) nie ma skryptu AssessActivePerception (Fix 1212)");
         return;
         }
       long best = -1;
@@ -839,9 +839,9 @@ void Viewer::scenPerception(float dt) {
       s.npc = best;
       // AssessActivePerception once, dry (its tasks not carried out): it must run to its end
       int r = 0;
-      const bool ok = scriptDll->callAddress(0x100295f0,"AssessActivePerception (0x100295f0, scenario)",ScriptDll::npcHandle(size_t(best)),ScriptDll::kHero,0,r);
+      const bool ok = scriptDll->callFunction("AssessActivePerception",ScriptDll::npcHandle(size_t(best)),ScriptDll::kHero,0,r);
       if(!ok) {
-        scenEnd(1,"AssessActivePerception (0x100295f0) zatrzymał się na błędzie" +
+        scenEnd(1,"AssessActivePerception (" + std::string(scriptDll->referenceBuild ? "wersja 1.75" : "inna wersja DLL") + ") zatrzymał się na błędzie" +
                   (scriptDll->missingInCall.empty() ? std::string() : " (brakuje: " + scriptDll->missingInCall + ")") + " – percepcja nie działa (Fix 1199)");
         return;
         }

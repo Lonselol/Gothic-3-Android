@@ -850,7 +850,20 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Interpreter `Script_Game.dll` i zdarzenia silnika
 
-- **[brak]** Fix 1199: port działa tylko z `Script_Game.dll` 1 265 664 B (1.75 CP/EE). Inne wersje (np. 2 457 600 B, „oryginalne pliki”) mają skrypty pod innymi adresami – trzeba by szukać funkcji po nazwach/wzorcach zamiast stałych adresów z `gamescript_index.inc`. Na razie tylko ostrzeżenie.
+- **[częściowo] Inne wersje `Script_Game.dll` (Fix 1199, 1212):** skrypty idą po nazwach, funkcje pomocnicze i stałe są
+  szukane po kodzie (`docs/formats.md`, „Wersje `Script_Game.dll`”). Na plikach 1.60 (2 457 600 B i 2 568 192 B) przez
+  `x86check --version`: 830 / 833 z 874 skryptów, 3/3 funkcji pomocniczych, 42/46 stałych. **Zostaje (etap 2):** test w grze
+  na 1.60 (percepcja, wilk atakuje; linia `scriptdll: version`). W 1.60 brakuje m.in. `ZS_Stunned*`, `ZS_Evade*`,
+  `MagicSpeedUp` / `MagicKeepStamina` / `MagicHypnosis` / `MagicStun` / `MagicSummon*`, `PS_Magic_QuickCast`, `ZS_ReactToZone`
+  (2 457 600 B): port ich wtedy nie woła (log `not in this Script_Game.dll`), a części z nich używa po swojemu. Nie wiadomo, co gra
+  1.60 robi w ich miejscu. **[zgad]** Dla czterech stałych, których 1.60 nie ma albo ma inne (0x10107450 `OnAttack_GoBack`,
+  0x10107680 `MagicBloodlust`, 0x101076b0 / 0x101073e0 `FAI_Active` i woda w `OnTick`), port bierze wartości z 1.75.
+  `FAI_Active` i `MagicBloodlust` w 1.60 są zbudowane inaczej (nieodczytane). Nie są szukane: tablice skoków w
+  `switchCaseCalls` (szukane po kodzie i tak), stałe czytane wprost przez interpreter (to kod samej DLL, więc zawsze jej własne).
+- **[błąd, 1.75]** `tc(0x10107550)` (sekundy podróży duszy, Fix 725) czyta najpierw `double`. W 1.75 pod tym adresem leży
+  `float` −1, a jako `double` wychodzi ok. 5,5·10⁻⁵, co mieści się w zakresie [−1,5; 3600]. Port bierze więc
+  5,5·10⁻⁵ zamiast −1 (`MagicSoulTravel` przekazuje `float` do `StartTransform`). Fix 1212 nie zmienia zachowania 1.75 –
+  do poprawy osobno.
 - **[częściowo] Interpreter – importy silnika (Fix 865–868, 997):** `x86check` (874 funkcje skryptów na sucho) pokazuje
   114 brakujących funkcji silnika (Fix 997; wcześniej 127; starsze liczby 142/187 są nieaktualne); w całej tabeli
   importów `Script_Game.dll` (943) bez funkcji hosta zostaje 466 (`x86check DLL --unbound`; większość to konstruktory

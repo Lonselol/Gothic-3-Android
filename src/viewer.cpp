@@ -9689,7 +9689,7 @@ bool Viewer::pickPocket(size_t npc) {
     if(scriptDll) {
       scriptActs = true;
       int r = 0;
-      const bool ok = scriptDll->callFunction("0x10031470",ScriptDll::npcHandle(npc),ScriptDll::kHero,4,r);
+      const bool ok = scriptDll->callFunction("AssessTarget",ScriptDll::npcHandle(npc),ScriptDll::kHero,4,r);
       scriptActs = false;
       std::string d;
       for(auto& x:scriptDll->did) d += " [" + x + "]";
@@ -10567,7 +10567,7 @@ void Viewer::scriptSelfTest() {
     if(!scriptDll) return 0;
     int r = 0;
     scriptActs = true;
-    scriptDll->callAddress(0x1002fca0,"AssessPlayerZone (0x1002fca0)",ScriptDll::npcHandle(n),ScriptDll::kHero,0,r);
+    scriptDll->callFunction("AssessPlayerZone",ScriptDll::npcHandle(n),ScriptDll::kHero,0,r);
     scriptActs = false;
     if(world->onLog) world->onLog("zone: " + world->npcEntity(n) + " at the hero: AssessPlayerZone = " + std::to_string(r));
     return r;
@@ -10798,11 +10798,20 @@ void Viewer::scriptSelfTest() {
   // Edition). Another version (a tester's "original files": 2 457 600 bytes, its constants 0xCDCDCDCD, AssessActive-
   // Perception at 0x100295f0 is an int3 there) runs the scripts at wrong places: no perception (a wolf that never
   // threatens), wrong numbers. Said in the log and on the screen
-  if(scriptDll->fileSize!=1265664) {
-    log("scriptdll: WARNING: Script_Game.dll of " + std::to_string(scriptDll->fileSize) + " bytes - the port is made for the one of 1265664 bytes "
-        "(Gothic 3 1.75, Community Patch / Enhanced Edition): the scripts run at wrong addresses, the AI and the story will not work right (Fix 1199)");
-    toast = "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – zainstaluj Gothic 3 1.75 (Community Patch / Enhanced Edition), inaczej SI nie działa";
-    toastUntil = Application::tickCount()+15000;
+  // (Fix 1212) the scripts are now called by their names in any build, the helpers and the constants looked up by
+  // their code (ScriptDll::checkVersion, the line "scriptdll: version ..."): everything found - a milder warning (not
+  // checked on such a build yet), something missing - the warning of Fix 1199
+  if(!scriptDll->referenceBuild) {
+    const bool all = scriptDll->allFound();
+    if(all)
+      log("scriptdll: NOTE: Script_Game.dll of " + std::to_string(scriptDll->fileSize) + " bytes - not the build of 1265664 bytes the port was made on "
+          "(Gothic 3 1.75 CP/EE); all scripts, helpers and constants found by name and by their code (Fix 1212), not checked in play yet");
+    else
+      log("scriptdll: WARNING: Script_Game.dll of " + std::to_string(scriptDll->fileSize) + " bytes - the port is made for the one of 1265664 bytes "
+          "(Gothic 3 1.75, Community Patch / Enhanced Edition); missing in this one: " + scriptDll->version.missing + " (Fix 1199, 1212)");
+    toast = all ? "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – skrypty znalezione po nazwach, wersja niesprawdzona"
+                : "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – części brakuje (log), najlepiej Gothic 3 1.75 (Community Patch / Enhanced Edition)";
+    toastUntil = Application::tickCount()+(all ? 8000 : 15000);
     }
   // Fix 704: the numbers the spell scripts compare against (the interpreter reads them itself from .rdata; written down
   // here so docs/walka.md can name their values): square radii of MagicDispel (0x10107694), MagicCallAnimals
@@ -11317,7 +11326,7 @@ void Viewer::zonesUpdate() {
     ++asked;
     infoOf(i);          // (Fix 970: its infos asked before the script, which only reads them)
     scriptActs = true;
-    const bool ok = scriptDll->callAddress(0x100295f0,"AssessActivePerception (0x100295f0)",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r);
+    const bool ok = scriptDll->callFunction("AssessActivePerception",ScriptDll::npcHandle(i),ScriptDll::kHero,0,r);
     scriptActs = false;
     std::string d;
     for(auto& x:scriptDll->did)
@@ -13062,7 +13071,7 @@ void Viewer::talkAssessTarget(size_t npc, int reason, bool notify, const std::st
   if(scriptDll) {
     int r = 0;
     scriptActs = true;
-    viaDll = scriptDll->callFunction("0x10031470",ScriptDll::npcHandle(npc),ScriptDll::kHero,reason,r);
+    viaDll = scriptDll->callFunction("AssessTarget",ScriptDll::npcHandle(npc),ScriptDll::kHero,reason,r);
     scriptActs = false;
     for(auto& x:scriptDll->did) d += " [" + x + "]";
     sayAttackReasons();

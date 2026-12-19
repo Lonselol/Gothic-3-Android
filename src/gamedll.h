@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -21,6 +22,21 @@
 class ScriptDll {
   public:
     size_t   fileSize = 0;   // (Fix 1199) the size of the Script_Game.dll read
+    // (Fix 1212) the build of Script_Game.dll: the reference build is the one of 1 265 664 bytes (Gothic 3 1.75 CP/EE)
+    // the port's addresses were read off, with every script name at the address of gamescript_index.inc. In any other
+    // build the scripts are called by their names only (the scan of ".\Script\" registrations), the helpers of the C
+    // runtime and the data are looked up by their code, and the constants by a reference from the scripts that use them
+    static constexpr size_t kReferenceSize = 1265664;
+    bool     referenceBuild = false;
+    struct VersionReport {
+      size_t scripts = 0, scriptsIndex = 0, scriptsSame = 0, scriptsFromIndex = 0;
+      size_t helpers = 0, helpersAll = 0;
+      size_t consts = 0, constsAll = 0, constsSame = 0;
+      std::string missing;
+      };
+    VersionReport version;
+    std::string versionDetail;   // one line per constant, the SVM table and each script of the index not in this build (x86check --version)
+    bool     allFound() const { return version.scripts==version.scriptsIndex && version.helpers==version.helpersAll && version.consts==version.constsAll; }
 
     // the entities of our world as the scripts see them: handles (an Entity object of the scripts is 0xa8 bytes,
     // made of wrappers of its property sets; each of its dwords holds the handle, so every wrapper finds it)
@@ -374,5 +390,21 @@ class ScriptDll {
     std::unordered_map<std::string,uint32_t> registrar;    // name -> its registrar
     uint32_t stateStack = 0;                               // a state stack of one empty entry (dry runs)
     uint32_t callAs(const std::string& name, uint64_t maxSteps);
+    // ---- Fix 1212: other builds of the DLL ----
+    void     checkVersion();                               // the scripts against the index, the helpers, the constants; the log line
+    uint32_t followThunk(uint32_t a) const;                // jmp rel32 of an incremental-link thunk -> its target
+    // the code of named scripts (and of the functions they call directly): [start, end) ranges, bounded by the next
+    // script's start (the real end of a function is not known)
+    void     codeOf(const char* names, bool callees, std::vector<std::pair<uint32_t,uint32_t>>& out) const;
+    uint32_t findConstant(const char* names, bool isDouble, double value, bool* asInt) const;
+    uint32_t findSvmTable(std::string* how) const;
+    std::vector<uint32_t> starts;                          // the scripts' starts, sorted (after their thunks)
+    std::unordered_map<uint32_t,uint32_t> constAt;         // a constant of the reference build -> where it is in this one
+    std::set<uint32_t> constAsInt;                         // ... loaded there as an int (fild)
+    uint32_t svmTable = 0;                                 // the float table of FUN_1000bc20 (reference 0x1011957c); 0: ours
+    std::map<int,float> svmOwn;                            // the pause times when the table is not found
+    bool     randFound = false, classNameFound = false;
+    std::set<std::string> notInDll;                        // the names logged as missing (once each)
+    mutable std::set<uint32_t> constUnmapped;
     std::vector<std::string> enclaves;                     // the towns asked for by name (their handles)
   };

@@ -61,6 +61,28 @@ int main(int argc, char** argv) {
   h.stat              = [](uint32_t, int w) { return w==7 ? (std::getenv("X86_INT") ? std::atoi(std::getenv("X86_INT")) : 100) : w==0||w==1 ? 100 : w==8 ? 10 : w==6 ? 5 : 0; };
   if(!d.load(argv[1],h))
     return 1;
+  // x86check <dll> --version [NAME ...] (Fix 1212): how the port finds its scripts, helpers and constants in this build
+  // of Script_Game.dll - one line per constant (where it was found, or not), the SVM pause table, the scripts of the
+  // index this build does not have, and the scripts the port calls by name (these and the NAMEs given): found or not.
+  // Run by hand with the path of a DLL (not in ctest: no game files in the repository)
+  if(argc>2 && std::string(argv[2])=="--version") {
+    std::printf("%s",d.versionDetail.c_str());
+    std::vector<std::string> names = {"AssessActivePerception","AssessAgressor","AssessPlayerZone","AssessTalk","AssessTarget","CallHelp",
+      "GetAttitude","GetAttitudeToPlayer","GetPlayerCrime","GetPlayerSkillDamageBonus","GetPoliticalAttitude","HasAttackReasonToKill",
+      "HasAttackReasonToWatch","IsBoss","IsDeadlyDamage","IsEvil","IsGateGuard","IsGuard","NotifyEnclave","OnEnclaveSectorRefresh",
+      "SendPerceptionDefeat","SendPerceptionFightSound","SendPerceptionMurder","SendPerceptionTakeItem","SendPerceptionUseInteractObject",
+      "SendPerceptionWarn","StartSayAttackEnd","StartSayAttackReason","StartSayRefuseTalk"};
+    for(int k=3; k<argc; ++k) names.push_back(argv[k]);
+    size_t found = 0;
+    for(auto& n:names) {
+      const uint32_t a = d.function(n);
+      if(a) ++found;
+      std::printf("port calls %s: %s\n",n.c_str(),a ? ("0x" + [&]{ char b[12]; std::snprintf(b,sizeof(b),"%08x",a); return std::string(b); }()).c_str() : "NOT IN THIS BUILD");
+      }
+    std::printf("scripts the port calls by name: %zu/%zu found; build: %s, all found: %s\n",found,names.size(),
+                d.referenceBuild ? "reference (1.75 CP/EE)" : "another",d.allFound() ? "yes" : "no");
+    return 0;
+    }
   // x86check <dll> --trace NAME[:SELF[:OTHER[:PARAM]]] ... (NAME or 0xADDRESS): each script once, dry; self a person, other the hero unless
   // given (npc, npc2, hero, item, weapon, heroweapon, none); the item (kItem) is It_Test, the hero's target
   if(argc>2 && std::string(argv[2])=="--trace") {

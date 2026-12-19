@@ -1211,4 +1211,61 @@ kośćmi twarzy wchodzi zamiast zwykłej tylko na czas animacji twarzy (`StartFa
 `.mod` (i łatki `.m00`…) mają ten sam format co `.pak`. Port dokłada je po wszystkich archiwach gry, więc plik moda
 zastępuje plik gry o tej samej nazwie. Kolejność `.pak` → `.p00…` → `.mod` → `.m00…` przyjęta [zgad: kolejność silnika
 dla modów nieodczytana]. Gdy mod podmienia `Script_Game.dll`, port czyta DLL gracza – adresy funkcji wpisane w port
-(z oryginalnej wersji) mogą wtedy wskazywać inne funkcje: do sprawdzenia w logu (`scriptdll: …`).
+(z oryginalnej wersji) mogą wtedy wskazywać inne funkcje: do sprawdzenia w logu (`scriptdll: …`). Od Fix 1212
+skrypty idą po nazwach, a stałe i dane są szukane po kodzie (sekcja „Wersje `Script_Game.dll`”).
+
+## Wersje `Script_Game.dll` (Fix 1212)
+
+Port powstał na `Script_Game.dll` 1 265 664 B (FileVersion 1.75.20108.14, Community Patch / Enhanced Edition) –
+**wersja wzorcowa**. Wszystkie adresy w kodzie, `docs/walka.md` i `src/gamescript_index.inc` są z niej. Sprawdzone
+też dwie kompilacje 1.60 (FileVersion 1.60.25931.29): 2 457 600 B (styczeń 2008, wersja testera) i 2 568 192 B
+(wrzesień 2008). W obu skrypty leżą pod innymi adresami, a kod woła funkcje przez tablicę skoków (`jmp rel32`) –
+adres ze skanu nazw to wtedy taki skok, a `ScriptDll::followThunk` przechodzi do treści.
+
+Jak port znajduje elementy (`ScriptDll::checkVersion`, `src/gamedll.cpp`):
+
+- **(A) skrypty z nazwą** (rejestracja z `.\Script\…cpp`): mapa nazwa → adres ze skanu wczytanej DLL. Wszystkie
+  wywołania skryptów idą po nazwie, także te, które wcześniej szły po adresie: `AssessActivePerception` (0x100295f0),
+  `AssessPlayerZone` (0x1002fca0), `AssessTarget` (0x10031470), `GetPoliticalAttitude` (0x1000f620, wołany w
+  `NotifyEnclave`). Wersja jest wzorcowa, gdy ma 1 265 664 B i każda nazwa wypada pod adresem z indeksu. Tylko w niej
+  nazwa, której skan by nie znalazł, dostaje adres z indeksu. Skrypt, którego w DLL nie ma, nie jest wołany; log
+  podaje to raz: `scriptdll: <nazwa> not in this Script_Game.dll`. Polecenie `trace 0xADRES` działa tylko w wersji wzorcowej.
+- **(B) funkcje pomocnicze i dane:**
+  - `rand` z biblioteki C: wzorzec kodu (LCG 214013 / 2531011), jak od Fix 643. Jedno trafienie w każdej wersji.
+  - Pobieranie nazwy klasy (`FUN_10001280` i podobne): od Fix 704 szukane po kodzie (wywołanie
+    `bCClassNameBase::UnMangle` tuż po `mov eax,[flagi]` na początku funkcji). W 1.75 są 4 takie funkcje, w 1.60
+    135 / 157. Wszystkie mają ten sam kształt i każda jest celem wywołania, więc wzorzec jest jednoznaczny.
+  - Tablica przerw między kwestiami SVM (`ScriptDll::svmPause`; w 1.75 tablica 15 liczb `float` pod 0x1011957c):
+    1.75 – `OnInit` zeruje jej 15 słów jedno po drugim, a funkcja przerw wołana z `ZS_Attack` (`FUN_1000bc20`)
+    czyta ją po indeksie. W 1.60 tablica jest osobnym obiektem w `.data`: `ZS_Attack` podaje go funkcji przerw w `ecx`
+    (`mov ecx, obiekt`), ta czyta `[edi+esi*4]` i trzyma stałą przerwy 0x101075d0, a `OnInit` przekazuje ten sam
+    adres funkcji, która go przygotowuje. Port przyjmuje obiekt tylko przy jednym kandydacie. Gdy tablicy nie ma,
+    port liczy przerwy we własnej tablicy (kwestie skryptów i portu nie dzielą wtedy przerwy). Przypisanie rodzajów
+    do przerw jest w 1.60 takie samo: 1, 4, 11 / 3, 5, 6, 8–10, 13 / 7, 14 / 12.
+- **Stałe** (`ScriptDll::constant`, 46 adresów z tabeli `kConsts`): każda ma adres w 1.75, typ (`float`/`double`),
+  wartość z 1.75 i skrypty, które jej używają (z dekompilacji; przy funkcji `FUN_` są to skrypty, które ją wołają).
+  W innej wersji port szuka w kodzie tych skryptów, a potem funkcji przez nie wołanych, adresu poza `.text` z tą samą
+  wartością. W 1.60 stałe 600 i 700 są ładowane jako liczby całkowite (`fild`), więc port bierze je też w tej postaci.
+  Nie znalazł – wartość z 1.75 (w logu w `missing`). Port nigdy nie czyta adresu z 1.75 w innej wersji: wersja testera
+  miała tam 0xCDCDCDCD. Gdy port pyta o drugą szerokość (najpierw `double`, potem `float`), dostaje „nie liczbę”
+  i sprawdza drugą.
+
+Różnice 1.60 względem 1.75 znalezione tym sposobem (opis, bez kodu):
+
+- Brakuje 44 skryptów (2 457 600 B) / 41 (2 568 192 B), m.in. `ZS_Stunned*`, `ZS_Evade*` (tylko w 2 457 600 B),
+  `ZS_Attack_Sprint` / `_TurnLeft` / `_TurnRight` / `_ChangePosition` / `_Arena_End`, `OnAttack_Positioning`,
+  `OnAttack_Turn`, `ZS_FollowNPC*`, `ZS_TravelToDestination*`, `ZS_MagicHypnosis*`, `ZS_Mist_NoAggro*`,
+  `MagicHypnosis`, `MagicSpeedUp`, `MagicKeepStamina`, `MagicStun`, `MagicSummon*`, `PS_Magic_QuickCast`,
+  `ZS_ReactToZone` (tylko w 2 457 600 B). Są za to skrypty testowe i starsze (`ZS_Hunt`, `ZS_InspectBody`, `ZS_Burn`,
+  `AssessBody`, `AssessDoor`, `TA_TestRoutine_*`, …).
+- `OnAttack_GoBack` porównuje z inną liczbą (0,1 zamiast 0,4 w 0x10107450). `MagicBloodlust` porównuje z liczbą
+  `float` 1000 zamiast `double` 10⁶ (0x10107680) – znaczenie (odległość czy jej kwadrat) nieodczytane. `FAI_Active`
+  jest zbudowany inaczej: nie ma marginesów 25 / 75 / 150 (0x101076b0, 0x101073e0, 0x10107560), są inne odległości.
+  Głębokość wody gaszącej płonącego (0x101073e0, `OnTick`) nieznaleziona. Port używa dla nich wartości z 1.75.
+- Przebieg na sucho (`x86check`): 1.75 – 866 z 874 skryptów do końca; 1.60 – 862 z 874 i 868 z 880.
+  `AssessActivePerception` dochodzi do końca w obu wersjach.
+
+Sprawdzanie wersji bez gry: `x86check <Script_Game.dll> --version` (cel `x86check` w CMake, uruchamiany ręcznie,
+nie w `ctest`). Wypisuje linię na każdą stałą (gdzie znaleziona albo „not found”), tablicę SVM, skrypty z indeksu,
+których ta wersja nie ma, oraz skrypty wołane przez port po nazwie. Wynik dla 1.75: 874/874 skryptów pod adresami
+z indeksu, 3/3 funkcji pomocniczych, 46/46 stałych pod adresami z 1.75.

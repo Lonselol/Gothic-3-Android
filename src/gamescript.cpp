@@ -370,7 +370,7 @@ void Viewer::bindScript() {
     if(scriptDll) {
       int r = 0;
       scriptActs = true;
-      viaDll = scriptDll->callFunction("0x10031470",ScriptDll::npcHandle(size_t(i)),ScriptDll::kHero,reason,r);
+      viaDll = scriptDll->callFunction("AssessTarget",ScriptDll::npcHandle(size_t(i)),ScriptDll::kHero,reason,r);
       scriptActs = false;
       std::string d;
       for(auto& x:scriptDll->did) d += " [" + x + "]";
