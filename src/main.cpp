@@ -154,6 +154,23 @@ fs::path findData(int argc, char** argv, const fs::path& appDir) {
 
 }
 
+// Fix 1220: the log in a folder a file manager shows (the app folder is hidden on new Android versions) when the folder
+// of the game cannot hold it
+static void moveLogToDownload(const char* why) {
+#if defined(__ANDROID__)
+  if(FILE* f = std::fopen("/storage/emulated/0/Download/Gothic3-log.txt","w")) {
+    if(logFile!=nullptr) {
+      std::fprintf(logFile,"the log goes on in /storage/emulated/0/Download/Gothic3-log.txt (%s)\n",why);
+      std::fclose(logFile);
+      }
+    logFile = f;
+    std::fprintf(logFile,"Gothic-3-Android viewer: the log in Download (%s, Fix 1220)\n",why);
+    }
+#else
+  (void)why;
+#endif
+  }
+
 int main(int argc, char** argv) {
   Application app;
   // how long each step of the start takes (the log: what to make faster after "Graj")
@@ -170,14 +187,9 @@ int main(int argc, char** argv) {
   fs::path appDir = fs::current_path();
 #endif
   logFile = std::fopen((appDir/"log.txt").string().c_str(),"w");
-#if defined(__ANDROID__)
-  // the folder of the application is hidden from file managers on new Android versions: Download is not
-  if(FILE* f = std::fopen("/storage/emulated/0/Download/Gothic3-log.txt","w")) {
-    if(logFile!=nullptr)
-      std::fclose(logFile);
-    logFile = f;
-    }
-#endif
+  // Fix 1220: the first lines (before the Data folder is known) stay in the app folder on the internal storage
+  // (log.txt); the whole log then goes on in <Gothic 3>/Gothic3Android/Gothic3-log.txt as before. Only when that
+  // folder cannot be used does the log move to Download/Gothic3-log.txt (moveLogToDownload)
   installCrashLog();
   log("Gothic-3-Android viewer, app folder: ",appDir.string());
 
@@ -196,6 +208,7 @@ int main(int argc, char** argv) {
   Float3 start{87985.f, 5146.f, -10197.f};
   float startYaw = 2.080f;
   if(data.empty()) {
+    moveLogToDownload("no Data folder");
     log("Gothic 3 Data folder not found. Put its path into ",(appDir/"g3path.txt").string(),
         " or copy the game to /storage/emulated/0/Gothic3 (the folder with Data inside).");
     } else {
@@ -227,10 +240,16 @@ int main(int argc, char** argv) {
             }
           }
         else
-          log("cannot write to ",user.string(),": the log and the saves stay in the app folder");
+          {
+          log("cannot write to ",user.string(),": the saves stay in the app folder");
+          moveLogToDownload("the folder of the game is not writable");
+          }
         }
       else
+        {
         log("cannot make ",user.string(),": ",ec.message());
+        moveLogToDownload("the folder of the game cannot be made");
+        }
     }
     try {
       step = "reading the archives";
