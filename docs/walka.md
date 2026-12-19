@@ -619,6 +619,19 @@ Z punktem `SetAlternativeTarget` + `ZS_Flee_GotoFleePoint` (0x1001ddb0, `_AI_Got
 punktu: cel nadal jest → `ZS_Flee`, inaczej `ZS_Flee_ObserveFollower`; `OnFlee_GoBack` (0x1001e470) – napastnik
 ponad 2000 cm (`DAT_10107480`) → `ObserveFollower`; `ZS_Flee_ObserveFollower` (0x1001e130) – napastnik do 2000 cm →
 `ZS_Flee`. `CanAttack` (0x10057ce0): ma dane NPC, nie `IsAmbientCreature` (0x10010140), gatunek ≠ 29 i spoza 33–34.
+**Punkty ucieczki (Fix 1215, odczyt):** `gCNavigationMap::GetNearestFleePoint` (Game.dll 0x10123120) bierze listę
+`+0xa4` mapy nawigacji, którą `CompileStaticNavigationScene` (0x101294d0) wypełnia encjami `gCInteraction_PS` z
+`UseType` 115 (0x73) – osobnymi punktami ucieczki w danych świata. Warunki: uciekający stoi w strefie nawigacji
+(`GetZone`, bez strefy – brak punktu), strefa punktu (`+0xb8` interakcji) ma ten sam numer sieci (`gCNavZone_PS` +0x100 /
+`gCNavPath_PS` +0xc8), odległość 2D ≥ 1000 cm, punkt bliżej uciekającego niż napastnika; najbliższy z leżących „za”
+uciekającym (iloczyn skalarny (ja − napastnik)·(punkt − napastnik) > 0), inaczej najbliższy z pozostałych.
+Zapas `0x100086e0`: `Entity::GetEntities` (Script.dll 0x100145e0) to **encje interakcji w ROI**
+(`gCInteractionAdmin::GetInteractionsInROI`, bez założonych przedmiotów), a pętla pomija te z `gCNPC_PS` (Entity +0x30,
+typ 5) i `gCItem_PS` (+0x28, typ 0x30) – **nie ludzi**. `IsHumanoid` jest pytany o samego uciekającego: człowiek / ork
+bierze dowolną taką encję, inny tylko punkty `UseType` 109. `GetDistanceTo` (3D). `_AI_Goto_Ext`: `GotoFleePoint` –
+tryb 3 (sprint), typ 1 (do punktu); `GoBack` – tryb 2 (bieg), typ 2 (od bieżącego celu). Po dojściu `GotoFleePoint`
+woła `ContinueRoutine`, ale `OnFlee_GotoFleePoint` (do 500 cm, bieżący cel jest) daje wcześniej `ZS_Flee` – kolejny punkt.
+Kwestia `RunAway` / `RunRevolution` tylko przy wejściu (AIMode ≠ 4).
 Port: `World::npcFlee` / `fleePick` / `fleeStep`; zgadywane rzeczy w `DoIT.md`. Log: `flee: <postać> ZS_Flee from …`,
 `flee: … StartSaySVM runaway (…)`, `flee: … ZS_Flee_GotoFleePoint to … at N cm`, `… ZS_Flee_GoBack …`,
 `… ZS_Flee_ObserveFollower …`, `flee: … ends ZS_Flee (…)`.
@@ -1406,6 +1419,12 @@ węzłach szkieletu, w przestrzeni modelu (model zostaje tam, gdzie postać pad�
 
 Zgadywane: prędkość ciosu zabójczego ×1,5, ograniczona do 80–160 cm/s dla całego ciała, lokalnie do 80 cm/s więcej
 i 60 cm/s w górę w promieniu 90 cm od trafienia. Ogłuszeni nie stają się lalką. Brak ograniczeń kątów w stawach.
+
+Fix 1218 (nasze, zgadywane): gra kładzie ciało przez `eCVisualAnimation_PS::SetRagDollEnabled` (Engine.dll 0x100323f0)
+→ `EMotionFX::eCNovodexPhysicsController` (0x1003d120) z ustawień fizyki aktora – tego port nie czyta. Podparcie cząstki:
+powierzchnia pod nią (także wyższa – stół, stopień) albo niższa do 250 cm; powierzchnia nad cząstką (cząstka w obiekcie)
+i spadek głębszy niż 250 cm są odrzucane. Obrót węzła z dwojga dzieci o największym kącie (sin ≥ 0,2), inaczej ze
+średniego kierunku. Log `ragdoll: … keeps its supporting floor of node …` podaje węzeł i odległość od niego.
 Log: `ragdoll: … pushed up to N cm/s …`, `ragdoll: … at rest after T s (moved up to D cm)`.
 
 ### Pchnięcie ostrzem i obrót barku (Fix 397, nasze, zgadywane)
@@ -5222,6 +5241,15 @@ Port:
   (`World::npcForceFoe`, pole `spellFoe` jak przy Żądzy krwi, powód z `AttackReason`, bez wrogości do gracza), a
   `ZS_Flee` – ucieczkę od tego NPC (`npcFlee`). Postać z takim przeciwnikiem i sam przeciwnik dołączają do walki portu,
   `AIMode` 3 od razu (żeby kolejne ciosy nie wciągały jej ponownie).
+- Fix 1217: koniec `ZS_Attack` przy „przeciwnik leży” to `Defeat` przeciwnika (AIMode 8: `ZS_Unconscious` /
+  `ZS_LieKnockDown`), nie posadzenie ciosem (`ZS_SitKnockDown` – zachwianie, wstaje i walczy dalej). Wcześniej każdy
+  ork posadzony ciosem kończył ataki wszystkich, a każdy następny cios w niego wciągał ich z powrotem
+  (`SendPerceptionFightSound` → `AssessTarget`). Log: `… ZS_Attack_End: its foe … is down (lying: Defeat, AIMode 8)`.
+- Fix 1216: osoba, którą cios bohatera obrócił przeciw niemu (`AssessAgressor` 0x10024490 → `AssessTarget` z powodem 9),
+  walczy tylko z bohaterem; w stronach walki portu zostaje wśród postronnych (`Npc::heroFoeOnly`). Pozostali reagują
+  tylko przez percepcje skryptów (w logu testera: cios bohatera w Hamlara – nic, cios Hamlara w Diego – Gorn
+  `ZS_WatchFight`). Wcześniej przechodziła na stronę wrogów (drużyna 1) i przyjaciele z Ardei bili Hamlara.
+  Log: `fight: … struck by the hero, fights him now - its foe is the hero alone … (AssessAgressor reason 9, Fix 1216)`.
 - Śmierć zadana przez NPC → `SendPerceptionMurder(ofiara, zabójca)` po klatce walki (`onNpcKilled`), tak jak dla
   gracza, bez liczenia przestępstw miasta (`LastPlayerCrime` dotyczy tylko gracza).
 - `GetCurrentTarget` NPC walczącego z innym NPC zwraca tego NPC (wcześniej gracza albo None).

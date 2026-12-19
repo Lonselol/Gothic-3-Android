@@ -775,11 +775,16 @@ int main() {
            !movement::canAlignRaidSpawn(0.f,5500.f,false,true,250.f) &&
            !movement::canAlignRaidSpawn(0.f,5500.f,false,true,5500.f),
            "a nearby lower floor or another level prevents spawn alignment");
-    expect(movement::canUpdateRagdollFloor(0.f,-40.f,1.f) &&
-           !movement::canUpdateRagdollFloor(0.f,-5500.f,1.f) &&
-           !movement::canUpdateRagdollFloor(0.f,200.f,1.f) &&
-           !movement::canUpdateRagdollFloor(0.f,-41.f,2.f),
-           "ragdoll support does not jump levels and respects model scale");
+    // Fix 1218 (the orcs of the raid hanging in the air after death, Krzywy 19.12): a surface under the particle is its
+    // support, also 85 cm higher (a table it falls onto) or a ledge 200 cm lower; one above the particle (it is in that
+    // thing) and a drop deeper than 250 cm (a hole, a cell not loaded) are not; the scale of the model counts
+    expect(movement::canUpdateRagdollFloor(0.f,-40.f,50.f,1.f) &&
+           movement::canUpdateRagdollFloor(0.f,-200.f,50.f,1.f) &&
+           movement::canUpdateRagdollFloor(0.f,85.f,120.f,1.f) &&
+           !movement::canUpdateRagdollFloor(0.f,85.f,20.f,1.f) &&
+           !movement::canUpdateRagdollFloor(0.f,-5500.f,50.f,1.f) &&
+           !movement::canUpdateRagdollFloor(0.f,-200.f,50.f,2.f),
+           "ragdoll support: surfaces under the particle, drops up to 250 cm, model scale (Fix 1218)");
   }
   std::printf("-- animation-driven reactions\n");
   {

@@ -1393,8 +1393,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
             w.addCrime(s->npc,2);
           if(n.e.kind.empty() && !n.militia && !n.ally && !companion(n)) n.nonlethal = true;
           w.npcAttackHero(s->npc);
+          n.heroFoeOnly = true;
           cs->setTarget(s->id,hero);
-          if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero, fights him now");
+          if(w.onLog) w.onLog("fight: " + n.e.name + " struck by the hero, fights him now - its foe is the hero alone, "
+                              "a bystander to the others (AssessAgressor reason 9, Fix 1216)");
           // AssessHit -> ZS_Attack with ReactToDamage: StartSayAttackReason (YouDareHitMe)
           if(!n.voice.empty() && w.attackStarted) w.attackStarted(s->npc,-1,9);
           }
@@ -1724,7 +1726,14 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       d.tokenApproachRange = n.rangedKind>0 || n.npcClass==1 ? 2000.f :
                              float(g3::rules::combatBodyRange(n.e.kind,!n.weapon))+d.radius+40.f;
     d.height = n.e.kind.empty() ? 180.f : 160.f*n.scale;
-    d.team = n.ally || n.militia || companion(n) ? 0 : n.hostile ? 1 : combat::kBystanders;
+    // Fix 1216: one the hero turned against himself by a blow (AssessAgressor, reason 9) fights him alone - in the
+    // game its target is the hero and the others are moved only by the perceptions of the scripts (the friends of
+    // Ardea answered SendPerceptionFightSound of the hero's blow on Hamlar with nothing, of Hamlar's on Diego with
+    // ZS_WatchFight). Before, it went to the side of the foes (team 1) and the friends and the companions beat
+    // Hamlar, the elder of Ardea, struck once by the hero's swing that killed an orc, while he went for Gorn
+    if(!n.hostile) n.heroFoeOnly = false;
+    d.team = n.hostile && n.heroFoeOnly ? combat::kBystanders :
+             n.ally || n.militia || companion(n) ? 0 : n.hostile ? 1 : combat::kBystanders;
     d.nonlethal = n.nonlethal ||
                   (n.e.kind.empty() && !n.hostile && !n.militia && !n.ally && !companion(n));
     // its mass for the push of a blow: put together once (template TotalMass, else the volume of its capsule)
@@ -3009,6 +3018,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
           consider(o.id,v.pos,2000.f);
         }
       }
+    // Fix 1216: a bystander turned against the hero by his blow goes for the hero (its target of AssessAgressor)
+    if(guardNext==combat::kNone && !moving && d.team==combat::kBystanders && n.hostile && n.heroFoeOnly && heroUp)
+      consider(F.hero,heroV.pos,seek);
     if(guardNext==combat::kNone && !moving && (best==combat::kNone || d.team==combat::kBystanders)) {
       // struck: it fights back the one who attacks it (a bystander, an orc going for a companion's blow)
       for(auto& o:F.slots) {
@@ -3027,15 +3039,24 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     // MagicBloodlust (0x10055cb0): ZS_Attack towards the person the spell chose, whatever the teams (Fix 706).
     // Fix 1160: also the foe AssessTarget gave in a perception of a fight (foeReason not 0x11). Its ZS_Attack_Loop ends
     // when the foe is down (AIMode 8) too - the finishing blow of HasAttackReasonToKill is not in the port for NPCs
+    // Fix 1217: "down" is the Defeat of the foe (AIMode 8: ZS_Unconscious / ZS_LieKnockDown, lying), not a blow that
+    // sat it down (ZS_SitKnockDown: a stumble, it gets up and fights on). Before, every orc knocked to sitting ended
+    // the attacks of all who went for it, and each next blow on it sent them back to ZS_Attack by
+    // SendPerceptionFightSound - Hamlar went ZS_Attack / ZS_Attack_End six times in a few seconds
+    auto foeLies = [&](size_t foe) {
+      const auto& o = npcs[foe];
+      if(!o.knocked) return false;
+      return o.fid==combat::kNone || !cs.has(o.fid) || cs.view(o.fid).unconscious;
+      };
     if(n.spellFoe>=0) {
       const size_t foe = size_t(n.spellFoe);
       const bool spell = n.foeReason==0x11;
-      if(foe<npcs.size() && !npcs[foe].off && !npcs[foe].down() && (spell || !npcs[foe].knocked) &&
+      if(foe<npcs.size() && !npcs[foe].off && !npcs[foe].down() && (spell || !foeLies(foe)) &&
          npcs[foe].fid!=combat::kNone && n.fid!=combat::kNone) best = npcs[foe].fid;
       else {
         if(onLog) onLog(spell ? "magic: " + n.e.name + " has no spell's foe any more (ZS_Attack ends)"
                               : "perception: " + n.e.name + " ZS_Attack_End: its foe " + (foe<npcs.size() ? npcs[foe].e.name : std::string("?")) +
-                                " is " + (foe<npcs.size() && npcs[foe].knocked ? "down" : foe<npcs.size() && npcs[foe].down() ? "dead" : "gone") +
+                                " is " + (foe<npcs.size() && foeLies(foe) ? "down (lying: Defeat, AIMode 8)" : foe<npcs.size() && npcs[foe].down() ? "dead" : "gone") +
                                 " (AttackReason " + std::to_string(n.foeReason) + ", Fix 1160)");
         n.spellFoe = -1;
         n.foeReason = 0x11;

@@ -1433,6 +1433,9 @@ class World {
       bool                                  asleep = false;     // (Fix 1076) out of the processing range: not ticked
       bool                                  hostile = false;
       bool                                  nonlethal = false;    // first hit on a peaceful person keeps hero combat nonlethal
+      // Fix 1216: turned against the hero by his blow (AssessAgressor 0x10024490 -> AssessTarget reason 9): its foe
+      // is the hero alone; in the sides of the port's fight it stays among the bystanders (cleared once calm again)
+      bool                                  heroFoeOnly = false;
       bool                                  knocked = false;      // separate from Kill: down, hold, then get up
       bool                                  knockedInCombat = false;
       int                                   knockPhase = 0;        // 0 down clip, 1 held, 2 get-up clip
@@ -1609,13 +1612,15 @@ class World {
       bool                                  deepLogged = false; // deep under a surface but left there: written once
       bool                                  embedLogged = false;
       bool                                  embedRecovered = false;
-      // ZS_Flee (Script_Game.dll 0x1001da80): 0 none, 1 ZS_Flee_GotoFleePoint (to the person fleePoint), 2
-      // ZS_Flee_GoBack (away from the attacker), 3 ZS_Flee_ObserveFollower (stands and watches it); fleeFrom: the
-      // attacker (-1 the hero), fleeT: to the next look of its callback (every 0.5 s), fleeWatchT: watching it far
+      // ZS_Flee (Script_Game.dll 0x1001da80): 0 none, 1 ZS_Flee_GotoFleePoint (to the point fleeTo, its entity
+      // fleeName; fleePoint 1 while it has one), 2 ZS_Flee_GoBack (away from the attacker), 3 ZS_Flee_ObserveFollower
+      // (stands and watches it); fleeFrom: the attacker (-1 the hero), fleeT: to the next look of its callback (every
+      // 0.5 s), fleeWatchT: watching it far
       int                                   flee = 0;
       int                                   fleeFrom = -1;
       int                                   fleePoint = -1;
       Float3                                fleeTo;
+      std::string                           fleeName;
       float                                 fleeT = 0, fleeWatchT = 0, fleeSayT = 0, fleeStuck = 0;
       // the hero in an owned room (AssessActivePerception's 0x1002fca0, Fix 611): 0 none, 1 ZS_ObserveSuspect
       // (0x1001e570), 2 ZS_ReactToZone (0x10021dd0); Fix 645: 3 ZS_Threaten, 4 ZS_ReactToSneak, 5 ZS_ReactToWeapon;
@@ -2502,6 +2507,17 @@ class World {
     // fields ...) with their AnchorPoint and the one using each (PSInteraction::GetUser: an index of npcs, -1 none)
     struct IPoint { Float3 pos; float yaw = 0; int use = -1; std::string name, anchorPoint; long user = -1; };
     std::vector<IPoint>               ipoints;
+    // Fix 1215: the flee points of the towns: gCInteraction_PS of UseType 115 (0x73), the ones
+    // gCNavigationMap::CompileStaticNavigationScene (Game.dll 0x101294d0) puts in its list of flee points (+0xa4)
+    struct FleeSpot { Float3 pos; std::string name; };
+    std::vector<FleeSpot>             fleePoints;
+    // Fix 1215: what Entity::GetEntities (Script.dll 0x100145e0: the gCInteraction_PS in the ROI, gCInteractionAdmin::
+    // GetInteractionsInROI, without equipped items) gives ZS_Flee's 0x100086e0 apart from the NPCs and the items
+    // (Entity +0x30 gCNPC_PS and +0x28 gCItem_PS empty): the interaction points, seats, flee points of the towns
+    // and the chests, doors, beds, bookstands, anvils, shrines, boulders and things to use of the loaded cells, within
+    // the ROI of the hero. use: their gEUseType
+    struct FleeEntity { Float3 pos; int use = -1; std::string name; };
+    void                              fleeEntities(std::vector<FleeEntity>& out) const;
     // the states of the routines (src/routine.cpp)
     bool                              routineStep(Npc& n, float dt, bool near);
     void                              routineReset(Npc& n, bool keepDest);

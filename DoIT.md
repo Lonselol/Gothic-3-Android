@@ -13,6 +13,13 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Walka: śmierć, ogłuszenie, ciosy, wartości
 
+- **[nasze]** Ragdoll bez PhysX (Fix 420, 1218): gra używa `eCNovodexPhysicsController` (Engine.dll 0x1003d120) z ustawień
+  fizyki aktora (kształty i ograniczenia stawów – nieczytane). U nas cząstki w węzłach, bez ograniczeń kątów w stawach;
+  podparcie cząstki: powierzchnia pod nią albo spadek do 250 cm (`movement::canUpdateRagdollFloor`) `[zgad]`; obrót węzła
+  z pary dzieci o największym kącie, poniżej sin 0,2 ze średniego kierunku `[zgad]`.
+- **[nasze]** Fix 1216: osoba obrócona ciosem bohatera przeciw niemu (`AssessAgressor`, powód 9) jest w walce portu
+  postronną z bohaterem jako jedynym celem; inni dołączają tylko przez percepcje skryptów. Strony walki portu
+  (drużyny 0/1/2) to nadal przybliżenie `GetAttitude`.
 - **[nasze]** Fix 1192: spokojne postacie wchodzą do walki portu dopiero przy zamachu bohatera (do 350 cm przed nim, na 4 s). W grze cios trafia każdego, kogo dotknie broń (`OnTouchDamage`), bez takiego okna.
 - **[brak]** `Defeat` (0x10027510) po ogłuszeniu – reszta: `ResetCharacter`/`ResetInteraction` (zresetowanie celu),
   odzyskiwanie broni, okrzyk `BattleWon`, `CombatState` 0 pokonanego, `CleanUpPlunderInv` (0x1001c380),
@@ -365,13 +372,14 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
   (`HasStatusEffects`) i jakość przedmiotu (`GetQuality`). `IsDropped` rozpoznaje przedmioty upuszczone przez NPC,
   także po wczytaniu zapisu; pozostałe źródła upuszczania nie są jeszcze obsługiwane.
-- **[brak]** `ZS_Flee`: punkty ucieczki z nawigacji (`GetNearestFleePoint`, `gCNavigationMap`) i punkty `Roam`
-  (`UseType` 109) nieczytane – ucieka tylko do innych ludzi. Kandydaci: postacie wczytane do 5000 cm (nasze:
-  zasięgu `GetEntities` nie odczytano). `ZS_Flee_GoBack` biegnie prosto od napastnika (cel `_AI_Goto_Ext`
-  nieodczytany), 400 cm/s jak towarzysze. Koniec `ObserveFollower` po 30 s z napastnikiem daleko, poza zasięgiem
-  bohatera albo gdy napastnik leży (nasze – w DLL stan trwa). `RunAway` raz na 5 s na postać (nasze; rodzaje przerw
-  0x1000bc20 nieodczytane). Uciekają tylko ci, którym skrypty dały `ZS_Flee` (świadkowie kradzieży i morderstwa);
-  zwierzęta (`IsAmbientCreature`, `CanAttack` 0x10057ce0) po ciosie nie uciekają.
+- **[zgad]** `ZS_Flee` (Fix 1215): punkty ucieczki `UseType` 115 czytane tylko z plików miast (`resolvePlaces`), nie z
+  całego świata; ich strefa nawigacji z położenia punktu (`navGetZone`), nie z odwołania `+0xb8` interakcji. Zapas
+  `GetEntities` to encje, które port zna: punkty interakcji, siedzenia i punkty ucieczki miast oraz skrzynie, drzwi,
+  łóżka, pulpity, kowadła, kapliczki, głazy i rzeczy do użycia wczytanych komórek, w ROI bohatera (inne encje
+  `gCInteraction_PS` – nieczytane). Sprint `GotoFleePoint` (tryb 3) jako bieg 400 cm/s, `GoBack` biegnie prosto od
+  napastnika. Koniec `ObserveFollower` po 30 s z napastnikiem daleko, poza zasięgiem bohatera albo gdy napastnik leży
+  (nasze – w DLL stan trwa). Przerwa kwestii 5 s na postać (nasze; rodzaje przerw 0x1000bc20 nieodczytane).
+  Zwierzęta (`IsAmbientCreature`, `CanAttack` 0x10057ce0) po ciosie nie uciekają.
 - **[brak]** `GetProtection` z DLL – gałąź
   zrównoważenia alternatywnego czyta obiekt zbroi silnika wprost; zostaje `rules::heroProtection`. Reszta
   `AssessHit` z DLL (zatrzymanie w kodzie CRT 0x100bee3a).

@@ -5758,7 +5758,7 @@ void World::resolvePlaces(const std::string& city) {
   std::unordered_map<std::string,g3::GuidEntity> found;
   size_t seats0 = seats.size();
   const size_t ipoints0 = ipoints.size();
-  size_t spectators = 0;
+  size_t spectators = 0, fleeFound = 0;
   int seatKinds[3] = {};
   // its static files (_shyb.node) and its dynamic entities (.lrentdat: G3_Myrtana_01_<Town>_Dynamic_Objects ...).
   // Before, only the static files: of the places of the routines of a town a part was found (Faring 71 of 161,
@@ -5807,6 +5807,14 @@ void World::resolvePlaces(const std::string& city) {
         if(!twice) ipoints.push_back(std::move(ip));
         }
     }
+    // Fix 1215: the flee points (gCInteraction_PS UseType 115): gCNavigationMap::GetNearestFleePoint (Game.dll
+    // 0x10123120) of ZS_Flee picks among them
+    for(auto& e:g3::findUsables(data,{115})) {
+      const Float3 fp{e.m[12],e.m[13],e.m[14]};
+      bool twice = false;
+      for(auto& o:fleePoints) { const float dx = o.pos.x-fp.x, dz = o.pos.z-fp.z; twice = twice || (dx*dx+dz*dz<20.f*20.f && std::fabs(o.pos.y-fp.y)<50.f); }
+      if(!twice) { fleePoints.push_back({fp,e.name}); ++fleeFound; }
+      }
     // Fix 809: the places of the spectators (gEUseType 93 Spectator), where ZS_WatchFight_Spectator of an arena
     // fight goes (FUN_10008190(0x5d) of the game: among the interact points of its routine's anchor)
     for(auto& e:g3::findUsables(data,{93})) {
@@ -5848,7 +5856,7 @@ void World::resolvePlaces(const std::string& city) {
     onLog("seats of " + city + ": " + std::to_string(seats.size()-seats0) + " (stool " + std::to_string(seatKinds[0]) +
           ", bench " + std::to_string(seatKinds[1]) + ", ground by a fire " + std::to_string(seatKinds[2]) + "), places of spectators " +
           std::to_string(spectators) + " (gEUseType 93), interaction points " + std::to_string(ipoints.size()-ipoints0) +
-          " (Fix 820: gEUseType 57..109)");
+          " (Fix 820: gEUseType 57..109), flee points " + std::to_string(fleeFound) + " (gEUseType 115, Fix 1215)");
   // the navigation of the city: rooms (small zones) and the paths between them
   {
     const size_t r0 = navRooms.size();
@@ -7605,9 +7613,10 @@ void World::npcFlee(size_t i, int from, bool revolution) {
   n.hostile = false;
   n.fleeFrom = from;
   n.task = "ZS_Flee"; n.taskSub.clear();
-  // the pause between two lines of a person: 0x1000bc20 keeps one by the kind of the line (its kinds are not read);
-  // here 5 s between two RunAway of the same person (ours)
-  if(!n.voice.empty() && n.fleeSayT<=0.f) {
+  // Fix 1215: ZS_Flee says its line only when it comes in, AIMode not yet 4 (Flee); an orc already running from a
+  // point to the next (ZS_Flee again from OnFlee_GotoFleePoint) or told ZS_Flee once more by the perception says
+  // nothing. The pause of 0x1000bc20 by the kind of the line is not read: 5 s between two of the same person (ours)
+  if(!again && !n.voice.empty() && n.fleeSayT<=0.f) {
     const std::string key = revolution ? "runrevolution" : "runaway";
     shouts.push_back({n.voice,key,n.pos,long(&n-npcs.data())});
     n.fleeSayT = 5.f;
@@ -8138,42 +8147,116 @@ bool World::zoneStep(Npc& n, float dt, const Float3& hero, bool near) {
   return true;
   }
 
-// 0x100086e0: Entity::GetNearestFleePoint (gCNavigationMap: the flee points of its navigation zone, at least 1000 cm
-// away, nearest; on the far side of the attacker first) - the flee points are not read by the port. Without one: of
-// the entities (Entity::GetEntities) the humanoids (IsHumanoid) and the points of UseType 109 Roam farther from the
-// attacker than itself and more than 500 cm (DAT_10107420) from itself; of those nearer to it than to the attacker
-// the farthest, else the farthest of all. Here: the people of the port that are processed (loaded near the hero, up
-// to 5000 cm from it - ours: GetEntities is not read), not the Roam points
+// Fix 1215: what GetEntities gives 0x100086e0 apart from the NPCs and the items (World::fleeEntities in world.h)
+void World::fleeEntities(std::vector<FleeEntity>& out) const {
+  out.clear();
+  auto add = [&](const Float3& p, int use, const std::string& name) {
+    const float dx = p.x-heroAt.x, dz = p.z-heroAt.z;
+    if(dx*dx+dz*dz<=roi*roi) out.push_back({p,use,name});
+    };
+  for(auto& p:ipoints) add(p.pos,p.use,p.name);
+  for(auto& p:seats) add(p.pos,p.use,p.name);
+  for(auto& p:fleePoints) add(p.pos,115,p.name);
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(auto& o:c.chests) add(o.pos,106,"chest");
+    for(auto& o:c.doors) add(Float3{o.o.m[12],o.o.m[13],o.o.m[14]},101,o.o.name.empty() ? std::string("door") : o.o.name);
+    for(auto& o:c.bookstands) add(o.pos,o.use,o.mesh.empty() ? std::string("bookstand") : o.mesh);
+    for(auto& o:c.anvils) add(o.pos,57,o.mesh.empty() ? std::string("anvil") : o.mesh);
+    for(auto& o:c.uses) add(o.pos,o.use,o.mesh.empty() ? std::string("use") : o.mesh);
+    for(auto& o:c.beds) add(o.pos,o.use,o.mesh.empty() ? std::string("bed") : o.mesh);
+    for(auto& o:c.shrines) add(o.pos,107,"shrine");
+    for(auto& o:c.boulders) add(o.pos,102,o.mesh.empty() ? std::string("boulder") : o.mesh);
+    }
+  }
+
+// The flee point of ZS_Flee (0x100086e0, Fix 1215 - before, the port ran to other people):
+//  1. Entity::GetNearestFleePoint(attacker, 1000 cm = DAT_100fcf48) -> gCNavigationMap::GetNearestFleePoint (Game.dll
+//     0x10123120): only when the fleeing one stands in a navigation zone (GetZone); of the flee points (UseType 115)
+//     whose zone has the same net index (gCNavZone_PS +0x100 / gCNavPath_PS +0xc8) and that lie at least 1000 cm away
+//     (2D), those nearer to it than to the attacker; of these the nearest lying beyond it as seen from the attacker
+//     (dot(self - attacker, point - attacker) > 0), else the nearest of the rest;
+//  2. without one: Entity::GetEntities (interactive entities in the ROI) that are neither NPCs nor items; when the
+//     fleeing one is humanoid (IsHumanoid 0x10010f20: human or orc - it asks about itself) any of them, else only
+//     the points of UseType 109 Roam; farther from the attacker than itself and more than 500 cm (DAT_10107420)
+//     from itself. Of those nearer to it than to the attacker the farthest, else the farthest of all.
+// With a point SetAlternativeTarget and ZS_Flee_GotoFleePoint (_AI_Goto_Ext sprint 3, type 1 to it), else
+// ZS_Flee_GoBack (_AI_Goto_Ext run 2, type 2 away from the current target). Distances: Entity::GetDistanceTo (3D)
 void World::fleePick(Npc& n, const Float3& hero) {
-  const size_t self = size_t(&n-npcs.data());
   Float3 a = hero;
   if(n.fleeFrom>=0 && size_t(n.fleeFrom)<npcs.size()) a = npcs[size_t(n.fleeFrom)].pos;
-  auto d2 = [](const Float3& p, const Float3& q) { const float x = p.x-q.x, z = p.z-q.z; return std::sqrt(x*x+z*z); };
-  const float dSA = d2(n.pos,a);
-  int any = -1, nearMe = -1;
-  float anyD = 0, nearD = 0;
-  for(size_t k=0; k<npcs.size(); ++k) {
-    const auto& c = npcs[k];
-    if(k==self || int(k)==n.fleeFrom || c.off || c.down() || c.knocked || !c.ch || !(c.e.kind.empty() || c.e.kind=="orc")) continue;
-    const float dS = d2(n.pos,c.pos), dA = d2(a,c.pos);
-    if(dS>5000.f || !(dSA<dA && dS>500.f)) continue;
-    if(dS>anyD) { any = int(k); anyD = dS; }
-    if(dA-dS>0.f && dS>nearD) { nearMe = int(k); nearD = dS; }
-    }
-  const int pick = nearMe>=0 ? nearMe : any;
+  auto flat2 = [](const Float3& p, const Float3& q) { const float x = p.x-q.x, z = p.z-q.z; return x*x+z*z; };
+  auto dist = [](const Float3& p, const Float3& q) { return (p-q).length(); };
   n.fleeT = 0; n.fleeWatchT = 0; n.fleeStuck = 0;
   n.path.clear(); n.pathT = 0;
   n.walk = 3;
-  if(pick>=0) {
-    n.flee = 1; n.fleePoint = pick;
+  bool found = false;
+  std::string how;
+  // 1. the flee points of the navigation
+  {
+    const long z = navGetZone(n.pos,false);
+    const int net = z>=0 && size_t(z)<roads.areas.size() ? roads.areas[size_t(z)].cluster : -1;
+    if(z<0) how = "no zone of its own: no flee point of the navigation";
+    else {
+      const float min2 = 1000.f*1000.f;
+      float best = 1e30f, other = 1e30f;
+      int pick = -1, otherPick = -1;
+      for(size_t k=0; k<fleePoints.size(); ++k) {
+        const Float3& p = fleePoints[k].pos;
+        const long pz = navGetZone(p,true);
+        const int pnet = pz>=0 && size_t(pz)<roads.areas.size() ? roads.areas[size_t(pz)].cluster : -2;
+        if(pz<0 || pnet!=net) continue;
+        const float dS = flat2(p,n.pos);
+        if(dS<min2 || dS>=best) continue;
+        if(dS>=flat2(p,a)) continue;                       // nearer to the attacker than to it
+        const float ux = n.pos.x-a.x, uz = n.pos.z-a.z, vx = p.x-a.x, vz = p.z-a.z;
+        if(ux*vx+uz*vz>0.f) { best = dS; pick = int(k); }
+        else if(dS<other) { other = dS; otherPick = int(k); }
+        }
+      if(pick<0) pick = otherPick;
+      if(pick>=0) {
+        found = true;
+        n.fleeTo = fleePoints[size_t(pick)].pos;
+        n.fleeName = fleePoints[size_t(pick)].name + " (flee point, gCNavigationMap::GetNearestFleePoint)";
+        }
+      else how = std::to_string(fleePoints.size()) + " flee points known, none in its net at 1000 cm or more";
+      }
+  }
+  // 2. the interactive entities of the ROI
+  if(!found) {
+    const bool humanoid = n.e.kind.empty() || n.e.kind=="orc";
+    std::vector<FleeEntity> ents;
+    fleeEntities(ents);
+    const float dSA = dist(n.pos,a);
+    int any = -1, nearMe = -1;
+    float anyD = 0, nearD = 0;
+    for(size_t k=0; k<ents.size(); ++k) {
+      const auto& c = ents[k];
+      if(!humanoid && c.use!=109) continue;
+      const float dS = dist(n.pos,c.pos), dA = dist(a,c.pos);
+      if(!(dSA<dA && dS>500.f)) continue;
+      if(dS>anyD) { any = int(k); anyD = dS; }
+      if(dA-dS>0.f && dS>nearD) { nearMe = int(k); nearD = dS; }
+      }
+    const int pick = nearMe>=0 ? nearMe : any;
+    if(pick>=0) {
+      found = true;
+      n.fleeTo = ents[size_t(pick)].pos;
+      n.fleeName = ents[size_t(pick)].name + " (UseType " + std::to_string(ents[size_t(pick)].use) + ", " +
+                   (nearMe>=0 ? "nearer to it than to the attacker" : "the farthest") + ", of " + std::to_string(ents.size()) + " in the ROI)";
+      }
+    else how += (how.empty() ? "" : "; ") + std::to_string(ents.size()) + " entities in the ROI, none farther from the attacker and 500 cm away";
+    }
+  if(found) {
+    n.flee = 1; n.fleePoint = 1;
     n.task = "ZS_Flee_GotoFleePoint";
-    if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GotoFleePoint to " + npcs[size_t(pick)].e.name + " at " +
-                    std::to_string(int(d2(n.pos,npcs[size_t(pick)].pos))) + " cm (" + (nearMe>=0 ? "nearer to it than to the attacker" : "the farthest") + ")");
+    if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GotoFleePoint to " + n.fleeName + " at " +
+                    std::to_string(int(std::sqrt(flat2(n.pos,n.fleeTo)))) + " cm (0x100086e0, Fix 1215)");
     }
   else {
     n.flee = 2; n.fleePoint = -1;
     n.task = "ZS_Flee_GoBack";
-    if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GoBack (no flee point: away from the attacker)");
+    if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GoBack (no flee point: " + how + "; away from the attacker)");
     }
   }
 
@@ -8222,11 +8305,13 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   const bool look = n.fleeT>0.5f;
   if(look) n.fleeT = 0;
   if(n.flee==1) {
-    if(n.fleePoint<0 || size_t(n.fleePoint)>=npcs.size()) { fleePick(n,hero); return true; }
-    const Float3 p = npcs[size_t(n.fleePoint)].pos;
-    if(look && d2(n.pos,p)<=500.f) {
-      if(onLog) onLog("flee: " + n.e.name + " at its flee point " + npcs[size_t(n.fleePoint)].e.name + ", attacker " +
-                      std::to_string(int(dA)) + " cm away: " + (n.fleeFrom<0 || !npcs[size_t(n.fleeFrom)].down() ? "ZS_Flee again" : "ObserveFollower"));
+    if(n.fleePoint<0) { fleePick(n,hero); return true; }
+    const Float3 p = n.fleeTo;
+    // OnFlee_GotoFleePoint (0x1001dff0): within 500 cm of its point (Entity::GetDistanceTo); with its attacker still
+    // its current target ZS_Flee again (the next point), else ObserveFollower
+    if(look && (n.pos-p).length()<=500.f) {
+      if(onLog) onLog("flee: " + n.e.name + " at its flee point " + n.fleeName + ", attacker " +
+                      std::to_string(int(dA)) + " cm away: ZS_Flee again");
       fleePick(n,hero);
       return true;
       }
@@ -10120,12 +10205,14 @@ void World::ragdoll(Npc& n, float dt) {
       float ground = 0;
       if(groundHeight(worldPoint.x,worldPoint.z,worldPoint.y+80.f,ground)) {
         const float candidate = point(inverse,Float3{worldPoint.x,ground,worldPoint.z}).y+3.f/std::max(0.01f,n.scale);
-        if(movement::canUpdateRagdollFloor(r.floor[i],candidate,std::max(0.01f,n.scale)))
+        if(movement::canUpdateRagdollFloor(r.floor[i],candidate,r.p[i].y,std::max(0.01f,n.scale)))
           r.floor[i] = candidate;
         else if(!r.floorLogged && onLog) {
           r.floorLogged = true;
-          onLog("ragdoll: " + n.e.name + " keeps its supporting floor; another surface is " +
-                std::to_string(int((candidate-r.floor[i])*n.scale)) + " cm away vertically");
+          onLog("ragdoll: " + n.e.name + " keeps its supporting floor of node " + c.skeleton.nodeName(int(i)) + "; another surface is " +
+                std::to_string(int((candidate-r.floor[i])*n.scale)) + " cm away vertically, " +
+                std::to_string(int((candidate-r.p[i].y)*n.scale)) + " cm from the node (" +
+                (candidate>r.p[i].y ? "above it: it is in that thing" : "a drop deeper than 250 cm") + ", Fix 1218)");
           }
         }
       }
@@ -10200,9 +10287,23 @@ void World::ragdoll(Npc& n, float dt) {
       const Float3 start = r.p0[size_t(i)], finish = r.p[size_t(i)];
       g3::Affine rotation;
       float originalFrame[3][3], currentFrame[3][3];
-      if(driven.size()>=2 &&
-         makeFrame(r.p0[size_t(driven[0])]-start,r.p0[size_t(driven[1])]-start,originalFrame) &&
-         makeFrame(r.p[size_t(driven[0])]-finish,r.p[size_t(driven[1])]-finish,currentFrame)) {
+      // Fix 1218: the two children spanning the widest angle at the node (its sibling links keep them rigid). Before,
+      // the first two: two almost parallel ones (a spine and a slot node, two bones of the face) made a frame from
+      // a cross product near zero, the small errors of the links turned it wildly - the bodies of the orcs (146
+      // nodes, many such pairs) looked like a Picasso. Below sin 0.2 (~11.5 deg) only the mean direction is used
+      int pa = -1, pb = -1;
+      float bestSin = 0.2f;
+      for(size_t u=0; u<driven.size(); ++u)
+        for(size_t v=u+1; v<driven.size(); ++v) {
+          const Float3 du = r.p0[size_t(driven[u])]-start, dv = r.p0[size_t(driven[v])]-start;
+          const float lu = du.length(), lv = dv.length();
+          if(lu<1e-3f || lv<1e-3f) continue;
+          const float sn = cross(du,dv).length()/(lu*lv);
+          if(sn>bestSin) { bestSin = sn; pa = driven[u]; pb = driven[v]; }
+          }
+      if(pa>=0 &&
+         makeFrame(r.p0[size_t(pa)]-start,r.p0[size_t(pb)]-start,originalFrame) &&
+         makeFrame(r.p[size_t(pa)]-finish,r.p[size_t(pb)]-finish,currentFrame)) {
         for(int a=0; a<3; ++a)
           for(int b=0; b<3; ++b)
             rotation.r[a][b] = currentFrame[a][0]*originalFrame[b][0]+currentFrame[a][1]*originalFrame[b][1]+

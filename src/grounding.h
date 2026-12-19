@@ -35,10 +35,16 @@ inline std::pair<float,float> embeddedOrcRecoveryOffset(float angle) {
   return {std::sin(angle)*700.f,std::cos(angle)*700.f};
   }
 
-// Approximation: keep the last known support when a ray suddenly finds another level.
-inline bool canUpdateRagdollFloor(float previous, float next, float scale) {
-  const float difference = next-previous;
-  return difference>=-80.f/scale && difference<=80.f/scale;
+// Approximation (Fix 1218, ours - the game lays the body on its PhysX ragdoll, eCNovodexPhysicsController of
+// EMotionFX, against the collision of the world): the support of one particle of the body. The ray looks down from
+// 80 cm above the particle (World::ragdoll); a surface found above the particle itself (more than 5 cm) means the
+// particle is in or under that thing - kept as it was. A surface under it is its support, also a higher one (a
+// step, a table, a barrel the body falls onto) and a lower one up to 250 cm below the last support (a step, a
+// ledge it slides off); deeper means a hole in the collision or a cell not loaded yet - kept. Before, a change of
+// more than 80 cm either way was refused: a part sliding off a ledge stayed on the old floor and hung in the air,
+// a part falling onto a table went into it
+inline bool canUpdateRagdollFloor(float previous, float next, float particleY, float scale) {
+  return next<=particleY+5.f/scale && next>=previous-250.f/scale;
   }
 
 }
