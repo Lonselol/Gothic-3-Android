@@ -75,6 +75,14 @@ int main() {
     std::fprintf(stderr,"actor colour names must be checked by file name, without the extension\n");
     return 1;
     }
+  if(g3::bloodflyDiffuseFallback("Animation/G3_Monster_Bloodfly_Body_normal_S1.ximg")!=
+       "g3_monster_bloodfly_body_diffuse_s1" ||
+     !g3::bloodflyDiffuseFallback("G3_Monster_Bloodfly_Body_Diffuse_S1").empty() ||
+     !g3::bloodflyDiffuseFallback("G3_Monster_Other_Body_normal_S1").empty() ||
+     !g3::bloodflyDiffuseFallback("G3_Monster_Bloodfly_Body_normal_S2").empty()) {
+    std::fprintf(stderr,"Bloodfly colour fallback did not match the original normal-map name\n");
+    return 1;
+    }
   for(bool indexed:{false,true}) {
     const auto bloodfly = g3::loadMaterial(material({"G3_Bloodfly_Diffuse_Normal_S1.tga","G3_Bloodfly_Colour_S1.tga"},indexed));
     if(bloodfly.diffuse!="G3_Bloodfly_Colour_S1" || bloodfly.normal!="G3_Bloodfly_Diffuse_Normal_S1") {

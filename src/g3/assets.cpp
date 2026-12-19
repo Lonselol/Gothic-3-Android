@@ -42,6 +42,12 @@ bool g3::isAuxiliaryTexture(const std::string& n) {
   return false;
   }
 
+std::string g3::bloodflyDiffuseFallback(const std::string& actorTexture) {
+  if(lower(textureStem(actorTexture))=="g3_monster_bloodfly_body_normal_s1")
+    return "g3_monster_bloodfly_body_diffuse_s1";
+  return {};
+  }
+
 namespace {
 
 std::string pickDiffuse(const std::vector<std::string>& images) {

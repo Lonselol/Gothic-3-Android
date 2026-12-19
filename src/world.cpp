@@ -4522,6 +4522,13 @@ const Tempest::Texture2d* World::actorTexture(const g3::ActorMesh& m, const std:
       }
   if(tex==&white && materialColor && (tex = color(m.texture))!=&white)
     *materialColor = g3::textureStem(m.texture);
+  if(tex==&white && materialColor) {
+    // The original Bloodfly actor names its normal map, with no colour sampler in the actor.
+    // Use the matching colour picture when present, after trying its material first.
+    const auto fallback = g3::bloodflyDiffuseFallback(m.texture);
+    if(!fallback.empty() && (tex = color(fallback))!=&white)
+      *materialColor = fallback;
+    }
   if(tex==&white) {
     auto key = g3::lowerName(m.texture);
     if(!materialColor)

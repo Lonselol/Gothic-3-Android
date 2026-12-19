@@ -14,6 +14,8 @@ namespace g3 {
 // ImageFilePath and actor picture names may include a directory and a file extension.
 std::string textureStem(const std::string& name);
 bool isAuxiliaryTexture(const std::string& name);
+// Known original Bloodfly actor references its normal map instead of its colour picture.
+std::string bloodflyDiffuseFallback(const std::string& actorTexture);
 
 // Material (.xshmat): the diffuse texture and alpha testing.
 struct MaterialInfo {
