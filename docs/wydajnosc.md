@@ -1,6 +1,6 @@
 # Profilowanie na Androidzie
 
-Log jest zapisywany w `Download/Gothic3-log.txt` (Fix 1220). Co około 10 sekund aktywnej gry pojawiają się dwie linie
+Log jest zapisywany w `Gothic3Android/Gothic3-log.txt`. Co około 10 sekund aktywnej gry pojawiają się dwie linie
 `profile:`. Okno jest zerowane po wyjściu z ekranu gry; czasy są rzeczywiste, niezależne od przyspieszenia gry i
 limitu kroku symulacji. Odstęp ponad 5 s jest liczony, ale oznaczany jako możliwa pauza w tle.
 

@@ -51,8 +51,8 @@ nie kopiowana.
 
 Użytkownik gra na telefonie (Adreno 840) i odsyła:
 
-- **log** `Download/Gothic3-log.txt` w pamięci wewnętrznej (Fix 1220; `settings.ini`, `saves/` i wyniki testów w `<folder Gothic 3>/Gothic3Android/`;
-  dawniej log był w `Gothic3Android/`). Log czytać w całości; nowe funkcje zostawiają w nim ślad (linie z nazwą rzeczy,
+- **log** `<folder Gothic 3>/Gothic3Android/Gothic3-log.txt` (tam też `settings.ini` i `saves/`; awaryjnie
+  `Download/Gothic3-log.txt`). Log czytać w całości; nowe funkcje zostawiają w nim ślad (linie z nazwą rzeczy,
   liczbami, przyczyną), żeby po jednym teście było wiadomo, co zadziałało;
 - **zrzuty ekranu i nagrania** (także z PC przez Winlator do porównań). Duże nagrania nie przejdą przez Dysk
   Google (pobieranie jako tekst) – lepiej klatki z `ffmpeg` albo krótkie części wysłane w rozmowie;

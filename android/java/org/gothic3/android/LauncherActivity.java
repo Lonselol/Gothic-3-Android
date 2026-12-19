@@ -343,8 +343,14 @@ public final class LauncherActivity extends Activity {
         return dir;
     }
 
-    /** The log: always Download/Gothic3-log.txt on the internal storage (Fix 1220). */
+    /** The log: in the folder of the game (Gothic3Android next to Data) when the engine could write there, else Download. */
     private File logFile() {
+        File data = currentData();
+        if (data != null && data.getParentFile() != null) {
+            File f = new File(new File(data.getParentFile(), "Gothic3Android"), "Gothic3-log.txt");
+            if (f.exists())
+                return f;
+        }
         return LOG;
     }
 
