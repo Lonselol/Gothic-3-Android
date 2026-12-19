@@ -15915,12 +15915,25 @@ void Viewer::questsOnNpcKilled(size_t victim) {
   for(auto& q:D.questNames()) {
     const auto* d = D.quest(q);
     if(d==nullptr) continue;
-    const int st = talkState.status(q);
-    if(st!=0 && st!=1 && st!=6) continue;
+    int st = talkState.status(q);
     const std::string lq = g3::lowerName(q);
     const int t = d->type;
     auto amount = [&](size_t i) { return i<d->amounts.size() ? d->amounts[i] : 1; };
     auto listed = [&](size_t i) { return g3::lowerName(d->delivery[i])==v; };
+    // (Fix 1230) one of the targets of a Kill / Defeat quest that the port held succeeded without its goal checked (an
+    // older saved game, where the state Success came without the dead counted): the quest was not done before this
+    // death - back to Running (begun) or Open, so the death counts and the last one gives the success of the game
+    if(st==2 && (t==2 || t==3) && !talkState.known.count("G3A_Verified_"+lq)) {
+      bool target = (lq=="bufford_wolves" && v=="kapdun_wolf") || (!d->destination.empty() && g3::lowerName(d->destination)==v);
+      for(size_t i=0; i<d->delivery.size() && !target; ++i) target = listed(i);
+      if(target) {
+        st = talkState.began.count(q) ? 1 : 0;
+        talkState.quests[q] = st==1 ? Dialogs::Running : Dialogs::NotStarted;
+        talkState.nums["qstatus."+lq] = st;
+        done += " " + q + " was Success without its goal - back to " + questStatusName(st);
+        }
+      }
+    if(st!=0 && st!=1 && st!=6) continue;
     auto fail = [&](const char* rule) {
       const int to = st==0 ? 4 : 3;
       questStatus(q,to,name + " killed (gCQuest_PS::OnNPCKilled 0x10159110, " + rule + ")");
@@ -15938,6 +15951,7 @@ void Viewer::questsOnNpcKilled(size_t victim) {
       for(size_t i=0; i<d->delivery.size(); ++i)
         if(listed(i)) { ++talkState.nums["qcount."+lq+"."+std::to_string(i)]; hit = true; }
       if(!hit && !d->destination.empty() && t==3 && d->delivery.empty() && g3::lowerName(d->destination)==v) hit = true;
+      if(!hit && lq=="bufford_wolves" && v=="kapdun_wolf") hit = true;   // (the whole pack: Dialogs::npcObjectiveMet)
       if(hit) {
         done += " " + q + " counter";
         if(D.npcObjectiveMet(*d,talkState)) {
