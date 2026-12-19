@@ -44,6 +44,108 @@ bool Dialogs::hasFinisher(const std::string& q) const {
   return finished.count(lower(q))>0;
   }
 
+// Match distinct NPCs by quest entity name. Repeated entries add to the quantity required.
+static std::string opponentPrefix(const Dialogs::QuestDef& d, const std::string& name) {
+  return "qopp." + lower(d.name) + "." + lower(name) + ".";
+  }
+
+bool Dialogs::questOpponentRecorded(const QuestDef& d, const State& st, const std::string& name, size_t id) {
+  return st.nums.count(opponentPrefix(d,name) + std::to_string(id))>0;
+  }
+
+void Dialogs::resetQuestOpponents(const QuestDef& d, State& st) {
+  const std::string prefix = "qopp." + lower(d.name) + ".";
+  auto it = st.nums.lower_bound(prefix);
+  while(it!=st.nums.end() && it->first.starts_with(prefix)) it = st.nums.erase(it);
+  }
+
+bool Dialogs::recordQuestOpponent(const QuestDef& d, State& st, const std::string& name, size_t id) {
+  const auto n = lower(name);
+  const bool listed = d.type==3 && d.delivery.empty() ? !d.destination.empty() && lower(d.destination)==n :
+                      std::any_of(d.delivery.begin(),d.delivery.end(),[&](const std::string& e) { return lower(e)==n; });
+  if(!listed) return false;
+  return st.nums.emplace(opponentPrefix(d,n) + std::to_string(id),1).second;
+  }
+
+bool Dialogs::npcObjectiveMet(const QuestDef& d, const State& st) const {
+  if(st.storySimulation)
+    return st.known.count("G3A_Goal_" + lower(d.name))>0;
+  if(d.type==2 && lower(d.name)=="bufford_wolves") {
+    // All members of the pack, including the extra wolves of the supported game data.
+    const auto [dead,total] = npcDeaths ? npcDeaths("kapdun_wolf") : std::pair{0,0};
+    return total>0 && dead==total;
+    }
+  std::map<std::string,int64_t> required;
+  if(d.type==3 && d.delivery.empty() && !d.destination.empty())
+    required[lower(d.destination)] = 1;
+  for(size_t i=0; i<d.delivery.size(); ++i)
+    required[lower(d.delivery[i])] += i<d.amounts.size() ? std::max(1,d.amounts[i]) : 1;
+  if(required.empty()) return false;
+  for(const auto& [name,want]:required) {
+    if(d.type==2) {
+      if(!npcDeaths || npcDeaths(name).first<want) return false;
+      continue;
+      }
+    const auto prefix = opponentPrefix(d,name);
+    int64_t found = 0;
+    for(auto it = st.nums.lower_bound(prefix); it!=st.nums.end() && it->first.starts_with(prefix); ++it)
+      if(it->second>0 && ++found>=want) break;
+    // Older saves remember at most one defeated person per name. This is not an arena result.
+    if(d.type==3 && found==0 && want==1 && st.nums.count("defeatedbyplayer." + name)) found = 1;
+    if(found<want) return false;
+    }
+  return true;
+  }
+
+bool Dialogs::countersFull(const QuestDef& d, const State& st) {
+  if(d.delivery.empty()) return false;
+  for(size_t i=0; i<d.delivery.size(); ++i)
+    if(st.counter(d.name,i)<(i<d.amounts.size() ? std::max(1,d.amounts[i]) : 1)) return false;
+  return true;
+  }
+
+bool Dialogs::successEvidence(const std::string& q, const State& st) const {
+  if(st.storySimulation) return true;
+  const auto* d = quest(q);
+  if(d==nullptr) {
+    // Retain the pack check even with a missing quest file.
+    if(lower(q)!="bufford_wolves") return true;
+    QuestDef wolves;
+    wolves.name = q; wolves.type = 2;
+    return npcObjectiveMet(wolves,st);
+    }
+  if(st.known.count("G3A_Verified_" + lower(q))) return true;
+  if(hasNpcObjective(d->type))
+    return ((d->type==5 || d->type==12) && st.status(q)==7) || npcObjectiveMet(*d,st);
+  if((d->type==0 || d->type==11 || d->type==13) && !d->delivery.empty())
+    return countersFull(*d,st);
+  return true;
+  }
+
+bool Dialogs::isRewardCommand(const g3::InfoLine& l) {
+  const auto cmd = lower(l.command);
+  if(cmd=="give" || cmd=="giveall")
+    return lower(l.entity2)=="player" || lower(l.entity2)=="pc_hero";
+  return cmd=="givexp" || cmd=="modreput" || cmd=="modreputenc" || cmd=="modreputpol" || cmd=="boostattribs";
+  }
+
+bool Dialogs::isQuestReward(const g3::Info& in) {
+  if(in.cond==9) return false;  // partial deliveries may repeat when more items are brought
+  const bool finishesQuest = (!in.quest.empty() && (in.cond==8 || in.cond==10 || in.cond==22)) ||
+      std::any_of(in.lines.begin(),in.lines.end(),[](const g3::InfoLine& l) {
+        return lower(l.command)=="succeedquest" && !l.id1.empty();
+        });
+  return finishesQuest && std::any_of(in.lines.begin(),in.lines.end(),Dialogs::isRewardCommand);
+  }
+
+bool Dialogs::rewardPaid(const g3::Info& in, const State& st) {
+  return isQuestReward(in) && (st.known.count("G3A_QuestReward_" + lower(in.name)) || st.known.count(in.name));
+  }
+
+void Dialogs::markRewardPaid(const g3::Info& in, State& st) {
+  if(isQuestReward(in)) st.known.insert("G3A_QuestReward_" + lower(in.name));
+  }
+
 bool Dialogs::prerequisitesDone(const std::string& q, const State& st) const {
   const QuestDef* d = quest(q);
   if(d==nullptr)
@@ -211,6 +313,20 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
   // told already (unless it can be told again)
   if(!in.permanent && st.known.count(in.name))
     return false;
+  if(in.cond!=8 && rewardPaid(in,st))
+    return false;
+  if(!st.storySimulation) {
+    for(const auto& line:in.lines) {
+      if(lower(line.command)!="succeedquest") continue;
+      const auto* d = quest(line.id1);
+      if(d==nullptr) continue;
+      if(st.quest(d->name)==Success) {
+        if(!successEvidence(d->name,st)) return false;
+        }
+      else if(hasNpcObjective(d->type) && !npcObjectiveMet(*d,st))
+        return false;
+      }
+    }
   if(!in.parent.empty() && !st.known.count(in.parent))
     return false;
   for(auto& k:in.knows)
@@ -292,22 +408,32 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
           return false;
         if(!items)
           return false;
-        int have = 0, full = 0;
+        if(d->delivery.empty()) return false;
+        std::map<std::string,int64_t> missing;
         for(size_t i=0; i<d->delivery.size(); ++i) {
-          // what the hero has and what he handed over already (DeliveryCounter, OnDelivery of a PartDelivery)
-          const int n = items(d->delivery[i]) + st.counter(in.quest,i), want = i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1;
-          if(n>0)     ++have;
-          if(n>=want) ++full;
+          const int want = i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1;
+          missing[lower(d->delivery[i])] += std::max(0,want-st.counter(in.quest,i));
           }
-        if(d->delivery.empty())
-          return false;
-        const bool all = full==int(d->delivery.size());
-        return itemsOk && (in.cond==8 ? all : (have>0 && !all));
+        bool some = false, all = true;
+        for(const auto& [name,need]:missing) {
+          const int have = items(name);
+          some |= need>0 && have>0;
+          all &= have>=need;
+          }
+        return itemsOk && (in.cond==8 ? all : some && !all);
         }
       if(in.cond==9)            // PartDelivery exists only for HasItems
         return false;
-      if(d->type==1)            // Report: only the quest running (the info belongs to the one it is for)
-        return itemsOk;
+      if(d->type==1) {          // Report: the conversation itself counts for this recipient.
+        if(d->delivery.empty())
+          return itemsOk && (d->destination.empty() || lower(d->destination)==lower(in.owner));
+        for(size_t i=0; i<d->delivery.size(); ++i)
+          if(lower(d->delivery[i])==lower(in.owner) &&
+             st.counter(in.quest,i)<(i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1)) return itemsOk;
+        return false;
+        }
+      if(hasNpcObjective(d->type)) return itemsOk && npcObjectiveMet(*d,st);
+      if(d->type==11 || d->type==13) return itemsOk && countersFull(*d,st);
       if(d->type==7)            // FollowNpc: the DeliveryEntities at the DestinationEntity
         return itemsOk && st.known.count("G3A_Arrived_"+in.quest)>0;
       // Kill, Defeat, DriveAway, BringNpc, EnterArea, FreeEnclave, ...: the goal is watched in the game
@@ -325,7 +451,7 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
     case 22: {                  // Won (7) (Fix 619; the port ends its arena quests with Success: that too)
       bool known = false;
       const int gs = in.quest.empty() ? -1 : st.status(in.quest,&known);
-      return itemsOk && (known ? (gs==7 || gs==2) : q==Success);
+      return itemsOk && (known ? (gs==7 || gs==2) : q==Success) && successEvidence(in.quest,st);
       }
     case 14: case 15: {         // Join / Dismiss (AreConditionsFulfilled 0x101c3370): PartyEnabled of the gCDialog_PS
                                 // of the one talked to (+0x29; SetPartyEnabled, IS_Running_ProcessInfo 24:
@@ -367,8 +493,8 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
         }
       return false;
       }
-    case 10:                    // Success: after the quest succeeded
-      return itemsOk && q==Success;
+    case 10:                    // Success: verify the outcome before giving the quest's reward.
+      return itemsOk && q==Success && successEvidence(in.quest,st);
     case 17:                    // Trade (AreConditionsFulfilled 0x101c4936): TradeEnabled of the owner's gCDialog_PS
                                 // (from the start or SetTradeEnabled - G3A_Trade_<owner>)
       return itemsOk && st.known.count("G3A_Trade_"+lower(in.owner))>0;
@@ -557,7 +683,7 @@ std::vector<const g3::Info*> Dialogs::choices(const std::string& owner, const St
   return unique;
   }
 
-int Dialogs::told(const g3::Info& in, State& st) {
+int Dialogs::told(const g3::Info& in, State& st, bool completeDelivery) {
   // Back (52) of the hero: up to the choices before its menu; a lesson of an attribute (16) can be taken again and again - the
   // Teach condition alone closes them (our reading: the flags of told infos are not read for these)
   if(in.cond==52 && lower(in.owner)=="pc_hero") {
@@ -577,7 +703,7 @@ int Dialogs::told(const g3::Info& in, State& st) {
     st.quests[in.quest] = Running;
     return Running;
     }
-  if(in.cond==8 && st.quest(in.quest)==Running) {   // (PartDelivery: a part handed over, the quest goes on)
+  if(in.cond==8 && completeDelivery && st.quest(in.quest)==Running) {   // (PartDelivery: a part handed over, the quest goes on)
     st.quests[in.quest] = Success;
     return Success;
     }
@@ -592,6 +718,9 @@ std::string Dialogs::whyClosed(const g3::Info& in, const State& st, const ItemCo
   for(auto& k:in.knows)    if(!st.known.count(k)) return "needs " + k;
   for(auto& k:in.knowsNot) if(st.known.count(k))  return "not with " + k;
   if(in.cond==16) return "teach: " + teachWhy(in,st);
+  if(isQuestReward(in) && st.known.count("G3A_QuestReward_" + lower(in.name))) return "reward already paid";
+  if((in.cond==10 || in.cond==22) && st.quest(in.quest)==Success && !successEvidence(in.quest,st))
+    return in.quest + ": objective not verified";
   static const char* names[] = {"not started","running","success","closed"};
   if(!in.quest.empty()) {
     const int q = st.quest(in.quest);
@@ -956,7 +1085,7 @@ void Dialogs::loadQuest(const std::string& ini) {
 // DropItemsFromStack: out of the giver to nobody). Only types 0 HasItems and 11 Plunder:
 //   HasItems: the receiver is the DestinationEntity -> + amount; else the giver is it -> - amount; else nothing;
 //   Plunder: the giver is the DestinationEntity -> + amount (taken from it); else the receiver is it -> - amount.
-// Then each DeliveryEntity named as the item's template gets the change on its DeliveryCounter; with one of them
+// Allocate a transfer across matching entries once, even if the template occurs more than once; with one of them
 // changed by a positive amount the game asks CheckDeliveryEntitiesStatus - returned true. (The status of the quest is
 // not asked here: an Open quest counts as well, CheckDeliveryEntitiesStatus decides.) Names compared without case
 // (the port's names of templates and entities; the game: bCString ==)
@@ -969,13 +1098,32 @@ bool Dialogs::onReceiveItem(const QuestDef& d, State& st, const std::string& giv
   if(d.type==0)  change = toDest ? amount : fromDest ? -amount : 0;
   else           change = fromDest ? amount : toDest ? -amount : 0;
   if(change==0) return false;
-  bool hit = false;
+  const auto name = lower(item);
+  std::vector<size_t> slots;
   for(size_t i=0; i<d.delivery.size(); ++i)
-    if(lower(d.delivery[i])==lower(item)) {
-      st.nums["qcount." + lower(d.name) + "." + std::to_string(i)] += change;
-      hit = true;
+    if(lower(d.delivery[i])==name) slots.push_back(i);
+  if(slots.empty()) return false;
+  const auto prefix = "qcount." + lower(d.name) + ".";
+  if(change>0) {
+    for(const auto i:slots) {
+      int& count = st.nums[prefix + std::to_string(i)];
+      const int need = i<d.amounts.size() ? std::max(1,d.amounts[i]) : 1;
+      const int n = std::min(change,std::max(0,need-count));
+      count += n;
+      change -= n;
+      if(change==0) return true;
       }
-  return hit && change>0;
+    st.nums[prefix + std::to_string(slots.back())] += change;
+    return true;
+    }
+  // A returned item removes surplus first, then the amounts assigned to later slots.
+  for(auto it=slots.rbegin(); it!=slots.rend() && change<0; ++it) {
+    int& count = st.nums[prefix + std::to_string(*it)];
+    const int n = std::min(-change,std::max(0,count));
+    count -= n;
+    change += n;
+    }
+  return false;
   }
 
 // gCQuest_PS::CheckDeliveryEntitiesStatus (Game.dll 0x10156bb0): for a quest Open, Running or Lost (type 13 SpellCast
@@ -988,9 +1136,7 @@ bool Dialogs::onReceiveItem(const QuestDef& d, State& st, const std::string& giv
 int Dialogs::deliveryResult(const QuestDef& d, const State& st) {
   const int s = st.status(d.name);
   if(!(s==0 || s==1 || s==6) || d.type>13 || d.type==9 || (d.type==13 && s!=1)) return -1;
-  for(size_t i=0; i<d.delivery.size(); ++i)
-    if(st.counter(d.name,i)<(i<d.amounts.size() ? d.amounts[i] : 1)) return -1;
-  return d.type==12 ? 7 : 2;
+  return countersFull(d,st) ? (d.type==12 ? 7 : 2) : -1;
   }
 
 int Dialogs::State::status(const std::string& q, bool* known) const {

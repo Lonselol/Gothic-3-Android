@@ -27,6 +27,7 @@ class Dialogs {
       std::vector<std::string>                                            order;   // quests by the time they began
       std::string                                                         place;   // where the talk is (ardea): the
                                                                                    // Folder of an info must be there
+      bool        storySimulation = false;   // only the offline story walk may assume world events
       int                                                                 day = 1;
       float                                                               hour = 0;
       // the teacher of this talk (Viewer fills it in at its beginning): its TeachAttribs and TeachSkills (GUIDs)
@@ -102,6 +103,18 @@ class Dialogs {
     std::string townOf(const g3::Info& in) const;
     // the quest has an info that finishes it (condition 8 or 9); without one it ends when its goal is reached
     bool   hasFinisher(const std::string& quest) const;
+    void   setNpcDeaths(std::function<std::pair<int,int>(const std::string&)> count) { npcDeaths = std::move(count); }
+    static bool hasNpcObjective(int type) { return type==2 || type==3 || type==5 || type==12; }
+    bool   npcObjectiveMet(const QuestDef& d, const State& st) const;
+    static bool questOpponentRecorded(const QuestDef& d, const State& st, const std::string& name, size_t id);
+    static void resetQuestOpponents(const QuestDef& d, State& st);
+    static bool recordQuestOpponent(const QuestDef& d, State& st, const std::string& name, size_t id);
+    static bool countersFull(const QuestDef& d, const State& st);
+    static bool isQuestReward(const g3::Info& in);
+    static bool isRewardCommand(const g3::InfoLine& line);
+    static bool rewardPaid(const g3::Info& in, const State& st);
+    static void markRewardPaid(const g3::Info& in, State& st);
+    static bool completesOnTalk(const QuestDef* d) { return d==nullptr || (d->type!=0 && d->type!=1); }
     // FinishedQuests of a quest all over (gCQuest_PS::AreFinishedQuestsFinished: none of them Open, Running or Lost)
     bool   prerequisitesDone(const std::string& quest, const State& st) const;
     bool   overtime(const std::string& quest, const State& st) const;
@@ -151,7 +164,7 @@ class Dialogs {
     std::string                  teachReport(const State& st, size_t max = 30) const;
     void                         resetTeachMenu(State& st) const;
     // after the info was told: known; its quest begins (cond 6) or succeeds (cond 8, 9): the new state of it, else -1
-    static int                   told(const g3::Info& in, State& st);
+    static int                   told(const g3::Info& in, State& st, bool completeDelivery = true);
     // the talk with the person is over: from now on it has talked to the player (no more Hello infos)
     static void                  talkEnded(const std::string& owner, State& st);
     // the label of a choice: the first line of the player (its text key)
@@ -161,6 +174,8 @@ class Dialogs {
 
   private:
     std::vector<g3::Info>                               infos;
+    std::function<std::pair<int,int>(const std::string&)> npcDeaths; // dead, total
+    bool   successEvidence(const std::string& quest, const State& st) const;
     std::unordered_map<std::string,QuestDef>            quests;    // by lower case name
     std::unordered_map<std::string,std::vector<size_t>> byOwner;   // lower case owner -> infos, by SortID
     const g3::Info*                                     end = nullptr;

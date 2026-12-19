@@ -116,6 +116,15 @@ World::World(Device& device, const g3::Vfs& vfs) : device(device), vfs(vfs) {
   skin   = solid(device,196,156,124);
   heroMesh = makeHero();
   loadHeroMotions();
+  talks.setNpcDeaths([this](const std::string& name) {
+    // Include each instance of a shared entity name, including corpses that have decayed.
+    if(npcByEntity(name)<0) return std::pair{0,0};
+    const auto& group = npcIndex.at(name);
+    int dead = 0;
+    for(const int i:group)
+      if(npcs[size_t(i)].down()) ++dead;
+    return std::pair{dead,int(group.size())};
+    });
   }
 
 namespace {
@@ -10867,11 +10876,11 @@ int World::npcByEntity(const std::string& name) const {
     npcIndex.clear();
     npcIndex.reserve(npcs.size());
     for(size_t i=0; i<npcs.size(); ++i)
-      npcIndex.emplace(g3::lowerName(npcs[i].e.name),int(i));
+      npcIndex[g3::lowerName(npcs[i].e.name)].push_back(int(i));
     npcIndexN = npcs.size();
     }
   auto it = npcIndex.find(g3::lowerName(name));
-  return it==npcIndex.end() ? -1 : it->second;
+  return it==npcIndex.end() ? -1 : it->second.front();
   }
 
 bool World::cityCentre(const std::string& city, Float3& out) const {

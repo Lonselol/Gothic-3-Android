@@ -2233,7 +2233,7 @@ class World {
     size_t                    npcPrefetchIdx = SIZE_MAX;
     int                       npcFilesLogged = 0;
     int                       lodMeshesLogged = 0;   // (Fix 1071)
-    mutable std::unordered_map<std::string,int> npcIndex;   // (Fix 1076) npcByEntity
+    mutable std::unordered_map<std::string,std::vector<int>> npcIndex;   // (Fix 1076) npcByEntity
     mutable size_t            npcIndexN = SIZE_MAX;
   public:
     size_t                    asleepNow = 0, wokenUp = 0;   // (Fix 1076) people out of the processing range

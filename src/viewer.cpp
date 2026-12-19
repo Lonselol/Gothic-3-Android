@@ -2212,12 +2212,13 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
                     (b==BtnWeapon && world!=nullptr && world->heroArmed()) ||
                     (b==BtnTarget && world!=nullptr && world->rangedTargetLocked());
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
-    const int kind = b==BtnMode ? 4 : 8;
+    const int kind = b==BtnMode ? 4 : b==BtnQuickLoot ? 9 : 8;
     float ring = b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f;
     if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) ring = 0.25f;     // (Fix 1189/1191) the hero down: the pause and the quick load
     if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) ring = 0.3f;
     // (Fix 1194, ours) the quick save green, the quick load red: not to mix them up
-    tint = b==BtnQuickSave ? Float3{0.35f,0.90f,0.40f} : b==BtnQuickLoad ? Float3{0.95f,0.32f,0.28f} : Float3{0.92f,0.88f,0.80f};
+    tint = b==BtnQuickSave ? Float3{0.35f,0.90f,0.40f} : b==BtnQuickLoad ? Float3{0.95f,0.32f,0.28f} :
+           b==BtnQuickLoot ? Float3{0.74f,0.46f,0.98f} : Float3{0.92f,0.88f,0.80f};
     item(p.x,p.y,p.z,kind,on,ring);
     tint = Float3{0.92f,0.88f,0.80f};
     }
@@ -5710,6 +5711,7 @@ void Viewer::resetGame() {
   gateFightReinforcements.clear();
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   talkState = Dialogs::State{};
+  arenas.clear();
   crimeSeen.clear();
   gathered = false;
   if(world!=nullptr) { world->resetSectors(); world->resetBattles(); world->reviveAll(); world->setChestStates({}); world->spellUnlocked.clear();
@@ -6301,6 +6303,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   gateFightReinforcements.clear();
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
   attr = at; talkState = std::move(ts);
+  arenas.clear();
   heroUse = HeroUse{};
   lootFry = false; fryPick = {};
   if(world!=nullptr) world->doorsRefresh();      // the doors as this game has them (Fix 832)
@@ -6368,6 +6371,14 @@ bool Viewer::loadGame(int i, const std::string& path) {
         }
       else       world->stayAt(size_t(i),p);
       }
+  // Resume only matches that belong to the loaded save. Unfinished opponents start at the arena again.
+  for(const auto& [q,state]:talkState.quests) {
+    if(state!=Dialogs::Running) continue;
+    const auto* d = world->dialogs().quest(q);
+    if(d==nullptr || (d->type!=5 && d->type!=12)) continue;
+    for(const auto& e:d->delivery)
+      sendToArena(d->name,e,d->destination,d->folder);
+    }
   for(auto& [k,v]:magicSaved)
     world->magicRestore(k,v);        // the summoned creatures, a hero form, the soul travel
   clockFactor = 1.f;
@@ -7955,12 +7966,13 @@ void Viewer::paintHud(Painter& p) {
       if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) a = 0.25f;   // (Fix 1191) the quick load too
       if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) a = 0.3f;
       // (Fix 1194) the icons of the quick save / load in their colour too
-      const Color ic = b==BtnQuickSave ? Color(0.45f,1.f,0.50f,a) : b==BtnQuickLoad ? Color(1.f,0.42f,0.38f,a) : Color(1,1,1,a);
+      const Color ic = b==BtnQuickSave ? Color(0.45f,1.f,0.50f,a) : b==BtnQuickLoad ? Color(1.f,0.42f,0.38f,a) :
+                       b==BtnQuickLoot ? Color(0.80f,0.56f,1.f,a) : Color(1,1,1,a);
       p.setBrush(Brush(*tex,ic,PaintDevice::Alpha,ClampMode::ClampToEdge));
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
       if(b==BtnQuickLoot) {
         p.setFont(fontSmall);
-        p.setBrush(Brush(goldC));
+        p.setBrush(Brush(ic));
         p.drawText(int(bp.x+bp.z*0.25f),int(bp.y+bp.z*0.95f),">>");
         }
       }
@@ -8998,6 +9010,8 @@ void Viewer::sendToArena(const std::string& quest, const std::string& fighter, c
   auto log = [this](const std::string& s) { if(world->onLog) world->onLog(s); };
   const int i = world->npcByEntity(fighter);
   if(i<0) { log("arena: SendToArena " + fighter + ": not in the world"); return; }
+  if(const auto* d = world->dialogs().quest(quest); d &&
+     Dialogs::questOpponentRecorded(*d,talkState,fighter,size_t(i))) return;
   ArenaFight a;
   a.quest = quest; a.arena = arena; a.npc = size_t(i);
   std::string how;
@@ -9161,6 +9175,7 @@ void Viewer::questAfterInfo(const g3::Info& in) {
         }
       }
     log(head + ": OnDelivery HasItems, handed over:" + done);
+    checkDeliveryStatus(d->name,"OnDelivery from " + in.owner);
     }
   else if(in.cond==8 && (d->type==3 || d->type==6 || d->type==13)) {
     // Defeat, BringNpc, SpellCast (OnDelivery): Success (Dialogs::told) and for each DeliveryEntity StopBringNPC
@@ -9179,12 +9194,16 @@ void Viewer::questAfterInfo(const g3::Info& in) {
     log(head + ": OnDelivery StopBringNPC:" + done);
     }
   else if(in.cond==8 && (d->type==1 || d->type==4)) {
-    // Report, DriveAway (OnDelivery): the DeliveryCounter of the owner of the info + 1, then
-    // CheckDeliveryEntitiesStatus (its branches by type are a jump table not read: the port ends it with Success,
-    // as Dialogs::told did)
     for(size_t i=0; i<d->delivery.size(); ++i)
-      if(g3::lowerName(d->delivery[i])==g3::lowerName(in.owner)) { ++talkState.nums["qcount."+g3::lowerName(in.quest)+"."+std::to_string(i)]; break; }
-    log(head + ": OnDelivery counter of " + in.owner + " + 1 (CheckDeliveryEntitiesStatus: Success in the port, simplified)");
+      if(g3::lowerName(d->delivery[i])==g3::lowerName(in.owner) &&
+         talkState.counter(d->name,i)<(i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1)) {
+        ++talkState.nums["qcount."+g3::lowerName(d->name)+"."+std::to_string(i)];
+        break;
+        }
+    if(d->type==1) {
+      if(d->delivery.empty()) questStatus(d->name,2,"Report to " + in.owner);
+      else checkDeliveryStatus(d->name,"Report to " + in.owner);
+      }
     }
   }
 
@@ -9199,7 +9218,8 @@ void Viewer::questChanged(const std::string& quest, int state) {
   bool known = false;
   int from = talkState.status(quest,&known);
   if(!known) from = talkState.began.count(quest) ? 1 : 0;
-  const int to = state==Dialogs::Running ? 1 : state==Dialogs::Success ? 2 : 3;
+  const auto* d = world!=nullptr ? world->dialogs().quest(quest) : nullptr;
+  const int to = state==Dialogs::Running ? 1 : state!=Dialogs::Success ? 3 : d && (d->type==5 || d->type==12) ? 7 : 2;
   if(known && from==to) return;
   questStatus(quest,to,"state of the port " + std::to_string(state),from);
   }
@@ -9223,6 +9243,12 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     default: ok = false;
     }
   const std::string head = "quest-core: " + quest + " " + questStatusName(from) + " -> " + questStatusName(to) + " (" + why + ")";
+  const bool npcObjective = d && Dialogs::hasNpcObjective(d->type);
+  if(ok && (to==2 || to==7) && npcObjective) {
+    ok = D.npcObjectiveMet(*d,talkState);
+    if(ok) talkState.known.insert("G3A_Verified_" + lq);
+    else   log(head + ": NPC objective not verified");
+    }
   if(!ok) {
     log(head + ": refused (SetStatus 0x10157840)");
     dbg::scriptCall("SetStatus",dbg::Via::Port,quest + " " + questStatusName(from) + "->" + questStatusName(to),"refused");
@@ -9231,10 +9257,16 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     talkState.quests[quest] = back;
     return false;
     }
+  if(to==2 && d && (d->type==0 || d->type==11 || d->type==13) && Dialogs::countersFull(*d,talkState))
+    talkState.known.insert("G3A_Verified_" + lq);
   talkState.nums["qstatus."+lq] = to;
   talkState.quests[quest] = to==1 ? Dialogs::Running : (to==2 || to==7) ? Dialogs::Success : Dialogs::Closed;
   std::string done;
   if(to==1) {
+    if(from==6 && d && (d->type==5 || d->type==12)) {
+      Dialogs::resetQuestOpponents(*d,talkState);
+      talkState.known.erase("G3A_Goal_" + lq);
+      }
     // the activation time (gCClock_PS) and the messages GO_QuestRunning (7), GO_QuestTimeLimit with $(day) (12)
     talkState.began[quest] = {gameDay,hour};
     if(std::find(talkState.order.begin(),talkState.order.end(),quest)==talkState.order.end()) talkState.order.push_back(quest);
@@ -9929,7 +9961,25 @@ void Viewer::scriptSelfTest() {
         it->second = 0;
         }
       }
-    if(v>=0 || a<0) return;
+    if(v>=0) {
+      const auto& D = world->dialogs();
+      const auto name = world->npcEntity(size_t(v));
+      for(const auto& q:D.questNames()) {
+        const auto* d = D.quest(q);
+        const int status = talkState.status(q);
+        if(d && d->type==3 && (status==0 || status==1 || status==2 || status==6))
+          Dialogs::recordQuestOpponent(*d,talkState,name,size_t(v));
+        }
+      if(a==-1)
+        for(const auto& f:arenas) {
+          if(f.phase!=2 || f.npc!=size_t(v) || talkState.status(f.quest)!=1 || !inArena(f,heroPos) ||
+             !inArena(f,world->npcPos(f.npc))) continue;
+          const auto* d = D.quest(f.quest);
+          if(d && (d->type==5 || d->type==12)) Dialogs::recordQuestOpponent(*d,talkState,name,size_t(v));
+          }
+      return;
+      }
+    if(a<0) return;
     for(auto& f:arenas) {
       if(f.phase!=2 || f.npc!=size_t(a)) continue;
       if(talkState.status(f.quest)!=1) continue;
@@ -12163,7 +12213,7 @@ void Viewer::storyUpdate() {
       const auto* d = D.quest(q);
       if(d==nullptr) continue;
       const std::string key = "G3A_Goal_" + g3::lowerName(q);
-      if(talkState.known.count(key)) continue;
+      if(talkState.known.count(key) && !Dialogs::hasNpcObjective(d->type)) continue;
       bool reached = false;
       auto near = [&](const std::string& place, float r) {
         std::string c = g3::lowerName(place);
@@ -12178,13 +12228,15 @@ void Viewer::storyUpdate() {
         return false;
         };
       switch(d->type) {
-        case 2: case 3: case 4: case 5: case 11: {
+        case 2: case 3: case 5: case 12:
+          reached = D.npcObjectiveMet(*d,talkState);
+          break;
+        case 4:
           reached = Dialogs::allSingleDeliveries(*d,[&](const std::string& e) {
             const int i = world->npcByEntity(e);
-            return i>=0 && (d->type==2 ? world->npcKilled(size_t(i)) : world->npcDefeated(size_t(i)));
+            return i>=0 && world->npcDefeated(size_t(i));
             });
           break;
-          }
         case 6: {                        // bring a person: it is with the one it is brought to
           if(d->delivery.empty() || d->destination.empty()) break;
           const int j = world->npcByEntity(d->destination);
@@ -12224,11 +12276,14 @@ void Viewer::storyUpdate() {
         default: break;
         }
       if(!reached) continue;
-      talkState.known.insert(key);
-      if(world->onLog) world->onLog("quest " + q + ": goal reached" + (D.hasFinisher(q) ? " (to be told)" : ""));
+      if(talkState.known.insert(key).second && world->onLog)
+        world->onLog("quest " + q + ": goal reached" + (D.hasFinisher(q) ? " (to be told)" : ""));
       if(!D.hasFinisher(q)) done.push_back(q);
       }
-    for(auto& q:done) { talkState.quests[q] = Dialogs::Success; questChanged(q,Dialogs::Success); }
+    for(const auto& q:done) {
+      const auto* d = D.quest(q);
+      questStatus(q,d && (d->type==5 || d->type==12) ? 7 : 2,"verified world objective");
+      }
   }
   // leading: the guides of the running quests
   for(auto& [q,st]:talkState.quests) {
@@ -12493,6 +12548,14 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
 void Viewer::talkStart(const g3::Info* in) {
   // gCInfo_PS::Execute (Fix 664): refused - the message, the person's SVM, the choices stay; else the lesson is
   // learned and the gold paid
+  if(in!=nullptr && world!=nullptr && (in->cond==8 || in->cond==9 || in->cond==10 || in->cond==22 || Dialogs::isQuestReward(*in))) {
+    auto items = [this](const std::string& n) { return itemCount(n); };
+    if(!world->dialogs().open(*in,talkState,items)) {
+      if(world->onLog) world->onLog("quest dialogue refused: " + in->name + ", " + world->dialogs().whyClosed(*in,talkState,items));
+      talkChoices();
+      return;
+      }
+    }
   const int goldToPay = in!=nullptr ? infoExecute(*in) : 0;
   if(goldToPay<0)
     return;
@@ -12510,6 +12573,7 @@ void Viewer::talkStart(const g3::Info* in) {
                                   std::to_string(int(talkState.guardHere)) + " cm from the guard point");
     }
   talk.info     = in;
+  talk.rewardPaidEarlier = in!=nullptr && Dialogs::rewardPaid(*in,talkState);
   talk.line     = 0;
   talk.endAfter = false;
   talk.svm.clear(); talk.endNow = talk.waitTrade = talk.endAfterTrade = false;
@@ -13361,6 +13425,10 @@ void Viewer::talkNext() {
   while(talk.line<in.lines.size()) {
     const auto& l = in.lines[talk.line++];
     const std::string c = g3::lowerName(l.command);
+    if(Dialogs::isRewardCommand(l)) {
+      if(talk.rewardPaidEarlier) continue;
+      Dialogs::markRewardPaid(in,talkState);
+      }
     if(c=="dotrade" && talk.npc!=SIZE_MAX) {
       // DoTrade (43): FUN_1006c4c0 (Entity1 with Entity2) opens the trade, the state IS_Idle_Trade waits until no page
       // of GUI2 is open, then IS_Running_ProcessInfo again (OnCommandCompleted): the rest of the info after the window
@@ -13606,7 +13674,8 @@ void Viewer::talkNext() {
     if(world->onLog) world->onLog("info " + in.name + " c" + std::to_string(in.cond) + ": " + fn + " " + talk.owner + ": " + r.text);
     }
   {
-    const int qs = Dialogs::told(in,talkState);
+    const auto* d = world->dialogs().quest(in.quest);
+    const int qs = Dialogs::told(in,talkState,Dialogs::completesOnTalk(d));
     if(qs>=0)
       questChanged(in.quest,qs);
     questAfterInfo(in);
@@ -13783,6 +13852,7 @@ bool Viewer::commentStart(size_t npc) {
   if(in==nullptr) return false;
   comment = Comment{};
   comment.npc = npc; comment.info = in;
+  comment.rewardPaidEarlier = Dialogs::rewardPaid(*in,talkState);
   if(world->onLog) world->onLog("comment: " + who + " StartComment (Game.dll 0x101cdcd0): " + in->name + " (gEInfoType 5, condition " +
                                 std::to_string(in->cond) + ", " + std::to_string(in->lines.size()) + " lines)");
   return true;
@@ -13833,10 +13903,19 @@ void Viewer::commentUpdate(float dt) {
       return;
       }
     if(cmd=="description" || cmd=="desciption" || cmd=="showsubtitle") continue;
+    if(Dialogs::isRewardCommand(l)) {
+      if(c.rewardPaidEarlier) continue;
+      Dialogs::markRewardPaid(in,talkState);
+      }
     scriptCommand(l);
     }
   if(world->onLog) world->onLog("comment: " + in.name + (alive ? " told" : " broken off (the person is gone)"));
-  if(alive) Dialogs::told(in,talkState);
+  if(alive) {
+    const auto* d = world->dialogs().quest(in.quest);
+    const int qs = Dialogs::told(in,talkState,Dialogs::completesOnTalk(d));
+    if(qs>=0) questChanged(in.quest,qs);
+    questAfterInfo(in);
+    }
   infoAsked.clear();
   c = Comment{};
   }
@@ -15737,11 +15816,13 @@ void Viewer::questReceiptsFromBag(const char* why) {
     if(d==nullptr || d->type!=0 || g3::lowerName(d->destination)!="pc_hero") continue;
     const int st = talkState.status(q);
     if(st!=0 && st!=1 && st!=6) continue;
+    std::map<std::string,int> counted;
+    for(size_t i=0; i<d->delivery.size(); ++i)
+      counted[g3::lowerName(d->delivery[i])] += std::max(0,talkState.counter(q,i));
     bool any = false;
-    for(size_t i=0; i<d->delivery.size(); ++i) {
-      int& c = talkState.nums["qcount."+g3::lowerName(q)+"."+std::to_string(i)];
-      const int have = itemCount(d->delivery[i]);
-      if(have>c) { c = have; any = true; }
+    for(const auto& [name,n]:counted) {
+      const int need = itemCount(name)-n;
+      if(need>0) any |= Dialogs::onReceiveItem(*d,talkState,"","PC_Hero",name,need);
       }
     if(!any) continue;
     done += " " + q + (checkDeliveryStatus(q,std::string("the bag of a game saved before Fix 1207 (") + why + ")") ? " fulfilled" : " counted");
@@ -15752,16 +15833,13 @@ void Viewer::questReceiptsFromBag(const char* why) {
 
 bool Viewer::deliveryCountersFull(const std::string& q) const {
   const auto* d = world!=nullptr ? world->dialogs().quest(q) : nullptr;
-  if(d==nullptr || d->delivery.empty()) return false;
-  for(size_t i=0; i<d->delivery.size(); ++i)
-    if(talkState.counter(q,i)<(i<d->amounts.size() ? d->amounts[i] : 1)) return false;
-  return true;
+  return d && Dialogs::countersFull(*d,talkState);
   }
 
 void Viewer::questsOnNpcKilled(size_t victim) {
   // Fix 1136: gCQuest_PS::OnNPCKilled (Game.dll 0x10159110), each quest Open (0), Running (1) or Lost (6); the dead
   // one is no PC_Hero. In the order of the game:
-  //   types 2 Kill, 3 Defeat, 4 DriveAway: each DeliveryEntity of its name counter + 1, then CheckDeliveryEntitiesStatus;
+  //   types 2 Kill and 3 Defeat use distinct NPCs (world deaths or recorded defeats); type 4 DriveAway uses counters;
   //   its DestinationEntity: types 0 HasItems and 13 SpellCast SetFailed (Open -> Obsolete, else Failed); types 2-4
   //     SetCancelled only with the alternative balancing (eSSetupEngine +0x1ea - not in the port);
   //   type 1 Report: a DeliveryEntity whose counter is below its amount -> Failed (Open: Obsolete);
@@ -15789,7 +15867,9 @@ void Viewer::questsOnNpcKilled(size_t victim) {
       questStatus(q,to,name + " killed (gCQuest_PS::OnNPCKilled 0x10159110, " + rule + ")");
       done += " " + q + " " + questStatusName(to) + " (" + rule + ")";
       };
-    if(t==2 || t==3 || t==4) {
+    if(t==3)
+      Dialogs::recordQuestOpponent(*d,talkState,name,victim); // a lethal defeat also counts for a Defeat quest
+    if(t==4) {
       bool hit = false;
       for(size_t i=0; i<d->delivery.size(); ++i)
         if(listed(i)) { ++talkState.nums["qcount."+lq+"."+std::to_string(i)]; hit = true; }
