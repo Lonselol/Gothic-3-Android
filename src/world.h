@@ -943,6 +943,10 @@ class World {
     // (Fix 1129) the rows of a slide (cell -1: the whole 1024 x 768) or of one cell of a sheet that hold the picture, not
     // its black bands above and below: first and last row in pixels of the texture; false when not read
     bool           uiSlideRows(const std::string& name, int cell, float& top, float& bottom);
+    // (Fix 1231) the signs painted on a map of the interface (the coloured squares of the towns and places on
+    // g3_hud_maps_03): their middles and sizes in 0..1 of the area x0,y0,w,h of the texture
+    struct MapIcon { float u = 0, v = 0, size = 0; };
+    const std::vector<MapIcon>& uiMapIcons(const std::string& name, int x0, int y0, int w, int h);
     // any file of the archives (music of the menu); empty: not found
     std::vector<uint8_t> readFile(const std::string& name) const { return vfs.read(g3::lowerName(name)); }
     std::vector<std::string> findFiles(std::string_view contains) const { return vfs.find(contains); }
@@ -2863,6 +2867,7 @@ class World {
     std::unordered_map<std::string,bool> slideSheet;                 // Fix 1123
     std::unordered_map<std::string,std::vector<int>> slideCells;     // Fix 1126
     std::unordered_map<std::string,std::pair<float,float>> slideRows; // Fix 1129: name#cell -> picture rows
+    std::unordered_map<std::string,std::vector<MapIcon>> mapIcons;    // (Fix 1231)
     // Fix 972: lower case template name -> item (built after loadItems): a world item by the name of its entity
     std::unordered_map<std::string, const g3::ItemTemplate*> itemsByNameIdx;
     std::unordered_set<std::string> itemNameLogged;

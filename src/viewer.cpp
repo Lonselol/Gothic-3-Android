@@ -4439,44 +4439,46 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
       arrow(9.f*S,Color(0.f,0.f,0.f,0.8f));
       arrow(6.f*S,Color(0.85f,0.12f,0.08f,1.f));
       }
-    // (Fix 1229) the towns with quests of this tab: a sign on the map where the middle of their people is, with how
-    // many; a tap shows only their quests in the list (Folder of the .quest file: Myrtana/KapDun_City/ -> KapDun).
-    // The look of the signs is ours
-    const int wantTab = questTab==0 ? Dialogs::Running : questTab==1 ? Dialogs::Success : Dialogs::Closed;
-    std::map<std::string,std::pair<int,std::string>> perTown;
-    for(auto& q:talkState.order)
-      if(talkState.quest(q)==wantTab) {
-        std::string shownName;
-        const std::string t = world->dialogs().questTown(q,&shownName);
-        if(t.empty()) continue;
-        auto& e = perTown[t];
-        ++e.first;
-        if(e.second.empty()) e.second = shownName;
-        }
-    if(!questTown.empty() && !perTown.count(questTown)) perTown[questTown] = {0,questTown};
+    // (Fix 1229, 1231) the signs of the towns painted on the map (g3_hud_maps_03) are the buttons: each sign goes
+    // with the town whose middle (of its people) is nearest to it (within 5% of the map); a tap shows only the quests
+    // of that town (Folder of the .quest file: Myrtana/KapDun_City/ -> KapDun), a gold frame round its sign
     journalTowns.clear();
     std::string selName;
-    for(auto& [t,e]:perTown) {
-      Float3 c;
-      if(!world->cityCentre(t,c)) continue;
-      const float tu = (c.x-a[0])/(a[2]-a[0]), tv = (c.z-a[1])/(a[3]-a[1]);
-      if(tu<=0.f || tu>=1.f || tv<=0.f || tv>=1.f) continue;
-      const float cx = X(40)+tu*438*S, cy = Y(48)+tv*388*S;
-      const bool sel = t==questTown;
-      if(sel) selName = e.second;
-      const float r = (sel ? 11.f : 8.f)*S;
-      p.setBrush(Brush(Color(0.f,0.f,0.f,0.75f)));
-      p.drawRect(int(cx-r-2*S),int(cy-r-2*S),int(2*r+4*S),int(2*r+4*S));
-      p.setBrush(Brush(sel ? Color(0.95f,0.80f,0.35f,1.f) : Color(0.75f,0.58f,0.25f,0.95f)));
-      p.drawRect(int(cx-r),int(cy-r),int(2*r),int(2*r));
-      if(e.first>0) {
-        const std::string n = std::to_string(e.first);
-        fontItem.setPixelSize(13*S);
-        put(fontItem,13,n,cx-textW(fontItem,n)*0.5f,cy+5*S,Color(0.08f,0.05f,0.02f,1.f));
+    {
+      std::vector<std::pair<std::string,std::pair<float,float>>> towns;
+      for(auto& t:world->cityNames()) {
+        Float3 c;
+        if(!world->cityCentre(t,c)) continue;
+        towns.push_back({t,{(c.x-a[0])/(a[2]-a[0]),(c.z-a[1])/(a[3]-a[1])}});
         }
-      menuItems.push_back({cx-18*S,cy-18*S,36*S,36*S,3700+int(journalTowns.size())});
-      journalTowns.push_back(t);
-      }
+      for(auto& ic:world->uiMapIcons("g3_hud_maps_03.dds",1,1,510,510)) {
+        std::string best; float bd = 0.05f*0.05f;
+        for(auto& [t,uv]:towns) {
+          const float du = uv.first-ic.u, dv = uv.second-ic.v, d2 = du*du+dv*dv;
+          if(d2<bd) { bd = d2; best = t; }
+          }
+        if(best.empty()) continue;
+        const float cx = X(40)+ic.u*438*S, cy = Y(48)+ic.v*388*S;
+        const float half = std::max(15.f*S,ic.size*438*S*0.5f+4*S);
+        if(best==questTown) {
+          const float r = ic.size*438*S*0.5f+3*S;
+          p.setBrush(Brush(Color(0.95f,0.80f,0.35f,1.f)));
+          const float th = std::max(2.f,2.5f*S);
+          p.drawRect(int(cx-r),int(cy-r),int(2*r),int(th));
+          p.drawRect(int(cx-r),int(cy+r-th),int(2*r),int(th));
+          p.drawRect(int(cx-r),int(cy-r),int(th),int(2*r));
+          p.drawRect(int(cx+r-th),int(cy-r),int(th),int(2*r));
+          }
+        menuItems.push_back({cx-half,cy-half,2*half,2*half,3700+int(journalTowns.size())});
+        journalTowns.push_back(best);
+        }
+      // its name as a Folder writes it (KapDun_City -> KapDun), from one of the quests of the town
+      for(auto& q:talkState.order) {
+        if(questTown.empty() || !selName.empty()) break;
+        std::string sh;
+        if(world->dialogs().questTown(q,&sh)==questTown) selName = sh;
+        }
+    }
     // the name of the town shown, under the map
     if(!questTown.empty()) {
       std::string n = selName.empty() ? questTown : selName;

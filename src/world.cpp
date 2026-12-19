@@ -152,6 +152,30 @@ float dxtLuma(const g3::Image& img, uint32_t x, uint32_t y) {
   return code==2 ? (l0+l1)/2 : 0;
   }
 
+// (Fix 1231) the colour (0..1) of one texel of the top level of a DXT1/3/5 picture
+void dxtRgb(const g3::Image& img, uint32_t x, uint32_t y, float rgb[3]) {
+  rgb[0] = rgb[1] = rgb[2] = 0;
+  const bool   dxt1  = std::string(img.fourcc)=="DXT1";
+  const size_t bsize = dxt1 ? 8 : 16;
+  const size_t bw    = std::max(1u,(img.width+3)/4);
+  const size_t off   = 128 + ((y/4)*bw + x/4)*bsize + (dxt1 ? 0 : 8);
+  if(off+8>img.dds.size())
+    return;
+  const uint8_t* b = img.dds.data()+off;
+  const uint16_t c0 = uint16_t(b[0] | (b[1]<<8)), c1 = uint16_t(b[2] | (b[3]<<8));
+  auto col = [](uint16_t c, float o[3]) { o[0] = float((c>>11)&31)/31.f; o[1] = float((c>>5)&63)/63.f; o[2] = float(c&31)/31.f; };
+  float a[3], d[3];
+  col(c0,a); col(c1,d);
+  const uint32_t bits = uint32_t(b[4]) | (uint32_t(b[5])<<8) | (uint32_t(b[6])<<16) | (uint32_t(b[7])<<24);
+  const uint32_t code = (bits >> (2*((y%4)*4 + x%4))) & 3;
+  for(int k=0; k<3; ++k) {
+    if(code==0) rgb[k] = a[k];
+    else if(code==1) rgb[k] = d[k];
+    else if(c0>c1 || !dxt1) rgb[k] = code==2 ? (2*a[k]+d[k])/3 : (a[k]+2*d[k])/3;
+    else rgb[k] = code==2 ? (a[k]+d[k])/2 : 0;
+    }
+  }
+
 // Fix 906: the alpha (0..1) of one texel of the top level of a DXT1/3/5 picture
 float dxtAlpha(const g3::Image& img, uint32_t x, uint32_t y) {
   const std::string fc = img.fourcc;
@@ -13222,6 +13246,63 @@ bool World::uiSlideIsSheet(const std::string& name) {
     }
   slideSheet[key] = sheet;
   return sheet;
+  }
+
+// (Fix 1231) the signs of a map of the interface: the strongly coloured squares (blue, red, purple, with a white
+// picture in them) on the parchment, which is brown and grey - the texels whose colour is far from grey and not of the
+// brown of the paper, gathered in clusters of 8..40 texels across
+const std::vector<World::MapIcon>& World::uiMapIcons(const std::string& name, int x0, int y0, int w, int h) {
+  const std::string id = g3::lowerName(name) + "#" + std::to_string(x0) + "," + std::to_string(y0);
+  if(auto it = mapIcons.find(id); it!=mapIcons.end()) return it->second;
+  auto& out = mapIcons[id];
+  const auto data = vfs.read(g3::lowerName(name));
+  if(data.size()<=128 || std::memcmp(data.data(),"DDS ",4)!=0 || w<=0 || h<=0) return out;
+  g3::Image img;
+  std::memcpy(&img.height,data.data()+12,4);
+  std::memcpy(&img.width,data.data()+16,4);
+  std::memcpy(img.fourcc,data.data()+84,4);
+  img.dds = data;
+  if(uint32_t(x0+w)>img.width || uint32_t(y0+h)>img.height) return out;
+  std::vector<uint8_t> on(size_t(w)*size_t(h),0);
+  for(int y=0; y<h; ++y)
+    for(int x=0; x<w; ++x) {
+      float c[3];
+      dxtRgb(img,uint32_t(x0+x),uint32_t(y0+y),c);
+      const float mx = std::max({c[0],c[1],c[2]}), mn = std::min({c[0],c[1],c[2]});
+      const bool blue   = c[2]>c[0]+0.12f && c[2]>c[1]-0.05f;                 // the paper is never bluer than red
+      const bool red    = c[0]>0.45f && c[0]>c[1]+0.30f && c[0]>c[2]+0.25f;   // a red deeper than the brown ink
+      const bool purple = c[0]>c[1]+0.15f && c[2]>c[1]+0.15f;
+      on[size_t(y)*size_t(w)+size_t(x)] = (mx-mn>0.15f && (blue || red || purple)) ? 1 : 0;
+      }
+  // the clusters (the white picture inside joined: neighbours up to 2 texels away)
+  std::vector<uint8_t> seen(on.size(),0);
+  for(int y=0; y<h; ++y)
+    for(int x=0; x<w; ++x) {
+      if(!on[size_t(y)*size_t(w)+size_t(x)] || seen[size_t(y)*size_t(w)+size_t(x)]) continue;
+      int bx0 = x, bx1 = x, by0 = y, by1 = y, n = 0;
+      std::vector<std::pair<int,int>> st{{x,y}};
+      seen[size_t(y)*size_t(w)+size_t(x)] = 1;
+      while(!st.empty()) {
+        auto [cx,cy] = st.back(); st.pop_back(); ++n;
+        bx0 = std::min(bx0,cx); bx1 = std::max(bx1,cx); by0 = std::min(by0,cy); by1 = std::max(by1,cy);
+        for(int dy=-2; dy<=2; ++dy)
+          for(int dx=-2; dx<=2; ++dx) {
+            const int nx = cx+dx, ny = cy+dy;
+            if(nx<0 || ny<0 || nx>=w || ny>=h) continue;
+            const size_t k = size_t(ny)*size_t(w)+size_t(nx);
+            if(on[k] && !seen[k]) { seen[k] = 1; st.push_back({nx,ny}); }
+            }
+        }
+      const int bw = bx1-bx0+1, bh = by1-by0+1;
+      if(bw<8 || bh<8 || bw>40 || bh>40 || n<24 || bw>2*bh || bh>2*bw) continue;
+      out.push_back({(float(bx0+bx1)*0.5f+0.5f)/float(w),(float(by0+by1)*0.5f+0.5f)/float(h),float(std::max(bw,bh))/float(w)});
+      }
+  if(onLog) {
+    std::string s;
+    for(auto& m:out) s += " " + std::to_string(int(m.u*float(w))) + "," + std::to_string(int(m.v*float(h)));
+    onLog("gui map " + name + ": " + std::to_string(out.size()) + " signs at" + s + " (Fix 1231)");
+    }
+  return out;
   }
 
 // (Fix 1127) the pictures of the slides (and of the cells of the Quest Pack's sheets) are wide pictures with black bands
