@@ -11,7 +11,6 @@
 #include "g3/rules.h"
 #include "g3/pcsave.h"
 #include "g3/bookstand.h"
-#include "quickloot.h"
 
 #include <Tempest/Application>
 #include <Tempest/Log>
@@ -691,13 +690,6 @@ void Viewer::tick(float dt) {
         openChestNow(focus);
         if(!lootChest) quickLoot = false;
         }
-      else if(t.bodyNpc!=SIZE_MAX) {
-        const auto decision = quickloot::decide(Application::tickCount()-t.bodyPressedAt,false,bodyFocusValid(t.bodyNpc));
-        if(decision==quickloot::Decision::takeAll || decision==quickloot::Decision::cancel) {
-          t.longAction = true;
-          if(decision==quickloot::Decision::takeAll) beginBodyLoot(t.bodyNpc,true);
-          }
-        }
       }
     if(!t.active || !t.move)
       continue;
@@ -731,7 +723,8 @@ void Viewer::tick(float dt) {
 
 bool Viewer::bodyFocusValid(size_t npc) const {
   return screen==Screen::Game && walk && world && !heroDownLock() && !world->heroBusy() &&
-         bodyPending.stage<0 && focus.valid && focus.corpse && focus.npc==npc && world->npcLootable(npc);
+         bodyPending.stage<0 && focus.valid && focus.corpse && focus.npc==npc && world->npcLootable(npc) &&
+         !(heroUse.type!=0 && heroUse.type!=101 && !heroUse.window);
   }
 
 void Viewer::beginBodyLoot(size_t npc, bool quick) {
@@ -744,7 +737,7 @@ void Viewer::beginBodyLoot(size_t npc, bool quick) {
   bodyPending.stage = 0;
   if(world->heroArmed()) world->heroToggleWeapon();
   if(world->onLog) world->onLog(std::string(quick ? "quickloot: " : "loot body: ") + world->npcEntity(npc) +
-                                (quick ? " held 1 s" : " search") + ": bend before collecting");
+                                (quick ? " button" : " search") + ": bend before collecting");
   }
 
 // A chest opens when its lock allows it (key, lockpick and skill).
@@ -2062,6 +2055,7 @@ Float3 Viewer::defaultButtonPos(int b) const {
     // (Fix 1190, ours) quick save and quick load: under the pause
     case BtnQuickSave: return { W-r*1.7f, r*3.5f, r*0.75f };
     case BtnQuickLoad: return { W-r*3.7f, r*3.5f, r*0.75f };
+    case BtnQuickLoot: return { W-r*4.4f, H-r*8.2f, r*0.75f };
     }
   return {};
   }
@@ -2111,6 +2105,8 @@ bool Viewer::buttonShown(int b) const {
     return (walk && world!=nullptr && world->heroHasWeapon()) || editLayout;
   if(b==BtnChar)
     return editLayout || (walk && settings.charButton);
+  if(b==BtnQuickLoot)
+    return editLayout || (settings.quickLoot && bodyFocusValid(focus.npc));
   if(!isButton(b))
     return false;                // (the places 20..23: the stick, the quick bar, the bars)
   if(b==BtnQuickSave || b==BtnQuickLoad)
@@ -2432,10 +2428,11 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
        focus.valid && focus.corpse && world->npcLootable(focus.npc) &&
        !(heroUse.type!=0 && heroUse.type!=101 && !heroUse.window)) {
       t.bodyNpc = focus.npc;
-      t.bodyPressedAt = Application::tickCount();
       return;
       }
-    if(t.button==BtnJump) {
+    if(t.button==BtnQuickLoot) {
+      if(settings.quickLoot && bodyFocusValid(focus.npc)) beginBodyLoot(focus.npc,true);
+      } else if(t.button==BtnJump) {
       // In combat the button dodges; with a drawn weapon outside combat it jumps normally.
       if(walk && world!=nullptr && world->heroArmed() && world->heroInFight()) world->heroFightInput(combat::Action::Dodge);
       else jumpReq = true;
@@ -2475,7 +2472,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       } else if(t.button==BtnRun) {
       // walking slowly, then sneaking (Fix 644: gEAniState 3), then neither
       if(!runToggle && !sneakOn) runToggle = true;
-      else if(runToggle) { runToggle = false; sneakOn = true; }
+      else if(runToggle) { runToggle = false; sneakOn = itemCount("Perk_Sneak_1")>0; }
       else sneakOn = false;
       if(sneakOn && world) world->heroMagicEvent("sneak");
       if(world && world->onLog)
@@ -2872,11 +2869,8 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
   if(!t.active)
     return;
   if(up && t.bodyNpc!=SIZE_MAX) {
-    if(!t.longAction) {
-      const auto decision = quickloot::decide(Application::tickCount()-t.bodyPressedAt,true,bodyFocusValid(t.bodyNpc));
-      if(decision==quickloot::Decision::open || decision==quickloot::Decision::takeAll)
-        beginBodyLoot(t.bodyNpc,decision==quickloot::Decision::takeAll);
-      }
+    if(!t.longAction && bodyFocusValid(t.bodyNpc))
+      beginBodyLoot(t.bodyNpc,false);
     t = Touch{};
     return;
     }
@@ -2993,6 +2987,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
+    if(k=="quickloot") settings.quickLoot = std::clamp(v,0,1);
     if(k=="quickbar") settings.quickBar = std::clamp(v,0,1);
     if(k=="potionbuttons") settings.potionButtons = std::clamp(v,0,1);
     if(k=="charbutton") settings.charButton = std::clamp(v,0,1);
@@ -3079,6 +3074,7 @@ void Viewer::saveSettings() const {
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
+      << "quickloot=" << settings.quickLoot << "\n"
       << "quickbar=" << settings.quickBar << "\n"
       << "potionbuttons=" << settings.potionButtons << "\n"
       << "charbutton=" << settings.charButton << "\n"
@@ -3276,7 +3272,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3769,6 +3765,10 @@ void Viewer::menuAction(int a) {
     case ActCharButton:
       settings.charButton = 1-settings.charButton;
       dbg::log(std::string("character button: ") + (settings.charButton ? "shown" : "hidden") + " (option Przycisk postaci, Fix 1185, ours: the PC opens the character view with the pages of PS_HUD)");
+      saveSettings();
+      break;
+    case ActQuickLoot:
+      settings.quickLoot = 1-settings.quickLoot;
       saveSettings();
       break;
     case ActQuickBar:
@@ -5699,7 +5699,7 @@ void Viewer::resetGame() {
   bodyPending = BodyPending{};
   quickLootBody = false;
   for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
-  sprintOn = fastTime = false;
+  sprintOn = fastTime = runToggle = sneakOn = false;
   if(world!=nullptr && (!world->takenItems().empty() || !world->landedItems().empty())) {
     world->setLandedItems({});
     world->setTakenItems({});
@@ -5720,7 +5720,10 @@ void Viewer::resetGame() {
       giveItem(name,amount);
     // the perks and spells he knows from the start (skill stacks of his inventory)
     for(const auto& sk:world->heroStartSkills) {
-      talkState.known.insert("G3A_Skill_"+g3::lowerName(sk));
+      const std::string name = g3::lowerName(sk);
+      if(name=="perk_sneak_1" || name=="perk_sneak_2" || name=="perk_trophyskin" || name=="perk_trophyfur")
+        continue;  // These skills require training in a new game.
+      talkState.known.insert("G3A_Skill_"+name);
       if(const auto* t = world->skillByName(sk))
         for(auto& g:t->guids) talkState.known.insert("G3A_Learned_"+g);
       }
@@ -5884,7 +5887,7 @@ std::string Viewer::partyScript(size_t npc, const std::string& name) {
   }
 
 std::string Viewer::startupSkills() {
-  static const char* learned[] = {"Perk_PotionHP","Perk_Bow_1","Perk_Smith_1","Perk_1H_1","Perk_LockPick_1","Perk_Sneak_1"};
+  static const char* learned[] = {"Perk_PotionHP","Perk_Bow_1","Perk_Smith_1","Perk_1H_1","Perk_LockPick_1"};
   std::string added;
   for(const char* p:learned) {
     if(talkState.known.insert("G3A_Skill_"+g3::lowerName(p)).second) added += std::string(" ") + p;
@@ -5915,10 +5918,10 @@ void Viewer::giveStartupItems() {
     if(s.hotKey>=1 && s.hotKey<=10) quick[size_t(s.hotKey-1)] = name;
     given += " " + name + " x" + std::to_string(s.amount) + (s.hotKey>=1 ? " [" + std::to_string(s.hotKey) + "]" : "");
     }
-  startupSkills();
+  const std::string learned = startupSkills();
   if(itemCount("It_1H_OrcSlayer_01")>0 && !settings.test) equipWeapon(world->findItemTemplate("It_1H_OrcSlayer_01")->name);
   if(world->onLog) world->onLog("InventoryAssureStartupItems (0x100784a0):" + given +
-                                "; learned Perk_PotionHP Perk_Bow_1 Perk_Smith_1 Perk_1H_1 Perk_LockPick_1 Perk_Sneak_1; worn " +
+                                "; learned:" + learned + "; worn " +
                                 (weapon.empty() ? std::string("none") : weapon) +
                                 (missing.empty() ? std::string() : "; no template:" + missing));
   }
@@ -6354,7 +6357,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   bodyPending = BodyPending{};
   quickLootBody = false;
   for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
-  sprintOn = fastTime = false;
+  sprintOn = fastTime = runToggle = sneakOn = false;
   heroPos = pos; heroYaw = hy; yaw = cy; pitch = cp; hour = std::fmod(std::max(0.f,hr),24.f);
   placed = false; onGround = false; fallSpeed = 0; walk = true; started = true;
   world->setLandedItems(landedSaved);
@@ -7912,7 +7915,7 @@ void Viewer::paintHud(Painter& p) {
     static const char* names[BtnCount] = {"jump","walk",nullptr,"fast_forward","pause","interact","sprint","inventory",
                                           "settings","weapon","attack","block","finish","target","cast","pierce",
                                           nullptr,nullptr,nullptr,"character",nullptr,nullptr,nullptr,nullptr,
-                                          "quicksave","quickload"};
+                                          "quicksave","quickload","inventory"};
     if(names[b]==nullptr || !buttonShown(b))
       continue;
     const char* n = (b==BtnAction && focus.valid && focus.talk) ? "talk" : names[b];
@@ -7930,6 +7933,11 @@ void Viewer::paintHud(Painter& p) {
       const Color ic = b==BtnQuickSave ? Color(0.45f,1.f,0.50f,a) : b==BtnQuickLoad ? Color(1.f,0.42f,0.38f,a) : Color(1,1,1,a);
       p.setBrush(Brush(*tex,ic,PaintDevice::Alpha,ClampMode::ClampToEdge));
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
+      if(b==BtnQuickLoot) {
+        p.setFont(fontSmall);
+        p.setBrush(Brush(goldC));
+        p.drawText(int(bp.x+bp.z*0.25f),int(bp.y+bp.z*0.95f),">>");
+        }
       }
     }
   // (Fix 1162) the potion buttons: the potion's picture (its model's thumbnail, as on the quick bar) and the count; in
@@ -14623,6 +14631,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Alternatywny balans",onoff,&st.altBalance,ActAltBalance);
       add("Doba",{"1 godz. / min","1 godz. / 2 min","zatrzymana"},&st.day,ActDay,true);
       add("Wskazówki",onoff,&st.hints,ActHints);
+      add("Quickloot",{"nie","tak"},&st.quickLoot,ActQuickLoot);
       add("Drużyna przy teleporcie",{"zostaje (jak w grze)","idzie z bohaterem"},&st.partyTeleport,ActPartyTeleport,true);
       break;
     case 6:
