@@ -854,7 +854,7 @@ class World {
                        const Mat4& viewProj, const Float3& camPos, uint8_t frame);
     // rain and snow (src/precipitation.h, Fix 511): the world's eCPrecipitation_PS, given the values of the weather
     // state whose blend is over 0.5 (factor (blend-0.5)*2; nullptr: none), moved round the camera
-    void setPrecipitation(const g3::WeatherStates* s, float factor);
+    void setPrecipitation(const g3::WeatherStates* s, float factor, bool clear = false);
     void updatePrecipitation(float dt, const Float3& cam);
     size_t precipitationAlive() const { return precip.alive(); }
     // an effect of the effect map (Library/g3.efm) at a point, as EffectSystem::StartEffect of the scripts: its

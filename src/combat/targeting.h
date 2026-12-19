@@ -23,6 +23,23 @@ inline bool companionMonsterThreat(const Vec3& from, const Vec3& to, bool hostil
   return hostile && creature && !orc && available && length(flat(d))<2000.f && sameCombatArea(from,to);
   }
 
+struct RaidOpponent {
+  FighterId id;
+  unsigned attackers;
+  float distance;
+};
+
+// A companion changes to a less crowded fight, but holds its current target on a tie.
+inline FighterId pickRaidOpponent(const std::vector<RaidOpponent>& options, FighterId current) {
+  const RaidOpponent* best = nullptr;
+  for(const auto& c:options) {
+    if(!best || c.attackers<best->attackers ||
+       (c.attackers==best->attackers && (c.id==current || (best->id!=current && c.distance<best->distance))))
+      best = &c;
+    }
+  return best ? best->id : kNone;
+  }
+
 inline bool canRetaliate(int team, int otherTeam, bool companion, bool otherCompanion) {
   return (team==kBystanders || team!=otherTeam) &&
          !(companion && otherTeam==kBystanders) &&

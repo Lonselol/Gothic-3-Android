@@ -731,6 +731,8 @@ class Viewer final : public Tempest::Window {
     struct Settings {
       int grass   = 2;   // (Fix 1056) the profile of ge3.ini: 0 Low (no plants), 1 Medium, 2 High, 3 VeryHigh
       int shadows = 2;   // 0 off, 1 medium, 2 high
+      int rain = 1;
+      int fog = 1;
       int day     = 0;   // 0: an hour per minute, 1: an hour per 2 minutes, 2: the time stands
       int fps     = 1;   // counter on/off
       int fpsLimit = 0;  // frame limit: 0 none, 1 30, 2 45, 3 60 (ours: the PC game has no such option)

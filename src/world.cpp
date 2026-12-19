@@ -2177,7 +2177,7 @@ void World::drawFires(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, co
 
 // The precipitation entity (eCPrecipitation_PS) of the world: its Texture, tiles, cube and Direction from the
 // world's files where one holds it; else the defaults of PostInitializeProperties 0x102946c0
-void World::setPrecipitation(const g3::WeatherStates* s, float factor) {
+void World::setPrecipitation(const g3::WeatherStates* s, float factor, bool clear) {
   if(precipTex<0) {
     const auto t0 = std::chrono::steady_clock::now();
     g3::PrecipitationSetup set;
@@ -2213,6 +2213,7 @@ void World::setPrecipitation(const g3::WeatherStates* s, float factor) {
     }
   const int before = precip.perSecond();
   precip.set(s,factor);
+  if(clear && precip.alive()>0) precip.clear();
   // in the log when it starts or stops falling
   if((before>0)!=(precip.perSecond()>0) && onLog)
     onLog("weather: precipitation " + (precip.perSecond()>0 ? std::string("starts: ") + (s ? s->name : std::string("?")) + " " +

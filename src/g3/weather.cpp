@@ -1,5 +1,6 @@
 #include "g3/weather.h"
 #include "g3/genome.h"
+#include "g3/pak.h"
 
 #include <algorithm>
 #include <cmath>
@@ -163,6 +164,10 @@ float WeatherZone::volume() const {
   if(shape==2) return r*r*r;
   if(shape==1) return 4.f*outerExtends[0]*outerExtends[2]*huge;
   return 8.f*outerExtends[0]*outerExtends[1]*outerExtends[2];
+  }
+
+bool WeatherStates::isRain() const {
+  return lowerName(name).find("rain")!=std::string::npos || lowerName(loopSample).find("rain")!=std::string::npos;
   }
 
 WeatherState WeatherStates::at(float t) const {
