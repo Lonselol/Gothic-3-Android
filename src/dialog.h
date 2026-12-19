@@ -102,6 +102,8 @@ class Dialogs {
     std::string townOf(const g3::Info& in) const;
     // the quest has an info that finishes it (condition 8 or 9); without one it ends when its goal is reached
     bool   hasFinisher(const std::string& quest) const;
+    void   setNpcGroupKilled(std::function<bool(const std::string&)> check) { npcGroupKilled = std::move(check); }
+    bool   buffordWolvesCleared() const;
     // FinishedQuests of a quest all over (gCQuest_PS::AreFinishedQuestsFinished: none of them Open, Running or Lost)
     bool   prerequisitesDone(const std::string& quest, const State& st) const;
     bool   overtime(const std::string& quest, const State& st) const;
@@ -161,6 +163,7 @@ class Dialogs {
 
   private:
     std::vector<g3::Info>                               infos;
+    std::function<bool(const std::string&)> npcGroupKilled;
     std::unordered_map<std::string,QuestDef>            quests;    // by lower case name
     std::unordered_map<std::string,std::vector<size_t>> byOwner;   // lower case owner -> infos, by SortID
     const g3::Info*                                     end = nullptr;

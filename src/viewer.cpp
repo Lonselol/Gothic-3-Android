@@ -2212,12 +2212,13 @@ void Viewer::drawControls(Encoder<CommandBuffer>& enc) {
                     (b==BtnWeapon && world!=nullptr && world->heroArmed()) ||
                     (b==BtnTarget && world!=nullptr && world->rangedTargetLocked());
     // the camera mode keeps its own symbol; the others get their picture over the ring (paintHud)
-    const int kind = b==BtnMode ? 4 : 8;
+    const int kind = b==BtnMode ? 4 : b==BtnQuickLoot ? 9 : 8;
     float ring = b==BtnAction && !focus.valid && heroUse.type==0 ? 0.4f : 0.9f;
     if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) ring = 0.25f;     // (Fix 1189/1191) the hero down: the pause and the quick load
     if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) ring = 0.3f;
     // (Fix 1194, ours) the quick save green, the quick load red: not to mix them up
-    tint = b==BtnQuickSave ? Float3{0.35f,0.90f,0.40f} : b==BtnQuickLoad ? Float3{0.95f,0.32f,0.28f} : Float3{0.92f,0.88f,0.80f};
+    tint = b==BtnQuickSave ? Float3{0.35f,0.90f,0.40f} : b==BtnQuickLoad ? Float3{0.95f,0.32f,0.28f} :
+           b==BtnQuickLoot ? Float3{0.74f,0.46f,0.98f} : Float3{0.92f,0.88f,0.80f};
     item(p.x,p.y,p.z,kind,on,ring);
     tint = Float3{0.92f,0.88f,0.80f};
     }
@@ -7955,12 +7956,13 @@ void Viewer::paintHud(Painter& p) {
       if(b!=BtnPause && b!=BtnQuickLoad && heroDownLocked) a = 0.25f;   // (Fix 1191) the quick load too
       if(b==BtnAction && focus.valid && focus.talk && talkRefusedLying(focus.npc)) a = 0.3f;
       // (Fix 1194) the icons of the quick save / load in their colour too
-      const Color ic = b==BtnQuickSave ? Color(0.45f,1.f,0.50f,a) : b==BtnQuickLoad ? Color(1.f,0.42f,0.38f,a) : Color(1,1,1,a);
+      const Color ic = b==BtnQuickSave ? Color(0.45f,1.f,0.50f,a) : b==BtnQuickLoad ? Color(1.f,0.42f,0.38f,a) :
+                       b==BtnQuickLoot ? Color(0.80f,0.56f,1.f,a) : Color(1,1,1,a);
       p.setBrush(Brush(*tex,ic,PaintDevice::Alpha,ClampMode::ClampToEdge));
       p.drawRect(bp.x-s*0.5f,bp.y-s*0.5f,s,s, 0.f,0.f,float(tex->w()),float(tex->h()));
       if(b==BtnQuickLoot) {
         p.setFont(fontSmall);
-        p.setBrush(Brush(goldC));
+        p.setBrush(Brush(ic));
         p.drawText(int(bp.x+bp.z*0.25f),int(bp.y+bp.z*0.95f),">>");
         }
       }
@@ -9223,6 +9225,10 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     default: ok = false;
     }
   const std::string head = "quest-core: " + quest + " " + questStatusName(from) + " -> " + questStatusName(to) + " (" + why + ")";
+  if(ok && to==2 && lq=="bufford_wolves" && !D.buffordWolvesCleared()) {
+    log(head + ": KapDun_Wolf pack not cleared");
+    ok = false;
+    }
   if(!ok) {
     log(head + ": refused (SetStatus 0x10157840)");
     dbg::scriptCall("SetStatus",dbg::Via::Port,quest + " " + questStatusName(from) + "->" + questStatusName(to),"refused");
@@ -12163,7 +12169,7 @@ void Viewer::storyUpdate() {
       const auto* d = D.quest(q);
       if(d==nullptr) continue;
       const std::string key = "G3A_Goal_" + g3::lowerName(q);
-      if(talkState.known.count(key)) continue;
+      if(talkState.known.count(key) && (g3::lowerName(q)!="bufford_wolves" || D.hasFinisher(q))) continue;
       bool reached = false;
       auto near = [&](const std::string& place, float r) {
         std::string c = g3::lowerName(place);
@@ -12179,6 +12185,10 @@ void Viewer::storyUpdate() {
         };
       switch(d->type) {
         case 2: case 3: case 4: case 5: case 11: {
+          if(d->type==2 && g3::lowerName(q)=="bufford_wolves") {
+            reached = D.buffordWolvesCleared();
+            break;
+            }
           reached = Dialogs::allSingleDeliveries(*d,[&](const std::string& e) {
             const int i = world->npcByEntity(e);
             return i>=0 && (d->type==2 ? world->npcKilled(size_t(i)) : world->npcDefeated(size_t(i)));
@@ -15798,7 +15808,8 @@ void Viewer::questsOnNpcKilled(size_t victim) {
         // CheckDeliveryEntitiesStatus: of its two branches (the table at 0x10156c50 holds two addresses) which one these
         // types take is not read. The port: the counters full are the goal (G3A_Goal_<quest>: the info of Delivery
         // opens); a quest without such an info ends by CheckDeliveryEntitiesStatus [zgad]
-        if(deliveryCountersFull(q) && !talkState.known.count("G3A_Goal_"+lq)) {
+        const bool full = lq=="bufford_wolves" ? D.buffordWolvesCleared() : deliveryCountersFull(q);
+        if(full && !talkState.known.count("G3A_Goal_"+lq)) {
           talkState.known.insert("G3A_Goal_"+lq);
           done += " full (goal)";
           if(!D.hasFinisher(q)) checkDeliveryStatus(q,"OnNPCKilled " + name);

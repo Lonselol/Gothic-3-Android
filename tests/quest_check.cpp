@@ -117,6 +117,37 @@ int main() {
           "empty targets completed quest");
     }
 
+  {
+    Dialogs rewards;
+    g3::Info wolvesReward;
+    wolvesReward.name = "FILLER30";
+    wolvesReward.owner = "Bufford";
+    wolvesReward.quest = "Bufford_Wolves";
+    wolvesReward.cond = 10;
+    wolvesReward.type = 3;
+    wolvesReward.knows = {"Bufford_WolvesThere"};
+    wolvesReward.lines = {{"Description","player","","","","The wolves are dead."}};
+    rewards.load({wolvesReward});
+    Dialogs::State legacy;
+    legacy.quests["Bufford_Wolves"] = Dialogs::Success;
+    legacy.known = {"Bufford_WolvesThere","G3A_Goal_bufford_wolves"};
+    check(rewards.choices("Bufford",legacy,{}).empty(),"saved success exposed Bufford's reward without world evidence");
+
+    bool allWolvesDead = false;
+    rewards.setNpcGroupKilled([&](const std::string& name) { return name=="KapDun_Wolf" && allWolvesDead; });
+    check(rewards.choices("Bufford",legacy,{}).empty(),"Bufford rewarded the player while a wolf was still alive");
+    allWolvesDead = true;
+    check(rewards.choices("Bufford",legacy,{}).size()==1,"Bufford withheld the reward after the pack died");
+    legacy.quests["Bufford_Wolves"] = Dialogs::Running;
+    check(rewards.choices("Bufford",legacy,{}).empty(),"Bufford's success info ignored the quest status");
+
+    auto otherReward = wolvesReward;
+    otherReward.quest = "OtherQuest";
+    legacy.quests[otherReward.quest] = Dialogs::Success;
+    allWolvesDead = false;
+    check(rewards.open(otherReward,legacy,{}),"Bufford's other rewards depended on his wolves");
+  }
+
   Dialogs::State state;
   {
     Dialogs::State shrine;

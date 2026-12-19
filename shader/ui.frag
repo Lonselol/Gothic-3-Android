@@ -15,7 +15,7 @@ float segment(vec2 p, vec2 a, vec2 b) {
   return length(pa - ba * h);
   }
 
-// kinds: 0 stick base, 1 stick knob, 2 jump, 3 run, 4 walk/fly, 5 time, 6 pause, 7 action, 8 ring only (picture over it), 20..29 digits
+// kinds: 0 stick base, 1 stick knob, 2 jump, 3 run, 4 walk/fly, 5 time, 6 pause, 7 action, 8 ring only, 9 tinted ring (pictures over them), 20..29 digits
 void main() {
   vec2  p    = inP;
   float r    = length(p);
@@ -69,7 +69,7 @@ void main() {
     else if(kind == 6) {     // pause: two bars
       d = min(segment(q, vec2(-0.17, -0.32), vec2(-0.17, 0.32)), segment(q, vec2(0.17, -0.32), vec2(0.17, 0.32)));
       }
-    else if(kind == 8) {     // an icon of its own drawn over it (the picture comes from assets/icons)
+    else if(kind == 8 || kind == 9) {     // an icon of its own drawn over it (the picture comes from assets/icons)
       d = 1e3;
       }
     else if(kind == 7) {     // action (take, talk): a hand reaching out
@@ -90,6 +90,8 @@ void main() {
       }
     float sym  = 1.0 - smoothstep(0.07 - px, 0.07, d);
     vec3  hi   = push.screen.z > 0.5 ? vec3(0.95, 0.78, 0.38) : vec3(0.92, 0.88, 0.80);
+    if(kind == 9)
+      hi = push.screen.z > 0.5 ? mix(col, vec3(1.0), 0.25) : col;
     vec3  bg   = vec3(0.16, 0.13, 0.10);
     col = mix(bg, hi, max(sym, ring));
     a   = disc * mix(0.55, 0.95, max(sym, ring));

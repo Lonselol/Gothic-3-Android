@@ -44,6 +44,10 @@ bool Dialogs::hasFinisher(const std::string& q) const {
   return finished.count(lower(q))>0;
   }
 
+bool Dialogs::buffordWolvesCleared() const {
+  return npcGroupKilled && npcGroupKilled("KapDun_Wolf");
+  }
+
 bool Dialogs::prerequisitesDone(const std::string& q, const State& st) const {
   const QuestDef* d = quest(q);
   if(d==nullptr)
@@ -281,6 +285,8 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
       return itemsOk && (known ? gs==3 : q==Closed);
       }
     case 8: case 9: {           // Delivery, PartDelivery: the quest running, by its gEQuestType
+      if(lower(in.quest)=="bufford_wolves" && !buffordWolvesCleared())
+        return false;
       if(q>=0 && q!=Running)
         return false;
       const QuestDef* d = quest(in.quest);
@@ -367,8 +373,8 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
         }
       return false;
       }
-    case 10:                    // Success: after the quest succeeded
-      return itemsOk && q==Success;
+    case 10:                    // Success: Bufford's reward also needs the actual pack defeated, including on old saves.
+      return itemsOk && q==Success && (lower(in.quest)!="bufford_wolves" || buffordWolvesCleared());
     case 17:                    // Trade (AreConditionsFulfilled 0x101c4936): TradeEnabled of the owner's gCDialog_PS
                                 // (from the start or SetTradeEnabled - G3A_Trade_<owner>)
       return itemsOk && st.known.count("G3A_Trade_"+lower(in.owner))>0;
@@ -592,6 +598,8 @@ std::string Dialogs::whyClosed(const g3::Info& in, const State& st, const ItemCo
   for(auto& k:in.knows)    if(!st.known.count(k)) return "needs " + k;
   for(auto& k:in.knowsNot) if(st.known.count(k))  return "not with " + k;
   if(in.cond==16) return "teach: " + teachWhy(in,st);
+  if((in.cond==8 || in.cond==9 || in.cond==10) && lower(in.quest)=="bufford_wolves" && !buffordWolvesCleared())
+    return "Bufford_Wolves objective not verified: KapDun_Wolf pack";
   static const char* names[] = {"not started","running","success","closed"};
   if(!in.quest.empty()) {
     const int q = st.quest(in.quest);

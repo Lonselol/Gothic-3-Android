@@ -116,6 +116,16 @@ World::World(Device& device, const g3::Vfs& vfs) : device(device), vfs(vfs) {
   skin   = solid(device,196,156,124);
   heroMesh = makeHero();
   loadHeroMotions();
+  talks.setNpcGroupKilled([this](const std::string& name) {
+    // Unlike npcByEntity, check each individual with this name. Dead or decayed NPCs retain their death state.
+    bool found = false;
+    for(const auto& n:npcs) {
+      if(n.e.name!=name) continue;
+      found = true;
+      if(!n.down()) return false;
+      }
+    return found;
+    });
   }
 
 namespace {
