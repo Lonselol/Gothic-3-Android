@@ -190,7 +190,8 @@ class World {
       std::string useId;
       bool        usedByPlayer = false;
       };
-    Focus focusItem(const Float3& feet, const Float3& dir) const;
+    Focus focusItem(const Float3& feet, const Float3& dir, const Float3* camera = nullptr) const;
+    bool  focusVisible(const Float3& from, const Float3& to) const;
     // gCNavOffset_PS of a chest: where its user stands (at, on the ground of the world: y of the pose) and the way he
     // looks (yaw as heroYaw: atan2(x, z)); false without a pose in its record. why: what was taken (the log)
     bool  chestPose(const Focus& f, Float3& at, float& yaw, std::string& why) const;
@@ -2766,7 +2767,7 @@ class World {
     float                             personRadius(const Npc& n) const;   // how much room a body takes (cm)
     // a way between two points over the ground around the hero (A* on a grid of 75 cm, walls from the collision,
     // steps up to 70 cm), straightened; empty: none found (or no collision there)
-    std::vector<Float3>               findPath(const Float3& from, const Float3& to, int budget = 5000, bool useNav = true) const;
+    std::vector<Float3>               findPath(const Float3& from, const Float3& to, int budget = 5000, bool useNav = true, const Npc* body = nullptr) const;
     // the navigation map of the game (NavigationMap.xnav, gCNavigationMap::ReadLists): NegZones and obstacle
     // circles that findPath keeps out of; read at the first way looked for
     mutable std::unique_ptr<g3::NavigationMap> navMap;

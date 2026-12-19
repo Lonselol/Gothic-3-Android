@@ -2458,6 +2458,8 @@ bool World::enemyBar(std::string& name, float& life, Float3& head) const {
   // (Fix 1104) with a spell in the hand and nothing locked: the person in the middle of the view (spellFocus)
   const int shown = ranged.lock>=0 ? ranged.lock : (heroSpellAim ? spellFocus : -1);
   if((heroRangedDrawn() || heroSpellAim) && shown>=0 && size_t(shown)<npcs.size()) {
+    Float3 aim;
+    if(!rangedTargetPoint(size_t(shown),aim)) return false;
     const Npc& n = npcs[size_t(shown)];
     float hp = n.hp, hpMax = n.hpMax;
     if(fightImpl && n.fid!=combat::kNone) {

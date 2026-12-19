@@ -33,7 +33,15 @@ bool checkSlashRotation() {
   }
 
 struct Floor : ICombatWorldQuery {
-  bool raycast(const Vec3&, const Vec3&, float, float&, Vec3*) const override { return false; }
+  float wallZ = 1e9f;
+  bool raycast(const Vec3& from, const Vec3& dir, float len, float& hit, Vec3* normal) const override {
+    if(std::fabs(dir.z)<1e-6f) return false;
+    const float t = (wallZ-from.z)/dir.z;
+    if(t<0.f || t>=len) return false;
+    hit = t;
+    if(normal) *normal = {0,0,dir.z>0.f ? -1.f : 1.f};
+    return true;
+    }
   bool groundHeight(float, float, float, float& y) const override { y = 0; return true; }
   };
 
@@ -1386,6 +1394,19 @@ int main() {
     expect(d.cs.hud().target.id==d.orc,"the bar shows the one struck");
     expect(d.cs.resources(orc2)->hp()==200.f,"the other one untouched");
   }
+  {
+    Duel d(200,80.f,false);
+    d.cs.update(1.f/60.f);
+    expect(d.cs.target(d.hero)==d.orc && d.cs.hud().target.valid,"a visible NPC is targetable and shown");
+    d.floor.wallZ = 40.f;
+    d.cs.setTarget(d.orc,d.hero); // An NPC fighting the hero must not leak through the HUD fallback either.
+    d.cs.update(1.f/60.f);
+    expect(d.cs.target(d.hero)==kNone && !d.cs.hud().target.valid,"a wall removes the melee lock and hides the NPC");
+    d.floor.wallZ = 1e9f;
+    d.cs.update(1.f/60.f);
+    expect(d.cs.target(d.hero)==d.orc && d.cs.hud().target.valid,"a clear opening restores target selection");
+  }
+
   std::printf("-- soft lock turns the blow\n");
   {
     Duel d;

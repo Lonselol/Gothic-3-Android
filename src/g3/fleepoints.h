@@ -47,11 +47,11 @@ struct FleePointIndex {
   // GetNearestFleePoint: self (sx,sz) in the net selfNet (< 0: self in no zone -> none), the attacker (ax,az) when
   // hasAttacker, minDist (Entity::GetNearestFleePoint of ZS_Flee's 0x100086e0: 1000 cm, DAT_100fcf48)
   Result nearest(float sx, float sz, int selfNet, bool hasAttacker, float ax, float az, float minDist,
-                 std::span<const int> blocked = {}) const {
+                 std::span<const int> blocked = {}, float maxDist = std::numeric_limits<float>::infinity()) const {
     Result r;
     if(selfNet<0 || pts.empty()) return r;
     const float min2 = minDist*minDist;
-    float bestBehind = std::numeric_limits<float>::infinity(), bestOther = bestBehind;
+    float bestBehind = maxDist*maxDist, bestOther = bestBehind;
     int behind = -1, other = -1;
     auto test = [&](int i) {
       const Point& p = pts[size_t(i)];

@@ -1289,7 +1289,7 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   if(world->heroBusy())
     focus = World::Focus{};
   else
-    focus = placed ? world->focusItem(heroPos,Float3{std::sin(heroYaw),0,std::cos(heroYaw)}) : World::Focus{};
+    focus = placed ? world->focusItem(heroPos,Float3{std::sin(heroYaw),0,std::cos(heroYaw)},&camPos) : World::Focus{};
   }
 
 void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
@@ -7770,7 +7770,7 @@ void Viewer::paintHud(Painter& p) {
       const float cx = head.x*m[0]+head.y*m[4]+head.z*m[8]+m[12];
       const float cy = head.x*m[1]+head.y*m[5]+head.z*m[9]+m[13];
       const float cw = head.x*m[3]+head.y*m[7]+head.z*m[11]+m[15];
-      if(!en.empty() && cw>1.f) {
+      if(!en.empty() && cw>1.f && world->focusVisible(camPos,head)) {
         const float sx = (cx/cw*0.5f+0.5f)*W, sy = (cy/cw*0.5f+0.5f)*H;
         p.setFont(fontSmall);
         const float tw = textW(fontSmall,en);
