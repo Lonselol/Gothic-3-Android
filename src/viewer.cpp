@@ -15869,6 +15869,32 @@ void Viewer::questsOnNpcKilled(size_t victim) {
       };
     if(t==3)
       Dialogs::recordQuestOpponent(*d,talkState,name,victim); // a lethal defeat also counts for a Defeat quest
+    // (Fix 1227) types 2 Kill and 3 Defeat as 4: the counter of each DeliveryEntity of that name + 1, then
+    // CheckDeliveryEntitiesStatus (0x10156bb0): for every type but 9, all counters at their DeliveryAmounts -> SetStatus
+    // Success (Won for 12) at once, there in the world - GO_QuestSuccess (message 8), the fame and the quest's
+    // ExperiencePoints (GiveXP). Before, the port waited for the dialog of the reward and showed nothing. Which of the
+    // dead count stays the port's rule (Dialogs::npcObjectiveMet: distinct people, the whole pack of Bufford_Wolves)
+    if(t==2 || t==3) {
+      bool hit = false;
+      for(size_t i=0; i<d->delivery.size(); ++i)
+        if(listed(i)) { ++talkState.nums["qcount."+lq+"."+std::to_string(i)]; hit = true; }
+      if(!hit && !d->destination.empty() && t==3 && d->delivery.empty() && g3::lowerName(d->destination)==v) hit = true;
+      if(hit) {
+        done += " " + q + " counter";
+        if(D.npcObjectiveMet(*d,talkState)) {
+          done += " - all dead";
+          questStatus(q,2,"CheckDeliveryEntitiesStatus 0x10156bb0 after OnNPCKilled " + name);
+          }
+        else if(world->onLog) {
+          // how many are left (the counters of the quest)
+          std::string left;
+          for(size_t i=0; i<d->delivery.size(); ++i)
+            left += " " + d->delivery[i] + " " + std::to_string(talkState.counter(q,i)) + "/" +
+                    std::to_string(i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1);
+          done += " (not all yet:" + left + ")";
+          }
+        }
+      }
     if(t==4) {
       bool hit = false;
       for(size_t i=0; i<d->delivery.size(); ++i)
