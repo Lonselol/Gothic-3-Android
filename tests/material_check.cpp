@@ -69,7 +69,26 @@ int main() {
     std::fprintf(stderr,"hero eye material was not classified as eyes\n");
     return 1;
     }
+  if(!g3::isAuxiliaryTexture("Textures/G3_Bloodfly_Diffuse_Normal_S1.tga") ||
+     g3::isAuxiliaryTexture("NormalMaps/G3_Bloodfly_Colour_S1.tga") ||
+     g3::textureStem("Textures\\G3_Bloodfly_Colour_S1.tga")!="G3_Bloodfly_Colour_S1") {
+    std::fprintf(stderr,"actor colour names must be checked by file name, without the extension\n");
+    return 1;
+    }
+  if(g3::bloodflyDiffuseFallback("Animation/G3_Monster_Bloodfly_Body_normal_S1.ximg")!=
+       "g3_monster_bloodfly_body_diffuse_s1" ||
+     !g3::bloodflyDiffuseFallback("G3_Monster_Bloodfly_Body_Diffuse_S1").empty() ||
+     !g3::bloodflyDiffuseFallback("G3_Monster_Other_Body_normal_S1").empty() ||
+     !g3::bloodflyDiffuseFallback("G3_Monster_Bloodfly_Body_normal_S2").empty()) {
+    std::fprintf(stderr,"Bloodfly colour fallback did not match the original normal-map name\n");
+    return 1;
+    }
   for(bool indexed:{false,true}) {
+    const auto bloodfly = g3::loadMaterial(material({"G3_Bloodfly_Diffuse_Normal_S1.tga","G3_Bloodfly_Colour_S1.tga"},indexed));
+    if(bloodfly.diffuse!="G3_Bloodfly_Colour_S1" || bloodfly.normal!="G3_Bloodfly_Diffuse_Normal_S1") {
+      std::fprintf(stderr,"actor normal with Diffuse in its name was selected as the colour sampler\n");
+      return 1;
+      }
     const auto one = g3::loadMaterial(material({"Head_Main_S1.tga","Head_Fat_Normal_S1.tga"},indexed));
     if(one.diffuse!="Head_Main_S1" || one.normal!="Head_Fat_Normal_S1" || one.normalAmbiguous) {
       std::fprintf(stderr,"material normal map was not read\n");

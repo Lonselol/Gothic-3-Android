@@ -4480,9 +4480,15 @@ bool World::heroHeldInstance(int hand, Instance& out) const {
 
 // The picture of a part of an actor: under its own name, by its material (.xshmat), by a name beginning like it
 const Tempest::Texture2d* World::actorTexture(const g3::ActorMesh& m, const std::vector<g3::ActorMesh>& all,
-                                              float& cutoff, std::string& log) {
+                                              float& cutoff, std::string& log, std::string* materialColor) {
   cutoff = 0;
-  const Tempest::Texture2d* tex = textureIfAny(m.texture);   // a first guess: its material and its prefix below
+  // A Bloodfly's exported actor picture can differ from its material's colour sampler.
+  // Use the material first; do not show a normal or specular map as the colour fallback.
+  auto color = [&](const std::string& name) {
+    const std::string key = g3::textureStem(name);
+    return materialColor && g3::isAuxiliaryTexture(key) ? &white : textureIfAny(key);
+    };
+  const Tempest::Texture2d* tex = materialColor ? &white : textureIfAny(m.texture);
   if(!m.material.empty()) {
     bool eyes = false;
     for(auto& o:all)
@@ -4501,19 +4507,33 @@ const Tempest::Texture2d* World::actorTexture(const g3::ActorMesh& m, const std:
        ln.find("eyelash")!=std::string::npos)
       cutoff = 1.5f;     // 1 + the threshold: strands (mesh.frag)
   }
+  const std::string picture = g3::lowerName(g3::textureStem(m.texture));
   if(tex==&white)
-    for(std::string mn:{g3::lowerName(m.material)+".xshmat",g3::lowerName(m.texture)+"_a.xshmat",
-                        g3::lowerName(m.texture)+"_b.xshmat",g3::lowerName(m.texture)+".xshmat"}) {
+    for(const std::string& mn:{g3::lowerName(m.material)+".xshmat",picture+"_a.xshmat",
+                              picture+"_b.xshmat",picture+".xshmat"}) {
       auto md = vfs.read(mn);
       if(md.empty())
         continue;
       auto info = g3::loadMaterial(md);
-      if(!info.diffuse.empty() && texture(info.diffuse)!=&white) { tex = texture(info.diffuse); break; }
+      if(!info.diffuse.empty() && (tex = color(info.diffuse))!=&white) {
+        if(materialColor) *materialColor = g3::textureStem(info.diffuse);
+        break;
+        }
       }
+  if(tex==&white && materialColor && (tex = color(m.texture))!=&white)
+    *materialColor = g3::textureStem(m.texture);
+  if(tex==&white && materialColor) {
+    // The original Bloodfly actor names its normal map, with no colour sampler in the actor.
+    // Use the matching colour picture when present, after trying its material first.
+    const auto fallback = g3::bloodflyDiffuseFallback(m.texture);
+    if(!fallback.empty() && (tex = color(fallback))!=&white)
+      *materialColor = fallback;
+    }
   if(tex==&white) {
     auto key = g3::lowerName(m.texture);
-    for(auto& c:vfs.find(key.substr(0,std::min<size_t>(key.size(),24))))
-      if(c.ends_with(".ximg")) { tex = texture(c.substr(0,c.size()-5)); break; }
+    if(!materialColor)
+      for(auto& c:vfs.find(key.substr(0,std::min<size_t>(key.size(),24))))
+        if(c.ends_with(".ximg")) { tex = texture(c.substr(0,c.size()-5)); break; }
     if(tex==&white)
       log += "texture " + m.texture + " not found; ";
     }
@@ -5519,7 +5539,16 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
       else {
         for(auto i:m.indices) ibo.push_back(base+i);
         }
-      part.tex = actorTexture(m,meshes,part.cutoff,log);
+      const bool bloodfly = !head && (e.kind=="bloodfly" || f.starts_with("g3_bloodfly_"));
+      std::string matColor;
+      part.tex = actorTexture(m,meshes,part.cutoff,log,bloodfly ? &matColor : nullptr);
+      const std::string& bodyColor = bloodfly ? matColor : m.texture;
+      if(bloodfly) {
+        const std::string key = f + "|" + m.material + "|" + m.texture;
+        if(onLog && bloodflyMaterialLogged.insert(key).second)
+          onLog("bloodfly material: " + f + ", material " + m.material + ", actor picture " + m.texture +
+                ", colour " + (matColor.empty() ? std::string("NOT FOUND") : matColor));
+        }
       // (Fix 1060) the body: the MaterialSwitch of its part entity picks among the pictures _S1.._Sn of each switch
       // sampler (eCColorSrcSampler::SetSwitch, as for the head; SwitchRepeat of the sampler from its material)
       if(!head && e.bodySwitch>0) {
@@ -5527,9 +5556,9 @@ std::unique_ptr<World::NpcChar> World::buildNpc(const g3::NpcEntry& e) {
         if(!m.material.empty())
           if(const auto md = vfs.read(g3::lowerName(m.material)+".xshmat"); !md.empty()) {
             const auto mi = g3::loadMaterial(md);
-            if(auto it = mi.switchRepeat.find(g3::lowerName(m.texture)); it!=mi.switchRepeat.end()) rep = it->second;
+            if(auto it = mi.switchRepeat.find(g3::lowerName(bodyColor)); it!=mi.switchRepeat.end()) rep = it->second;
             }
-        const std::string alt = switchTexture(m.texture,e.bodySwitch,rep);
+        const std::string alt = switchTexture(bodyColor,e.bodySwitch,rep);
         if(!alt.empty()) {
           const auto* t = textureIfAny(alt);
           if(t!=&white) part.tex = t;
@@ -11530,7 +11559,6 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     if(n.fight!=0 && n.fight!=1 && !n.down()) { n.fight = 0; c.cur = 0; c.t = 0; }
     if(fs && n.down() && dt>0) {
       n.fightT += dt;
-      auto setMotion = [&](int m) { if(m>=0 && c.cur!=m) { c.cur = m; c.t = 0; } };
       auto mdur = [&](int m) { return m>=0 ? motions[size_t(m)]->duration : 0.5f; };
       if(n.fight==5) {
         if(c.cur==fs->fall && fs->fall>=0) {
@@ -11543,14 +11571,20 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
         else if(fs->die>=0)  { c.cur = fs->die;  c.t = 0; }
         else { n.fight = 6; c.fadeTime = 0.6f; }     // no motion of falling: sinks into lying
         }
-      if(n.fight==6) {
-        if(fs->dead>=0)      setMotion(fs->dead);
-        else if(fs->die>=0)  { c.cur = fs->die;  c.t = mdur(fs->die); }
-        else if(fs->fall>=0) { c.cur = fs->fall; c.t = mdur(fs->fall); }
-        }
       }
+    if(n.fight==6 && fs) {
+      // Keep the end of death/fall. Creatures with only a lying clip keep its first pose.
+      // Do this on the first frame after a load too, even if animation time is paused.
+      const int last = fs->die>=0 ? fs->die : fs->fall;
+      if(last>=0) { c.cur = last; c.t = motions[size_t(last)]->duration; }
+      else if(fs->dead>=0) { c.cur = fs->dead; c.t = 0.f; }
+      }
+    if(n.fight==6 && (!fs || (fs->die<0 && fs->fall<0 && fs->dead<0))) c.t = 0.f;
     const float dur = motions[size_t(c.cur)]->duration;
-    if(n.knocked && !n.knockedInCombat && dt>0) {
+    if(n.down()) {
+      c.t = std::clamp(c.t,0.f,dur);  // Never loop death or switch from it to a status animation.
+      }
+    else if(n.knocked && !n.knockedInCombat && dt>0) {
       const combat::MoveSet* knockMoves = c.person ? &personFight.moves : (fs ? &fs->moves : nullptr);
       const int down = knockMoves && knockMoves->sitDown.valid ? knockMoves->sitDown.clip :
                        (c.person ? personFight.fall : fs ? fs->fall : -1);
@@ -11611,10 +11645,6 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       }
     else if(n.fight==1)
       fightNpcMotion(n,c,dt);       // fighting (src/combat): the motion the fight plays
-    else if(n.fight>=1) {
-      // dying: the fall and the dying held at their end, lying dead looped
-      if(n.fight==6) c.t = std::fmod(c.t,std::max(dur,0.05f));
-      }
     else if(n.puppet && fs) {
       // the animal of a hero form: the walk or the run of its kind by the gait the hero's own motion has (gait 0 walk,
       // 1 run, 2 sprint: heroStepGait), while he really moves

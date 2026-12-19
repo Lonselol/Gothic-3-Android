@@ -1745,7 +1745,7 @@ class World {
                                                         std::vector<g3::Vertex>& vbo, std::vector<uint32_t>& ibo,
                                                         std::vector<Part>& parts, std::string& log);
     const Tempest::Texture2d*               actorTexture(const g3::ActorMesh& m, const std::vector<g3::ActorMesh>& all,
-                                                         float& cutoff, std::string& log);
+                                                         float& cutoff, std::string& log, std::string* materialColor = nullptr);
     const Tempest::Texture2d*               actorNormal(const g3::ActorMesh& m);
     std::unique_ptr<HeroAnim> heroAnim;
     bool bookstandHeld = false;
@@ -2269,6 +2269,7 @@ class World {
     bool                      verticalRay(const Float3& o, float dy, float maxT, float& tOut, Float3* normal, uint8_t* surface) const;
     std::set<std::string>     headMaterialLogged;
     std::set<std::string> headNumberLogged;   // (Fix 1014)
+    std::set<std::string> bloodflyMaterialLogged;
     std::set<std::string> bodySwitchLogged;   // (Fix 1060)
     std::set<std::string> headNormalLogged;   // (Fix 1015)   // (Fix 1001)
     bool                      waterSeen = true;   // (Fix 999) water among the drawn this frame (the viewer's water pass)
