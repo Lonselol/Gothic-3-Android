@@ -290,6 +290,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## SI, rutyny, stworzenia, nawigacja
 
+- **[zgad]** (Fix 1226) Stada ptaków (`gCFlock_PS`): lądowanie bez fizyki (opadanie 300 cm/s, ląduje 30 cm nad ziemią),
+  lot trzymany 30 cm nad ziemią, prędkość najwyżej 1000 cm/s (właściwość innego zestawu nieodczytana), ciało bohatera
+  w sferze stada z 50 cm. Brak: `StartAni`/`FallAni`/`MoveAni`, kolizje ptaków z przeszkodami w locie (tylko punkt
+  podróży sprawdzany linią), śmierć ptaka trafionego w locie (`IsDead` + ragdoll).
+
 - **[brak] Rutyny z DLL (reszta po Fix 820–827):**
   - `ZS_Guard_Loop`: broń z szablonu `FUN_1000b120`, akcja 122;
   - percepcja wobec innych postaci (ofiara, wróg, ucieczka) poza czarami i percepcjami walki (Fix 1160) – walka portu
