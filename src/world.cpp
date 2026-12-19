@@ -26,6 +26,7 @@
 #include "g3/actor.h"
 #include "g3/rules.h"
 #include "grounding.h"
+#include "bodywall.h"
 
 // the clock of the mouths: real time, as the voice plays (the time of the frames is cut at 0.1 s a frame: after a
 // frame held long - a voice decoded, a cell loaded - the mouth was behind its voice for the rest of the line)
@@ -9053,6 +9054,34 @@ void World::followHero(Npc& n, const Float3& hero, float dt, bool near) {
   }
 
 
+// Query loaded solid geometry only; the bucket bounds include the NPC's full radius.
+bool World::npcWall(const Npc& n, const Float3& from, const Float3& step, Float3& normal, Float3* point) const {
+  if(!col.valid) return false;
+  const float radius = personRadius(n);
+  const Float3 end = from+step;
+  const float x0 = std::min(from.x,end.x)-radius, x1 = std::max(from.x,end.x)+radius;
+  const float z0 = std::min(from.z,end.z)-radius, z1 = std::max(from.z,end.z)+radius;
+  auto bucket = [](float x, float origin) { return int(std::floor((x-origin)/kColBucket)); };
+  if(rayStamp.size()<col.tris.size()/3) rayStamp.assign(col.tris.size()/3,0u);
+  if(++rayStampNow==0) { std::fill(rayStamp.begin(),rayStamp.end(),0u); rayStampNow = 1; }
+  const float top = from.y+(n.e.kind=="orc" ? 195.f : 160.f);
+  movement::WallHit<Float3> hit;
+  for(int z=std::max(0,bucket(z0,col.z0)), ze=std::min(col.n-1,bucket(z1,col.z0)); z<=ze; ++z)
+    for(int x=std::max(0,bucket(x0,col.x0)), xe=std::min(col.n-1,bucket(x1,col.x0)); x<=xe; ++x)
+      for(uint32_t t:col.buckets[size_t(z*col.n+x)]) {
+        if(rayStamp[t]==rayStampNow) continue;
+        rayStamp[t] = rayStampNow;
+        const auto& box = col.triBox[t];
+        if(box[1]<x0 || box[0]>x1 || box[3]<z0 || box[2]>z1) continue;
+        movement::sweepWallTriangle(from,step,radius,from.y+50.f,top,
+                                    col.tris[t*3],col.tris[t*3+1],col.tris[t*3+2],hit);
+        }
+  if(!hit.blocked) return false;
+  normal = hit.normal;
+  if(point) *point = hit.point;
+  return true;
+  }
+
 bool World::stepNpc(Npc& n, float dx, float dz, float step) {
   const float len = std::sqrt(dx*dx+dz*dz);
   if(len<1e-3f || step<=0)
@@ -9063,29 +9092,22 @@ bool World::stepNpc(Npc& n, float dx, float dz, float step) {
   for(float a:{0.f,0.7f,-0.7f,1.4f,-1.4f}) {
     const float c = std::cos(a), s = std::sin(a);
     const Float3 dir{ux*c-uz*s,0,ux*s+uz*c};
-    bool shut = false;
-    for(float h:{50.f,110.f}) {
-      float t = 0;
-      Float3 nn;
-      if(raycast(n.pos+Float3{0,h,0},dir,step+35.f,t,&nn) && std::fabs(nn.y)<0.6f) {
-        shut = true;
-        // Fix 1161: walked straight into a door: the touch of its trigger (eCTrigger_PS::OnTouch)
-        if(a==0.f) doorTouch(long(&n-npcs.data()),n.pos+Float3{0,h,0}+dir*t);
-        break;
-        }
-      }
+    const float st = a==0.f ? step : step*0.7f;
+    Float3 normal, contact;
+    bool shut = npcWall(n,n.pos,dir*st,normal,&contact);
+    if(shut && a==0.f) doorTouch(long(&n-npcs.data()),contact);
     if(!shut) {
       // nor under a floor at the height of the body (a platform of planks with no sides in the collision: the
       // chief of the orcs walked under it, into the ground of the hero)
       // nor onto a table or a crate: the ground a little ahead (the body has a front) higher than a step
-      const float ahead = step+30.f;
+      const float ahead = st+30.f;
       const float nx2 = n.pos.x+dir.x*ahead, nz2 = n.pos.z+dir.z*ahead;
       float gy = 0;
       const bool nextFloor = groundHeight(nx2,nz2,n.pos.y+170.f,gy);
       if((nextFloor && gy-n.pos.y>45.f) || !movement::canStepFromFloor(onFloor,nextFloor,n.pos.y,gy)) shut = true;
       }
     if(!shut) {
-      const float nx2 = n.pos.x+dir.x*step, nz2 = n.pos.z+dir.z*step;
+      const float nx2 = n.pos.x+dir.x*st, nz2 = n.pos.z+dir.z*st;
       const float rn = personRadius(n);
       // nor into the hero (the orcs walked into him and the pushing apart shook them)
       if(!shut && heroVisible && std::fabs(heroAt.y-n.pos.y)<170.f) {
@@ -9097,7 +9119,6 @@ bool World::stepNpc(Npc& n, float dx, float dz, float step) {
     if(shut)
       continue;
     // aside: slower (it feels its way along the wall)
-    const float st = a==0.f ? step : step*0.7f;
     n.pos.x += dir.x*st;
     n.pos.z += dir.z*st;
     return true;
@@ -9194,15 +9215,11 @@ Float3 World::slideNpc(Npc& n, float dx, float dz) {
   const float rn = personRadius(n);
   float currentGround = 0;
   const bool onFloor = groundHeight(n.pos.x,n.pos.z,n.pos.y+40.f,currentGround) && n.pos.y-currentGround<80.f;
-  // at most three planes taken off the step: walls (at the knees and the chest), the bodies of others
+  bool clear = false;
+  // Take the movement into each contact plane off the step, then check the new direction.
   for(int pass=0; pass<3 && len>1e-3f; ++pass) {
-    const Float3 dir = step*(1.f/len);
     Float3 plane;
-    bool hit = false;
-    for(float h:{50.f,110.f}) {
-      float t = 0; Float3 nn;
-      if(raycast(n.pos+Float3{0,h,0},dir,len+rn,t,&nn) && std::fabs(nn.y)<0.6f) { hit = true; plane = normalize(Float3{nn.x,0,nn.z}); break; }
-      }
+    bool hit = npcWall(n,n.pos,step,plane);
     if(!hit) {
       // others: a body (or the hero) it comes closer to and would overlap
       auto against = [&](const Float3& o, float r) {
@@ -9221,13 +9238,14 @@ Float3 World::slideNpc(Npc& n, float dx, float dz) {
         if(against(o.pos,rn+personRadius(o))) hit = true;
         }
       }
-    if(!hit) break;
+    if(!hit) { clear = true; break; }
     const float into = dot(step,plane);
     if(into<0.f) step = step-plane*into;          // only the part into it goes
     else break;
     len = step.length();
     }
-  if(len<1e-3f) return {};
+  Float3 wall;
+  if(len<1e-3f || (!clear && npcWall(n,n.pos,step,wall))) return {};
   // the ground there: not onto a table or a crate, not over an edge it cannot step down (as the walking)
   const Float3 to = n.pos+step;
   float gy = 0;
@@ -10361,9 +10379,8 @@ bool World::shove(Npc& n, float dx, float dz) {
   const Float3 to{n.pos.x+dx,n.pos.y,n.pos.z+dz};
   const float len = std::sqrt(dx*dx+dz*dz);
   if(len<0.5f) return false;
-  // the line a little longer than the push (the body has a radius): the wall stays outside it
-  const float k = (len+personRadius(n)*0.6f)/len;
-  if(!clearLine(n.pos,Float3{n.pos.x+dx*k,n.pos.y,n.pos.z+dz*k})) return false;
+  Float3 wall;
+  if(npcWall(n,n.pos,to-n.pos,wall) || !clearLine(n.pos,to)) return false;
   float gy = 0, currentGround = 0;
   const bool onFloor = groundHeight(n.pos.x,n.pos.z,n.pos.y+40.f,currentGround) && n.pos.y-currentGround<80.f;
   const bool nextFloor = groundHeight(to.x,to.z,n.pos.y+120.f,gy);
@@ -11058,6 +11075,8 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
           if(!groundHeight(destination.x,destination.z,hero.y+220.f,ground) || std::fabs(ground-hero.y)>180.f)
             continue;
           destination.y = ground;
+          Float3 wall;
+          if(npcWall(n,destination,Float3{},wall)) continue;
           if(!clearLine(hero+Float3{0,80.f,0},destination+Float3{0,80.f,0}))
             continue;
           bool occupied = false;

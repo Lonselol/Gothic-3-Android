@@ -2732,6 +2732,7 @@ class World {
     void                              startBattle(int b);
     // a step of a person along (dx,dz): not into a wall (the collision around the hero); turned up to 80 degrees
     // aside to slide along it; false when every way is shut
+    bool                              npcWall(const Npc& n, const Float3& from, const Float3& step, Float3& normal, Float3* point = nullptr) const;
     bool                              stepNpc(Npc& n, float dx, float dz, float step);
     // the step of a body in a fight (its motion and the push of a blow): straight, along walls and round the other
     // people and the hero (not turned aside as the walking of stepNpc); what it moved (x, z)
