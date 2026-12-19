@@ -4536,6 +4536,11 @@ const Tempest::Texture2d* World::actorNormal(const g3::ActorMesh& m) {
   return normal==&white ? &flatNormal : normal;
   }
 
+namespace {
+const Float3 hamlarPost{89461.f,5153.f,-10869.f};
+constexpr float hamlarPostYaw = -1.621737f;
+}
+
 void World::loadNpcs() {
   // the people: every *_npc_*.lrentdat of the locations
   // the people: every *_npc_*.lrentdat of the locations, and the dynamic entities of the whole world (sysdyn:
@@ -4710,6 +4715,11 @@ void World::loadNpcs() {
         // the people of Ardea (the smith Hamlar, the slaves...) defend their village against the raid too: the
         // original does it in its code (Script_Game.dll), here they are allies until the raiders are dead
         n.defender = ln=="hamlar";      // the smith of Ardea fights the raid too, whatever his template or sector
+        if(n.defender) {
+          n.pos = n.home = n.start = hamlarPost;
+          n.yaw = n.homeYaw = n.yawTarget = hamlarPostYaw;
+          placeNpc(n);
+          }
         if(!n.ally && (sector.find("ardea")!=std::string::npos || n.defender)) { n.militia = true; n.ally = true; }
         // the undead on the human skeleton (zombies, skeletons, mummies, undead priests of Gotha and the tombs):
         // enemies of everyone (Script_Game.dll IsUndead; their templates have no party of the hero)
@@ -7185,7 +7195,8 @@ bool World::routineSpotOccupied(const Npc& n, const Float3& at) const {
 // Near: it walks there and then sits, sleeps or stands; far: it is there at once.
 void World::planDay(Npc& n, float dt, bool near) {
   if(partyStep(n,dt,near)) return;
-  if(!n.placesLooked && !n.sector.empty()) {
+  if(n.defender && n.walk!=1 && (n.pos-hamlarPost).length()>=25.f) n.phase = -1;
+  if(!n.defender && !n.placesLooked && !n.sector.empty()) {
     const auto a = n.sector.find("_01_"), b = n.sector.find("_npc");
     if(a!=std::string::npos && b!=std::string::npos && b>a+4) {
       const std::string city = n.sector.substr(a+4,b-a-4);
@@ -7199,7 +7210,7 @@ void World::planDay(Npc& n, float dt, bool near) {
   // that point, and the working point when the person has none of it (not the one before, as before: a sleeper
   // without a bed went to its bench)
   const int rt = routineTime(n.species<0 ? (n.e.kind=="orc" ? 5 : 0) : n.species,h);
-  const int ph = rt==0 ? 2 : (rt==2 ? 1 : 0);          // the index of place[]: 0 work, 1 rest, 2 sleep
+  const int ph = n.defender ? 0 : (rt==0 ? 2 : (rt==2 ? 1 : 0));          // the index of place[]: 0 work, 1 rest, 2 sleep
   // gCNavigationAdmin::CallTheNextOnProcessRoutine (Game.dll 0x101205a0) runs OnProcessRoutine only for people with
   // at least two of the three points (or roaming/patrol points): the others stay where the world file put them,
   // at their task (ZS_Guard, ZS_Smith ...)
@@ -7219,12 +7230,12 @@ void World::planDay(Npc& n, float dt, bool near) {
     routineReset(n,false);
     n.chatWith = -1;
     const Npc::Place* p = nullptr;
-    if(points>=2) {
+    if(!n.defender && points>=2) {
       if(n.place[ph].ok)      p = &n.place[ph];
       else if(n.place[0].ok)  p = &n.place[0];
       }
-    n.target    = p ? p->pos : n.home;
-    n.targetYaw = p ? p->yaw : n.homeYaw;
+    n.target    = n.defender ? hamlarPost : p ? p->pos : n.home;
+    n.targetYaw = n.defender ? hamlarPostYaw : p ? p->yaw : n.homeYaw;
     n.action    = 0;
     const std::string was = n.task;
     if(p) {
@@ -7242,7 +7253,7 @@ void World::planDay(Npc& n, float dt, bool near) {
       }
     else {
       // no routine (fewer than two points): the state of the world file stays (CurrentTask), standing
-      n.task = n.e.task.empty() ? std::string("ZS_HangAround") : n.e.task;
+      n.task = n.defender || n.e.task.empty() ? std::string("ZS_HangAround") : n.e.task;
       n.taskSub.clear();
       }
     if(n.action<0) n.action = 0;
@@ -7283,7 +7294,7 @@ void World::planDay(Npc& n, float dt, bool near) {
     const Float3 goal = last ? n.target : n.route[n.routeAt];
     const float dx = goal.x-n.pos.x, dz = goal.z-n.pos.z, d = std::sqrt(dx*dx+dz*dz);
     if(!near || (last && d<25.f)) {
-      if(routineSpotOccupied(n,n.target)) {
+      if(!n.defender && routineSpotOccupied(n,n.target)) {
         n.target = n.pos; n.walk = 2; n.action = 0; n.arrivedHour = h;
         if(n.rtnStage==1) routineReset(n,true);
         return;
@@ -7341,7 +7352,12 @@ void World::planDay(Npc& n, float dt, bool near) {
     return;
     }
   // Fix 820: the states of the routine of the DLL at its destination; the rest (Smalltalk of the points) idleLife
-  if(n.walk==2 && !routineStep(n,dt,near)) idleLife(n,dt,near);
+  if(n.defender) {
+    // Hamlar stays standing, and faces the original direction again after a conversation.
+    n.yawTarget = hamlarPostYaw;
+    n.turning = std::fabs(std::remainder(n.yawTarget-n.yaw,6.2831853f))>0.001f;
+    }
+  else if(n.walk==2 && !routineStep(n,dt,near)) idleLife(n,dt,near);
   }
 
 // Those standing about with nothing to do (no task at a point, or ZS_HangAround standing): who may sit down or chat
@@ -7952,6 +7968,7 @@ void World::npcFlee(size_t i, int from, bool revolution) {
   const bool retreat = revolution && n.e.kind=="orc" && g3::lowerName(n.town)=="ardea";
   if(again && n.ardeaRetreat && (!retreat || n.fleeFrom==from)) return;
   n.ardeaRetreat = retreat;
+  if(!again && retreat) n.blockedFleePoints.clear();
   if(retreat) {
     n.spellFoe = -1;
     n.foeReason = 0x11;
@@ -8650,6 +8667,11 @@ void World::fleePick(Npc& n, const Float3& hero) {
   auto flat2 = [](const Float3& p, const Float3& q) { const float x = p.x-q.x, z = p.z-q.z; return x*x+z*z; };
   auto dist = [](const Float3& p, const Float3& q) { return (p-q).length(); };
   n.fleeT = 0; n.fleeWatchT = 0; n.fleeStuck = 0;
+  n.fleePoint = -1;
+  n.fleeProgressT = 0.f;
+  n.fleeProgressOrigin = n.pos;
+  n.fleeRetry = false;
+  if(n.ardeaRetreat) n.detourT = 0.f;
   n.path.clear(); n.pathT = 0;
   n.walk = 3;
   bool found = false;
@@ -8663,21 +8685,27 @@ void World::fleePick(Npc& n, const Float3& hero) {
     if(z<0) how = "no zone of its own: no flee point of the navigation";
     else if(fleeIndexDirty) how = "the flee points wait for the navigation";
     else {
-      const auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f);
+      const std::span<const int> blocked = n.ardeaRetreat ? std::span<const int>(n.blockedFleePoints) : std::span<const int>{};
+      auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f,blocked);
+      // After a blocked route, another exit can be safer even if it isn't directly away from the attacker.
+      const bool alternate = r.index<0 && !blocked.empty();
+      if(alternate) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,false,a.x,a.z,1000.f,blocked);
       if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
         found = true;
+        n.fleePoint = r.index;
         const auto& fp = fleePoints[size_t(r.index)];
         n.fleeTo = fp.pos;
         n.fleeName = (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) + "," +
                      std::to_string(int(fp.pos.z)) + " (flee point, gCNavigationMap::GetNearestFleePoint: net " + std::to_string(net) + ", " +
-                     (r.behind ? "the nearest beyond it from the attacker" : "none beyond it, the nearest of the rest") + ", >= 1000 cm, nearer it than the attacker; " +
+                     (alternate ? "alternate after blocked route; " :
+                      r.behind ? "the nearest beyond it from the attacker; " : "none beyond it, the nearest of the rest; ") +
                      std::to_string(r.looked) + " of " + std::to_string(fleePoints.size()) + " looked at)";
         }
       else how = std::to_string(fleePoints.size()) + " flee points known, none in its net " + std::to_string(net) + " at 1000 cm or more nearer it than the attacker";
       }
   }
   // 2. the interactive entities of the ROI
-  if(!found) {
+  if(!found && !n.ardeaRetreat) {
     const bool humanoid = n.e.kind.empty() || n.e.kind=="orc";
     std::vector<FleeEntity> ents;
     fleeEntities(ents);
@@ -8702,7 +8730,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
     else how += (how.empty() ? "" : "; ") + std::to_string(ents.size()) + " entities in the ROI, none farther from the attacker and 500 cm away";
     }
   if(found) {
-    n.flee = 1; n.fleePoint = 1;
+    n.flee = 1;
     n.task = "ZS_Flee_GotoFleePoint";
     std::string src;
     const float v = npcGotoSpeed(n,3,&src);
@@ -8764,7 +8792,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     if(n.moveSpd<20.f && n.detourT<=0) n.fleeStuck += dt; else n.fleeStuck = 0;
     if(n.fleeStuck>1.5f) { n.fleeStuck = 0; startDetour(n,goal); }
     const Float3 before = n.pos;
-    moveTo(n,goal,std::min(npcGotoSpeed(n,mode,nullptr)*dt,dg));
+    moveTo(n,goal,std::min(npcGotoSpeed(n,mode,nullptr)*dt,dg),!n.fleeRetry);
     float gy = 0;
     if(groundHeight(n.pos.x,n.pos.z,n.pos.y+120.f,gy) && movement::canFollowGround(n.pos.y,gy)) n.pos.y = gy;
     if(n.pos.y-before.y>120.f || before.y-n.pos.y>250.f) n.pos = before;
@@ -8775,7 +8803,6 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
   const bool look = n.fleeT>0.5f;
   if(look) n.fleeT = 0;
   if(n.flee==1) {
-    if(n.fleePoint<0) { fleePick(n,hero); return true; }
     const Float3 p = n.fleeTo;
     // OnFlee_GotoFleePoint (0x1001dff0): within 500 cm of its point (Entity::GetDistanceTo); with its attacker still
     // its current target ZS_Flee again (the next point), else ObserveFollower
@@ -8786,6 +8813,23 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       return true;
       }
     run(p,3);
+    if(n.ardeaRetreat && (n.fleeProgressT+=dt)>=3.f) {
+      const bool stuck = d2(n.pos,n.fleeProgressOrigin)<120.f;
+      n.fleeProgressOrigin = n.pos;
+      n.fleeProgressT = 0.f;
+      if(stuck && !n.fleeRetry) {
+        // A preferred path can steer the raider back into the same corner on every replan.
+        n.fleeRetry = true;
+        n.detourT = n.pathT = 0.f;
+        n.path.clear();
+        if(onLog) onLog("flee: " + n.e.name + " stalled; retrying with local collision routing");
+        }
+      else if(stuck && n.fleePoint>=0) {
+        n.blockedFleePoints.push_back(n.fleePoint);
+        if(onLog) onLog("flee: " + n.e.name + " cannot reach " + n.fleeName + "; trying another destination");
+        fleePick(n,hero);
+        }
+      }
     return true;
     }
   if(n.flee==2) {
@@ -10066,7 +10110,7 @@ void World::startDetour(Npc& n, const Float3& goal) {
   n.path.clear(); n.pathT = 0;
   }
 
-void World::moveTo(Npc& n, const Float3& goal, float step) {
+void World::moveTo(Npc& n, const Float3& goal, float step, bool useNav) {
   if(n.detourT>0) {
     n.detourT -= frameDt;
     stepNpc(n,n.detourDir.x,n.detourDir.z,step);
@@ -10078,7 +10122,7 @@ void World::moveTo(Npc& n, const Float3& goal, float step) {
   const bool moved = gdx*gdx+gdz*gdz>200.f*200.f;
   if((moved || n.pathT<=0) && pathsThisFrame<2) {
     ++pathsThisFrame;
-    n.path = findPath(n.pos,goal);
+    n.path = useNav ? findPath(n.pos,goal) : findPath(n.pos,goal,5000,false);
     n.pathAt = 0;
     n.pathGoal = goal;
     n.pathT = 1.5f;
@@ -10343,6 +10387,7 @@ void World::separateNpcs(const Float3& hero) {
   // still (not fighting) little - the walker goes round (a slave pushed Hamlar a metre away from the hero)
   auto weight = [&](const Npc& n) {
     if(still(n) || (talkNpc>=0 && size_t(talkNpc)<npcs.size() && &n==&npcs[size_t(talkNpc)])) return 0.f;
+    if(n.defender && n.fight==0 && n.walk==2 && (n.pos-hamlarPost).length()<25.f) return 0.f;
     if(n.moveSpd<20.f) return 0.2f;
     return 1.f;
     };
@@ -11080,7 +11125,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
       if(n.mistFace!=-2) npcFace(size_t(&n-npcs.data()),n.mistFace>=0 && size_t(n.mistFace)<npcs.size() ? npcs[size_t(n.mistFace)].pos : heroAt);   // SetAlignmentTarget
       }
     else if(!n.knocked && n.e.kind.empty() && n.fight==0 && int(&n-npcs.data())!=talkNpc && dt>0) {
-      if(ransackStep(n,dt,n.ch && d<=roi)) {}
+      if(!n.defender && ransackStep(n,dt,n.ch && d<=roi)) {}
       else if(n.follow!=0) followHero(n,hero,dt,n.ch && d<=roi);
       else            planDay(n,dt,n.ch && d<=roi);
       }
@@ -11115,7 +11160,10 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
     // the motions of falling and lying dead: a person those of the hero, a creature those of its kind
     const MotionSet* fs = c.person ? (n.down() && (personFight.fall>=0 || personFight.dead>=0) ? &personFight : nullptr) : setOf(c);
     // (the one the hero talks to does not walk on the spot: its walk stopped where the talk began)
-    if(int(&n-npcs.data())==talkNpc && (n.walk==1 || n.walk==3)) { n.walk = 2; n.action = 0; n.path.clear(); }
+    if(int(&n-npcs.data())==talkNpc && (n.walk==1 || n.walk==3)) {
+      n.walk = 2; n.action = 0; n.path.clear();
+      if(n.defender) n.phase = -1;
+      }
     // killed by the scripts of the game (Kill, killNpc: hitReq 2) or lying dead from a save: the fall from
     // standing, the dying on the ground (each where the kind has it), then lying dead. (The fight itself is out:
     // a new sword fight is being made.)

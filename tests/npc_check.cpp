@@ -268,6 +268,12 @@ bool fleePointsCheck() {
   ix.build();
   auto r = ix.nearest(sx,sz,1,true,ax,az,1000.f);
   if(r.index!=2 || !r.behind) { std::fprintf(stderr,"flee point: the nearest behind was not taken (%d)\n",r.index); return false; }
+  // A raider whose route is blocked can try the next point without crossing to a different nav network.
+  const int blocked[] = {2};
+  if(ix.nearest(sx,sz,1,true,ax,az,1000.f,blocked).index!=1) {
+    std::fprintf(stderr,"flee point: did not fall back from the blocked point to the next point in its network\n");
+    return false;
+    }
   if(ix.nearest(sx,sz,-1,true,ax,az,1000.f).index!=-1) { std::fprintf(stderr,"flee point: taken without a zone of its own\n"); return false; }
   // a point "not behind" (dot <= 0) is always nearer the attacker: |p-s|^2 = |p-a|^2 - 2 u.(p-a) + |u|^2 with
   // u = s-a, so the game's second choice never comes with an attacker - points only on the attacker's side: none
