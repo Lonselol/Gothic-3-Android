@@ -61,12 +61,15 @@ class MusicSequencer {
     void  process(float volume, const float listener[3]);
     // all channels and events stopped, the state back to its defaults (a game loaded)
     void  reset();
+    void  keepLoadingPlayback();
 
     bool  hasLocation(const std::string& location) const;
     const std::string& location()  const { return stateLocation; }
     const std::string& situation() const { return stateSituation; }
 
   private:
+    bool loadingPlayback = false;
+
     struct STransition {
       uint32_t                  cur = 0;           // the time of the primary channel (ms)
       const g3::MusicFragment*  from = nullptr;

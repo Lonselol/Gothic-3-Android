@@ -310,6 +310,9 @@ void Ambience::update(float dt, float hour, const float lis[3], const float fwd[
   wind.target  = on && own ? 0.18f : 0.f;
   if(!keepMusic)
     updateMusic(dt,d,lis,on,music);
+  else if(music)
+    for(Loop* l:{&musicDay,&musicNight,&musicFight})
+      if(l->playing) updateLoop(*l,0.f,lis);
   for(Loop* l:{&day,&night,&wind})
     updateLoop(*l,dt,lis);
   if(!on)
