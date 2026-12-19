@@ -42,7 +42,8 @@ void main() {
   float farBias = farK * abs(scene.lightInfo.w);
   // the eyes (cutoff -1): three mip levels sharper. The iris is a few dozen texels of a large picture; from a few
   // metres on the smaller levels melt it into the white of the eye and the picture around it
-  vec4 tex = inCutoff < 0.0 ? texture(diffuse, inUV, -3.0) : texture(diffuse, inUV, farBias);
+  float diffuseBias = inCutoff < 0.0 ? -3.0 : inCutoff > 2.0 ? -0.75 : farBias;
+  vec4 tex = texture(diffuse, inUV, diffuseBias);
   if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
     tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
   if(inWater > 6.5)

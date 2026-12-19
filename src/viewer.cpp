@@ -911,8 +911,16 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       mx = mz = 0;
       if(std::fabs(wrap(chestWalk.yaw-heroYaw))<0.05f || Application::tickCount()-chestWalk.t0>7000) {
         chestWalk.on = false;
-        if(chestWalk.use) useArrive(chestWalk.focus);
-        else              openChestNow(chestWalk.focus);
+        if(chestWalk.use) {
+          const int use = chestWalk.focus.useType;
+          if(dist<=18.f && (use==80 || use==83 || use==84)) {
+            heroPos = chestWalk.at;
+            heroYaw = chestWalk.yaw;
+            world->setHero(true,heroPos,heroYaw);
+            }
+          useArrive(chestWalk.focus);
+          }
+        else openChestNow(chestWalk.focus);
         }
       }
     }
@@ -1824,7 +1832,7 @@ void Viewer::render() {
       }
     restAt(9);
     if(world!=nullptr && walk && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint ||
-                                  screen==Screen::Loot))      // (kneeling at the open chest or the body searched)
+                                  screen==Screen::Loot || screen==Screen::Smithing))      // the hero animates while using a station
       {
       World::HeroState st;
       if(chestPending!=0) heroSpeed = 0;     // on his knees before the chest, its window coming
@@ -2640,8 +2648,9 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         }
       else if(walk && focus.valid && focus.bookstand && !world->heroBusy()) {
         // a bookstand: he turns to it and reads (Hero_..._Bookstand_Begin/Loop/End)
-        heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
+        world->heroHolsterNow();
         const bool ok = world->startHeroKneel(2);
+        if(ok) alignWorkPose(focus,64);
         if(ok) {
           // the scripts of Script_Game.dll (PS_Interact 0x1006da40 -> PS_Interact_Bookstand 0x10073030 -> the state named
           // by ScriptUseFunc of its gCInteraction_PS): each waits 500 ms, the hero says his lines (_AI_SaySVM: the
@@ -2809,7 +2818,14 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         if(!recipes.empty()) smithSelected = recipes.front()->name;
         screen = Screen::Smithing;
         // the hero works at the station while the window is open (kneelKind 4 anvil, 5 alchemy, 6 cauldron)
-        if(!world->startHeroKneel(craftUse==57 ? 4 : craftUse==62 ? 5 : 6) && world->onLog)
+        world->heroHolsterNow();
+        const bool working = world->startHeroKneel(craftUse==57 ? 4 : craftUse==62 ? 5 : 6);
+        if(working) {
+          alignWorkPose(focus,craftUse);
+          if(craftUse==57) world->setHeroHeld("It_Sword","It_Hammer_Smith");
+          if(craftUse==60) world->setHeroHeld("It_Scoop","");
+          }
+        if(!working && world->onLog)
           world->onLog("station "+std::to_string(craftUse)+": no work motion played (weapon in hand or motions missing)");
         if(world->onLog) {
           world->onLog("station " + std::to_string(craftUse) + ": opening craft window with " + std::to_string(recipes.size()) +
@@ -3350,7 +3366,7 @@ void Viewer::menuAction(int a) {
   if(a==6001) { hintNoMore = !hintNoMore; return; }
   if(a==6100) { talkPicture.clear(); return; }     // ShowPicture closed: the talk goes on
   if(screen==Screen::Smithing) {
-    if(a==5601) { screen = Screen::Game; smithSelected.clear(); if(world) world->endHeroKneel(); return; }
+    if(a==5601) { screen = Screen::Game; smithSelected.clear(); if(world) { world->endHeroKneel(); world->setHeroHeld("",""); } return; }
     if(a==5602) { smithScroll = std::max(0,smithScroll-1); return; }
     if(a==5603) {
       const auto list=smithingRecipes();
@@ -8140,10 +8156,8 @@ void Viewer::heroLanded(float t) {
   // OnMovementModeChanged (Script_Game.dll 0x100adbf0), from falling (13) to the ground: t the state time of
   // ZS_Fall; past 0.9 s (0x101075a0) the damage is floor((t - 0.9)^2 * 160) (0x10107660). None in god mode
   // (IsCheatGodEnabled). With Perk_Acrobatic half of it and ZS_Acrobat; AddHitPoints(-damage) (0x10035b50: the life
-  // kept within 0..max). Without the alternative balancing (eSSetupEngine byte 0x1ea) the acrobat is not asked
-  // whether he dies; otherwise below 1 hp and CanBeKilled (0x1002da00: not for the player on Easy / Medium below
-  // level 3) ZS_RagDollDead, else (no Perk_Acrobatic) ZS_HeavyLand. (How long a fall lasts follows our gravity,
-  // kGravity: the game's own is in Engine.dll, not read - so the height that hurts is ours.)
+  // kept within 0..max). In this port, lethal falls use ZS_RagDollDead at any level and with either
+  // balancing mode, so the hero cannot remain standing at 0 HP. Acrobatics still halves the damage.
   if(world==nullptr || t<=0.9f)
     return;
   const bool acro = itemCount("Perk_Acrobatic")>0;
@@ -8155,25 +8169,16 @@ void Viewer::heroLanded(float t) {
     }
   if(acro) dmg /= 2;
   stats.hp = std::clamp(stats.hp-float(dmg),0.f,stats.hpMax);
-  std::string why;
-  bool dead = false, heavy = false;
-  if(acro && !settings.altBalance)
-    why = ", ZS_Acrobat (no death check without the alternative balancing)";
-  else if(stats.hp<1.f) {
-    const bool canBeKilled = !(world->difficulty<=1 && world->heroLevel<3);
-    if(canBeKilled) dead = true;
-    else why = ", CanBeKilled false (Easy/Medium, level " + std::to_string(world->heroLevel) + " < 3): lives";
-    }
+  const bool dead = stats.hp<1.f;
+  const char* why = ", ZS_Acrobat";
   if(dead) {
+    stats.hp = 0.f;
     world->killHero();          // ZS_RagDollDead: StartSaySVM DEAD
-    why = ", ZS_RagDollDead";
+    why = ", ZS_RagDollDead (fall)";
     }
   else if(!acro) {
-    heavy = world->startHeroHeavyLand();
-    why += heavy ? ", ZS_HeavyLand" : ", ZS_HeavyLand (no motion of it)";
+    why = world->startHeroHeavyLand() ? ", ZS_HeavyLand" : ", ZS_HeavyLand (no motion of it)";
     }
-  else if(why.empty())
-    why = ", ZS_Acrobat";
   if(world->onLog)
     world->onLog("hero landed: fell " + std::to_string(t).substr(0,4) + " s, damage floor((t-0.9)^2*160)" +
                  (acro ? "/2 (Perk_Acrobatic)" : "") + " = " + std::to_string(dmg) + ", hp " + std::to_string(int(stats.hp)) + why);
@@ -8539,6 +8544,19 @@ void Viewer::useBoulder(const World::Focus& f) {
   }
 
 // ---- Fix 832-837: the interactions of PS_Interact (Script_Game.dll PS_Interact.cpp) ----
+
+void Viewer::alignWorkPose(const World::Focus& f, int use) {
+  Float3 at;
+  float facing = 0.f;
+  int side = -1;
+  std::string why;
+  if(!world->interactPoseAt(f.pos-Float3{0,100.f,0},use,at,facing,side,why,&heroPos) ||
+     (at-heroPos).length()>240.f ||
+     !world->focusVisible(heroPos+Float3{0,65.f,0},at+Float3{0,65.f,0})) return;
+  heroPos = at;
+  heroYaw = facing;
+  world->setHero(true,heroPos,heroYaw);
+  }
 
 void Viewer::useArrive(const World::Focus& f) {
   // the state PS_Interact gives the thing by its UseType, the hero at its place (_AI_Goto_Ext done)
