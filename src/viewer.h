@@ -330,6 +330,7 @@ class Viewer final : public Tempest::Window {
     size_t                   pendingTalk = SIZE_MAX, pendingComment = SIZE_MAX;   // Fix 970: begun after zonesUpdate's round
     const InfoAsked&         infoOf(size_t npc);
     bool                     commentStart(size_t npc);
+    bool                     manualTalkOnly(size_t npc) const;
     void                     startPendingTalks();
     void                     commentUpdate(float dt);
     void                     talkBegin(size_t npc, const std::string& title);

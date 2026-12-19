@@ -1619,6 +1619,7 @@ class World {
       // 0.5 s), fleeWatchT: watching it far
       int                                   flee = 0;
       int                                   fleeFrom = -1;
+      bool                                  ardeaRetreat = false;
       int                                   fleePoint = -1;
       Float3                                fleeTo;
       std::string                           fleeName;

@@ -10335,20 +10335,18 @@ void Viewer::scriptSelfTest() {
     if(world->onLog) world->onLog("svm: HasSVMBlock " + block + " of the voice " + voice + ": " + (has ? "yes" : "no") + " (samples " + pre + "*, guessed)");
     return has;
     };
-  // SetTask: carried out only while a theft or a murder is judged (the other scripts still only report theirs). ZS_Attack:
-  // the person turns against the hero; ZS_Flee: not in the port yet (logged)
   // gCInfoManager_PS: the infos of the person (the conditions asked for it: its place, guardContext)
   host.hasImportantInfo = [this](size_t n) {
     if(world==nullptr || n>=world->npcCount() || screen!=Screen::Game) return false;
-    return infoOf(n).important;
+    return !manualTalkOnly(n) && infoOf(n).important;
     };
   host.hasCommentInfo = [this](size_t n) {
     if(world==nullptr || n>=world->npcCount() || screen!=Screen::Game || comment.info!=nullptr) return false;
-    return infoOf(n).comment;
+    return !manualTalkOnly(n) && infoOf(n).comment;
     };
   host.startComment = [this](size_t n) {
     // (Fix 970: begun after the round of the perception, see ZS_Talk)
-    if(comment.info!=nullptr || pendingComment!=SIZE_MAX || !infoOf(n).comment) return false;
+    if(comment.info!=nullptr || pendingComment!=SIZE_MAX || manualTalkOnly(n) || !infoOf(n).comment) return false;
     pendingComment = n;
     return true;
     };
@@ -10361,7 +10359,7 @@ void Viewer::scriptSelfTest() {
     // PSInfoManager::Start at once - gCInfoManager_PS::StartInfoManager opens the talk where they stand
     if(task=="ZS_Talk") {
       // (Fix 970: begun after the round of the perception, not inside the running script - talkBegin asks scripts too)
-      if(screen==Screen::Game && world->npcAlive(n) && pendingTalk==SIZE_MAX) {
+      if(screen==Screen::Game && world->npcAlive(n) && pendingTalk==SIZE_MAX && !manualTalkOnly(n)) {
         pendingTalk = n;
         log("scriptdll: " + world->npcEntity(n) + " ZS_Talk (AssessTalk 0x10030d50, HasImportantInfo): StartInfoManager with the player at " +
             std::to_string(int(std::sqrt(std::pow(world->npcPos(n).x-heroPos.x,2.f)+std::pow(world->npcPos(n).z-heroPos.z,2.f)))) + " cm");
@@ -10407,12 +10405,24 @@ void Viewer::scriptSelfTest() {
       }
     if(task=="ZS_ReactToDamage") { world->npcReactToDamage(n); return; }
     if(task=="ZS_GotoPlayerZone") { world->npcGotoPlayerZone(n); return; }
+    // Survivors can panic at another NPC after the liberation. The port's combat AI does not handle this retreat.
+    bool revolution = false, ardeaRetreat = false;
+    if(task=="ZS_Flee") {
+      const std::string town = world->npcTown(n);
+      Float3 centre; std::string key;
+      revolution = !town.empty() && world->townCentre(town,centre,&key) && talkState.known.count("G3A_Freed_"+key);
+      ardeaRetreat = revolution && key=="ardea" && world->npcSpecies(n)==5;
+      }
     // Fix 646: a reaction of AssessActivePerception towards another person (its enemy, its prey, a fight) is left to
     // the port's own fight: only the ones towards the hero (or without a target) are carried out
     if(scriptDll) {
       auto it = scriptDll->targetsSet.find(ScriptDll::npcHandle(n));
       if(it!=scriptDll->targetsSet.end() && it->second!=ScriptDll::kHero && it->second!=ScriptDll::kNone) {
         size_t t;
+        if(ardeaRetreat && ScriptDll::isNpc(it->second,t) && t<world->npcCount() && t!=n) {
+          world->npcFlee(n,int(t),true);
+          return;
+          }
         // Fix 1160: inside a perception of a fight (SendPerceptionFightSound / Defeat / Murder, also of two NPC) the
         // AssessTarget of AssessFightSound / AssessDefeat / AssessMurder sends the person against an NPC (helping a
         // friend, StopFight, Murder...) or makes it flee from one (Panic): carried out as towards the hero
@@ -10481,11 +10491,7 @@ void Viewer::scriptSelfTest() {
       log("scriptdll: " + world->npcEntity(n) + " ZS_RevolutionSuccess -> ZS_Applaud: the town fell, cheers to the hero");
       }
     else if(task=="ZS_Flee") {
-      // RunRevolution when the town of the person rises (PSNpc::GetEnclave, PSEnclave Status 2)
-      const std::string town = world->npcTown(n);
-      Float3 f; std::string key;      // (the Status of a town as host.enclaveStatus: 2 when it is freed)
-      const bool rev = !town.empty() && world->townCentre(town,f,&key) && talkState.known.count("G3A_Freed_"+key);
-      world->npcFlee(n,-1,rev);
+      world->npcFlee(n,-1,revolution);
       log("scriptdll: " + world->npcEntity(n) + " ZS_Flee: runs from the hero");
       }
     // Fix 876: one chain with the states above (a ZS_Flee carried out was also logged "not carried out"), and the
@@ -11279,6 +11285,12 @@ void Viewer::sleepApply(int hourTo, const std::string& why) {
 // guardsUpdate (its own version of their branch). Before Fix 646 only 0x1002fca0 was called, with our own guess of
 // who sees him (1500 cm and a ray)
 // Fix 970: a talk or a comment the scripts started (ZS_Talk, StartComment) begins here, outside any running script
+// Keep their infos available to talkBegin; only NPC initiation is suppressed.
+bool Viewer::manualTalkOnly(size_t n) const {
+  const std::string who = g3::lowerName(world->npcEntity(n));
+  return who=="hamlar" || who=="gorn" || who=="diego" || who=="milten" || who=="lester";
+  }
+
 void Viewer::startPendingTalks() {
   const size_t t = pendingTalk, c = pendingComment;
   pendingTalk = pendingComment = SIZE_MAX;
@@ -11876,10 +11888,8 @@ void Viewer::fightTick(float dt) {
   else heroDiedAt = 0;
   }
 
-// The beginning of the story in Ardea: when all the orcs of the raid are dead, the four friends come one after
-// another to the hero and speak (their infos that they begin themselves: Gorn, Diego, Milten, Lester). A quest of
-// leading (type 7: Gorn_ShowReddock) sends its person ahead to the place (FP_Reddock: the middle of Reddock); once
-// there it comes to him again to finish it.
+// After Ardea is freed the friends gather by the fire, where the player can talk to them.
+// A guide (type 7) leads to the destination and waits there.
 void Viewer::storyUpdate() {
   if(world==nullptr || screen!=Screen::Game || stats.hp<=0.f)
     return;
@@ -12107,9 +12117,8 @@ void Viewer::storyUpdate() {
     const std::string arrived = "G3A_Arrived_" + q;
     if(talkState.known.count(arrived)) continue;
     if(world->guideArrived(size_t(i))) {
-      // ZS_GuidePlayer_Wait (Script_Game 0x10013e90 on IsOnDestination): it stays at the place facing the hero
-      // and speaks to him when he comes (its important info, AssessTalk). Before: it was sent to come to him
-      // (mode 2), which the friends' waiting at the fire turned into its routine - back to Ardea
+      // ZS_GuidePlayer_Wait (Script_Game 0x10013e90): the guide stays at the destination facing the hero.
+      // Record arrival so the finishing dialogue is available even when the player starts it manually.
       talkState.known.insert(arrived);
       if(world->onLog) world->onLog("story: " + d->delivery[0] + " at " + d->destination + ", waits for the hero there");
       continue;
@@ -12134,15 +12143,14 @@ void Viewer::storyUpdate() {
         world->onLog("story: no place for " + d->destination);
       }
     }
-  // a guide at its place speaks to the hero when he is within 4 m and it has an important info for him (the end of
-  // Gorn_ShowReddock at FP_Reddock)
+  // Other guides can still start their finishing dialogue when the hero approaches.
   if(screen==Screen::Game)
     for(auto& [q,st]:talkState.quests) {
       if(st!=Dialogs::Running || !talkState.known.count("G3A_Arrived_"+q)) continue;
       const auto* d = D.quest(q);
       if(d==nullptr || d->delivery.empty()) continue;
       const int i = world->npcByEntity(d->delivery[0]);
-      if(i<0 || !world->npcAlive(size_t(i)) || world->followMode(size_t(i))!=3) continue;
+      if(i<0 || !world->npcAlive(size_t(i)) || world->followMode(size_t(i))!=3 || manualTalkOnly(size_t(i))) continue;
       const Float3 p = world->npcPos(size_t(i));
       const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
       if(dx*dx+dz*dz>400.f*400.f) continue;
@@ -12211,33 +12219,9 @@ void Viewer::storyUpdate() {
                                     std::to_string(int(world->npcPos(size_t(i)).z)));
       }
     }
-  const bool atGather = !hasGather ||
-    (gather.x-heroPos.x)*(gather.x-heroPos.x)+(gather.z-heroPos.z)*(gather.z-heroPos.z)<1500.f*1500.f;
-  // the friends wait at the fire: the hero goes to them and speaks himself. Hamlar, the smith, comes to him by
-  // himself when he is near (his thanks after the battle) - as in the game
-  for(const char* who : {"Gorn","Diego","Milten","Lester"})
+  // Cancel the old approach behavior; keep campfire movement and quest guidance.
+  for(const char* who : {"Hamlar","Gorn","Diego","Milten","Lester"})
     if(int i = world->npcByEntity(who); i>=0 && world->followMode(size_t(i))==2) world->setFollow(size_t(i),0);
-  for(const char* who : {"Hamlar"}) {
-    const int i = world->npcByEntity(who);
-    if(i<0 || !world->npcAlive(size_t(i))) continue;
-    const int mode = world->followMode(size_t(i));
-    if(mode==3 || mode==4) continue;
-    talkState.place = world->cityAt(world->npcPos(size_t(i)));
-    const bool has = D.important(who,talkState,items)!=nullptr;
-    if(!has) {
-      if(mode==2) world->setFollow(size_t(i),0);
-      continue;
-      }
-    if(mode==0 && !atGather) continue;      // they wait for him at the fire
-    if(mode==0) world->setFollow(size_t(i),2);
-    const Float3 p = world->npcPos(size_t(i));
-    const float dx = p.x-heroPos.x, dz = p.z-heroPos.z;
-    if(dx*dx+dz*dz<280.f*280.f) {
-      storyAt = now+1500;           // a moment before the next one
-      talkBegin(size_t(i),world->npcTitle(size_t(i)));
-      }
-    return;
-    }
   }
 
 Float3 Viewer::talkPos() const {

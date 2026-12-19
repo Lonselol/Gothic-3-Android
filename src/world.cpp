@@ -7949,6 +7949,13 @@ void World::npcFlee(size_t i, int from, bool revolution) {
   auto& n = npcs[i];
   if(n.down() || n.knocked || n.off) return;
   const bool again = n.flee!=0;
+  const bool retreat = revolution && n.e.kind=="orc" && g3::lowerName(n.town)=="ardea";
+  if(again && n.ardeaRetreat && (!retreat || n.fleeFrom==from)) return;
+  n.ardeaRetreat = retreat;
+  if(retreat) {
+    n.spellFoe = -1;
+    n.foeReason = 0x11;
+    }
   leaveSeat(n); n.chatWith = -1; n.action = 0;
   if(n.ransack>=0) { n.ransack = -1; n.ransackT = 0; }
   n.hostile = false;
@@ -8721,6 +8728,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
 // Fix 1224: GotoFleePoint sprints (walk mode 3 -> SetSpeedByMode 5: ForwardSpeedMax x FastModifier), GoBack runs
 // (mode 2 -> 4: ForwardSpeedMax), npcGotoSpeed. Out of the hero's reach the flight ends with ContinueRoutine: the
 // game stops processing it there and OnEnterProcessingRange (0x100ab6c0) calls ContinueRoutine when he comes back.
+// The Ardea retreat keeps its destination across that pause so the survivors do not return to their posts.
 // Ours: GoBack runs straight away from the attacker (the goal of its _AI_Goto_Ext is not read); an attacker that is
 // down ends it (not read)
 bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
@@ -8733,11 +8741,17 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
     return false;
     };
   if(n.hostile) { n.flee = 0; return false; }
+  if(n.ardeaRetreat && !near) return true; // Resume when the raider is processed again.
   Float3 a = hero;
   if(n.fleeFrom>=0) {
     if(size_t(n.fleeFrom)>=npcs.size()) return end("no attacker");
     const auto& at = npcs[size_t(n.fleeFrom)];
-    if(at.down() || at.off) return end("the attacker is down");
+    if(at.down() || at.off) {
+      if(!n.ardeaRetreat) return end("the attacker is down");
+      n.fleeFrom = -1;
+      fleePick(n,hero);
+      return true;
+      }
     a = at.pos;
     }
   if(!near) return end("out of reach");
