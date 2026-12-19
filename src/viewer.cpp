@@ -9279,6 +9279,9 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
       }
     }
   else if(to==2 || to==7) {
+    // (Fix 1228) a quest done before it was given (Open -> Success: the targets killed without a word with the one
+    // who gives it - SetStatus allows it from Open) gets its place in the log too
+    if(std::find(talkState.order.begin(),talkState.order.end(),quest)==talkState.order.end()) talkState.order.push_back(quest);
     printGameMessage(text("GO_QuestSuccess","Zadanie wypełnione") + ": " + questTitle(quest),1);
     if(d!=nullptr) {
       // PoliticalSuccess + Amount (the fame of the side up, to 100 at most; GO_PoliticalFame_<side>, message 11),
