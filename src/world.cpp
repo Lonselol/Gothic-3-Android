@@ -3529,7 +3529,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
     };
   for(size_t i=0; i<npcs.size(); ++i) {
     const auto& n = npcs[i];
-    if(n.ch && n.down() && !n.looted && !n.ally) {
+    if(npcLootable(i)) {
       // a fallen enemy: searched like an item lying there
       Float3 d = n.pos-feet;
       if(std::fabs(d.y)>200.f) continue;
@@ -3552,7 +3552,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         }
       continue;
       }
-    if(!n.ch || n.title.empty() || n.down() || n.undead || (heroArmed() && npcCompanion(i)))
+    if(!n.ch || n.title.empty() || n.down() || npcUnconscious(i) || n.undead || (heroArmed() && npcCompanion(i)))
       continue;
     Float3 d = n.pos-feet;
     if(std::fabs(d.y)>200.f)
@@ -4345,6 +4345,7 @@ std::vector<std::pair<std::string,int>>& World::tradeGoods(size_t i) {
 void World::takeLoot(size_t i) {
   if(i>=npcs.size()) return;
   npcs[i].loot.clear();
+  npcs[i].healthPotions = 0;
   npcs[i].looted = true;
   npcs[i].weapon = nullptr;           // taken with the rest
   }

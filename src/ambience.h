@@ -36,7 +36,7 @@ class Ambience {
     Ambience(Tempest::SoundDevice& dev, Read read, Find find, Log log);
 
     // hour 0..24; listener: camera position (cm) and its forward direction; on: in the game (not in a menu)
-    void update(float dt, float hour, const float listener[3], const float forward[3], bool on, bool music);
+    void update(float dt, float hour, const float listener[3], const float forward[3], bool on, bool music, bool keepMusic = false);
     // a step of the hero (only without the effect map of the game): gait 0 walk, 1 run, 2 sprint; surface 0..4; feet (cm)
     void step(int gait, int surface, const float feet[3]);
     // the crackle of the nearest fire (has = false: none near)
@@ -55,7 +55,7 @@ class Ambience {
     void silence(float seconds) { silenceT = std::max(silenceT,seconds); fightLeft = 0; fightOn = false; }
     // the fight is over (a town won): its music out at once and not again for a while, even while some still fight
     void endFight(float seconds) { silence(seconds); fightQuiet = seconds; }
-    void unsilence() { silenceT = 0; }
+    void resetMusic();
 
     // The ambient sounds of the game (Library/g3.ams, Game.dll gCAmbientModule / gCAmbientSequencer, Fix 504): once
     // set, they replace the port's own backgrounds and birds. climate: eEAmbientClimate; counts: the trees in the
@@ -83,6 +83,7 @@ class Ambience {
     void                      updateLoop(Loop& l, float dt, const float at[3]);
     void                      oneShot(const std::string& file, const float at[3], float volume, float maxDist);
     std::string               pick(const std::vector<std::string>& v);
+    void                      updateMusic(float dt, float dayness, const float listener[3], bool on, bool music);
     float                     rnd();
 
     Tempest::SoundDevice&     dev;

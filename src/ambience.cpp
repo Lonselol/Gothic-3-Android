@@ -296,7 +296,7 @@ void Ambience::oneShot(const std::string& file, const float at[3], float volume,
   playing.push_back(std::move(fx));
   }
 
-void Ambience::update(float dt, float hour, const float lis[3], const float fwd[3], bool on, bool music) {
+void Ambience::update(float dt, float hour, const float lis[3], const float fwd[3], bool on, bool music, bool keepMusic) {
   dev.setListenerPosition(lis[0],lis[1],lis[2]);
   dev.setListenerDirection(fwd[0],fwd[1],fwd[2],0,1,0);
   playing.erase(std::remove_if(playing.begin(),playing.end(),[](const SoundEffect& e){ return e.isFinished(); }),
@@ -308,6 +308,39 @@ void Ambience::update(float dt, float hour, const float lis[3], const float fwd[
   day.target   = on && own ? 0.45f*d : 0.f;
   night.target = on && own ? 0.45f*(1.f-d) : 0.f;
   wind.target  = on && own ? 0.18f : 0.f;
+  if(!keepMusic)
+    updateMusic(dt,d,lis,on,music);
+  for(Loop* l:{&day,&night,&wind})
+    updateLoop(*l,dt,lis);
+  if(!on)
+    crackle.target = weather.target = 0;
+  updateLoop(crackle,dt,firePos);
+  if(!weather.file.empty()) updateLoop(weather,dt,lis);
+
+  if(!on || !own)
+    return;
+  // a bird (or a night bird, a cricket) calls somewhere around now and then
+  nextCall -= dt;
+  if(nextCall<=0) {
+    const bool isDay = rnd()<d;
+    nextCall = isDay ? 2.f+rnd()*6.f : 5.f+rnd()*12.f;
+    const float a = rnd()*6.2831853f, r = 800.f+rnd()*2500.f;
+    const float at[3] = {lis[0]+std::cos(a)*r, lis[1]+300.f+rnd()*800.f, lis[2]+std::sin(a)*r};
+    oneShot(pick(isDay ? birds : nightBirds),at,0.35f+rnd()*0.4f,6000.f);
+    }
+  }
+
+void Ambience::resetMusic() {
+  for(Loop* l:{&musicDay,&musicNight,&musicFight}) {
+    l->fx = SoundEffect();
+    l->playing = false;
+    l->target = l->vol = 0.f;
+    }
+  fightLeft = fightQuiet = silenceT = 0.f;
+  fightOn = false;
+  }
+
+void Ambience::updateMusic(float dt, float d, const float lis[3], bool on, bool music) {
   // the music of exploring: a piece, then a while of quiet; back in the game after the menus or the loading screen
   // (longer than a few seconds) it begins soon
   if(!on)
@@ -355,24 +388,8 @@ void Ambience::update(float dt, float hour, const float lis[3], const float fwd[
   if(!nextDay.empty()   && nextDay!=musicDay.file)     musicDay.target = 0;     // out first, then the new piece
   if(!nextNight.empty() && nextNight!=musicNight.file) musicNight.target = 0;
   musicFight.target = fightMusic ? 0.45f : 0.f;
-  for(Loop* l:{&day,&night,&wind,&musicDay,&musicNight,&musicFight})
+  for(Loop* l:{&musicDay,&musicNight,&musicFight})
     updateLoop(*l,dt,lis);
-  if(!on)
-    crackle.target = weather.target = 0;
-  updateLoop(crackle,dt,firePos);
-  if(!weather.file.empty()) updateLoop(weather,dt,lis);
-
-  if(!on || !own)
-    return;
-  // a bird (or a night bird, a cricket) calls somewhere around now and then
-  nextCall -= dt;
-  if(nextCall<=0) {
-    const bool isDay = rnd()<d;
-    nextCall = isDay ? 2.f+rnd()*6.f : 5.f+rnd()*12.f;
-    const float a = rnd()*6.2831853f, r = 800.f+rnd()*2500.f;
-    const float at[3] = {lis[0]+std::cos(a)*r, lis[1]+300.f+rnd()*800.f, lis[2]+std::sin(a)*r};
-    oneShot(pick(isDay ? birds : nightBirds),at,0.35f+rnd()*0.4f,6000.f);
-    }
   }
 
 void Ambience::step(int gait, int surface, const float feet[3]) {

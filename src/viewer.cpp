@@ -11,6 +11,7 @@
 #include "g3/rules.h"
 #include "g3/pcsave.h"
 #include "g3/bookstand.h"
+#include "quickloot.h"
 
 #include <Tempest/Application>
 #include <Tempest/Log>
@@ -681,7 +682,7 @@ void Viewer::tick(float dt) {
     // taken at once, no window. Released, the button does nothing more
     if(t.active && t.button==BtnAction && !t.longAction && walk && world!=nullptr && screen==Screen::Game) {
       t.hold += dt;
-      if(t.hold>=1.f && focus.valid && focus.chest && !world->heroBusy() && !world->heroInFight() &&
+      if(t.bodyNpc==SIZE_MAX && t.hold>=1.f && focus.valid && focus.chest && !world->heroBusy() && !world->heroInFight() &&
          world->chestOpensFreely(focus,[this](const std::string& n){ return itemCount(n); })) {
         t.longAction = true;
         quickLoot = true;
@@ -690,17 +691,12 @@ void Viewer::tick(float dt) {
         openChestNow(focus);
         if(!lootChest) quickLoot = false;
         }
-      // (Fix 1193, ours) the same on a body (knocked out or dead): he bends down as for the window, and all is taken
-      // at once when it would open
-      else if(t.hold>=1.f && focus.valid && focus.corpse && !world->heroBusy() && bodyPending.stage<0) {
-        t.longAction = true;
-        quickLootBody = true;
-        heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
-        bodyPending.npc   = focus.npc;
-        bodyPending.at    = Application::tickCount();
-        bodyPending.stage = 0;
-        if(world->heroArmed()) world->heroToggleWeapon();
-        if(world->onLog) world->onLog("quickloot: action button held 1 s on the body of " + world->npcEntity(focus.npc) + " (Fix 1193)");
+      else if(t.bodyNpc!=SIZE_MAX) {
+        const auto decision = quickloot::decide(Application::tickCount()-t.bodyPressedAt,false,bodyFocusValid(t.bodyNpc));
+        if(decision==quickloot::Decision::takeAll || decision==quickloot::Decision::cancel) {
+          t.longAction = true;
+          if(decision==quickloot::Decision::takeAll) beginBodyLoot(t.bodyNpc,true);
+          }
         }
       }
     if(!t.active || !t.move)
@@ -733,7 +729,25 @@ void Viewer::tick(float dt) {
   camPos = camPos + move*(speed*dt);
   }
 
-// a chest: opened when its lock lets him (key, lockpick and skill: Script_Game.dll), the window of its things
+bool Viewer::bodyFocusValid(size_t npc) const {
+  return screen==Screen::Game && walk && world && !heroDownLock() && !world->heroBusy() &&
+         bodyPending.stage<0 && focus.valid && focus.corpse && focus.npc==npc && world->npcLootable(npc);
+  }
+
+void Viewer::beginBodyLoot(size_t npc, bool quick) {
+  if(!bodyFocusValid(npc)) return;
+  const Float3 pos = world->npcPos(npc);
+  heroYaw = std::atan2(pos.x-heroPos.x,pos.z-heroPos.z);
+  quickLootBody = quick;
+  bodyPending.npc = npc;
+  bodyPending.at = Application::tickCount();
+  bodyPending.stage = 0;
+  if(world->heroArmed()) world->heroToggleWeapon();
+  if(world->onLog) world->onLog(std::string(quick ? "quickloot: " : "loot body: ") + world->npcEntity(npc) +
+                                (quick ? " held 1 s" : " search") + ": bend before collecting");
+  }
+
+// A chest opens when its lock allows it (key, lockpick and skill).
 void Viewer::openChestNow(const World::Focus& focus) {
   std::string msg;
   uint64_t    id = 0;
@@ -1564,6 +1578,20 @@ void Viewer::render() {
         // (Fix 998) the owned zones outside the towns' files (269 files looked through: ~600 ms) behind the loading
         // screen, not in the first round of the perception in the game (done once; later calls return at once)
         world->ownerZonesOutside();
+        // End the startup theme and switch to music selected by the loaded world.
+        titleMusicDone = true;
+        music = SoundEffect();
+        musicPlaying = false;
+        if(resetMusicAfterLoad) {
+          resetMusicAfterLoad = false;
+          heroDiedAt = 0;
+          deathMusic = SoundEffect();
+          jingle = SoundEffect();
+          if(ambience) ambience->resetMusic();
+          if(musicSeq) musicSeq->reset();
+          musicDayTime.clear();
+          musicPlaceT = 0.f;
+          }
         screen = loadAfter;
         if(screen==Screen::Game && hintPending) {
           // the beginning of the game: the first hint (TUT_Start, opened by Game.dll at the start of a new game,
@@ -1664,22 +1692,28 @@ void Viewer::render() {
         // at a chest (each stage at most 3 s)
         const uint64_t now = Application::tickCount();
         auto open = [&](const char* how) {
-          lootNpcI  = bodyPending.npc;
+          lootNpcI = bodyPending.npc;
           lootChest = false;
-          lootList  = world->lootNpc(bodyPending.npc);
-          if(screen==Screen::Game) screen = Screen::Loot;
-          if(world->onLog) world->onLog(std::string("loot body: the window opens (") + how + ", " +
-                                        std::to_string(int(now-bodyPending.at)) + " ms)");
+          lootList = world->lootNpc(lootNpcI);
           bodyPending.stage = -1;
-          if(quickLootBody && screen==Screen::Loot && !lootChest) {
-            // (Fix 1193) quickloot: "Weź wszystko" at once, as at a chest
+          if(quickLootBody) {
             quickLootBody = false;
-            if(world->onLog) world->onLog("quickloot: all of the body taken (" + std::to_string(lootList.size()) + " stacks, Fix 1193)");
-            menuAction(2800);
+            const int taken = transferAllLoot();
+            if(world->onLog) world->onLog("quickloot: " + std::to_string(std::max(0,taken)) + " stacks from " +
+                                          world->npcEntity(lootNpcI) + " (" + how + ")");
+            lootList.clear();
+            world->endHeroKneel();
             }
-          quickLootBody = false;
+          else {
+            screen = Screen::Loot;
+            if(world->onLog) world->onLog(std::string("loot body: the window opens (") + how + ", " +
+                                          std::to_string(int(now-bodyPending.at)) + " ms)");
+            }
           };
-        if(screen!=Screen::Game) { bodyPending.stage = -1; quickLootBody = false; }   // something else came between: no window
+        if(screen!=Screen::Game || heroDownLock() || !world->npcLootable(bodyPending.npc)) {
+          bodyPending.stage = -1;
+          quickLootBody = false;
+          }
         else if(bodyPending.stage==0) {
           if(!world->heroArmed() && !world->heroBusy()) {
             bodyPending.at = now;
@@ -2393,6 +2427,14 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     t.move   = false;
     t.hold   = 0.f;
     t.longAction = false;
+    t.bodyNpc = SIZE_MAX;
+    if(t.button==BtnAction && bodyPending.stage<0 && walk && world && !world->heroBusy() &&
+       focus.valid && focus.corpse && world->npcLootable(focus.npc) &&
+       !(heroUse.type!=0 && heroUse.type!=101 && !heroUse.window)) {
+      t.bodyNpc = focus.npc;
+      t.bodyPressedAt = Application::tickCount();
+      return;
+      }
     if(t.button==BtnJump) {
       // In combat the button dodges; with a drawn weapon outside combat it jumps normally.
       if(walk && world!=nullptr && world->heroArmed() && world->heroInFight()) world->heroFightInput(combat::Action::Dodge);
@@ -2563,21 +2605,6 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       else if(walk && focus.valid && focus.use && !world->heroBusy() && heroWater==0) {
         heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
         useThing(focus);
-        for(auto& tt:touches) tt = Touch{};
-        return;
-        }
-      else if(walk && focus.valid && focus.corpse && !world->heroBusy()) {
-        // a fallen enemy: the window of what it carries
-        // (Fix 1078) he kneels down first and the window opens when he is down - before, it opened at once over the
-        // beginning of the kneeling (and with a weapon in the hand he did not kneel at all). A drawn weapon goes away
-        // first (OURS: the order of the game's plundering of a body not read; it kneels as at a chest)
-        heroYaw  = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
-        bodyPending.npc   = focus.npc;
-        bodyPending.at    = Application::tickCount();
-        bodyPending.stage = 0;
-        if(world->heroArmed()) world->heroToggleWeapon();
-        if(world->onLog) world->onLog(std::string("loot body: ") + world->npcEntity(focus.npc) + ": " +
-                                      (world->heroArmed() ? "the weapon put away, then bending down" : "bending down") + " to the ground, the window after it (Fix 1080)");
         for(auto& tt:touches) tt = Touch{};
         return;
         }
@@ -2844,6 +2871,15 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     }
   if(!t.active)
     return;
+  if(up && t.bodyNpc!=SIZE_MAX) {
+    if(!t.longAction) {
+      const auto decision = quickloot::decide(Application::tickCount()-t.bodyPressedAt,true,bodyFocusValid(t.bodyNpc));
+      if(decision==quickloot::Decision::open || decision==quickloot::Decision::takeAll)
+        beginBodyLoot(t.bodyNpc,decision==quickloot::Decision::takeAll);
+      }
+    t = Touch{};
+    return;
+    }
   if(!t.move && t.button<0) {
     const float sens = 3.0f*(0.5f+0.5f*float(settings.look))/float(std::max(1,std::min(w(),h())));
     yaw   += float(e.x-t.x)*sens;
@@ -3276,6 +3312,29 @@ void Viewer::showHint(const char* key) {
   if(world->onLog) world->onLog(std::string("hint ") + key + ": " + (hintText.empty() ? "no text" : "shown"));
   }
 
+int Viewer::transferAllLoot() {
+  if(!world) return -1;
+  if(world->heroGhost()) {
+    if(world->onLog) world->onLog("loot: OnPlayerCanTransfer (0x1006b3f0) = false: the hero is a ghost (status 0x80), nothing taken");
+    return -1;
+    }
+  const int taken = int(lootList.size());
+  std::string got;
+  // Preserve the giver for OnReceiveItem and Plunder, just as the loot window does.
+  itemFrom = !lootChest && lootNpcI<world->npcCount() ? world->npcEntity(lootNpcI) : std::string();
+  for(auto& [name,n]:lootList) {
+    giveItem(name,n);
+    const auto* t = world->itemByName(name);
+    got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
+           (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
+    }
+  itemFrom.clear();
+  if(lootChest) world->takeChestLoot(lootChestId,{});
+  else world->takeLoot(lootNpcI);
+  if(!got.empty()) { toast = "Zabrano: " + got; toastUntil = Application::tickCount()+3000; }
+  return taken;
+  }
+
 void Viewer::menuAction(int a) {
   if(a>=7000 && a<7500) { conKey(a); return; }      // the console
   if(a==6000) {
@@ -3352,30 +3411,7 @@ void Viewer::menuAction(int a) {
     // the window of a searched body: all into the bag, or closed (the things stay on it). (The key "take all" of
     // OnHUDHandleInput 0x100699d0 on the loot page: TransferAllTo and GUI2::ClosePage - the same.)
     int taken = 0;
-    // Fix 861: OnPlayerCanTransfer (Script_Game.dll 0x1006b3f0, asked by Game.dll 0x100a0c70 for each move of a stack):
-    // nothing moves while the player has the status effect 0x80 (the ghost of a soul travel, MagicSoulTravel
-    // 0x10056440); from the player into a character (an entity with PSNavigation) never - the port has no putting in
-    if(a==2800 && world!=nullptr && world->heroGhost()) {
-      if(world->onLog) world->onLog("loot: OnPlayerCanTransfer (0x1006b3f0) = false: the hero is a ghost (status 0x80), nothing taken");
-      a = 2801;
-      }
-    if(a==2800 && world!=nullptr) {
-      taken = int(lootList.size());
-      std::string got;
-      // (Fix 1207) TransferAllTo from the body (its entity: the giver for OnReceiveItem - Plunder counts what is taken
-      // from its DestinationEntity) or from a chest (nobody named)
-      itemFrom = !lootChest && lootNpcI<world->npcCount() ? world->npcEntity(lootNpcI) : std::string();
-      for(auto& [name,n]:lootList) {
-        giveItem(name,n);
-        const auto* t = world->itemByName(name);
-        got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
-               (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
-        }
-      itemFrom.clear();
-      if(lootChest) world->takeChestLoot(lootChestId,{});
-      else          world->takeLoot(lootNpcI);
-      if(!got.empty()) { toast = "Zabrano: " + got; toastUntil = Application::tickCount()+3000; }
-      }
+    if(a==2800) taken = std::max(0,transferAllLoot());
     if(lootList.empty() && world!=nullptr && !lootChest)
       world->takeLoot(lootNpcI);               // nothing on it: not searched again
     if(world!=nullptr && !lootChest)
@@ -5558,6 +5594,17 @@ bool Viewer::saveGame(int i) {
             out << "\n";
             }
           }
+      // A knocked-out NPC survives: save its emptied or generated inventory without marking it dead.
+      if(world!=nullptr)
+        for(size_t i=0; i<world->npcCount(); ++i) {
+          if(!world->npcSaveLivingLoot(i)) continue;
+          if(world->npcLooted(i)) out << "livinglooted=" << i << "\n";
+          else if(world->npcLootMade(i)) {
+            out << "bodyloot=" << i;
+            for(auto& [name,n]:world->npcLoot(i)) out << "\t" << n << " " << name;
+            out << "\n";
+            }
+          }
       if(world!=nullptr)
         for(auto& [i,m]:world->storyNpcs()) {
           const Float3 p = world->npcPos(i);
@@ -5649,6 +5696,9 @@ void Viewer::resetGame() {
   quick = {};
   invSel = -1;
   focus = takeWhat = World::Focus{};
+  bodyPending = BodyPending{};
+  quickLootBody = false;
+  for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
   sprintOn = fastTime = false;
   if(world!=nullptr && (!world->takenItems().empty() || !world->landedItems().empty())) {
     world->setLandedItems({});
@@ -6076,7 +6126,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   std::unordered_set<uint64_t> taken;
   std::vector<World::LandedSave> landedSaved;
   std::vector<std::pair<std::string,bool>> secs;   // sectors switched by the story
-  std::vector<size_t> dead, looted;                 // the fallen, the searched
+  std::vector<size_t> dead, looted, livingLooted;                 // the fallen, the searched
   struct Body { size_t i; Float3 p; float yaw; };
   std::vector<Body> bodies;                         // where they lie
   std::vector<std::pair<size_t,std::vector<std::pair<std::string,int>>>> bodyLoot;   // what is still on them
@@ -6131,6 +6181,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
     if(k=="spellunlock") spellUnlockedSaved.insert(std::strtoull(v.c_str(),nullptr,10));
     if(k=="dead") dead.push_back(size_t(std::strtoull(v.c_str(),nullptr,10)));
     if(k=="looted") { dead.push_back(size_t(std::strtoull(v.c_str(),nullptr,10))); looted.push_back(dead.back()); }
+    if(k=="livinglooted") livingLooted.push_back(size_t(std::strtoull(v.c_str(),nullptr,10)));
     if(k=="body") {
       std::istringstream ss(v);
       size_t i = 0; Float3 p; float y = 0;
@@ -6264,6 +6315,8 @@ bool Viewer::loadGame(int i, const std::string& path) {
     }
   for(auto i:looted)
     world->setNpcLooted(i);
+  for(auto i:livingLooted)
+    world->setLivingNpcLooted(i);
   for(auto& b:bodies)
     world->setNpcBodyAt(b.i,b.p,b.yaw);
   for(auto& [i,l]:bodyLoot)
@@ -6293,14 +6346,14 @@ bool Viewer::loadGame(int i, const std::string& path) {
   stopBookSpeech(true);
   gathered = false;
   toastUntil = 0;
-  deathMusic = SoundEffect();
-  jingle = SoundEffect();
-  if(ambience) ambience->unsilence();
-  if(musicSeq) musicSeq->reset();
-  musicDayTime.clear();
+  // Keep the outgoing game music until the loading screen finishes.
+  resetMusicAfterLoad = true;
   musicVictory = false;
   musicVictoryDue.clear();
   focus = takeWhat = World::Focus{};
+  bodyPending = BodyPending{};
+  quickLootBody = false;
+  for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
   sprintOn = fastTime = false;
   heroPos = pos; heroYaw = hy; yaw = cy; pitch = cp; hour = std::fmod(std::max(0.f,hr),24.f);
   placed = false; onGround = false; fallSpeed = 0; walk = true; started = true;
@@ -14736,7 +14789,7 @@ bool Viewer::optPointer(float x, float y, bool down, bool up) {
   return true;
   }
 
-// The music of the title screen of the game (Music.pak), while a menu is open
+// World audio and music.
 void Viewer::updateSounds(float dt) {
   if(world==nullptr)
     return;
@@ -14789,6 +14842,12 @@ void Viewer::updateSounds(float dt) {
   const Float3 f   = forward();
   const float  lis[3] = {camPos.x,camPos.y,camPos.z};
   const float  fw[3]  = {f.x,f.y,f.z};
+  if(screen==Screen::Loading) {
+    // Don't choose new tracks from the partially loaded world. Keep the old playback running.
+    ambience->update(dt,hour,lis,fw,false,false,true);
+    if(musicSeq) musicSeq->process(started && settings.music!=0 ? 0.4f : 0.f,lis);
+    return;
+    }
   {
     Float3 at; float d = 0;
     const bool has = world->nearestFire(walk ? heroPos : camPos,at,d) && d<1500.f;
@@ -14912,10 +14971,8 @@ void Viewer::updateSounds(float dt) {
       musicSeq->trigger(trigger,"gCEffectCommandMusicTrigger (g3.efm)");
       }
     // the volume of the music: OURS 0.4 (the game's music volume of its options not read); quiet in the menus
-    // (Fix 1180) [ours] also behind the flash of a teleport (the quiet loading of Fix 973) and in the console: the music
-    // of the world goes on there (before: cut to silence and back); the game mutes the music only in the windows of
-    // its menu pages 0xb/0xc (Game.dll 0x1008cf00, 0x1008ebf0: OverrideMute of the channel group 2)
-    const bool musicOn = worldOn || (started && (screen==Screen::Console || (screen==Screen::Loading && loadQuiet)));
+    // (Fix 1180) Keep the world music audible in the console too.
+    const bool musicOn = worldOn || screen==Screen::Console;
     musicSeq->process(musicOn && started && settings.music!=0 ? 0.4f : 0.f,lis);
     }
   else if(world!=nullptr) {
@@ -14955,14 +15012,13 @@ void Viewer::updateSounds(float dt) {
   }
 
 void Viewer::updateMusic() {
-  // the piece of the title: in the main menu and the menus around it before a game is played; in the game (the bag,
-  // a loot, a talk, the pause) the music of the world goes on
-  const bool inGame = started && screen!=Screen::Main;
-  // (Fix 1108) and on the loading screen (before: silent there) - the title piece goes on while a game loads, also one
-  // loaded from the game [zgad: what the game plays while loading was not read]
-  const bool want = settings.music && world!=nullptr &&
-                    ((screen==Screen::Loading && !(started && loadQuiet)) ||     // (Fix 1180) not behind a teleport's flash
-                     (!inGame && screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video));
+  // The title theme plays once per launch, up to the end of the first world load.
+  if(musicPlaying && music.isFinished()) {
+    titleMusicDone = true;
+    musicPlaying = false;
+    }
+  const bool want = !titleMusicDone && settings.music && world!=nullptr &&
+                    screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video;
   if(want && !musicTried) {
     musicTried = true;
     try {
@@ -14980,7 +15036,7 @@ void Viewer::updateMusic() {
     }
   if(isReady(musicJob)) {
     try {
-      if(auto snd = musicJob.get(); snd && !snd->isEmpty()) {
+      if(auto snd = musicJob.get(); !titleMusicDone && snd && !snd->isEmpty()) {
         if(!sound)
           sound = std::make_unique<SoundDevice>();   // one device: the ambience and the videos use it too
         music = sound->load(*snd);
@@ -14995,7 +15051,7 @@ void Viewer::updateMusic() {
   // the music of death, once it is decoded
   if(isReady(deathJob)) {
     try {
-      if(auto snd = deathJob.get(); snd && !snd->isEmpty() && sound) {
+      if(auto snd = deathJob.get(); heroDiedAt!=0 && settings.music && snd && !snd->isEmpty() && sound) {
         deathMusic = sound->load(*snd);
         deathMusic.play();
         }
@@ -15006,8 +15062,7 @@ void Viewer::updateMusic() {
     takeJingle();
   if(music.isEmpty())
     return;
-  // play() starts the sound over: only when it should start (or the piece ended), not in every frame
-  if(want && (!musicPlaying || music.isFinished())) {
+  if(want && !musicPlaying) {
     music.play();
     musicPlaying = true;
     }
@@ -16008,6 +16063,9 @@ void Viewer::playJingle(const std::string& file) {
 
 void Viewer::startNewGame() {
   resetGame();
+  resetMusicAfterLoad = true;
+  musicVictory = false;
+  musicVictoryDue.clear();
   weatherSaved.clear();
   heroPos = startPos; heroYaw = startYaw0; yaw = startYaw0; pitch = -0.25f;
   placed = false; fallSpeed = 0; walk = true; hour = 9.f;

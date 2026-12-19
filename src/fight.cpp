@@ -2309,6 +2309,19 @@ bool World::heroFightCanFinish() const {
 
 // Fix 809: the hero lies knocked out (the unconscious time of the fight): gEAIMode 8 Down for the scripts and the
 // watchers of his fight
+bool World::npcUnconscious(size_t i) const {
+  if(i>=npcs.size()) return false;
+  const auto& n = npcs[i];
+  if(n.knocked && !n.knockedInCombat) return n.knockPhase<2;
+  return fightImpl && n.fid!=combat::kNone && fightImpl->cs->has(n.fid) &&
+         fightImpl->cs->unconscious(n.fid);
+  }
+
+bool World::npcLootable(size_t i) const {
+  return i<npcs.size() && npcs[i].ch && !npcs[i].off && !npcs[i].looted &&
+         (npcs[i].down() || npcUnconscious(i));
+  }
+
 bool World::heroKnockedOut() const {
   return fightImpl && fightImpl->hero!=combat::kNone && fightImpl->cs->unconscious(fightImpl->hero);
   }
