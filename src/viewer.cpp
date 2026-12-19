@@ -12195,23 +12195,15 @@ void Viewer::storyUpdate() {
     }
   if(now<storyAt)
     return;
-  // after the battle the friends gather at the fire by Hamlar (the smith of Ardea) and speak there
-  Float3 gather{};
-  bool hasGather = false;
-  if(int h = world->npcByEntity("Hamlar"); h>=0) {
-    // by his place in the world file, not where he is now (in the battle he fights at the gate: a new game found
-    // another fire there, 50 m from the one found after loading)
-    Float3 hp = world->npcHome(size_t(h));
-    if(hp.x==0.f && hp.y==0.f && hp.z==0.f) hp = world->npcPos(size_t(h));
-    Float3 f; float fd = 0;
-    // a campfire, a fireplace or a cooking fire, not a torch on a wall (the friends were put by a torch, up a
-    // wall or in a house)
-    gather = world->nearestFire(hp,f,fd,30.f,true) && fd<2500.f ? f : hp;
-    hasGather = true;
-    }
-  // once after the battle, and again after loading a game (the routine of the world file would take them away
-  // from the fire): those still in Ardea and not with the hero or leading him
-  if(hasGather && !gathered) {
+  // A queued conversation approach must not take precedence over the after-battle routine.
+  for(const char* who : {"Hamlar","Gorn","Diego","Milten","Lester"})
+    if(int i = world->npcByEntity(who); i>=0 && world->followMode(size_t(i))==2) world->setFollow(size_t(i),0);
+
+  // Choose an actual campfire near Hamlar's assigned post, including when loading a saved game.
+  // If its cell is still streaming, leave the routine pending and try again.
+  Float3 gather;
+  const int hamlar = gathered ? -1 : world->npcByEntity("Hamlar");
+  if(hamlar>=0 && world->nearestCampfire(world->npcHome(size_t(hamlar)),6000.f,gather)) {
     const bool again = talkState.known.count("G3A_Gathered")>0;
     gathered = true;
     talkState.known.insert("G3A_Gathered");
@@ -12248,9 +12240,6 @@ void Viewer::storyUpdate() {
                                     std::to_string(int(world->npcPos(size_t(i)).z)));
       }
     }
-  // Cancel the old approach behavior; keep campfire movement and quest guidance.
-  for(const char* who : {"Hamlar","Gorn","Diego","Milten","Lester"})
-    if(int i = world->npcByEntity(who); i>=0 && world->followMode(size_t(i))==2) world->setFollow(size_t(i),0);
   }
 
 Float3 Viewer::talkPos() const {

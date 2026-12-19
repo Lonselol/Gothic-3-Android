@@ -1286,7 +1286,7 @@ void World::setNpcPartyType(size_t i, int type) {
 // others (AssessFightSound 0x1002a510, AssessDefeat 0x10029fb0, AssessMurder 0x1002eee0): the foe is that person,
 // the reason the one AssessTarget set; the person does not turn against the hero (not hostile)
 void World::npcForceFoe(size_t i, size_t foe, int reason, bool hostile, const std::string& why) {
-  if(i>=npcs.size() || foe>=npcs.size() || i==foe) return;
+  if(i>=npcs.size() || foe>=npcs.size() || i==foe || ignoresArdeaRetreat(i,foe)) return;
   auto& n = npcs[i];
   if(n.down() || n.off || (n.defender && npcCompanion(foe))) return;
   const bool again = n.spellFoe==int(foe);
