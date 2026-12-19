@@ -3122,7 +3122,14 @@ bool World::nearestUse(int useType, const Float3& from, float radius, Float3& po
   return found;
   }
 
-World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
+bool World::focusVisible(const Float3& from, const Float3& to) const {
+  const Float3 offset = to-from;
+  const float dist = offset.length();
+  float hit = 0.f;
+  return dist<=1.f || !raycast(from,offset*(1.f/dist),dist,hit);
+  }
+
+World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float3* camera) const {
   Focus f;
   float best = 1e9f;
   for(auto& [k,c]:cells) {
@@ -3384,6 +3391,9 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
     }
   // the people (gCFocus_PS of the game: characters up to 5 m ahead); their name floats over the head
   // (FocusNameBone Head_Head_End). An item right before him still comes first.
+  auto visible = [&](const Float3& at) {
+    return focusVisible(feet+Float3{0,140.f,0},at) && (!camera || focusVisible(*camera,at));
+    };
   for(size_t i=0; i<npcs.size(); ++i) {
     const auto& n = npcs[i];
     if(n.ch && n.down() && !n.looted && !n.ally) {
@@ -3398,7 +3408,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
       const float ahead = dist>1.f ? dot(d*(1.f/dist),dir) : 1.f;
       if(dist>90.f+bodyReach(n.e.kind) && ahead<0.2f) continue;
       const float score = dist*(1.6f-ahead);
-      if(score<best) {
+      if(score<best && visible(n.pos+Float3{0,35.f,0})) {
         best = score;
         f = Focus{};
         f.valid  = true;
@@ -3422,7 +3432,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
     if(ahead<0.6f)
       continue;
     const float score = dist*(1.6f-ahead)*1.3f;
-    if(score<best) {
+    if(score<best && visible(n.pos+Float3{0,110.f,0})) {
       best    = score;
       f       = Focus{};
       f.valid = true;
@@ -8672,7 +8682,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
   n.fleeProgressT = 0.f;
   n.fleeProgressOrigin = n.pos;
   n.fleeRetry = false;
-  if(n.ardeaRetreat) n.detourT = 0.f;
+  if(n.ardeaRetreat) { n.detourT = 0.f; n.route.clear(); n.routeAt = 0; }
   n.path.clear(); n.pathT = 0;
   n.walk = 3;
   bool found = false;
@@ -8681,16 +8691,19 @@ void World::fleePick(Npc& n, const Float3& hero) {
   // same choice as walking the game's list)
   {
     fleeIndexBuild();
-    const long z = navGetZone(n.pos,false);
+    long z = navGetZone(n.pos,false);
+    // A few steps off the nav zone should not strand a raider beside a house.
+    if(z<0 && n.ardeaRetreat) z = navGetZone(n.home,false);
     const int net = z>=0 && size_t(z)<roads.areas.size() ? roads.areas[size_t(z)].cluster : -1;
     if(z<0) how = "no zone of its own: no flee point of the navigation";
     else if(fleeIndexDirty) how = "the flee points wait for the navigation";
     else {
       const std::span<const int> blocked = n.ardeaRetreat ? std::span<const int>(n.blockedFleePoints) : std::span<const int>{};
-      auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f,blocked);
+      const float limit = n.ardeaRetreat ? 9000.f : std::numeric_limits<float>::infinity();
+      auto r = fleeIndex.nearest(n.pos.x,n.pos.z,net,true,a.x,a.z,1000.f,blocked,limit);
       // After a blocked route, another exit can be safer even if it isn't directly away from the attacker.
-      const bool alternate = r.index<0 && !blocked.empty();
-      if(alternate) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,false,a.x,a.z,1000.f,blocked);
+      const bool alternate = r.index<0 && n.ardeaRetreat;
+      if(alternate) r = fleeIndex.nearest(n.pos.x,n.pos.z,net,false,a.x,a.z,1000.f,blocked,limit);
       if(r.index>=0 && size_t(r.index)<fleePoints.size()) {
         found = true;
         n.fleePoint = r.index;
@@ -8698,7 +8711,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
         n.fleeTo = fp.pos;
         n.fleeName = (fp.name.empty() ? std::string("?") : fp.name) + "@" + std::to_string(int(fp.pos.x)) + "," + std::to_string(int(fp.pos.y)) + "," +
                      std::to_string(int(fp.pos.z)) + " (flee point, gCNavigationMap::GetNearestFleePoint: net " + std::to_string(net) + ", " +
-                     (alternate ? "alternate after blocked route; " :
+                     (alternate ? "another local exit; " :
                       r.behind ? "the nearest beyond it from the attacker; " : "none beyond it, the nearest of the rest; ") +
                      std::to_string(r.looked) + " of " + std::to_string(fleePoints.size()) + " looked at)";
         }
@@ -8733,6 +8746,7 @@ void World::fleePick(Npc& n, const Float3& hero) {
   if(found) {
     n.flee = 1;
     n.task = "ZS_Flee_GotoFleePoint";
+    if(n.ardeaRetreat) n.route = navRoute(n.pos,n.fleeTo);
     std::string src;
     const float v = npcGotoSpeed(n,3,&src);
     if(onLog) onLog("flee: " + n.e.name + " ZS_Flee_GotoFleePoint to " + n.fleeName + " at " +
@@ -8813,7 +8827,11 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       fleePick(n,hero);
       return true;
       }
-    run(p,3);
+    while(n.ardeaRetreat && n.routeAt<n.route.size() && d2(n.pos,n.route[n.routeAt])<35.f) {
+      ++n.routeAt;
+      n.path.clear(); n.pathT = 0.f;
+      }
+    run(n.ardeaRetreat && n.routeAt<n.route.size() ? n.route[n.routeAt] : p,3);
     if(n.ardeaRetreat && (n.fleeProgressT+=dt)>=3.f) {
       const bool stuck = d2(n.pos,n.fleeProgressOrigin)<120.f;
       n.fleeProgressOrigin = n.pos;
@@ -8821,6 +8839,7 @@ bool World::fleeStep(Npc& n, float dt, const Float3& hero, bool near) {
       if(stuck && !n.fleeRetry) {
         // A preferred path can steer the raider back into the same corner on every replan.
         n.fleeRetry = true;
+        n.route.clear(); n.routeAt = 0;
         n.detourT = n.pathT = 0.f;
         n.path.clear();
         if(onLog) onLog("flee: " + n.e.name + " stalled; retrying with local collision routing");
@@ -9480,11 +9499,44 @@ float World::dccRadius(const Npc& n) const {
   return 60.f;
   }
 
-std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int budget, bool useNav) const {
-  if(clearLine(from,toFar)) {
+std::vector<Float3> World::findPath(const Float3& from, const Float3& requested, int budget, bool useNav, const Npc* body) const {
+  Float3 toFar = requested;
+  if(body && col.valid) {
+    const float guard = personRadius(*body)+100.f;
+    const float right = col.x0+col.n*kColBucket-guard, front = col.z0+col.n*kColBucket-guard;
+    // Plan only the loaded part of a long retreat; replan when the collision grid moves with the player.
+    if(from.x>=col.x0+guard && from.x<=right && from.z>=col.z0+guard && from.z<=front) {
+      const Float3 delta = requested-from;
+      float part = 1.f;
+      if(delta.x>0.f) part = std::min(part,(right-from.x)/delta.x);
+      if(delta.x<0.f) part = std::min(part,(col.x0+guard-from.x)/delta.x);
+      if(delta.z>0.f) part = std::min(part,(front-from.z)/delta.z);
+      if(delta.z<0.f) part = std::min(part,(col.z0+guard-from.z)/delta.z);
+      toFar = from+delta*part;
+      }
+    }
+  auto walkable = [&](const Float3& a, const Float3& b) {
+    if(!body) return clearLine(a,b);
+    const Float3 d{b.x-a.x,0.f,b.z-a.z};
+    const float dist = d.length();
+    if(dist<1.f) return true;
+    float y = a.y;
+    const int steps = int(std::ceil(dist/40.f));
+    for(int i=1; i<=steps; ++i) {
+      const Float3 p = a+d*(float(i)/steps);
+      float next = 0.f;
+      if(!groundHeight(p.x,p.z,y+170.f,next) || next-y>45.f || !movement::canStepFromFloor(true,true,y,next)) return false;
+      Float3 normal;
+      const Float3 start = a+d*(float(i-1)/steps)+Float3{0,y-a.y,0};
+      if(npcWall(*body,start,d*(1.f/steps),normal)) return false;
+      y = next;
+      }
+    return std::fabs(y-b.y)<=80.f;
+    };
+  if(walkable(from,toFar)) {
     // Fix 1142: a straight stretch inside one zone goes along its PrefPath when one fits (RunPreferredPath)
     std::vector<Float3> way;
-    if(useNav && prefPathWay(from,toFar,way)) return way;
+    if(!body && useNav && prefPathWay(from,toFar,way)) return way;
     return {toFar};
     }
   // the NegZones and obstacle circles of the navigation map (gCNegZone_PS, gCCollisionCircle_PS Type Obstacle):
@@ -9492,7 +9544,7 @@ std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int
   const g3::NavigationMap* nav = useNav ? navigationMap() : nullptr;
   if(nav!=nullptr && (nav->blocked(from.x,from.z,from.y) || nav->blocked(toFar.x,toFar.z,toFar.y))) nav = nullptr;
   int navAvoided = 0;
-  constexpr float cell = 75.f;
+  const float cell = body ? 50.f : 75.f;
   // the grid holds at most 200 x 200 cells (150 m with its margins): a goal farther off (a guide to the next town,
   // 200 m) is planned to a point on the way within the grid, and again from there. Before, the start fell outside
   // the grid: the way ended at the wall of the nearest house every time (Gorn stuck in Ardea)
@@ -9549,14 +9601,14 @@ std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int
         if(x<0 || z<0 || x>=nx || z>=nz) continue;
         const float y = groundOf(x,z);
         if(std::isnan(y) || std::fabs(y-cy)>55.f) continue;   // a table: no step (stairs: about 50 a cell)
-        const Float3 a{x0+(float(cx)+0.5f)*cell,cy,z0+(float(cz)+0.5f)*cell};
+        const Float3 a = body && cx==sx && cz==sz ? from : Float3{x0+(float(cx)+0.5f)*cell,cy,z0+(float(cz)+0.5f)*cell};
         const Float3 b{x0+(float(x)+0.5f)*cell,y,z0+(float(z)+0.5f)*cell};
         if(nav!=nullptr && nav->blocked(b.x,b.z,b.y)) { ++navAvoided; continue; }
         const float step = (dx!=0 && dz!=0) ? cell*1.414f : cell;
         const int k = key(x,z);
         auto it = cost.find(k);
         if(it!=cost.end() && it->second<=cc+step) continue;
-        if(!clearLine(a,b)) continue;
+        if(!walkable(a,b)) continue;
         cost[k] = cc+step;
         prev[k] = nd.k;
         const float hh = h(x,z);
@@ -9580,7 +9632,7 @@ std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int
       if(navAvoidLogged<16 && onLog) { ++navAvoidLogged; onLog("xnav: way not planned again without the NegZones: " + why); }
       }
     else
-      return findPath(from,toFar,retryBudget,false);
+      return findPath(from,requested,retryBudget,false,body);
     }
   if(found<0)
     found = best;                 // not reached: as near as it gets
@@ -9595,14 +9647,17 @@ std::vector<Float3> World::findPath(const Float3& from, const Float3& toFar, int
     k = it->second;
     }
   std::reverse(pts.begin(),pts.end());
-  if(found==key(gx,gz)) pts.back() = to;
+  if(found==key(gx,gz)) {
+    if(!body) pts.back() = to;
+    else if(walkable(pts.back(),to)) pts.push_back(to);
+    }
   // straightened: from each point the farthest one seen
   std::vector<Float3> out;
   Float3 at = from;
   size_t i = 0;
   while(i<pts.size()) {
     size_t j = pts.size()-1;
-    while(j>i && !clearLine(at,pts[j])) --j;
+    while(j>i && !walkable(at,pts[j])) --j;
     out.push_back(pts[j]);
     at = pts[j];
     i = j+1;
@@ -10140,7 +10195,8 @@ void World::moveTo(Npc& n, const Float3& goal, float step, bool useNav) {
   const bool moved = gdx*gdx+gdz*gdz>200.f*200.f;
   if((moved || n.pathT<=0) && pathsThisFrame<2) {
     ++pathsThisFrame;
-    n.path = useNav ? findPath(n.pos,goal) : findPath(n.pos,goal,5000,false);
+    const Npc* body = n.flee!=0 && n.ardeaRetreat ? &n : nullptr;
+    n.path = findPath(n.pos,goal,body ? 2400 : 5000,useNav,body);
     n.pathAt = 0;
     n.pathGoal = goal;
     n.pathT = 1.5f;
@@ -10149,7 +10205,8 @@ void World::moveTo(Npc& n, const Float3& goal, float step, bool useNav) {
   while(n.pathAt<n.path.size()) {
     w = n.path[n.pathAt];
     const float dx = w.x-n.pos.x, dz = w.z-n.pos.z;
-    if(dx*dx+dz*dz>40.f*40.f || n.pathAt+1==n.path.size()) break;
+    const float close = n.flee!=0 && n.ardeaRetreat ? 15.f : 40.f;
+    if(dx*dx+dz*dz>close*close || n.pathAt+1==n.path.size()) break;
     ++n.pathAt;
     }
   if(n.path.empty()) w = goal;

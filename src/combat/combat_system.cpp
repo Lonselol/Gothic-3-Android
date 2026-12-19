@@ -844,7 +844,8 @@ float CombatSystem::harmAfter(Action a) const {
   }
 
 void CombatSystem::setTargetOf(Fighter& f, FighterId t) {
-  if(const Fighter* target=find(t); target && protectedConflict(f.data,target->data))
+  if(const Fighter* target=find(t); target && (protectedConflict(f.data,target->data) ||
+      (f.data.hero && f.body && target->body && !targetVisible(f,*target))))
     t = kNone;
   if(f.target==t) return;
   f.target = t;
@@ -854,13 +855,23 @@ void CombatSystem::setTargetOf(Fighter& f, FighterId t) {
     }
   }
 
+bool CombatSystem::targetVisible(const Fighter& from, const Fighter& to) const {
+  const Vec3 eye = from.body->position()+Vec3{0.f,from.data.height*0.8f,0.f};
+  const Vec3 offset = to.body->position()+Vec3{0.f,to.data.height*0.6f,0.f}-eye;
+  const float dist = length(offset);
+  float hit = 0.f;
+  return dist<=1.f || !world_.raycast(eye,offset*(1.f/dist),dist,hit);
+  }
+
 void CombatSystem::softLock(Fighter& f) {
   if(!f.body) return;
   std::vector<TargetCandidate> cands;
   for(auto& vp:fighters_) {
     const Fighter& v = *vp;
     if(&v==&f || !v.body || v.state==State::Dead) continue;
-    if(f.data.hero && (!v.data.targetable || protectedFromHero(v.data))) continue;
+    if(f.data.hero && (!v.data.targetable || protectedFromHero(v.data) ||
+       length(flat(v.body->position()-f.body->position()))>tuning_.softLockRange*(v.id==f.target ? 1.3f : 1.f)+v.data.radius ||
+       !targetVisible(f,v))) continue;
     if(protectedConflict(f.data,v.data)) continue;
     if(!f.data.hero && v.data.team==f.data.team && v.target!=f.id) continue;
     TargetCandidate c;
@@ -1653,13 +1664,13 @@ HudCombatState CombatSystem::hud() const {
   // (a bystander only once the fight has touched it: no bar over a peaceful one he merely looks at)
   if(t && (protectedFromHero(t->data) || t->state==State::Dead || !t->body || !p->body ||
            length(flat(t->body->position()-p->body->position()))>900.f ||
-           (t->data.team==kBystanders && t->target!=player_ && t->sinceFought>8.f))) t = nullptr;
+           (t->data.team==kBystanders && t->target!=player_ && t->sinceFought>8.f) || !targetVisible(*p,*t))) t = nullptr;
   if(!t && p->body) {
     float best = 900.f;
     for(auto& f:fighters_) {
       if(f->id==player_ || protectedFromHero(f->data) || f->state==State::Dead || f->target!=player_ || f->sinceFought>8.f || !f->body) continue;
       const float d = length(flat(f->body->position()-p->body->position()));
-      if(d<best) { best = d; t = f.get(); }
+      if(d<best && targetVisible(*p,*f)) { best = d; t = f.get(); }
       }
     }
   if(t) h.target = bar(*t);

@@ -200,6 +200,7 @@ class CombatSystem {
     Fighter* downedFoe(const Fighter& f, bool fallback = true); // an unconscious foe in reach; NPCs may require their own target
     int   poseNow(const Fighter& f) const;    // gCNPC_PS::TrackCurrentPose
     float speedOf(const Fighter& f, Action a, bool powerHit) const;   // 0x100042a0
+    bool targetVisible(const Fighter& from, const Fighter& to) const;
     void  softLock(Fighter& f);                    // the player: his target chosen
     void  setTargetOf(Fighter& f, FighterId t);
     bool  inCone(const Fighter& f, const Fighter& t) const;

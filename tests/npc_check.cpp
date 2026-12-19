@@ -276,6 +276,10 @@ bool fleePointsCheck() {
     std::fprintf(stderr,"flee point: did not fall back from the blocked point to the next point in its network\n");
     return false;
     }
+  if(ix.nearest(sx,sz,1,true,ax,az,1000.f,blocked,2500.f).index!=-1) {
+    std::fprintf(stderr,"flee point: selected a distant goal outside the local retreat range\n");
+    return false;
+    }
   if(ix.nearest(sx,sz,-1,true,ax,az,1000.f).index!=-1) { std::fprintf(stderr,"flee point: taken without a zone of its own\n"); return false; }
   // a point "not behind" (dot <= 0) is always nearer the attacker: |p-s|^2 = |p-a|^2 - 2 u.(p-a) + |u|^2 with
   // u = s-a, so the game's second choice never comes with an attacker - points only on the attacker's side: none
