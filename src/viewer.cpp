@@ -911,8 +911,16 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       mx = mz = 0;
       if(std::fabs(wrap(chestWalk.yaw-heroYaw))<0.05f || Application::tickCount()-chestWalk.t0>7000) {
         chestWalk.on = false;
-        if(chestWalk.use) useArrive(chestWalk.focus);
-        else              openChestNow(chestWalk.focus);
+        if(chestWalk.use) {
+          const int use = chestWalk.focus.useType;
+          if(dist<=18.f && (use==80 || use==83 || use==84)) {
+            heroPos = chestWalk.at;
+            heroYaw = chestWalk.yaw;
+            world->setHero(true,heroPos,heroYaw);
+            }
+          useArrive(chestWalk.focus);
+          }
+        else openChestNow(chestWalk.focus);
         }
       }
     }
@@ -1824,7 +1832,7 @@ void Viewer::render() {
       }
     restAt(9);
     if(world!=nullptr && walk && (screen==Screen::Game || screen==Screen::Dialog || screen==Screen::Hint ||
-                                  screen==Screen::Loot))      // (kneeling at the open chest or the body searched)
+                                  screen==Screen::Loot || screen==Screen::Smithing))      // the hero animates while using a station
       {
       World::HeroState st;
       if(chestPending!=0) heroSpeed = 0;     // on his knees before the chest, its window coming
@@ -2640,8 +2648,9 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         }
       else if(walk && focus.valid && focus.bookstand && !world->heroBusy()) {
         // a bookstand: he turns to it and reads (Hero_..._Bookstand_Begin/Loop/End)
-        heroYaw = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
+        world->heroHolsterNow();
         const bool ok = world->startHeroKneel(2);
+        if(ok) alignWorkPose(focus,64);
         if(ok) {
           // the scripts of Script_Game.dll (PS_Interact 0x1006da40 -> PS_Interact_Bookstand 0x10073030 -> the state named
           // by ScriptUseFunc of its gCInteraction_PS): each waits 500 ms, the hero says his lines (_AI_SaySVM: the
@@ -2809,7 +2818,14 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
         if(!recipes.empty()) smithSelected = recipes.front()->name;
         screen = Screen::Smithing;
         // the hero works at the station while the window is open (kneelKind 4 anvil, 5 alchemy, 6 cauldron)
-        if(!world->startHeroKneel(craftUse==57 ? 4 : craftUse==62 ? 5 : 6) && world->onLog)
+        world->heroHolsterNow();
+        const bool working = world->startHeroKneel(craftUse==57 ? 4 : craftUse==62 ? 5 : 6);
+        if(working) {
+          alignWorkPose(focus,craftUse);
+          if(craftUse==57) world->setHeroHeld("It_Sword","It_Hammer_Smith");
+          if(craftUse==60) world->setHeroHeld("It_Scoop","");
+          }
+        if(!working && world->onLog)
           world->onLog("station "+std::to_string(craftUse)+": no work motion played (weapon in hand or motions missing)");
         if(world->onLog) {
           world->onLog("station " + std::to_string(craftUse) + ": opening craft window with " + std::to_string(recipes.size()) +
@@ -3350,7 +3366,7 @@ void Viewer::menuAction(int a) {
   if(a==6001) { hintNoMore = !hintNoMore; return; }
   if(a==6100) { talkPicture.clear(); return; }     // ShowPicture closed: the talk goes on
   if(screen==Screen::Smithing) {
-    if(a==5601) { screen = Screen::Game; smithSelected.clear(); if(world) world->endHeroKneel(); return; }
+    if(a==5601) { screen = Screen::Game; smithSelected.clear(); if(world) { world->endHeroKneel(); world->setHeroHeld("",""); } return; }
     if(a==5602) { smithScroll = std::max(0,smithScroll-1); return; }
     if(a==5603) {
       const auto list=smithingRecipes();
@@ -8528,6 +8544,19 @@ void Viewer::useBoulder(const World::Focus& f) {
   }
 
 // ---- Fix 832-837: the interactions of PS_Interact (Script_Game.dll PS_Interact.cpp) ----
+
+void Viewer::alignWorkPose(const World::Focus& f, int use) {
+  Float3 at;
+  float facing = 0.f;
+  int side = -1;
+  std::string why;
+  if(!world->interactPoseAt(f.pos-Float3{0,100.f,0},use,at,facing,side,why,&heroPos) ||
+     (at-heroPos).length()>240.f ||
+     !world->focusVisible(heroPos+Float3{0,65.f,0},at+Float3{0,65.f,0})) return;
+  heroPos = at;
+  heroYaw = facing;
+  world->setHero(true,heroPos,heroYaw);
+  }
 
 void Viewer::useArrive(const World::Focus& f) {
   // the state PS_Interact gives the thing by its UseType, the hero at its place (_AI_Goto_Ext done)

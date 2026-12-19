@@ -414,14 +414,14 @@ std::unique_ptr<World::GpuMesh> World::makeHero(const std::string& bodyFile, int
         part.first = uint32_t(ibo.size());
         part.count = uint32_t(m.indices.size());
         const uint32_t base = uint32_t(vbo.size());
-        if(g3::lowerName(m.material).ends_with("_b")) {
+        if(isHead && g3::lowerName(m.material).ends_with("_b")) {
           g3::Image img;
           auto td = vfs.read(g3::lowerName(m.texture)+".ximg");
           if(!td.empty() && g3::loadImage(td,img))
             heroLog += "hero eyes: " + centerEyes(m.vertices,img) + "\n";
           }
         vbo.insert(vbo.end(),m.vertices.begin(),m.vertices.end());
-        if(g3::lowerName(m.material).ends_with("_b")) {
+        if(isHead && g3::lowerName(m.material).ends_with("_b")) {
           // the eyes: their material darkens the picture (a constant of 0.7) and the sockets shade them;
           // lit like the skin they read as white blanks
           for(size_t i=base; i<vbo.size(); ++i)
@@ -448,14 +448,17 @@ std::unique_ptr<World::GpuMesh> World::makeHero(const std::string& bodyFile, int
             if(&o!=&m && !o.material.empty() && g3::lowerName(o.material).ends_with("_b"))
               eyes = true;
           auto md = vfs.read(g3::lowerName(m.material)+".xshmat");
-          if(eyes && !md.empty()) {
+          if(isHead && !md.empty()) {
             auto info = g3::loadMaterial(md);
-            part.cutoff = info.alphaCutoff>0 ? 2.f+info.alphaCutoff : 0.f;   // eye openings (mesh.frag)
+            if(!info.diffuse.empty() && g3::lowerName(info.diffuse).find("_normal") == std::string::npos) {
+              if(const auto* diffuse = textureIfAny(info.diffuse); diffuse!=&white) part.tex = diffuse;
+              }
+            part.cutoff = eyes && info.alphaCutoff>0 ? 2.f+info.alphaCutoff : 0.f;   // eye openings (mesh.frag)
             if(part.cutoff>0)
               heroLog += "hero material " + m.material + ": cutoff " + std::to_string(part.cutoff) + "\n";
             }
           }
-        if(g3::lowerName(m.material).ends_with("_b"))
+        if(isHead && g3::lowerName(m.material).ends_with("_b"))
           part.cutoff = -1.f;        // the eyes: sharper mip levels (mesh.frag)
         if(part.tex==&white) {
           // the name is a material (G3_..._A.xshmat / _B): its diffuse picture
@@ -960,7 +963,7 @@ void World::loadHeroMotions() {
       if(best.empty())
         return -1;
       names += " " + best;
-      return motion(best.substr(0,best.find(key)+key.size()),once);
+      return add(best,0.f,once);
       };
     // (PickGround of the hero is only Hero_Stand_2H_None_..._PickGround_Begin/Loop: digging with a tool held in both
     // hands, ZS_Digger_PickGround - not for plants, which he takes bending down as any item)
@@ -1026,7 +1029,7 @@ void World::loadHeroMotions() {
         return e==std::string::npos ? f : f.substr(0,e+1);
         };
       static const char* words[] = {"opendoor","sitthrone","sitstool","sitbench","sitground","waterpipe","fry","anvil",
-                                    "cauldron","alchemy","digground"};
+                                    "cauldron","alchemy","bookstand","digground"};
       std::string all;
       for(const char* w:words) {
         const std::string word = w, p0 = "_p0_" + word + "_", in = "hero_" + word + "_";
@@ -1054,6 +1057,16 @@ void World::loadHeroMotions() {
         if(!e.empty())  m[2] = motion(prefixOf(e),true);
         if(!am.empty()) m[3] = motion(prefixOf(am),false);
         a.act[word] = m;
+        if(word=="bookstand") {
+          if(a.bookBegin<0) a.bookBegin = m[0];
+          if(a.bookLoop<0) a.bookLoop = m[1];
+          if(a.bookEnd<0) a.bookEnd = m[2];
+          }
+        for(int i=0; i<3; ++i)
+          if(word==std::array<const char*,3>{"anvil","alchemy","cauldron"}[i]) {
+            if(a.craftBegin[i]<0) a.craftBegin[i] = m[0];
+            if(a.craftLoop[i]<0) a.craftLoop[i] = m[1];
+            }
         all += " " + word + "[" + (b.empty() ? "-" : b) + " | " + (l.empty() ? "-" : l) + " | " + (e.empty() ? "-" : e) +
                " | " + (am.empty() ? "-" : am) + "]";
         }
@@ -13979,6 +13992,18 @@ void World::addBed(Cell& c, const g3::PlacedObject& o) {
 
 void World::addAnvil(Cell& c, const g3::PlacedObject& o) {
   c.anvils.push_back({Float3{o.m[12],o.m[13],o.m[14]},Float3{},o.useFunc,interactionId(o),o.usedByPlayer,o.useType});
+  auto& station = c.anvils.back();
+  station.mesh = o.mesh;
+  std::memcpy(station.m,o.m,sizeof(station.m));
+  station.yaw = std::atan2(o.m[8],o.m[10]);
+  if(o.navOffset) {
+    station.nav = true;
+    std::memcpy(station.navPos,o.offsetPos,sizeof(station.navPos));
+    std::memcpy(station.navRot,o.offsetRot,sizeof(station.navRot));
+    station.aniDir = o.aniDirection;
+    station.poses = o.poses;
+    station.poseDirs = o.poseDirs;
+    }
   }
 
 void World::addUse(Cell& c, const g3::PlacedObject& o) {

@@ -1911,8 +1911,19 @@ int main() {
     WeaponData blunt; blunt.fist = false; blunt.damage = 100; blunt.damageType = 1;
     expect(f1.cs.missileHit(f1.hero,f1.orc,blunt,1.f,false,Vec3{0,100,120},Vec3{0,0,1})==Outcome::Hit &&
            f1.cs.unconscious(f1.orc),"the foe is knocked unconscious by a blunt projectile");
-    f1.cs.input(f1.hero,Action::FinishingAttack); f1.run(1.5f);
-    expect(f1.ev.deaths==1,"FinishingAttack kills a foe lying down");
+    // The standing enemy is in front, the unconscious one is to the right.
+    f1.ob.p = {120,0,0};
+    Body standing; standing.p = {0,0,110};
+    FighterData other; other.name = "Standing enemy"; other.hpMax = 200; other.team = 1;
+    const FighterId otherId = f1.cs.add(other,WeaponData{},MoveSet{},&standing,nullptr);
+    f1.cs.setTarget(f1.hero,otherId);
+    f1.cs.setAutoTarget(true);
+    f1.cs.input(f1.hero,Action::FinishingAttack);
+    f1.cs.update(1.f/60.f);
+    expect(std::abs(f1.hb.a-float(M_PI)*0.5f)<0.1f,"FinishingAttack faces the fallen foe at animation start");
+    f1.run(1.5f);
+    expect(f1.ev.deaths==1 && f1.cs.resources(otherId)->hp()==200.f,
+           "FinishingAttack stays on the fallen foe even with a standing target in front");
     f2.cs.input(f2.hero,Action::FinishingAttack); f2.run(1.5f);
     expect(f2.ev.deaths==0 && f2.cs.resources(f2.orc)->hp()==5000.f,"FinishingAttack does nothing to one on his feet");
     // the touch mapping: the attack key held with the parade -> PierceAttack (a 1H weapon)

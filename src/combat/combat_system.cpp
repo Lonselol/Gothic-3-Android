@@ -322,6 +322,8 @@ void CombatSystem::enter(Fighter& f, State s, const MoveData* m, bool loop) {
 
 bool CombatSystem::startAction(Fighter& f, Action a) {
   if(isAttack(a)) {
+    Fighter* finishTarget = a==Action::FinishingAttack ? downedFoe(f,f.id==player_) : nullptr;
+    if(a==Action::FinishingAttack && !finishTarget) return false;
     const float cost = costOf(a);
     // no stamina at all: no blow. Too little: the blow goes as any other - _AI_Attack (0x100381a0) checks nothing,
     // it takes the cost (AddStaminaPoints) and strikes
@@ -353,7 +355,11 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
     f.missGap = -1.f; f.missDist = 0.f; f.missTrigger = 0.f;
     f.poseWaitLogged = false;
     // the soft lock: the player's target chosen anew in the cone of his aim
-    if(f.id==player_ && autoTarget_) softLock(f);
+    if(finishTarget) {
+      f.target = finishTarget->id;
+      f.body->setYaw(yawTo(f.body->position(),finishTarget->body->position()));
+      }
+    else if(f.id==player_ && autoTarget_) softLock(f);
     // the motion of the blow by the side its target is on (sAICombatMoveStart, Game.dll 0x1016abb0) and, for the
     // quick attack, by the hit direction of the routine (_AI_QuickAttack 0x10048340: R and L by turns)
     // the pose it begins in: where the last motion has left the body (GetPrimaryPoseExt: for the attacks the pose
@@ -999,7 +1005,7 @@ void CombatSystem::strikes(Fighter& f) {
   // fighter's own, else the nearest downed one in reach before it
   if(f.action==Action::FinishingAttack) {
     if((f.blowT>tuning_.finishKillAfter || f.t>=f.dur*0.9f) && f.body && f.struck.empty()) {
-      Fighter* victim = downedFoe(f, f.id==player_);
+      Fighter* victim = downedFoe(f,false);
       f.struck.insert(victim ? victim->id : kNone);
       if(victim) {
         log("fight: " + f.data.name + " FinishingAttack kills " + victim->data.name + " lying down (OnAI_FinishingAttack 0x10041900, FUN_10032720)");
@@ -1589,7 +1595,8 @@ void CombatSystem::update(float dt) {
       }
     // hitstop: it stands still (its taps wait in the buffer)
     if(f->freeze>0.f) { f->freeze = std::max(0.f,f->freeze-dt); continue; }
-    if(f->id==player_ && autoTarget_) softLock(*f);
+    if(f->id==player_ && autoTarget_ && !(f->action==Action::FinishingAttack &&
+       (f->state==State::Windup || f->state==State::Strike))) softLock(*f);
     // a time bubble over it: its own time runs slower (ZS_Timebubble: gCTimeZone_PS TimeScale)
     const float fdt = f->timeScale<1.f ? dt*f->timeScale : dt;
     think(*f,fdt);

@@ -159,6 +159,7 @@ combat::MoveSet World::fightMoves(const std::string& k, const std::vector<std::u
         pre.push_back(k+"_parade_none_"+w+"_p0_"+names[i]+"_");
         pre.push_back(k+"_parade_"+w+"_"+w+"_p0_"+names[i]+"_");
         pre.push_back(k+"_stand_"+w+"_"+w+"_p0_"+names[i]+"_");
+        if(i==4) pre.push_back(k+"_stand_none_"+w+"_p0_"+names[i]+"_");
         }
       auto phase = [&](const char* ph) {
         std::vector<std::string> v;

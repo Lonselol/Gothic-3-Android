@@ -925,6 +925,7 @@ class Viewer final : public Tempest::Window {
     void                     closeFry(const std::string& why);
     void                     aiTakeItemEquip(const g3::ItemTemplate& it);   // (Fix 1170) _AI_TakeItem 0x1004adb0   // (Fix 1169) the fry window shut, PS_Interact_End
     int                      chestStacksAtOpen = 0;  // DAT_10118a94: the stacks of the chest when opened
+    void                     alignWorkPose(const World::Focus& f, int use);
     void                     useArrive(const World::Focus& f);
     void                     interactUpdate(float dt);
     void                     interactEnd(const std::string& why);
