@@ -200,22 +200,21 @@ int main(int argc, char** argv) {
         " or copy the game to /storage/emulated/0/Gothic3 (the folder with Data inside).");
     } else {
     log("data: ",data.string());
-    // the log and the saved games in the folder of the game (next to Data): Gothic3Android/ - easy to find and kept
-    // when the app is removed. Saves of the app folder are copied there once. Not writable: they stay where they were
+    // the saved games in the folder of the game (next to Data): Gothic3Android/ - easy to find and kept when the app
+    // is removed. Saves of the app folder are copied there once. Not writable: they stay where they were.
+    // Fix 1220: the log stays whole in Download/Gothic3-log.txt (the internal storage, where it was opened above) -
+    // it no longer moves to Gothic3Android/, so one file holds the whole run wherever the game is
     {
       std::error_code ec;
       const fs::path user = data.parent_path()/"Gothic3Android";
       fs::create_directories(user/"saves",ec);
-      const fs::path probe = user/"Gothic3-log.txt";
+      const fs::path probe = user/"saves"/".write_probe";
       if(!ec) {
         if(FILE* f = std::fopen(probe.string().c_str(),"w")) {
-          std::fprintf(f,"Gothic-3-Android viewer, app folder: %s\nlog and saves: %s\ndata: %s\n",
-                       appDir.string().c_str(),user.string().c_str(),data.string().c_str());
-          if(logFile!=nullptr) {
-            std::fprintf(logFile,"the log goes on in %s\n",probe.string().c_str());
-            std::fclose(logFile);
-            }
-          logFile = f;
+          std::fclose(f);
+          fs::remove(probe,ec);
+          log("log: ",logFile!=nullptr ? "/storage/emulated/0/Download/Gothic3-log.txt" : "none",
+              ", saves and test results: ",user.string()," (Fix 1220)");
           userDir = user;
           // the saves made before (in the folder of the application): copied over, not overwritten
           for(const fs::path& old:{appDir/"saves"}) {
@@ -227,7 +226,7 @@ int main(int argc, char** argv) {
             }
           }
         else
-          log("cannot write to ",user.string(),": the log and the saves stay in the app folder");
+          log("cannot write to ",user.string(),": the saves stay in the app folder");
         }
       else
         log("cannot make ",user.string(),": ",ec.message());

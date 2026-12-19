@@ -65,7 +65,7 @@ broń, ekwipunek, pasek szybkiego wyboru) – układ do zmiany w opcjach. Na PC 
 `.mod`; filmy z `Data/Video`) w dowolne miejsce. Pierwszy ekran aplikacji
 prosi o dostęp do plików i pozwala wskazać folder gry albo jego folder `Data` (foldery z danymi oznaczone ★).
 Wybór zapisuje się w `g3path.txt` w folderze aplikacji. Czerwony ekran = nie znaleziono danych;
-log jest w `<folder Gothic 3>/Gothic3Android/Gothic3-log.txt` (obok `Data`, tam też zapisy gry w `saves/`); gdy tego folderu nie da się zapisać – w `Download/Gothic3-log.txt`.
+log jest w `Download/Gothic3-log.txt` w pamięci wewnętrznej (cały przebieg w jednym pliku, Fix 1220); zapisy gry w `<folder Gothic 3>/Gothic3Android/saves/`.
 
 **Budowanie w Termuxie** (z gotowym środowiskiem OpenGothic-Android): `./build-g3.sh` – za pierwszym razem pobiera Tempest
 i konfiguruje CMake tym samym toolchainem co `~/OpenGothic-Android/build/android`. APK trafia do `Download/Gothic3.apk`.
