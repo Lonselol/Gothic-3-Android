@@ -289,6 +289,7 @@ class Viewer final : public Tempest::Window {
       std::string            speaker, text;
       float                  t = 0, dur = 0;
       bool                   endAfter = false;
+      bool                   rewardPaidEarlier = false;
       struct QuestLogEntry { std::string quest, speaker, text; };
       std::vector<QuestLogEntry> questLogPending;
       std::vector<const g3::Info*> choices;          // shown when nothing is told
@@ -317,6 +318,7 @@ class Viewer final : public Tempest::Window {
     // gCInfoManager_PS::StartComment (Game.dll 0x101cdcd0): the person tells its first open Comment info (type 5) to
     // the player in the world - no window of a talk (its flag +0x1e): its lines (voice and mouth), its commands, told
     struct Comment { size_t npc = SIZE_MAX; const g3::Info* info = nullptr; size_t line = 0; float t = 0, dur = 0;
+                     bool rewardPaidEarlier = false;
                      Tempest::SoundEffect voice; };
     Comment                  comment;
     // Fix 969: HasImportantInfo / HasCommentInfo of a person worked out once in a round of the perception

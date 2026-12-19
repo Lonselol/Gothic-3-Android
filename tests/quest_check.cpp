@@ -134,7 +134,9 @@ int main() {
     check(rewards.choices("Bufford",legacy,{}).empty(),"saved success exposed Bufford's reward without world evidence");
 
     bool allWolvesDead = false;
-    rewards.setNpcGroupKilled([&](const std::string& name) { return name=="KapDun_Wolf" && allWolvesDead; });
+    rewards.setNpcDeaths([&](const std::string& name) {
+      return name=="kapdun_wolf" ? std::pair{allWolvesDead ? 3 : 2,3} : std::pair{0,0};
+      });
     check(rewards.choices("Bufford",legacy,{}).empty(),"Bufford rewarded the player while a wolf was still alive");
     allWolvesDead = true;
     check(rewards.choices("Bufford",legacy,{}).size()==1,"Bufford withheld the reward after the pack died");
@@ -146,6 +148,99 @@ int main() {
     legacy.quests[otherReward.quest] = Dialogs::Success;
     allWolvesDead = false;
     check(rewards.open(otherReward,legacy,{}),"Bufford's other rewards depended on his wolves");
+  }
+
+  {
+    Dialogs quests;
+    quests.loadQuest("[Quest]\nName=Hunt\nType=2\nDeliveryEntities=Wolf;wolf;Orc\nDeliveryAmounts=1;2;1\n");
+    quests.loadQuest("[Quest]\nName=Duel\nType=3\nDeliveryEntities=Rival\nDeliveryAmounts=2\n");
+    quests.loadQuest("[Quest]\nName=Arena\nType=5\nDeliveryEntities=Champion\n");
+    quests.loadQuest("[Quest]\nName=Meat\nType=0\nDestinationEntity=Cook\nDeliveryEntities=meat;MEAT\nDeliveryAmounts=2;3\n");
+    quests.loadQuest("[Quest]\nName=Report\nType=1\nDeliveryEntities=Cook;Guard\n");
+    auto info = [](const char* name, const char* q, int cond) {
+      g3::Info i; i.name = name; i.quest = q; i.cond = cond; i.owner = "Cook"; i.permanent = true;
+      i.lines = {{"GiveXP","npc","player","50","",""}};
+      return i;
+      };
+    Dialogs::State progress;
+    int wolves = 1;
+    bool orc = false;
+    quests.setNpcDeaths([&](const std::string& n) {
+      return n=="wolf" ? std::pair{wolves,3} : n=="orc" ? std::pair{int(orc),1} : std::pair{0,0};
+      });
+    auto hunt = info("hunt_reward","Hunt",10);
+    progress.quests["Hunt"] = Dialogs::Success;
+    progress.known.insert("G3A_Goal_hunt");
+    check(!quests.open(hunt,progress,{}),"old Hunt status paid for only one wolf");
+    wolves = 3;
+    check(!quests.open(hunt,progress,{}),"wolves substituted for another named target");
+    orc = true;
+    check(quests.open(hunt,progress,{}),"complete named kills did not unlock a reward");
+    Dialogs::markRewardPaid(hunt,progress);
+    check(!quests.open(hunt,progress,{}),"permanent reward paid twice");
+    auto anotherReward = hunt; anotherReward.name = "another_reward";
+    check(quests.open(anotherReward,progress,{}),"one reward blocked a distinct reward for the same quest");
+
+    const auto& duel = *quests.quest("Duel");
+    auto defeat = info("defeat","Duel",8);
+    progress.quests["Duel"] = Dialogs::Running;
+    check(!Dialogs::recordQuestOpponent(duel,progress,"WrongRival",2),"unrelated opponent recorded");
+    check(Dialogs::recordQuestOpponent(duel,progress,"rival",4) &&
+          !Dialogs::recordQuestOpponent(duel,progress,"Rival",4) &&
+          !quests.open(defeat,progress,{}),"the same NPC counted twice");
+    Dialogs::recordQuestOpponent(duel,progress,"Rival",5);
+    check(quests.open(defeat,progress,{}),"distinct defeated NPCs did not meet the objective");
+
+    const auto& arena = *quests.quest("Arena");
+    auto victory = info("victory","Arena",22);
+    progress.quests["Arena"] = Dialogs::Success;
+    progress.known.insert("G3A_Goal_arena");
+    check(!quests.open(victory,progress,{}),"arena reward opened without a recorded win");
+    Dialogs::recordQuestOpponent(arena,progress,"Champion",9);
+    check(quests.open(victory,progress,{}),"recorded arena win did not unlock reward");
+    Dialogs::resetQuestOpponents(arena,progress);
+    check(!quests.open(victory,progress,{}) && quests.open(defeat,progress,{}),
+          "an arena retry kept its earlier win or erased another quest's opponents");
+
+    g3::Info scripted = info("scripted_hunt","",3);
+    scripted.lines.push_back({"SucceedQuest","","","Hunt","",""});
+    progress.quests["Hunt"] = Dialogs::Running;
+    orc = false;
+    check(!quests.open(scripted,progress,{}),"scripted completion offered a reward without the named kills");
+    progress.quests["Hunt"] = Dialogs::Success;
+    check(!quests.open(scripted,progress,{}),"scripted reward trusted a premature saved success");
+    progress.quests["Hunt"] = Dialogs::Running;
+    orc = true;
+    check(quests.open(scripted,progress,{}),"valid scripted completion was blocked");
+    Dialogs::markRewardPaid(scripted,progress);
+    check(!quests.open(scripted,progress,{}),"scripted completion paid its reward twice");
+
+    const auto& meat = *quests.quest("Meat");
+    auto deliver = info("deliver_all","Meat",8);
+    auto part = info("deliver_part","Meat",9);
+    progress.quests["Meat"] = Dialogs::Running;
+    int inBag = 3;
+    auto items = [&](const std::string&) { return inBag; };
+    check(!quests.open(deliver,progress,items) && quests.open(part,progress,items),
+          "a single stack was counted against both item requirements");
+    Dialogs::onReceiveItem(meat,progress,"PC_Hero","Cook","meat",3);
+    check(!Dialogs::countersFull(meat,progress),"partial handover completed the quest early");
+    inBag = 0;
+    check(!quests.open(part,progress,items),"empty bag allowed an endless partial handover");
+    inBag = 2;
+    check(quests.open(deliver,progress,items),"remaining items did not open the final handover");
+    Dialogs::onReceiveItem(meat,progress,"PC_Hero","Cook","meat",2);
+    check(Dialogs::deliveryResult(meat,progress)==2,"actual deliveries did not finish the item objective");
+
+    const auto& report = *quests.quest("Report");
+    auto turnIn = info("report","Report",8);
+    progress.quests["Report"] = Dialogs::Running;
+    check(quests.open(turnIn,progress,{}),"first report unavailable");
+    progress.nums["qcount.report.0"] = 1;
+    check(!quests.open(turnIn,progress,{}) && Dialogs::deliveryResult(report,progress)<0,
+          "one report satisfied multiple recipients or could be repeated");
+    turnIn.owner = "Guard";
+    check(quests.open(turnIn,progress,{}),"second recipient did not get the report");
   }
 
   Dialogs::State state;

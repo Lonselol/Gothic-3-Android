@@ -259,6 +259,7 @@ struct StoryWalk::Sim {
 
   Sim(const StoryWalk& w, const Options& o, const Branch& b, Result& r)
     : W(w), D(w.D), O(o), B(b), R(r), st(o.start), items(o.items) {
+    st.storySimulation = true;
     for(auto& p:o.dead) dead[lower(p)] = "dead at the start";
     taken.assign(D.all().size(),0);
     dirty.assign(W.owners.size(),1);
@@ -414,11 +415,11 @@ struct StoryWalk::Sim {
     // Dialogs::told (Activator / Reactivator Running, Delivery Success), then the status of the game
     const std::string q = in.quest;
     const int before = q.empty() ? 0 : st.status(q);
-    const int r = Dialogs::told(in,st);
+    const auto* d = D.quest(q);
+    const int r = Dialogs::told(in,st,Dialogs::completesOnTalk(d));
     mark("k:"+lower(in.name));
     if(r>=0) { st.quests[q] = before==1 ? Dialogs::Running : before==0 ? Dialogs::NotStarted : st.quests[q]; setStatus(q,r==Dialogs::Running ? 1 : 2); }
     if(q.empty()) return;
-    const auto* d = D.quest(q);
     if(in.cond==11) setStatus(q,st.status(q)==0 ? 4 : 5);
     if(d==nullptr) return;
     if((in.cond==8 || in.cond==9) && d->type==0) {
@@ -429,6 +430,15 @@ struct StoryWalk::Sim {
         const int give = std::min(std::max(0,want-got),itemFn(d->delivery[k]));
         if(give>0) { addItem(d->delivery[k],-give); got += give; }
         }
+      if(Dialogs::countersFull(*d,st)) setStatus(q,2);
+      }
+    else if(in.cond==8 && d->type==1) {
+      for(size_t i=0; i<d->delivery.size(); ++i)
+        if(lower(d->delivery[i])==me && st.counter(q,i)<(i<d->amounts.size() ? std::max(1,d->amounts[i]) : 1)) {
+          ++st.nums["qcount." + lower(q) + "." + std::to_string(i)];
+          break;
+          }
+      if(d->delivery.empty() || Dialogs::countersFull(*d,st)) setStatus(q,2);
       }
     else if(in.cond==8 && (d->type==3 || d->type==6 || d->type==13))
       for(auto& e:d->delivery) {
