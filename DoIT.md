@@ -377,13 +377,13 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `AssessHit` z DLL (zatrzymanie w kodzie CRT 0x100bee3a).
 - **[brak]** Polecenia rozmów jeszcze bez wersji portu (odczytane, `docs/walka.md`): `Wear`,
   `FullStop`, `Humanize`, `Excuse` / `Bribe` / `SayGuardNews` / `SayBossNews` (polecenia SI `_AI_*`),
-  `DecreaseRevolCount` (`PoliticalCrimeCount`), `Spawn`, `MoveTo`, `Set*Point`.
-  **[brak, dane] Spawn** (56, w 125 osiągniętych rozmowach – Fix 1209): co robi gra – nieodczytane: dekompilacja
-  `IS_Running_ProcessInfo` (0x100b7f10) w tym scratchpadzie się nie udała („failed”), `gCInfo_PS::Validate` (Game 0x101bf3a0)
-  Spawn nie sprawdza. Port przy starcie czyta z DLL wywołania silnika w gałęzi 56 (log `scriptdll: IS_Running_ProcessInfo
-  case 56 Spawn: … engine calls: …`, to samo dla 37 MoveTo), a przy rozmowie pisze `dialog Spawn in <info>: Entity1 … Entity2 …
-  ID1 … ID2 … - NOT carried out`. Następny krok: z tych dwóch linii (albo ponownej dekompilacji z dłuższym limitem – potrzebny
-  surowy `Script_Game.dll`) wykonać Spawn jak gra. `ShowPicture` tylko z obrazów `g3.igl`
+  `DecreaseRevolCount` (`PoliticalCrimeCount`), `MoveTo` (37: `Entity::MoveTo(Entity2)` – w danych rozmów nieużywane), `Set*Point`.
+  **[zgad] Spawn** (56, Fix 1213, odczyt z surowej DLL – `docs/walka.md` „Spawn”): kąty `wrot`/`lrot` w radianach i ze znakiem
+  obrotu portu, pokazywany tylko obrót Y; obrót encji świata (nie postaci) przy `lrot` = 0; przedmiot ma ciało sztywne (spada
+  jak upuszczony, bez `SetLinearVelocity(0,200,0)` przy `wposg`/`lposg`), VFX i postać nie (promień w dół 1000 cm);
+  `GetWord`/`CountWords` przycinają i pomijają puste słowa, `Contains` z wielkością liter. **[brak]** szablony spoza VFX,
+  przedmiotów i postaci/stworzeń znanych portowi (log `-> not made`); VFX to sam emiter cząsteczek, nie trwała encja (nie wraca po wczytaniu);
+  zabite postacie ze Spawn nie zostają w zapisie jako ciała. `ShowPicture` tylko z obrazów `g3.igl`
   (inne nazwy – log `not in g3.igl`). `Use` postaci i `SaySound` bez ruchu. `SetSlavery/Mob/PartyEnabled` i `SetClass`
   tylko zapamiętane (warunki rozmów, które je czytają, jeszcze nie).
 - **[częściowo] Fix 1002** `ZS_ObserveSuspect` (0x1001e570): siedząca/leżąca/klęcząca postać (AniState 6–9), która ma

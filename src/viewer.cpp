@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <minivorbis/minivorbis.h>
 #endif
+#include <limits>
 #include <sstream>
 #include <tuple>
 #include "tts.h"
@@ -6160,7 +6161,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
       std::string r, e;
       if(ss >> r >> e) routinesSaved.emplace_back(e,r);
       }
-    if(k=="summon" || k=="form" || k=="soul") magicSaved.emplace_back(k,v);
+    if(k=="summon" || k=="form" || k=="soul" || k=="infospawn") magicSaved.emplace_back(k,v);
     if(k=="taken")  taken.insert(std::strtoull(v.c_str(),nullptr,10));
     if(k=="dropped") {
       std::istringstream ss(v);
@@ -11040,8 +11041,12 @@ void Viewer::scriptSelfTest() {
       auto& tcst = world->transformConst;
       std::string tl;
       auto tc = [&](uint32_t addr, float& v, float lo, float hi, const char* what) {
-        const double d = scriptDll->constant(addr,true,0);
-        const double f = scriptDll->constant(addr,false,0);
+        // (Fix 1214) a constant whose width the code shows (ScriptDll::constantWidth: 0x10107550 is read by fld dword /
+        // movss at 0x100565e4 / 0x1007a699 - a float) is read only so: as a double the 8 bytes of -1.0f and the 0.55f after
+        // it gave 5.5e-5 s, inside the range, and the soul travel ended at once
+        const int width = scriptDll->constantWidth(addr);
+        const double d = width==0 ? std::numeric_limits<double>::quiet_NaN() : scriptDll->constant(addr,true,0);
+        const double f = width==1 ? std::numeric_limits<double>::quiet_NaN() : scriptDll->constant(addr,false,0);
         char nb[24];
         std::snprintf(nb,sizeof(nb),"0x%08x",unsigned(addr));
         if(d>=lo && d<=hi)      { v = float(d); tl += std::string(" ") + what + " " + std::to_string(v).substr(0,6) + " (" + nb + " double)"; }
@@ -13448,12 +13453,26 @@ void Viewer::talkNext() {
       if(world->onLog) world->onLog("dialog Desciption [" + l.entity1 + "] in " + in.name + ": not a command of the game (the default branch: nothing)");
       }
     else if(c=="spawn") {
-      // (Fix 1209) Spawn (56 in the table of IS_Running_ProcessInfo): what the game does with it is not read - the
-      // decompilation of IS_Running_ProcessInfo (0x100b7f10) failed in this scratchpad, and Game.dll's
-      // gCInfo_PS::Validate checks no Spawn. The line goes to the log with its fields (and the engine calls of its
-      // case, read from the DLL at the start: "scriptdll: IS_Running_ProcessInfo case 56 Spawn ...") - not carried out
-      if(world->onLog) world->onLog("dialog Spawn in " + in.name + ": Entity1 '" + l.entity1 + "' Entity2 '" + l.entity2 + "' ID1 '" + l.id1 +
-                                    "' ID2 '" + l.id2 + "' - NOT carried out (IS_Running_ProcessInfo case 56 not read, DoIT)");
+      // (Fix 1213) Spawn (56 of IS_Running_ProcessInfo 0x100b7f10, read from the raw 1.75 DLL at 0x100bae4d): the template
+      // ID1 made at Entity1 / ID2 (World::infoSpawn, g3::rules::infoSpawnPlan); the info goes on at once. Entity1 as
+      // gCInfo_PS::FindEntityFromString finds it: "Player" the hero, the owner's words the person talked to, else by name
+      World::InfoSpawnRef ref;
+      ref.name = l.entity1;
+      const std::string e1 = g3::lowerName(l.entity1);
+      if(e1=="player" || e1=="pc_hero") { ref.found = true; ref.pos = heroPos; ref.yaw = heroYaw; ref.yawKnown = true; }
+      else if((e1=="npc" || e1=="self" || e1=="owner") && talk.npc!=SIZE_MAX) {
+        ref.found = true; ref.pos = world->npcPos(talk.npc); ref.yaw = world->npcYaw(talk.npc); ref.yawKnown = true;
+        }
+      else if(!e1.empty()) {
+        if(const int w = world->npcByEntity(l.entity1); w>=0) {
+          ref.found = true; ref.pos = world->npcPos(size_t(w)); ref.yaw = world->npcYaw(size_t(w)); ref.yawKnown = true;
+          }
+        else ref.found = world->entityPos(l.entity1,"",ref.pos);
+        }
+      const std::string res = world->infoSpawn(l.id1,l.id2,ref,heroPos);
+      dbg::scriptCall(l.command,dbg::Via::Port,"dialog " + talk.owner,l.id1 + " " + l.id2);
+      if(world->onLog) world->onLog("dialog Spawn in " + in.name + ": " + l.id1 + " - IS_Running_ProcessInfo case 56 (0x100bae4d), "
+                                    "gCSession::SpawnEntity: " + res);
       }
     else if(c!="description" && !c.empty()) {
       // the other commands (Attack, SetPartyEnabled, ShowGameMessage ...): by name in the game script; the ones not

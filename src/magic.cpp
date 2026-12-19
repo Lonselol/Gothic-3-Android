@@ -22,6 +22,7 @@
 
 #include "world.h"
 #include "g3/items.h"
+#include "g3/rules.h"
 
 #include <algorithm>
 #include <cmath>
@@ -824,6 +825,81 @@ int World::spawnCreature(const std::string& tpl, const Float3& at, float yaw, st
   e.name = tpl;
   const std::string title = strings.get("FO_"+tpl);
   return addSpawnedNpc(std::move(e),at,yaw,src,title);
+  }
+
+// (Fix 1213) Spawn, the command of an info: IS_Running_ProcessInfo (Script_Game.dll 0x100b7f10), case 56 at 0x100bae4d
+// of the 1.75 build (read from the raw DLL; the decompilation of the function failed). The template ID1 is made by
+// gCSession::SpawnEntity(ID1, -, false) (Game 0x10173070: GetTemplateEntityByName, CreateDynamicEntity of the system
+// layer, CreateFromTemplate; with false it would stand before the camera) and then put where ID2 asks
+// (g3::rules::infoSpawnPlan): SetLinearVelocity(0,0,0) (vtable +0xa8), with no eCRigidBody_PS (GetPropertySet(13),
+// +0xec) TraceRayNearestHit from the place down (0,-1000,0) (flags 0x83) onto the hit, SetWorldPosition (+0xd4); wposg /
+// lposg and a rigid body: SetLinearVelocity(0,200,0) instead of the ray. No waiting, a new entity each time.
+// The port has no entities of every kind: a VFX template (particles), an item (it falls as a dropped one) or a person /
+// creature (spawnCreature) is made; the kind is the port's choice by the files found (the DLL makes any template)
+std::string World::infoSpawn(const std::string& tpl, const std::string& id2, const InfoSpawnRef& ref, const Float3& player) {
+  using namespace g3::rules;
+  const InfoSpawnPlan p = infoSpawnPlan(id2,ref.found,tpl.empty());
+  auto f3 = [](const Float3& v) { return std::to_string(int(std::lround(v.x))) + "," + std::to_string(int(std::lround(v.y))) + "," +
+                                         std::to_string(int(std::lround(v.z))); };
+  std::string r = "Entity1 " + (ref.name.empty() ? std::string("-") : ref.name) + (ref.found ? " found at " + f3(ref.pos) : std::string(" not found")) + "; ";
+  if(tpl.empty()) return r + "ID1 empty: gCSession::SpawnEntity not called, nothing made";
+  if(p.atEntity1) r += "ID2 without wpos/lpos/wrot/lrot: at Entity1, onto the ground (0x100baf55)";
+  else {
+    static const char* pm[] = {"the player's position (no position word)","wpos","lpos"};
+    r += std::string("ID2 '") + id2 + "': " + pm[p.posMode+1] + (p.ground ? "g (onto the ground)" : "");
+    if(p.posMode>=0) r += " " + std::to_string(p.offset[0]).substr(0,7) + "/" + std::to_string(p.offset[1]).substr(0,7) + "/" + std::to_string(p.offset[2]).substr(0,7);
+    if(p.rotMode>=0) r += std::string(p.rotMode==0 ? ", wrot " : ", lrot ") + std::to_string(p.angles[0]).substr(0,6) + "/" +
+                          std::to_string(p.angles[1]).substr(0,6) + "/" + std::to_string(p.angles[2]).substr(0,6);
+    if(p.posMode==1 && !ref.found) r += " (Entity1 not found: from 0,0,0 as the DLL's zero vector)";
+    }
+  const float rp[3] = {ref.pos.x,ref.pos.y,ref.pos.z}, pl[3] = {player.x,player.y,player.z};
+  float o[3];
+  infoSpawnPosition(p,ref.found,rp,pl,o);
+  Float3 at{o[0],o[1],o[2]};
+  // the rotation: the template's own (the port's bodies: facing yaw 0), Entity1's (lrot), turned by RotateAxisY - in radians
+  // and with the port's sign of yaw [zgad: bCQuaternion::RotateAxis* of SharedBase.dll not decompiled]; X and Z not shown
+  float yaw = 0.f;
+  if(p.rotMode==1) yaw = ref.found ? ref.yaw : 0.f;
+  if(p.rotMode>=0) yaw += p.angles[1];
+  if(p.rotMode==1 && ref.found && !ref.yawKnown) r += " (Entity1 is not a person: its rotation not read, 0 taken [zgad])";
+  // the kind of the template: a VFX (particles), an item, else a person or a creature
+  int tex = 0;
+  const g3::ParticleTemplate* vfx = vfxTemplateByName(tpl,tex);
+  const g3::ItemTemplate* item = vfx ? nullptr : findItemTemplate(tpl);
+  // [zgad] an item has an eCRigidBody_PS (it falls by PhysX), a VFX and a person not (the templates not looked at)
+  const bool rigid = item!=nullptr;
+  if((p.atEntity1 || p.ground) && !rigid) {
+    float t = 0.f;
+    if(raycast(at,Float3{0,-1,0},1000.f,t)) { r += "; TraceRayNearestHit down: the ground " + std::to_string(int(t)) + " cm below"; at.y -= t; }
+    else r += "; TraceRayNearestHit down 1000 cm: nothing hit (the place kept)";
+    }
+  r += "; at " + f3(at) + ", yaw " + std::to_string(yaw).substr(0,5);
+  if(vfx) {
+    const uint32_t id = particles.start(*vfx,tex,fx::V3{at.x,at.y,at.z},++partSeed,0.f,false);
+    return r + " -> VFX " + vfx->name + (id ? " started (" + std::to_string(vfx->maxParticles) + " max)" : std::string(" not drawn (no texture)"));
+    }
+  if(item) {
+    if(item->mesh.empty() || mesh(item->mesh)==nullptr) return r + " -> item " + item->name + ": no model of it read, not made";
+    Mat4 m;
+    m.m[12] = at.x; m.m[13] = at.y; m.m[14] = at.z;
+    // a rigid body: SetLinearVelocity(0,0,0) and PhysX lets it fall; wposg/lposg: (0,200,0) first - the port lets it fall as a
+    // dropped item (DropHandItems: its own fall, GUESSED shape) - the 200 cm/s up not done
+    dropWorldItem(item->mesh,m,"Spawn of an info",-1,"Spawn");
+    return r + " -> item " + item->name + " dropped there (an item to pick up" + std::string(p.ground ? "; SetLinearVelocity(0,200,0) of lposg/wposg not done" : "") + ")";
+    }
+  std::string how;
+  const int i = spawnCreature(tpl,at,yaw,how);
+  if(i<0) return r + " -> not made: no VFX, item or body of " + tpl + " in the port (" + how + ")";
+  auto& n = npcs[size_t(i)];
+  // not a summoned one: the template's own party and attitude (addSpawnedNpc gave PartyMemberType 5 and the hero's side)
+  n.summoned = false;
+  n.infoSpawned = true;
+  n.ally = n.startAlly = false;
+  n.e.partyMemberType.reset();
+  n.attitudeSet = false;
+  creatureAttitude(n,"info Spawn");
+  n.startHostile = n.hostile;
+  return r + " -> " + (n.e.kind.empty() ? "person " : "creature ") + tpl + " made (" + how + ")" + (n.hostile ? ", hostile" : "");
   }
 
 // A new person made from an entry: its own - no day, no places, no party of the world file; at a place, facing yaw.

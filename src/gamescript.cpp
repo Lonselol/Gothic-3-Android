@@ -275,7 +275,9 @@ static const std::set<std::string> kInfoCommandsDone = {"say","saykeepitup","say
   // Fix 1132: OpenDoor (17); Fix 1134: a line without a Command (the default of the table)
   "opendoor","",
   // Fix 1211: "Desciption" (misspelled in the data) - no name of the table, the default branch as above
-  "desciption"};
+  "desciption",
+  // Fix 1213: Spawn (56) - the template ID1 made at Entity1 / ID2 (World::infoSpawn)
+  "spawn"};
 
 // Fix 1138: where a game event that no info sets comes from, as far as the port knows: the scripts of Script_Game.dll
 // that set it (read from the decompilation, carried out by the port) and the UseFunc of the things of the world in

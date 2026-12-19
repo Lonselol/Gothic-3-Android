@@ -2349,13 +2349,45 @@ i many. `CanSleep` (0x1000e060): gatunki 0, 5, 6, 9–20, 22, 33, 34, 39, 41, 51
 | 51 | End | `PSInfoManager::End` |
 | 52 | BoostAttribs | STR: `AddStrength` 25, `AddSmithing` 25, `AddHitPointsMax` 50; DEX: `AddDexterity` 25, `AddTheft` 25, `AddStaminaPointsMax` 50; INT: `AddIntelligence` 25, `AddAlchemy` 25, `AddManaPointsMax` 50; XAR (tylko eSSetupEngine 0x1ea = 1): +5 STR/DEX/INT, +20 trzech maksimów |
 | 53 | SetChapter | `PSPlayerMemory::Chapter` = `GetInteger(ID1)` |
-| 56 | Spawn | **nieodczytane** (Fix 1209: dekompilacja funkcji się nie udała, `Validate` go nie sprawdza); port przy starcie wypisuje wywołania silnika gałęzi z DLL: log `scriptdll: IS_Running_ProcessInfo case 56 Spawn` |
+| 56 | Spawn | Fix 1213, odczyt z surowej DLL 1.75 (gałąź 0x100bae4d–0x100bb92b, tablica skoków 0x100bcd90): `gCSession::SpawnEntity(ID1, –, false)` tworzy encję z szablonu `ID1`, potem `SetLinearVelocity(0,0,0)` i `SetWorldPosition`; miejsce z `ID2` (niżej, „Spawn”); bez czekania, za każdym razem nowa encja |
+| 37 | MoveTo | `Entity1` (gdy nie `IsDead`) `Entity::MoveTo(Entity2)` – natychmiast, bez czekania (0x100bcbd6); w danych rozmów nieużywane |
 | 54 | Erase | `GetInteger(ID2)` ≥ 1 → `PurgeItems(ID1, ID2)` z `Entity1` |
 | 55 | StartRevolution | miasto `Entity1` (`GetEnclave`): `Raid` = true, `Status` = 1 |
 | 58 | AddQuestLog | domyślna gałąź – wpis robi `gCInfo_PS::OnEndInfo` (Game 0x101c1270) |
 | 62 | Humanize | `Entity1` (gdy ma `PSNpc`): `Immortal` = nie `bool1` |
 | 67 | ResetCrime | miasto `ID1`: `KnownPlayerCrime` 0, `CrimeCount`/`SuspectComment` typów 4 i 3 = 0, `Status` (≠ 2) = 0, `Revolution` false; przy `Status` 1 ludzie miasta (`AIMode` ≠ 9): `LastPlayerAR`, `AttackReason`, `LastPlayerCrime`, `LastFightAgainstPlayer` = 0, cel None, `CombatState` 0, `AIMode` 1 i `ContinueRoutine` (gdy ≠ 8) |
 | 68 | DecreaseRevolCount | stronnictwo `ID1` (Orc, Reb, Ass): `PoliticalCrimeCount` − `ID2` (≥ 0), `SuspectComment` tyle samo, `PoliticalPlayerCrime` false |
+
+### Spawn – polecenie rozmowy (Fix 1213)
+
+`IS_Running_ProcessInfo` 0x100b7f10, gałąź 56 (0x100bae4d; dekompilacja funkcji się nie udaje – odczyt z deasemblacji).
+Pola: `ID1` – nazwa szablonu, `Entity1` – encja odniesienia (`GetEntity1` → `gCInfo_PS::FindEntityFromString` Game
+0x101c30e0: „Player” bohater, słowa właściciela rozmowy, inaczej po nazwie; jej nazwa szukana jeszcze raz
+`eCSceneAdmin::GetEntityByName`), `ID2` – miejsce. Przykład z danych: `Spawn VFX_Magic_DestroyEvil_Impact_01
+lpos=0.0/0.0/0.0 [Javier]`.
+
+1. `ID2` puste albo bez żadnego z napisów `wpos`, `lpos`, `wrot`, `lrot` (`bCString::Contains`), `Entity1` znalezione i `ID1`
+   niepuste: pozycja świata `Entity1`; encja bez `eCRigidBody_PS` (`GetPropertySet(13)`, vtable +0xec):
+   `TraceRayNearestHit` z tej pozycji o (0, −1000, 0) (stała 0x10107794 = −1000,0, flagi 0x83), trafienie → pozycja trafienia;
+   `SetWorldPosition` (vtable +0xd4). Obrót bez zmian (szablonu).
+2. Inaczej `ID2` dzielone na słowa po `#` (0x10103598), słowo = `klucz=x/y/z` (`=` 0x1010711c, `/` 0x10107130, `GetFloat`):
+   - słowo 0: `wpos` – pozycja świata; `lpos` – pozycja `Entity1` (nieznalezione: wektor zerowy) przesunięta (`Translate`);
+     `wposg` / `lposg` – to samo i na ziemię; inny klucz albo brak słowa – pozycja gracza (`gCSession::GetPlayer`);
+   - słowo 1: `wrot` – własny obrót encji (`GetLocalRotation`) obrócony `RotateAxisX/Y/Z` i `Normalize`; `lrot` – obrót
+     lokalny `Entity1` (nieznalezione: jednostkowy) obrócony tak samo; `SetLocalRotation`; inny klucz – bez obrotu;
+   - na ziemię (`wposg`/`lposg`): z ciałem sztywnym `SetLinearVelocity(0, 200, 0)` (0x10107790 = 200,0), bez – promień w dół
+     jak w p. 1.
+
+Klucze porównywane bez wielkości liter (`CompareNoCase`); słowo położenia tylko na miejscu 0, obrotu tylko na 1.
+`gCSession::SpawnEntity` (Game 0x10173070): `GetTemplateEntityByName`, `CreateDynamicEntity` warstwy systemowej,
+`CreateFromTemplate`; przy `false` pozycja przed kamerą – zaraz nadpisana przez skrypt.
+
+Port (`World::infoSpawn`, `g3::rules::infoSpawnPlan`): szablon VFX (cząsteczki, `vfxTemplateByName`), przedmiot (spada jak
+upuszczony, do podniesienia) albo postać / stworzenie (`spawnCreature`, własna strona i stosunek do bohatera, zapis
+`infospawn=`). **Zgadywane:** jednostki i znak kątów `RotateAxis*` (radiany, znak obrotu portu; pokazywany tylko obrót Y),
+przedmiot ma ciało sztywne, VFX i postać nie (szablony nieczytane), `GetWord`/`CountWords` przycinają słowa i pomijają puste,
+`Contains` z wielkością liter, obrót encji świata (nie postaci) przy `lrot` = 0, `SetLinearVelocity(0,200,0)` przedmiotu
+pominięte. Rodzaj szablonu port wybiera po plikach, które zna (gra tworzy każdy szablon).
 
 ### Rozmowy: warunki, strażnik, szef, wymówka i łapówka (Fix 841–846)
 
@@ -3779,7 +3811,7 @@ Puste w DLL (0x10056a80, zwracają 1): `MagicHeatWave`, `MagicFrostWave`, `Magic
 | 0x10107798 | float | 220 | `MagicTelekinesis`: prędkość `HoverTo` |
 | 0x101074f0 | double | 60 | `MagicSpeedUp` / `MagicKeepStamina`: stały dodatek do czasu (s) |
 | 0x101074d8 | double | 1,0 | `OnTick`: ubytek liczników na tyknięcie |
-| 0x10107558 / 0x10107554 / 0x10107550 | float | 0,2 / 0,55 / −1 | duch wędrówki duszy: alfa, skala czasu, czas przemiany |
+| 0x10107558 / 0x10107554 / 0x10107550 | float | 0,2 / 0,55 / −1 | duch wędrówki duszy: alfa, skala czasu, czas przemiany (0x10107550: `fld dword` 0x100565e4, `movss` 0x1007a699 – port czyta tylko jako float, Fix 1214) |
 ## Przemiany, wędrówka duszy, Świt do zmierzchu (Fix 724–729)
 
 Funkcje `Script_Game.dll` (adresy z dekompilacji zwykłego wydania) i `Script.dll` (`Entity::…`). Kod portu: `src/transform.cpp`

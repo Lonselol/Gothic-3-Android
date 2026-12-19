@@ -730,7 +730,7 @@ class World {
     // armour: the body of an armour template (G3_Hero_Body_Paladin.fxa) with its texture variant; empty: his own
     bool           setHeroBody(const std::string& body, int materialSwitch);
     // the fallen (indices of npcs, the same order on every load): kept in saves
-    std::vector<size_t> deadNpcs() const { std::vector<size_t> v; for(size_t i=0; i<npcs.size(); ++i) if(npcs[i].down() && !npcs[i].summoned && !npcs[i].puppet) v.push_back(i); return v; }
+    std::vector<size_t> deadNpcs() const { std::vector<size_t> v; for(size_t i=0; i<npcs.size(); ++i) if(npcs[i].down() && !npcs[i].summoned && !npcs[i].puppet && !npcs[i].infoSpawned) v.push_back(i); return v; }
     void           setNpcDead(size_t i) { if(i<npcs.size()) { npcs[i].fight = 6; npcs[i].hp = 0; npcs[i].hpMax = 1; npcs[i].knocked = npcs[i].knockedInCombat = false; npcs[i].knockPhase = 0; npcs[i].knockTimer = 0; } }
     bool           npcLooted(size_t i) const { return i<npcs.size() && npcs[i].looted; }
     void           setNpcLooted(size_t i);
@@ -1569,6 +1569,7 @@ class World {
       bool                                  undead = false;     // a zombie, skeleton, mummy on the human skeleton (an enemy)
       int                                   summonOwner = -1;   // the person that cast it (-1 the hero)
       bool                                  summoned = false;   // spawned by a spell: PSParty PartyMemberType 5 (Summoned)
+      bool                                  infoSpawned = false; // (Fix 1213) made by the Spawn command of an info (kept in saves)
       bool                                  controlled = false; // MagicWordOfControl / MagicTameAnimal: PartyMemberType 4 (Controlled)
       float                                 lodDt = 0.f;
       bool                                  pickpocketMade = false;   // (Fix 1011) pickpocket kept
@@ -1956,6 +1957,12 @@ class World {
     std::vector<std::string> magicSaveLines() const;
     void magicRestore(const std::string& key, const std::string& value);
     void magicReset();
+    // (Fix 1213) Spawn, the command of an info (IS_Running_ProcessInfo case 56, g3::rules::infoSpawnPlan): the template
+    // ID1 made at the place ID2 asks for. ref: Entity1 as the game finds it (its name in the scene), player: the hero's
+    // position. The text for the log
+    struct InfoSpawnRef { bool found = false; Float3 pos; float yaw = 0.f; bool yawKnown = false; std::string name; };
+    std::string infoSpawn(const std::string& tpl, const std::string& id2, const InfoSpawnRef& ref, const Float3& player);
+    const g3::ParticleTemplate* vfxTemplateByName(const std::string& name, int& texSlot);
     // Entity::FindSpawnPose (Script.dll 0x1001a180): a free place for a body near ref
     float spawnBodyRadius(const std::string& tpl) const;
     bool findSpawnPose(const Float3& ref, float yaw, float radius, int slot, Float3& out, std::string& why) const;
@@ -2256,6 +2263,7 @@ class World {
     int                               effectMapState = 0;  // 0 not read, 1 read, -1 none
     std::unordered_map<std::string,std::string> vfxFiles;  // GUID of a VFX template -> its file
     bool                              vfxIndexed = false;
+    std::unordered_map<std::string,std::string> vfxByName;  // (Fix 1213) lower case VFX template name -> GUID ("" none)
     std::unordered_set<std::string>   effectsLogged;      // effects started without logEach: written once
     std::unordered_map<std::string,std::unique_ptr<g3::ParticleTemplate>> vfxParticles;  // by GUID (null: none)
     std::vector<const Tempest::Texture2d*> partTextures;    // a particle's texture slot -> texture

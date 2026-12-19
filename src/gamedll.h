@@ -321,6 +321,9 @@ class ScriptDll {
     // a constant of the DLL's .rdata (the numbers of the pseudocode, DAT_101074c4 ...): a float, or a double (the
     // ones the pseudocode casts, "(float)_DAT_10107420"); def when the DLL is not loaded
     double   constant(uint32_t addr, bool isDouble, double def) const;
+    // (Fix 1214) the width the scripts read a constant of the table of known ones with (kConsts: fld dword / movss = 0
+    // float, fld qword / movsd = 1 double), -1 an address not in it
+    int      constantWidth(uint32_t addr) const;
 
     // a script function of the kind Function (stdcall: the processing unit, self, other, an int); self / other:
     // handles; false when it stopped on a fault (the log says where)

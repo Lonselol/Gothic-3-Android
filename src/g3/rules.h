@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cmath>
 #include <limits>
 
@@ -897,4 +898,94 @@ inline bool requiresEmptyOffHand(int useType) {
 // RemoveNonCombatItems (0x10024ef0): the stacks in the hands are put away (HoldStacks -1,-1) unless the weapon pose
 // (FUN_10002dd0, the table at 0x10118ac0 by the use types of the two hands) is 2 or 4..6
 inline bool removesNonCombatItems(int weaponPose) { return weaponPose!=2 && (weaponPose<4 || weaponPose>6); }
+// Spawn, the command of an info (IS_Running_ProcessInfo 0x100b7f10, case 56 at 0x100bae4d of the 1.75 build, Fix 1213).
+// ID1: the name of the template (gCSession::SpawnEntity, Game 0x10173070: GetTemplateEntityByName); Entity1: the reference
+// entity (PSInfoScriptCommand::GetEntity1 -> gCInfo_PS::FindEntityFromString, its name looked up again with
+// eCSceneAdmin::GetEntityByName); ID2: where. Two ways:
+//  - ID2 empty or holding none of "wpos", "lpos", "wrot", "lrot" (bCString::Contains), Entity1 found and ID1 not empty:
+//    at the world position of Entity1, then (no eCRigidBody_PS, property set 13) TraceRayNearestHit down (0,-1000,0)
+//    and onto the hit; no rotation set;
+//  - else ID2 is read as words split by '#': word 0 "<key>=x/y/z" with key wpos (world position), lpos (Entity1's
+//    position + the offset), wposg / lposg (the same, then onto the ground), any other key: no position (the player's);
+//    word 1 "<key>=x/y/z" with key wrot (the spawned entity's own rotation turned by RotateAxisX/Y/Z) or lrot (Entity1's
+//    local rotation turned so); no word or another key: the player's position, no rotation. A position word in the
+//    second place or a rotation word in the first is not taken (the DLL reads them only there).
+// The command does not wait: the info goes on at once (0x100b8511). Every Spawn makes a new entity (no check of one
+// there already).
+struct InfoSpawnPlan {
+  bool  atEntity1 = false;      // the first way (Entity1's position, onto the ground)
+  int   posMode = -1;           // 0 world (wpos/wposg), 1 Entity1 + offset (lpos/lposg), -1 the player's position
+  int   rotMode = -1;           // 0 the entity's own rotation turned, 1 Entity1's turned, -1 none
+  bool  ground = false;         // wposg / lposg
+  float offset[3] = {0,0,0};    // the numbers of the position word
+  float angles[3] = {0,0,0};    // RotateAxisX / Y / Z of the rotation word
+  };
+// bCString::GetWord / CountWords of SharedBase.dll are not decompiled: the words are taken trimmed and empty ones
+// skipped (GUESSED: the two bool arguments 1, 1 the DLL passes); Contains and the number reading (GetFloat) as written
+inline std::vector<std::string> infoSpawnWords(std::string_view s, char sep) {
+  std::vector<std::string> out;
+  size_t a = 0;
+  while(a<=s.size()) {
+    size_t b = s.find(sep,a);
+    if(b==std::string_view::npos) b = s.size();
+    std::string_view w = s.substr(a,b-a);
+    while(!w.empty() && (w.front()==' ' || w.front()=='\t')) w.remove_prefix(1);
+    while(!w.empty() && (w.back()==' ' || w.back()=='\t' || w.back()=='\r' || w.back()=='\n')) w.remove_suffix(1);
+    if(!w.empty()) out.emplace_back(w);
+    a = b+1;
+    }
+  return out;
+  }
+inline bool infoSpawnKey(std::string_view a, const char* b) {
+  const std::string_view bb(b);
+  if(a.size()!=bb.size()) return false;
+  for(size_t k=0; k<a.size(); ++k) {
+    char x = a[k], y = bb[k];
+    if(x>='A' && x<='Z') x = char(x-'A'+'a');
+    if(y>='A' && y<='Z') y = char(y-'A'+'a');
+    if(x!=y) return false;
+    }
+  return true;
+  }
+inline void infoSpawnNumbers(const std::string& word, float* out) {
+  const auto kv = infoSpawnWords(word,'=');
+  if(kv.size()<2) return;
+  const auto nums = infoSpawnWords(kv[1],'/');
+  for(size_t k=0; k<3 && k<nums.size(); ++k) out[k] = std::strtof(nums[k].c_str(),nullptr);
+  }
+// entity1Found: Entity1 named an entity; id1Empty: no template name (then the DLL does nothing in the end)
+inline InfoSpawnPlan infoSpawnPlan(std::string_view id2, bool entity1Found, bool id1Empty) {
+  InfoSpawnPlan p;
+  const bool keyword = id2.find("wpos")!=std::string_view::npos || id2.find("lpos")!=std::string_view::npos ||
+                       id2.find("wrot")!=std::string_view::npos || id2.find("lrot")!=std::string_view::npos;
+  if((id2.empty() || !keyword) && entity1Found && !id1Empty) { p.atEntity1 = true; return p; }
+  const auto words = infoSpawnWords(id2,'#');
+  if(words.size()>=1) {
+    const auto kv = infoSpawnWords(words[0],'=');
+    const std::string key = kv.empty() ? std::string() : kv[0];
+    if(infoSpawnKey(key,"wpos"))       p.posMode = 0;
+    else if(infoSpawnKey(key,"lpos"))  p.posMode = 1;
+    else if(infoSpawnKey(key,"wposg")) { p.posMode = 0; p.ground = true; }
+    else if(infoSpawnKey(key,"lposg")) { p.posMode = 1; p.ground = true; }
+    if(p.posMode>=0) infoSpawnNumbers(words[0],p.offset);
+    }
+  if(words.size()>=2) {
+    const auto kv = infoSpawnWords(words[1],'=');
+    const std::string key = kv.empty() ? std::string() : kv[0];
+    if(infoSpawnKey(key,"wrot"))      p.rotMode = 0;
+    else if(infoSpawnKey(key,"lrot")) p.rotMode = 1;
+    if(p.rotMode>=0) infoSpawnNumbers(words[1],p.angles);
+    }
+  return p;
+  }
+// Where the second way puts it (before the ground): wpos the numbers; lpos Entity1's position (none found: 0,0,0, as the
+// DLL's vector stays zero) moved by them; no position word: the player's position
+inline void infoSpawnPosition(const InfoSpawnPlan& p, bool refFound, const float ref[3], const float player[3], float out[3]) {
+  for(int k=0; k<3; ++k) {
+    if(p.atEntity1)        out[k] = ref[k];
+    else if(p.posMode==0)  out[k] = p.offset[k];
+    else if(p.posMode==1)  out[k] = (refFound ? ref[k] : 0.f) + p.offset[k];
+    else                   out[k] = player[k];
+    }
+  }
 }

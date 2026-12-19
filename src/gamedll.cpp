@@ -184,7 +184,8 @@ bool ScriptDll::load(const std::string& path, Host h) {
   bindEngine();
   scanScripts();
   checkVersion();
-  // (Fix 1209) the info commands the port does not know how the game carries out: what their cases call
+  // (Fix 1209) what the cases of two info commands call, read from this DLL: Spawn (carried out since Fix 1213 as read from
+  // the 1.75 build, World::infoSpawn) and MoveTo - the line shows whether another build's case calls the same
   for(auto [no,name]:{std::pair<int,const char*>{56,"Spawn"},{37,"MoveTo"}}) {
     const std::string c = switchCaseCalls("IS_Running_ProcessInfo",no);
     log("scriptdll: IS_Running_ProcessInfo case " + std::to_string(no) + " " + name + ": " + (c.empty() ? std::string("not found (the jump table)") : c));
@@ -2630,6 +2631,11 @@ void ScriptDll::bindEngine() {
         });
       }
     }
+  }
+
+int ScriptDll::constantWidth(uint32_t addr) const {
+  const ConstRef* c = constRef(addr);
+  return c==nullptr ? -1 : c->isDouble ? 1 : 0;
   }
 
 double ScriptDll::constant(uint32_t addr, bool isDouble, double def) const {

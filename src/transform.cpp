@@ -429,6 +429,13 @@ std::vector<std::string> World::magicSaveLines() const {
     for(auto& [g,amount]:n.e.inventory) if(!g.empty() && g.find(' ')==std::string::npos && amount>0) line += " " + g + " " + std::to_string(amount);
     out.emplace_back(line);
     }
+  // (Fix 1213) the persons and creatures made by the Spawn of an info (the game keeps its dynamic entities in the save):
+  // the living ones, with their place and life
+  for(auto& n:npcs) {
+    if(!n.infoSpawned || n.off || n.down()) continue;
+    std::snprintf(b,sizeof(b),"infospawn=%s %.1f %.1f %.1f %.4f %.1f %.1f",n.e.name.c_str(),n.pos.x,n.pos.y,n.pos.z,n.yaw,n.hp,n.hpMax);
+    out.emplace_back(b);
+    }
   if(form.active) {
     std::snprintf(b,sizeof(b),"form=%.2f %s",form.remain,form.tpl.c_str());
     out.emplace_back(b);
@@ -462,6 +469,20 @@ void World::magicRestore(const std::string& key, const std::string& v) {
       }
     if(onLog) onLog("load: summoned " + tpl + lifeNote + " back at " + std::to_string(int(p.x)) + "," + std::to_string(int(p.z)) + " (" + how + "), ZS_FollowPlayer");
     }
+  else if(key=="infospawn") {
+    // (Fix 1213) one made by the Spawn of an info: made again where it stood, the same way (World::infoSpawn)
+    std::istringstream ss(v);
+    std::string tpl; Float3 p; float y = 0, hp = 0, hpMax = 0;
+    if(!(ss >> tpl >> p.x >> p.y >> p.z >> y)) return;
+    std::string how;
+    const int i = spawnCreature(tpl,p,y,how);
+    if(i<0) { if(onLog) onLog("load: " + tpl + " of an info Spawn not made (" + how + ")"); return; }
+    auto& n = npcs[size_t(i)];
+    n.summoned = false; n.infoSpawned = true; n.ally = n.startAlly = false; n.e.partyMemberType.reset();
+    n.attitudeSet = false; creatureAttitude(n,"info Spawn"); n.startHostile = n.hostile;
+    if((ss >> hp >> hpMax) && hpMax>0.f && hp>0.f) { n.hpMax = hpMax; n.hp = std::min(hp,hpMax); }
+    if(onLog) onLog("load: " + tpl + " of an info Spawn back at " + std::to_string(int(p.x)) + "," + std::to_string(int(p.z)) + " (" + how + ")");
+    }
   else if(key=="form") {
     std::istringstream ss(v);
     float remain = -1.f; std::string tpl;
@@ -483,8 +504,8 @@ void World::magicRestore(const std::string& key, const std::string& v) {
 // a game loaded or a new one: no summoned creatures, no forms, the clock at its speed
 void World::magicReset() {
   for(auto& n:npcs) {
-    if(!n.summoned && !n.puppet) continue;
-    n.off = true; n.ch.reset(); n.follow = 0; n.ally = false; n.fight = 0; n.summoned = false; n.puppet = false;
+    if(!n.summoned && !n.puppet && !n.infoSpawned) continue;
+    n.off = true; n.ch.reset(); n.follow = 0; n.ally = false; n.fight = 0; n.summoned = false; n.puppet = false; n.infoSpawned = false;
     }
   if(dusk.active && setClockFactor) setClockFactor(transformConst.duskBackFactor);
   if(setTimeScale) setTimeScale(1.f);

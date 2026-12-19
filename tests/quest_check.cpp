@@ -373,6 +373,33 @@ int main() {
     check(stuckLine,"story walk: the report did not name the event nothing sets");
   }
 
+  {
+    // Fix 1213: Spawn of an info (IS_Running_ProcessInfo case 56, 0x100bae4d): where the template goes
+    using g3::rules::infoSpawnPlan;
+    const float ref[3] = {100,200,300}, pl[3] = {-5,-6,-7};
+    float o[3];
+    auto a = infoSpawnPlan("",true,false);                     // no ID2, Entity1 found: at Entity1, onto the ground
+    check(a.atEntity1,"Spawn: no ID2 with Entity1 found did not take Entity1's place");
+    g3::rules::infoSpawnPosition(a,true,ref,pl,o);
+    check(o[0]==100 && o[1]==200 && o[2]==300,"Spawn: the first way not at Entity1");
+    auto b = infoSpawnPlan("",false,false);                    // Entity1 not found: the player's position
+    g3::rules::infoSpawnPosition(b,false,ref,pl,o);
+    check(!b.atEntity1 && b.posMode==-1 && o[0]==-5 && o[2]==-7,"Spawn: Entity1 not found did not fall back to the player");
+    auto c = infoSpawnPlan("lpos=0.0/50.5/-10",true,false);    // the form of the data (Javier's VFX)
+    g3::rules::infoSpawnPosition(c,true,ref,pl,o);
+    check(!c.atEntity1 && c.posMode==1 && !c.ground && o[0]==100 && o[1]==250.5f && o[2]==290,"Spawn: lpos not Entity1 + offset");
+    auto d = infoSpawnPlan("wposg=1/2/3#lrot=0/1.5/0",true,false);
+    check(d.posMode==0 && d.ground && d.rotMode==1 && d.angles[1]==1.5f && d.offset[2]==3.f,"Spawn: wposg with lrot misread");
+    auto e = infoSpawnPlan("wrot=0/1/0",true,false);           // a rotation word first: not read, the player's place
+    check(!e.atEntity1 && e.posMode==-1 && e.rotMode==-1,"Spawn: a rotation word in the first place was taken");
+    auto f = infoSpawnPlan("foo",true,false);                  // no keyword: the first way
+    check(f.atEntity1,"Spawn: an ID2 without wpos/lpos/wrot/lrot did not take the first way");
+    auto g = infoSpawnPlan("lpos=1/2/3",false,false);          // lpos without Entity1: from 0,0,0 as the DLL's zero vector
+    g3::rules::infoSpawnPosition(g,false,ref,pl,o);
+    check(o[0]==1 && o[1]==2 && o[2]==3,"Spawn: lpos without Entity1 not from the zero vector");
+    check(!infoSpawnPlan("",true,true).atEntity1,"Spawn: an empty ID1 took the first way");
+  }
+
   int level = 1, xp = 0, lp = 0;
   check(g3::rules::awardXp(level,xp,lp,1499,false)==0 && level==1 && lp==0, "early level up");
   check(g3::rules::awardXp(level,xp,lp,1,false)==1 && level==2 && lp==10, "level reward incorrect");

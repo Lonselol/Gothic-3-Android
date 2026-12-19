@@ -2316,6 +2316,26 @@ const g3::ParticleTemplate* World::vfxTemplate(const std::string& guid, int& tex
   return it->second.get();
   }
 
+// (Fix 1213) a VFX template by its name (VFX_Magic_DestroyEvil_Impact_01: the ID1 of a Spawn of an info): its file
+// (<folders>_<name>.tple with "vfx" in the name), then by its GUID as the effects ask for it
+const g3::ParticleTemplate* World::vfxTemplateByName(const std::string& name, int& texSlot) {
+  const std::string n = g3::lowerName(name);
+  if(n.empty()) return nullptr;
+  if(auto c = vfxByName.find(n); c!=vfxByName.end()) return c->second.empty() ? nullptr : vfxTemplate(c->second,texSlot);
+  std::string guid;
+  for(auto& f:vfs.find(".tple")) {
+    const std::string l = g3::lowerName(f);
+    if(l.find("vfx")==std::string::npos) continue;
+    const std::string stem = l.substr(l.find_last_of("/\\")==std::string::npos ? 0 : l.find_last_of("/\\")+1);
+    if(stem!=n+".tple" && !stem.ends_with("_"+n+".tple")) continue;
+    const auto d = vfs.read(f);
+    const auto g = g3::templateGuids(d,0,std::min<size_t>(d.size(),1200));
+    if(!g.empty()) { guid = g.front(); break; }
+    }
+  vfxByName[n] = guid;
+  return guid.empty() ? nullptr : vfxTemplate(guid,texSlot);
+  }
+
 bool World::startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach,
                         std::vector<uint32_t>* persistent, const std::string& voice) {
   if(name.empty())
