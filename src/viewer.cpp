@@ -8140,10 +8140,8 @@ void Viewer::heroLanded(float t) {
   // OnMovementModeChanged (Script_Game.dll 0x100adbf0), from falling (13) to the ground: t the state time of
   // ZS_Fall; past 0.9 s (0x101075a0) the damage is floor((t - 0.9)^2 * 160) (0x10107660). None in god mode
   // (IsCheatGodEnabled). With Perk_Acrobatic half of it and ZS_Acrobat; AddHitPoints(-damage) (0x10035b50: the life
-  // kept within 0..max). Without the alternative balancing (eSSetupEngine byte 0x1ea) the acrobat is not asked
-  // whether he dies; otherwise below 1 hp and CanBeKilled (0x1002da00: not for the player on Easy / Medium below
-  // level 3) ZS_RagDollDead, else (no Perk_Acrobatic) ZS_HeavyLand. (How long a fall lasts follows our gravity,
-  // kGravity: the game's own is in Engine.dll, not read - so the height that hurts is ours.)
+  // kept within 0..max). In this port, lethal falls use ZS_RagDollDead at any level and with either
+  // balancing mode, so the hero cannot remain standing at 0 HP. Acrobatics still halves the damage.
   if(world==nullptr || t<=0.9f)
     return;
   const bool acro = itemCount("Perk_Acrobatic")>0;
@@ -8155,25 +8153,16 @@ void Viewer::heroLanded(float t) {
     }
   if(acro) dmg /= 2;
   stats.hp = std::clamp(stats.hp-float(dmg),0.f,stats.hpMax);
-  std::string why;
-  bool dead = false, heavy = false;
-  if(acro && !settings.altBalance)
-    why = ", ZS_Acrobat (no death check without the alternative balancing)";
-  else if(stats.hp<1.f) {
-    const bool canBeKilled = !(world->difficulty<=1 && world->heroLevel<3);
-    if(canBeKilled) dead = true;
-    else why = ", CanBeKilled false (Easy/Medium, level " + std::to_string(world->heroLevel) + " < 3): lives";
-    }
+  const bool dead = stats.hp<1.f;
+  const char* why = ", ZS_Acrobat";
   if(dead) {
+    stats.hp = 0.f;
     world->killHero();          // ZS_RagDollDead: StartSaySVM DEAD
-    why = ", ZS_RagDollDead";
+    why = ", ZS_RagDollDead (fall)";
     }
   else if(!acro) {
-    heavy = world->startHeroHeavyLand();
-    why += heavy ? ", ZS_HeavyLand" : ", ZS_HeavyLand (no motion of it)";
+    why = world->startHeroHeavyLand() ? ", ZS_HeavyLand" : ", ZS_HeavyLand (no motion of it)";
     }
-  else if(why.empty())
-    why = ", ZS_Acrobat";
   if(world->onLog)
     world->onLog("hero landed: fell " + std::to_string(t).substr(0,4) + " s, damage floor((t-0.9)^2*160)" +
                  (acro ? "/2 (Perk_Acrobatic)" : "") + " = " + std::to_string(dmg) + ", hp " + std::to_string(int(stats.hp)) + why);

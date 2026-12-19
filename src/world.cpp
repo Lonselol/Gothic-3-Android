@@ -3259,6 +3259,24 @@ bool World::focusVisible(const Float3& from, const Float3& to) const {
   return dist<=1.f || !raycast(from,offset*(1.f/dist),dist,hit);
   }
 
+// Treasure sets identify special chests even when their meshes or lock difficulties are shared.
+static const char* chestTypeTitle(const std::vector<std::string>& treasure) {
+  bool unique = false, old = false, large = false, small = false;
+  for(const auto& set:treasure) {
+    const auto name = g3::lowerName(set);
+    if(name=="ts_unique_weapons") return "Ciężka skrzynia";
+    unique |= name.starts_with("ts_unique_");
+    old |= name=="ts_treasure_old";
+    large |= name=="ts_treasure_big";
+    small |= name=="ts_treasure_small";
+    }
+  if(unique) return "Skrzynia specjalna";
+  if(old) return "Stara skrzynia";
+  if(large) return "Duża skrzynia";
+  if(small) return "Mała skrzynia";
+  return nullptr;
+  }
+
 World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float3* camera) const {
   Focus f;
   float best = 1e9f;
@@ -3313,9 +3331,12 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f.cell  = k;
         f.item  = i;
         // Fix 1133: its UseFunc (PS_Interact_Chest 0x10070210 sets it as a game event when the player opens it)
-        if(c.chests[i].loc<c.locations.size()) f.useFunc = c.locations[c.chests[i].loc].useFunc;
-        // its name in the language of the game (a guess of the key: FO_Chest), else Polish
-        f.title = strings.get("FO_Chest");
+        if(c.chests[i].loc<c.locations.size()) {
+          const auto& chest = c.locations[c.chests[i].loc];
+          f.useFunc = chest.useFunc;
+          if(const char* type = chestTypeTitle(chest.treasure)) f.title = type;
+          }
+        if(f.title.empty()) f.title = strings.get("FO_Chest");
         if(f.title.empty()) f.title = "Skrzynia";
         f.pos   = c.chests[i].pos+Float3{0,60.f,0};
         }
