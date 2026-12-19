@@ -96,6 +96,7 @@ struct WeatherStates {
   float       splashSizeScale[2] = {1,1};    // +0x3c
   std::string loopSample;        // property LoopSample (rain, wind)
   float       loopVolume = 0;                // +0x48
+  bool isRain() const;
   WeatherState at(float dayTime) const;
   };
 

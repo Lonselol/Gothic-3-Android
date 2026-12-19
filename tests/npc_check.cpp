@@ -5,6 +5,7 @@
 #include "bodywall.h"
 #include "combat/types.h"
 #include "g3/fleepoints.h"
+#include "g3/weather.h"
 
 #include <cmath>
 #include <cstdint>
@@ -337,6 +338,14 @@ static bool npcWallCheck() {
   }
 
 int main() {
+  g3::WeatherStates storm;
+  storm.name = "Rainy";
+  if(!storm.isRain()) { std::fprintf(stderr,"Myrtana rain must follow the rain setting\n"); return 1; }
+  storm.name = "Snowstorm(Nordmar)"; storm.loopSample = "wind_highplaces_01.ogg";
+  if(storm.isRain()) { std::fprintf(stderr,"Nordmar snow must stay independent of rain\n"); return 1; }
+  storm.name = "Sandstormy(Varant)"; storm.loopSample = "wind_varant_01.ogg";
+  if(storm.isRain()) { std::fprintf(stderr,"Varant wind must stay independent of rain\n"); return 1; }
+
   if(!fleePointsCheck()) return 1;
   if(!npcWallCheck()) {
     std::fprintf(stderr,"NPC wall clearance, doorway or overlap recovery failed\n");

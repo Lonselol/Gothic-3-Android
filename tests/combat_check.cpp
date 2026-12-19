@@ -149,6 +149,20 @@ struct Duel {
 }
 
 int main() {
+  {
+    std::vector<RaidOpponent> orcs{{11,0,200.f},{12,0,400.f},{13,0,500.f}};
+    expect(pickRaidOpponent(orcs,kNone)==11,"first Ardea companion picks the nearest free orc");
+    ++orcs[0].attackers;
+    expect(pickRaidOpponent(orcs,kNone)==12,"second Ardea companion bypasses the occupied fight");
+    ++orcs[1].attackers;
+    expect(pickRaidOpponent(orcs,11)==13,"a companion sharing a target switches to a free orc");
+    ++orcs[2].attackers;
+    expect(pickRaidOpponent(orcs,12)==12,"when no orc is free the companion holds its target on a tie");
+    ++orcs[0].attackers;
+    expect(pickRaidOpponent(orcs,11)==12,"with no free orcs the companion joins the less crowded fight");
+    expect(pickRaidOpponent({},kNone)==kNone,"no viable raiders leaves the normal targeting fallback");
+  }
+
   if(!checkSlashRotation()) {
     std::fprintf(stderr,"diagonal slash rotation failed\n");
     return 1;

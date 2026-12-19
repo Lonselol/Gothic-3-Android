@@ -22,7 +22,7 @@ layout(binding = 2, std140) uniform Scene {
   // weather (cm of view depth, pulled in to the far plane as the game does); z, w: the dissolve of the plants
   // (eCVegetation_PS FadeOutStart, ViewRange; 0: off)
   vec4 fog;
-  vec4 fogColor;     // (Fix 1168) rgb: FogColor of the blended weather (eSGfxFogData colour, ARGB 8888 - held to 0..1)
+  vec4 fogColor;     // rgb: weather fog colour; a: graphics option (0 off, 1 on)
   } scene;
 layout(binding = 3) uniform sampler2D shadowMap;
 
@@ -45,7 +45,7 @@ vec3 gammaRamp(vec3 c) {
 // vertex shaders hand gl_Position.w over); whether the game turns on the range fog (eCWeatherAdmin +0x294 into
 // eSGfxFogData +1) is not read - the depth is D3D's default
 float fogAt(float depth) {
-  return clamp((depth - scene.fog.x) / max(scene.fog.y - scene.fog.x, 1.0), 0.0, 1.0);
+  return scene.fogColor.a * clamp((depth - scene.fog.x) / max(scene.fog.y - scene.fog.x, 1.0), 0.0, 1.0);
   }
 #define fogTint scene.fogColor.rgb
 

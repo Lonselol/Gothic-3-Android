@@ -481,8 +481,10 @@ void Viewer::updateWeather() {
     const g3::WeatherStates* top = nullptr;
     float tw = 0;
     for(auto& [st,w]:stateW) if(st!=nullptr && w>0.5f && w>tw) { top = st; tw = w; }
+    const bool hideRain = top && !settings.rain && top->isRain();
+    if(hideRain) top = nullptr;
     const float f = top ? (tw-0.5f)*2.f : 0.f;
-    world->setPrecipitation(top,f);
+    world->setPrecipitation(top,f,hideRain);
     if(ambience) ambience->weatherLoop(top ? top->loopSample : std::string(),top ? f*top->loopVolume : 0.f);
   }
   if(int(hour)!=weatherLoggedHour && world->onLog) {
@@ -1359,7 +1361,7 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
     s.fog[0] = fs; s.fog[1] = fe;
     s.fog[2] = world!=nullptr ? world->vegetationFadeStart() : 0.f;
     s.fog[3] = world!=nullptr ? world->vegetationViewRange() : 0.f;
-    s.fogColor[3] = 1.f;
+    s.fogColor[3] = settings.fog ? 1.f : 0.f;
     fogNow[0] = fs; fogNow[1] = fe;
   }
   gammaRamp(s.ambient[3],s.sunColor[3]);   // shader/common.glsl gammaRamp: the options Jasność / Kontrast
@@ -2930,6 +2932,8 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="distance") settings.distance = std::clamp(v,0,3);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
     if(k=="specular") settings.specular = std::clamp(v,0,1);
+    if(k=="rain") settings.rain = std::clamp(v,0,1);
+    if(k=="fog") settings.fog = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     // (Fix 1084) the worker threads and the skinning on the graphics card always on (the options taken away); the values
     // saved before are not read
@@ -3015,6 +3019,8 @@ void Viewer::saveSettings() const {
       << "relief="  << settings.relief  << "\n"
       << "specular=" << settings.specular << "\n"
       << "farzone=" << settings.farZone << "\n"
+      << "rain=" << settings.rain << "\n"
+      << "fog=" << settings.fog << "\n"
       << "threads=" << settings.threads << "\n"
       << "gpuskin=" << settings.gpuSkin << "\n"
       << "renderscale=" << settings.renderScale << "\n"
@@ -3228,7 +3234,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3706,6 +3712,8 @@ void Viewer::menuAction(int a) {
     case ActBright:   settings.bright   = (settings.bright+1)%5;   saveSettings(); logGammaRamp(); break;
     case ActContrast: settings.contrast = (settings.contrast+1)%3; saveSettings(); logGammaRamp(); break;
     case ActEffects:  settings.effects  = (settings.effects+1)%3;  saveSettings(); logGammaRamp(); break;
+    case ActRain:     settings.rain = 1-settings.rain; saveSettings(); break;
+    case ActFog:      settings.fog = 1-settings.fog; saveSettings(); break;
     case ActPotionButtons:
       settings.potionButtons = 1-settings.potionButtons;
       dbg::log(std::string("potion buttons: ") + (settings.potionButtons ? "shown" : "hidden") + " (option Przyciski mikstur, ours: the keys 0x2d..0x2f of OnPlayerPotionQuickUse 0x10064b50)");
@@ -14506,6 +14514,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Jasność",{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
       add("Kontrast",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
       add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
+      add("Deszcz",onoff,&st.rain,ActRain);
+      add("Mgła",onoff,&st.fog,ActFog);
       add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
       add(text("HUD_Performance_ShadowQuality","Cienie"),{"wyłączone","średnie","wysokie"},&st.shadows,ActShadows);
       add("Odległość widzenia",{"mała","średnia","duża","maksymalna (1 km)"},&st.distance,ActDistance);

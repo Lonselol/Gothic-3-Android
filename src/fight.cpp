@@ -2776,6 +2776,25 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   F.gameNow += double(dt)*double(g3::rules::kClockFactor);
   const auto heroV = cs.view(F.hero);
   const bool heroUp = !F.heroDead && hf.hp>0.f;
+  std::unordered_map<combat::FighterId,unsigned> ardeaClaims;
+  auto activeRaider = [&](const FightImpl::Slot& slot) {
+    const auto& o = npcs[slot.npc];
+    const auto v = cs.view(slot.id);
+    return o.raider && o.hostile && !o.flee && !o.down() && !o.off &&
+           v.hp>0.f && v.state!=combat::State::Dead && v.state!=combat::State::KnockDown;
+    };
+  if(raid && F.ardeaBattleAtHero) {
+    for(const auto& slot:F.slots) {
+      const auto v = cs.view(slot.id);
+      if(v.team==0 && v.hp>0.f && v.state!=combat::State::Dead && v.state!=combat::State::KnockDown)
+        if(const auto target = cs.target(slot.id); target!=combat::kNone) ++ardeaClaims[target];
+      }
+    const auto target = cs.target(F.hero);
+    if(heroUp && target!=combat::kNone &&
+       (heroV.state==combat::State::Windup || heroV.state==combat::State::Strike || heroV.state==combat::State::Recover ||
+        (cs.target(target)==F.hero && combat::length(combat::flat(cs.view(target).pos-heroV.pos))<600.f)))
+      ++ardeaClaims[target];
+    }
   for(auto& s:F.slots) {
     auto& n = npcs[s.npc];
     auto d = F.dataOf(s.npc);
@@ -2988,6 +3007,31 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     // (in the raid on Ardea the two sides find each other over the village: 30 m)
     const float seek = inRaid(s.npc) ? 3000.f : 1500.f;
     const bool moving = storyMoving(s.npc);
+    const auto self = cs.view(s.id);
+    const bool tracksClaim = raid && F.ardeaBattleAtHero && self.team==0 && self.hp>0.f &&
+                             self.state!=combat::State::Dead && self.state!=combat::State::KnockDown;
+    const bool partyRaid = tracksClaim && !moving && F.companion(n) && !n.knocked;
+    auto releaseClaim = [&]() {
+      if(auto it = ardeaClaims.find(was); it!=ardeaClaims.end() && it->second>0) --it->second;
+      };
+    bool releasedClaim = false, assignedRaider = false;
+    if(partyRaid && guardNext==combat::kNone && !(n.spellFoe>=0 && n.foeReason==0x11)) {
+      releaseClaim();
+      releasedClaim = true;
+      constexpr float partyRaidRange = 4000.f;
+      std::vector<combat::RaidOpponent> options;
+      for(const auto& o:F.slots) {
+        if(!activeRaider(o) || (n.giveUpT>0.f && o.id==n.giveUpFoe)) continue;
+        const auto pos = cs.view(o.id).pos;
+        const float dist = combat::length(combat::flat(pos-cv(n.pos)));
+        if(dist>=partyRaidRange || !combat::sameCombatArea(pos,cv(n.pos))) continue;
+        options.push_back({o.id,ardeaClaims[o.id],dist});
+        }
+      if(const auto id = combat::pickRaidOpponent(options,was); id!=combat::kNone) {
+        consider(id,cs.view(id).pos,partyRaidRange);
+        assignedRaider = best!=combat::kNone;
+        }
+      }
     if(guardNext!=combat::kNone) {
       best = guardNext;
       bestD = combat::length(combat::flat(cs.view(guardNext).pos-cv(n.pos)));
@@ -2996,7 +3040,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(heroUp) consider(F.hero,heroV.pos,seek);
       for(auto& o:F.slots) if(&o!=&s && cs.view(o.id).team==0) consider(o.id,cs.view(o.id).pos,seek);
       }
-    else if(!moving && d.team==0 && raid && F.raidDefender(n)) {
+    else if(!assignedRaider && !moving && d.team==0 && raid && F.raidDefender(n)) {
       // (Fix 1150) OnRevolutionAttack (0x10061090): the target of FUN_1000a070, then AssessTarget(target, 19 Revolution).
       // The port's own share-out of the raiders (Fix 450: the fewest-assigned orc, another after 3 s without getting
       // nearer) is gone. Kept while it can still be fought (FUN_1000a070 gives None to one already fighting: AIMode 3
@@ -3008,7 +3052,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       else if(const auto pick = revolutionTarget(s.npc); pick!=combat::kNone)
         consider(pick,cs.view(pick).pos,2500.f);
       }
-    else if(!moving && d.team==0) {
+    else if(!assignedRaider && !moving && d.team==0) {
       for(auto& o:F.slots) if(&o!=&s && cs.view(o.id).team==1) consider(o.id,cs.view(o.id).pos,std::max(seek,2000.f));
       // the companions of the hero: the orcs are their enemies (asked by the player; the game makes rebels and orcs
       // enemies only in a revolution or a raid of their enclave: GetRevolutionAttitude 0x1000ea50)
@@ -3059,6 +3103,10 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       if(!o.knocked) return false;
       return o.fid==combat::kNone || !cs.has(o.fid) || cs.view(o.fid).unconscious;
       };
+    if(assignedRaider && n.spellFoe>=0) {
+      n.spellFoe = -1;
+      n.foeReason = 0x11;
+      }
     if(n.spellFoe>=0) {
       const size_t foe = size_t(n.spellFoe);
       const bool spell = n.foeReason==0x11;
@@ -3076,6 +3124,14 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     if(n.flee!=0 && n.ardeaRetreat) best = combat::kNone;
     cs.setTarget(s.id,best);
     best = cs.target(s.id);
+    if(tracksClaim && (releasedClaim || was!=best)) {
+      if(!releasedClaim) releaseClaim();
+      if(best!=combat::kNone) ++ardeaClaims[best];
+      }
+    if(assignedRaider && best!=combat::kNone && best!=was) {
+      n.path.clear(); n.pathT = n.detourT = n.fStuckT = 0.f;
+      s.brain->mvT = 99.f; // Reconsider the approach for the new opponent.
+      }
     s.brain->foeDangerousWeapon = F.hasDangerousWeapon(best);
     // ZS_Attack (0x10014480) against the player: LastFightAgainstPlayer Running (4)
     if(best==F.hero && was!=F.hero) setNpcLastFight(s.npc,4);
@@ -3139,6 +3195,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       // away from the foe, aside or round it at the step of the motion of walking that way (Move_Walk_N_Back/Left/Right
       // of the stance; 150 cm/s when the motion names none - GUESSED); Wait and the waits stand
       AM mv = br.active ? br.mv : AM::Loop;
+      if(assignedRaider && mv==AM::Wait && (waiting || dist>ring)) mv = AM::Loop;
       float chaseSpeed = speedFull;
       if(mv==AM::Goto || mv==AM::Sprint || mv==AM::ChangePosition) {
         const int mode = mv==AM::Sprint ? 3 : br.walkMode;
