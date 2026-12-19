@@ -6671,10 +6671,16 @@ void Viewer::wearJewel(const std::string& name) {
   jewelMods(it->tmpl,+1);
   }
 
+static bool isDrinkByName(const std::string& name) {
+  for(const char* part:{"potion","booze","milk","wine","beer","water","rum","grog","juice","schnaps"})
+    if(name.find(part)!=std::string::npos) return true;
+  return false;
+  }
+
 // Eating, drinking (gEItemCategory_Alchemy: food, potions, plants): the ModAttrib of the item on the life (HP),
 // stamina (SP) and mana (MP) of the hero - an apple HP +5 % of the most, fried meat +20 %, booze SP +50 %, the potion
 // of life HPMax +4 for good. The operations as EAttribModOperation of Game.dll.
-bool Viewer::useItem(size_t at) {
+bool Viewer::useItem(size_t at, bool fromQuickBar) {
   if(at>=inventory.size())
     return false;
   auto& e = inventory[at];
@@ -6775,6 +6781,20 @@ bool Viewer::useItem(size_t at) {
     if(book && world && world->onLog) world->onLog("use " + e.tmpl.name + ": a book (UseType 44) without ModAttrib - nothing to add");
     return false;
     }
+  const bool quickConsume = fromQuickBar && ((ut>=16 && ut<=23) || ut<0);
+  const bool leftHand = quickConsume && world && world->heroArmed();
+  if(quickConsume && world && (world->heroKnockedOut() || world->heroSitting() || world->heroFightDead()))
+    return false;
+  if(leftHand) {
+    // Check the equipped stacks, even if the shield or second weapon's model failed to load.
+    if(!shield.empty() || !offWeapon.empty() || heroWater!=0)
+      return false;
+    const auto name = g3::lowerName(e.tmpl.name);
+    const bool drink = ut>=0 ? (ut==16 || ut==21 || ut==22) :
+                       isDrinkByName(name);
+    if(!world->startHeroUse(drink,e.tmpl.name,true))
+      return false;   // No stat changes or stack removal unless the off-hand action starts.
+    }
   std::string what;
   for(auto& m:e.tmpl.mods) {
     float *val = nullptr, *max = nullptr;
@@ -6856,7 +6876,7 @@ bool Viewer::useItem(size_t at) {
   // motion of _AI_UseInventoryItem, not read yet. The names only when the template has no UseType.)
   const int useType = ut;
   const bool drink = useType>=0 ? (useType==16 || useType==21 || useType==22) :
-                     has({"potion","booze","milk","wine","beer","water","rum","grog","juice","schnaps"});
+                     isDrinkByName(ln);
   if(drink) {
     if(useType==16 || (useType<0 && ln.find("potion")!=std::string::npos)) playSfx("sfx_ani_potion_cork_",heroPos);
     playSfx("sfx_ani_drink_",heroPos);
@@ -6874,7 +6894,7 @@ bool Viewer::useItem(size_t at) {
   if(world && world->onLog)
     world->onLog("use " + usedName + ": UseType " + std::to_string(useType) + (drink ? " drink" : " eat") +
                  " (PS_HUD_Use)" + (what.empty() ? std::string() : ", " + what));
-  if(world && !world->startHeroUse(drink,usedName) && world->onLog)
+  if(!leftHand && world && !world->startHeroUse(drink,usedName) && world->onLog)
     world->onLog("use " + usedName + ": no motion of using (weapon in the hand, busy, or no Use motion) - not held in the hand");
   return true;
   }
@@ -7200,7 +7220,7 @@ void Viewer::useQuick(int i) {
   if(ut==-1) {
     // the port read no UseType of the template: used as before Fix 858
     log("- UseType not read by the port, used as an item");
-    if(!useItem(k)) { toast = inventory[k].title; toastUntil = Application::tickCount()+1500; }
+    if(!useItem(k,true)) { toast = inventory[k].title; toastUntil = Application::tickCount()+1500; }
     return;
     }
   static const int handTypes[] = {2,3,4,5,6,7,8,9,12,15,24,51,52};
@@ -7288,7 +7308,7 @@ void Viewer::useQuick(int i) {
     }
   if((ut>=16 && ut<=23) || ut==32) {
     log(ut==16 && !inventory[k].tmpl.spell.empty() ? "-> PS_MagicPotion" : "-> PS_QuickUse");
-    if(!useItem(k)) log("- not used");
+    if(!useItem(k,true)) log("- not used");
     return;
     }
   if(ut==44 && inventory[k].tmpl.category==3) {
@@ -7321,7 +7341,7 @@ bool Viewer::potionQuickUse(int kind) {
   if(sneakOn || (world!=nullptr && world->heroFightBlocking()))       { log("nothing in Sneak / Parade"); return false; }
   if(const int k = potionStack(kind); k>=0) {
     log("-> PS_QuickUse");
-    return useItem(size_t(k));
+    return useItem(size_t(k),true);
     }
   log("none in the bag");
   return false;

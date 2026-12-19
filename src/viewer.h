@@ -228,7 +228,7 @@ class Viewer final : public Tempest::Window {
     float                    quickSlot() const;    // size of a slot (pixels)
     Tempest::Point           quickOrigin() const;  // top left of the bar
     void                     useQuick(int i);
-    bool                     useItem(size_t at);   // eat, drink (Alchemy: its ModAttrib); one less in the bag
+    bool                     useItem(size_t at, bool fromQuickBar = false);   // eat, drink (Alchemy: its ModAttrib); one less in the bag
     uint64_t                 teleportAt = 0;
     bool                     castTeleport(size_t at);   // a rune or scroll of teleport (MagicTeleport of Script_Game.dll)
     bool                     magicTeleport(const g3::ItemTemplate& tmpl, const std::string& title, const char* by);
