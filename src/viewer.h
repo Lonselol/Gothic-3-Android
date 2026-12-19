@@ -948,6 +948,8 @@ class Viewer final : public Tempest::Window {
     Tempest::SoundEffect     music;
     bool                     musicTried = false;
     bool                     musicPlaying = false;
+    bool                     titleMusicDone = false;
+    bool                     resetMusicAfterLoad = false;
     std::unique_ptr<Ambience> ambience;
     float                    ambientTreesT = 0;
     int                      ambientCounts[6] = {};

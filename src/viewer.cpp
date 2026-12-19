@@ -1578,6 +1578,20 @@ void Viewer::render() {
         // (Fix 998) the owned zones outside the towns' files (269 files looked through: ~600 ms) behind the loading
         // screen, not in the first round of the perception in the game (done once; later calls return at once)
         world->ownerZonesOutside();
+        // End the startup theme and switch to music selected by the loaded world.
+        titleMusicDone = true;
+        music = SoundEffect();
+        musicPlaying = false;
+        if(resetMusicAfterLoad) {
+          resetMusicAfterLoad = false;
+          heroDiedAt = 0;
+          deathMusic = SoundEffect();
+          jingle = SoundEffect();
+          if(ambience) ambience->resetMusic();
+          if(musicSeq) musicSeq->reset();
+          musicDayTime.clear();
+          musicPlaceT = 0.f;
+          }
         screen = loadAfter;
         if(screen==Screen::Game && hintPending) {
           // the beginning of the game: the first hint (TUT_Start, opened by Game.dll at the start of a new game,
@@ -6332,11 +6346,8 @@ bool Viewer::loadGame(int i, const std::string& path) {
   stopBookSpeech(true);
   gathered = false;
   toastUntil = 0;
-  deathMusic = SoundEffect();
-  jingle = SoundEffect();
-  if(ambience) ambience->unsilence();
-  if(musicSeq) musicSeq->reset();
-  musicDayTime.clear();
+  // Keep the outgoing game music until the loading screen finishes.
+  resetMusicAfterLoad = true;
   musicVictory = false;
   musicVictoryDue.clear();
   focus = takeWhat = World::Focus{};
@@ -14778,7 +14789,7 @@ bool Viewer::optPointer(float x, float y, bool down, bool up) {
   return true;
   }
 
-// The music of the title screen of the game (Music.pak), while a menu is open
+// World audio and music.
 void Viewer::updateSounds(float dt) {
   if(world==nullptr)
     return;
@@ -14831,6 +14842,12 @@ void Viewer::updateSounds(float dt) {
   const Float3 f   = forward();
   const float  lis[3] = {camPos.x,camPos.y,camPos.z};
   const float  fw[3]  = {f.x,f.y,f.z};
+  if(screen==Screen::Loading) {
+    // Don't choose new tracks from the partially loaded world. Keep the old playback running.
+    ambience->update(dt,hour,lis,fw,false,false,true);
+    if(musicSeq) musicSeq->process(started && settings.music!=0 ? 0.4f : 0.f,lis);
+    return;
+    }
   {
     Float3 at; float d = 0;
     const bool has = world->nearestFire(walk ? heroPos : camPos,at,d) && d<1500.f;
@@ -14954,10 +14971,8 @@ void Viewer::updateSounds(float dt) {
       musicSeq->trigger(trigger,"gCEffectCommandMusicTrigger (g3.efm)");
       }
     // the volume of the music: OURS 0.4 (the game's music volume of its options not read); quiet in the menus
-    // (Fix 1180) [ours] also behind the flash of a teleport (the quiet loading of Fix 973) and in the console: the music
-    // of the world goes on there (before: cut to silence and back); the game mutes the music only in the windows of
-    // its menu pages 0xb/0xc (Game.dll 0x1008cf00, 0x1008ebf0: OverrideMute of the channel group 2)
-    const bool musicOn = worldOn || (started && (screen==Screen::Console || (screen==Screen::Loading && loadQuiet)));
+    // (Fix 1180) Keep the world music audible in the console too.
+    const bool musicOn = worldOn || screen==Screen::Console;
     musicSeq->process(musicOn && started && settings.music!=0 ? 0.4f : 0.f,lis);
     }
   else if(world!=nullptr) {
@@ -14997,14 +15012,13 @@ void Viewer::updateSounds(float dt) {
   }
 
 void Viewer::updateMusic() {
-  // the piece of the title: in the main menu and the menus around it before a game is played; in the game (the bag,
-  // a loot, a talk, the pause) the music of the world goes on
-  const bool inGame = started && screen!=Screen::Main;
-  // (Fix 1108) and on the loading screen (before: silent there) - the title piece goes on while a game loads, also one
-  // loaded from the game [zgad: what the game plays while loading was not read]
-  const bool want = settings.music && world!=nullptr &&
-                    ((screen==Screen::Loading && !(started && loadQuiet)) ||     // (Fix 1180) not behind a teleport's flash
-                     (!inGame && screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video));
+  // The title theme plays once per launch, up to the end of the first world load.
+  if(musicPlaying && music.isFinished()) {
+    titleMusicDone = true;
+    musicPlaying = false;
+    }
+  const bool want = !titleMusicDone && settings.music && world!=nullptr &&
+                    screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video;
   if(want && !musicTried) {
     musicTried = true;
     try {
@@ -15022,7 +15036,7 @@ void Viewer::updateMusic() {
     }
   if(isReady(musicJob)) {
     try {
-      if(auto snd = musicJob.get(); snd && !snd->isEmpty()) {
+      if(auto snd = musicJob.get(); !titleMusicDone && snd && !snd->isEmpty()) {
         if(!sound)
           sound = std::make_unique<SoundDevice>();   // one device: the ambience and the videos use it too
         music = sound->load(*snd);
@@ -15037,7 +15051,7 @@ void Viewer::updateMusic() {
   // the music of death, once it is decoded
   if(isReady(deathJob)) {
     try {
-      if(auto snd = deathJob.get(); snd && !snd->isEmpty() && sound) {
+      if(auto snd = deathJob.get(); heroDiedAt!=0 && settings.music && snd && !snd->isEmpty() && sound) {
         deathMusic = sound->load(*snd);
         deathMusic.play();
         }
@@ -15048,8 +15062,7 @@ void Viewer::updateMusic() {
     takeJingle();
   if(music.isEmpty())
     return;
-  // play() starts the sound over: only when it should start (or the piece ended), not in every frame
-  if(want && (!musicPlaying || music.isFinished())) {
+  if(want && !musicPlaying) {
     music.play();
     musicPlaying = true;
     }
@@ -16050,6 +16063,9 @@ void Viewer::playJingle(const std::string& file) {
 
 void Viewer::startNewGame() {
   resetGame();
+  resetMusicAfterLoad = true;
+  musicVictory = false;
+  musicVictoryDue.clear();
   weatherSaved.clear();
   heroPos = startPos; heroYaw = startYaw0; yaw = startYaw0; pitch = -0.25f;
   placed = false; fallSpeed = 0; walk = true; hour = 9.f;
