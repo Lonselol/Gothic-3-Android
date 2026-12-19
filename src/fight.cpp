@@ -3062,6 +3062,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         n.foeReason = 0x11;
         }
       }
+    if(n.flee!=0 && n.ardeaRetreat) best = combat::kNone;
     cs.setTarget(s.id,best);
     best = cs.target(s.id);
     s.brain->foeDangerousWeapon = F.hasDangerousWeapon(best);

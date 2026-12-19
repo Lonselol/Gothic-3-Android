@@ -409,7 +409,7 @@ void World::routineContinue(Npc& n, bool near, const char* why) {
 void World::routineAfterFight(size_t i, const char* why) {
   if(i>=npcs.size()) return;
   Npc& n = npcs[i];
-  if(n.follow!=0 || n.down() || n.puppet || (!n.e.kind.empty() && n.e.kind!="orc")) return;
+  if(n.follow!=0 || (n.flee!=0 && n.ardeaRetreat) || n.down() || n.puppet || (!n.e.kind.empty() && n.e.kind!="orc")) return;
   const float dx = n.home.x-n.pos.x, dz = n.home.z-n.pos.z;
   leaveSeat(n);
   routineReset(n,true);
