@@ -1264,6 +1264,8 @@ class World {
       float                                 useLeftTime = 0.f;
       std::vector<std::pair<int,int>>         useLeftBones;   // matching left/right nodes of the arm
       int                                   useLeftParent = -1, useRightParent = -1;
+      int                                   useHeadParent = -1;
+      std::vector<int>                      useHeadBones;   // the neck, head and their attachments
       std::vector<int>                      mirrorOf;         // per node: its node of the other side (Left <-> Right)
       std::vector<g3::Affine>               mats2;
       std::vector<char>                     once;         // per motion: played once, not looped

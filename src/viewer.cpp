@@ -2478,6 +2478,11 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       } else if(t.button==BtnAction && t.longAction) {
       // the quickloot was done while held (Fix 983)
       } else if(t.button==BtnAction) {
+      if(bodyPending.stage>=0) {
+        // A second tap must not restart the holster or bend (or become a long press when it completes).
+        t = Touch{};
+        return;
+        }
       // OnPlayerConfirm (0x10064340): a transformed hero returns to his body / his own shape with the Confirm key
       // (ours: the action button with nothing in the focus)
       if(world!=nullptr && world->heroTransformed() && !focus.valid) {
@@ -2791,9 +2796,10 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
       else if(walk && focus.valid && !world->heroBusy()) {
         // turns to it and bends down (a plant: picks it from the ground); it leaves the world when his hand reaches it
         heroYaw  = std::atan2(focus.pos.x-heroPos.x,focus.pos.z-heroPos.z);
-        takeWhat = focus;
-        if(world->startHeroTake(focus.pos.y-heroPos.y,world->focusIsPlant(focus)))
+        if(world->startHeroTake(focus.pos.y-heroPos.y,world->focusIsPlant(focus))) {
+          takeWhat = focus;
           takeGrab = world->heroGrabs();
+          }
         else
           takeFocused();
         }
