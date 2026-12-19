@@ -1273,6 +1273,21 @@ void World::loadHeroMotions() {
       for(auto& ch:l) ch = char(std::tolower(uint8_t(ch)));
       if(l.find("head_head")!=std::string::npos || l=="bip01 head") head = int(i);
       }
+    if(head>=0) {
+      // Cache the neck and head subtree for the left-handed drink pose.
+      int root = head;
+      for(int p=a.skeleton.parentOf(root); p>=0; p=a.skeleton.parentOf(root)) {
+        if(g3::lowerName(a.skeleton.nodeName(p)).find("neck")==std::string::npos) break;
+        root = p;
+        }
+      a.useHeadParent = a.skeleton.parentOf(root);
+      for(int i=0; size_t(i)<a.skeleton.size(); ++i)
+        for(int j=i; j>=0; j=a.skeleton.parentOf(j))
+          if(j==root) {
+            a.useHeadBones.push_back(i);
+            break;
+            }
+      }
     if(sm>=0 && head>=0) {
       a.skeleton.pose(a.bound[size_t(sm)],0.f,nullptr,0,0,a.mats);
       a.swimFeet = std::clamp(a.skeleton.position(a.mats,head).y,40.f,190.f);
@@ -1585,10 +1600,13 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
   // (Fix 1173) _AI_UseInventoryItem (0x1004cdd0): the motion of eating or drinking over (or cut short) -
   // _AI_HoldInventoryItems(left, -1) and DeleteItems: the item is gone from his hand
   auto releaseUsedItem = [&]() {
-    if(heroUseItem.empty()) return;
-    (a.useLeft ? heroHeldL : heroHeldR) = nullptr;
-    if(onLog) onLog("hero use: " + heroUseItem + " leaves the hand");
-    heroUseItem.clear();
+    if(!heroUseItem.empty()) {
+      (a.useLeft ? heroHeldL : heroHeldR) = nullptr;
+      if(onLog) onLog("hero use: " + heroUseItem + " leaves the hand");
+      heroUseItem.clear();
+      }
+    // The same taking phases are reused by looting and picking up items.
+    a.useLeft = a.useLeftPotion = false;
     };
   if(!heroConsuming()) releaseUsedItem();
   if(soul.active)
@@ -2045,21 +2063,30 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
   }
   if(a.useLeft && a.taking!=0) {
-    // Reflect only the drinking/eating arm and attach it to the current torso pose. The right arm and its weapon
-    // slot stay in the armed pose; the item follows the real left-hand slot rather than the reflected weapon mesh.
+    // Reflect the drinking/eating arm and attach it to the current torso pose. Keep the right arm and weapon
+    // slot in their armed pose.
     const int clip = a.taking==1 ? a.takeBegin : a.takeEnd;
     a.skeleton.pose(a.bound[size_t(clip)],a.useLeftTime,nullptr,0.f,0.f,a.mats2);
     const auto align = g3::affineMul(a.mats[size_t(a.useLeftParent)],
                                     g3::affineInverse(reflectX(a.mats2[size_t(a.useRightParent)])));
     const float edge = a.taking==1 ? a.useLeftTime : dur(clip)-a.useLeftTime;
     const float weight = std::clamp(edge/0.15f,0.f,1.f);
-    for(auto [left,right]:a.useLeftBones) {
-      const auto overlay = g3::affineMul(align,reflectX(a.mats2[size_t(right)]));
-      auto& pose = a.mats[size_t(left)];
+    auto blend = [&](int node, const g3::Affine& overlay) {
+      auto& pose = a.mats[size_t(node)];
       for(int r=0; r<3; ++r) {
         for(int c=0; c<3; ++c) pose.r[r][c] += (overlay.r[r][c]-pose.r[r][c])*weight;
         pose.t[r] += (overlay.t[r]-pose.t[r])*weight;
         }
+      };
+    for(auto [left,right]:a.useLeftBones)
+      blend(left,g3::affineMul(align,reflectX(a.mats2[size_t(right)])));
+    if(a.takeBegin==a.drinkBegin && a.useHeadParent>=0) {
+      // Follow the mirrored drink pose at the neck too, including the tilt at the mouth.
+      // Align the neck to its own parent so neither the torso nor the sword arm has to move.
+      const size_t parent = size_t(a.useHeadParent);
+      const auto alignHead = g3::affineMul(a.mats[parent],g3::affineInverse(reflectX(a.mats2[parent])));
+      for(int bone:a.useHeadBones)
+        blend(bone,g3::affineMul(alignHead,reflectX(a.mats2[size_t(bone)])));
       }
     }
   if(a.speaking && a.lip) {
