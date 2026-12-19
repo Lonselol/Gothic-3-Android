@@ -9154,6 +9154,7 @@ void Viewer::giveXp(int amount) {
   if(levels>0) {
     printGameMessage(text("GO_LevelUp","AWANS NA NASTĘPNY POZIOM"),0);
     levelUpPending = true;
+    levelUpSoundOnly = false;    // (Fix 1235) a level reached: the whole effect, not the sound of a quest
     if(world!=nullptr && world->onLog)
       world->onLog("experience: +" + std::to_string(amount) + ", level " + std::to_string(attr.level) +
                    ", learning points " + std::to_string(attr.lp));
@@ -9453,6 +9454,9 @@ bool Viewer::questStatus(const std::string& quest, int to, const std::string& wh
     // who gives it - SetStatus allows it from Open) gets its place in the log too
     if(std::find(talkState.order.begin(),talkState.order.end(),quest)==talkState.order.end()) talkState.order.push_back(quest);
     printGameMessage(text("GO_QuestSuccess","Zadanie wypełnione") + ": " + questTitle(quest),1);
+    // (Fix 1235) [nasze] the sound of the level up (sfx_event_levelup_01) for a quest done: the game plays no sound here
+    // (gCQuest_PS::SetStatus / PrintGameMessage have none) - the user's wish
+    if(!levelUpPending) { levelUpPending = true; levelUpSoundOnly = true; }
     if(d!=nullptr) {
       // PoliticalSuccess + Amount (the fame of the side up, to 100 at most; GO_PoliticalFame_<side>, message 11),
       // PoliticalFailure + Amount (down, not below 0; 13), AttribSuccess + Amount (the base value; 15), EnclaveSuccess /
@@ -15391,7 +15395,7 @@ void Viewer::updateLevelUpSound() {
   if(!levelUpPending || !sound || world==nullptr)
     return;
   // GiveXP (Script_Game.dll 0x1004e160): eff_event_levelup_01 on the level reached; the file alone without the map
-  if(world->startEffect("eff_event_levelup_01",heroPos,"GiveXP: level up")) {
+  if(!levelUpSoundOnly && world->startEffect("eff_event_levelup_01",heroPos,"GiveXP: level up")) {
     levelUpPending = false;
     return;
     }
@@ -15426,7 +15430,8 @@ void Viewer::updateLevelUpSound() {
       }
     levelUpEffect.play();
     levelUpPending = false;
-    if(world->onLog) world->onLog(std::string("level-up sound: playing ") + file);
+    if(world->onLog) world->onLog(std::string("level-up sound: playing ") + file + (levelUpSoundOnly ? " for a quest done (Fix 1235)" : ""));
+    levelUpSoundOnly = false;
     }
   catch(const std::exception& e) {
     levelUpPending = false;

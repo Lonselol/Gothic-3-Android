@@ -954,6 +954,7 @@ class Viewer final : public Tempest::Window {
     std::unique_ptr<Tempest::Sound> levelUpSound;
     Tempest::SoundEffect     levelUpEffect;
     bool                     levelUpPending = false;
+    bool                     levelUpSoundOnly = false;   // (Fix 1235) only the sound (a quest done), not the effect
     void                     updateLevelUpSound();
     Tempest::SoundEffect     music;
     bool                     musicTried = false;
