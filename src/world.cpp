@@ -3085,6 +3085,22 @@ std::vector<World::Focus> World::itemsNear(const Float3& at, float radius) const
   return out;
   }
 
+// (Fix 1203) the scenario tests: the nearest thing of the loaded cells of a gEUseType (Cell::uses) within radius
+bool World::nearestUse(int useType, const Float3& from, float radius, Float3& pos) const {
+  float best = radius*radius;
+  bool found = false;
+  for(auto& [k,c]:cells) {
+    if(!c.loaded) continue;
+    for(auto& u:c.uses) {
+      if(u.use!=useType) continue;
+      const Float3 d = u.pos-from;
+      const float d2 = d.x*d.x+d.y*d.y+d.z*d.z;
+      if(d2<best) { best = d2; pos = u.pos; found = true; }
+      }
+    }
+  return found;
+  }
+
 World::Focus World::focusItem(const Float3& feet, const Float3& dir) const {
   Focus f;
   float best = 1e9f;

@@ -63,6 +63,10 @@ Użytkownik gra na telefonie (Adreno 840) i odsyła:
   ```
 
   Wynik: `Download/lista_NAZWA.txt`, same nazwy (bez danych gry). Zawsze podawać pełne polecenie z NAZWĄ.
+- **testy scenariuszy** (Fix 1203): w grze konsola `test scenarios` (albo `test raid`, `test calm [postać]`, `quicksave`, `rune`,
+  `campfire`, `perception [postać]`, `dual`) lub przycisk „Testy scenariuszy” w ustawieniach „Testy i logi”. Grają się same
+  na kopii gry (`saves/scenario_backup.sav`, wczytywana z powrotem), ok. 3–6 min; nie dotykać ekranu. Odesłać
+  `Gothic3Android/scenarios.txt` i log (linie `SCENARIO`). `raid` tylko na początku nowej gry w Ardei. Opis: `docs/testy.md`;
 - **raport całej gry** z `tools/skan.py` (`python skan.py`, wynik `Download/skan.txt`): klasy i właściwości szablonów,
   encji i materiałów z wartościami, wyliczenia, ruchy według aktora, nagłówki plików. Najpierw tu szukać, zanim
   poprosi się o próbki.

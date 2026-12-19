@@ -1492,6 +1492,7 @@ void Viewer::render() {
       dialogCamera(dt);
     else if(screen==Screen::Main || (!started && screen!=Screen::Pause))
       orbitCamera(dt);
+    if(scen.active) scenarioTick(dt);      // (Fix 1203) the scenario tests, every frame (also behind the loading screen)
     clock += dt;
     updateMusic();
     // (the window of a hint does not stop the world: behind it the fight goes on, as on the PC)
@@ -3226,7 +3227,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3728,6 +3729,16 @@ void Viewer::menuAction(int a) {
         dbg::setLogMode(next);
       }
       saveSettings();
+      break;
+    case ActScenarios:
+      // (Fix 1203) the scenario tests from the options: back in the game, then "test scenarios" as the console
+      if(!started || world==nullptr || !walk) {
+        toast = "Testy scenariuszy: najpierw rozpocznij albo wczytaj grę";
+        toastUntil = Application::tickCount()+3000;
+        break;
+        }
+      screen = Screen::Game;
+      scenarioCommand("scenarios","the button of Testy i logi");
       break;
     case ActScriptReport:
       settings.scriptReport = 1-settings.scriptReport; saveSettings();
@@ -5433,6 +5444,8 @@ std::string Viewer::slotFile(int i) const {
   namespace fs = std::filesystem;
   fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
   // (Fix 1190) the quick saves after the five: quicksave<N>.sav
+  // (Fix 1203) the copy of the game the scenario tests run on
+  if(i==kScenarioSlot) return (dir/"saves"/"scenario_backup.sav").string();
   if(i>=kSlots) return (dir/"saves"/("quicksave" + std::to_string(i-kSlots+1) + ".sav")).string();
   return (dir/"saves"/("slot" + std::to_string(i+1) + ".sav")).string();
   }
@@ -14478,6 +14491,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Logowanie",{"wyłączone","normalne","pełne"},&st.logMode,ActLogMode);
       add("Tryb testowy",onoff,&st.test,ActTest);
       add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
+      // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
+      add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
       break;
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
@@ -14516,7 +14531,7 @@ void Viewer::paintOptions(Painter& p) {
     if(r.gap && i>size_t(optScroll)) y += gapH;
     if(y+rowH>ly1+0.5f) break;
     const int  n   = int(r.vals.size());
-    const int  cur = r.bit>=0 ? (settings.wispTake>>r.bit)&1 : *r.field;
+    const int  cur = r.bit>=0 ? (settings.wispTake>>r.bit)&1 : r.field!=nullptr ? *r.field : 0;   // (Fix 1203) a button: no field
     const bool held = optTouch && optOnRow && optHeld.action==r.action;
     const float base = y+rowH*0.5f+8;
     put(22,r.name,nameR,base,held ? goldC : light,1,nameR-px0-14);
@@ -14621,8 +14636,8 @@ bool Viewer::optPointer(float x, float y, bool down, bool up) {
     return true;
     }
   if(!optDrag && !optSlide && optOnRow) {
-    if(onTrack)
-      slideTo(x);                    // a tap on the slider: that step
+    if(onTrack && optHeld.n>=2)
+      slideTo(x);                    // a tap on the slider: that step (Fix 1203: a button of one value is tapped)
     else {
       menuAction(optHeld.action);    // a tap on the name or the value: the next step (as before)
       if(world!=nullptr && world->onLog)

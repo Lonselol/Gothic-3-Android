@@ -510,6 +510,16 @@ class World {
       return dx*dx+dz*dz<=roi*roi;
       }
     bool           npcCompanion(size_t i) const;
+    // (Fix 1203) for the scenario tests in the running game (src/scenario.cpp): the roles of the raid on Ardea (the
+    // raiders, the militia and the defenders the roster keeps), the state of the hero in the fight, his motions of a
+    // role, the nearest thing of a gEUseType (the campfire); read only, nothing changed by them
+    bool           npcRaider(size_t i) const { return i<npcs.size() && npcs[i].raider; }
+    bool           npcMilitia(size_t i) const { return i<npcs.size() && npcs[i].militia; }
+    bool           npcDefender(size_t i) const { return i<npcs.size() && npcs[i].defender; }
+    std::string    heroFightStateName() const;          // combat::stateName of the hero ("none" outside the fight)
+    bool           heroFightDualMoves() const { return heroMovesAreDual; }
+    std::string    heroFightClipName(int kind, int side) const;   // the file of the blow (kind 0 Attack, 1 Power, 2 Quick)
+    bool           nearestUse(int useType, const Float3& from, float radius, Float3& pos) const;
     int            takeKillXp() { const int x = killXpPending; killXpPending = 0; return x; }
     void           fightReset();                   // a game loaded, a new game: no one fights
     struct FightSound {

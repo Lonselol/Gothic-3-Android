@@ -800,6 +800,17 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     `HasLearnedSpell`); duch podróży duszy otwiera okna (czy ma status 0x10 – nieodczytane).
   - **[zgad]** Upadek w bramce okien: `!onGround` bohatera (także w skoku).
 
+- **[częściowo]** Fix 1203: testy scenariuszy w grze (`test scenarios`, `docs/testy.md`) – nie mają szybszej pętli logiki
+  bez rysowania (logika klatki jest w `Viewer::render` razem z rysowaniem), więc biegną w czasie rzeczywistym (ok. 3–6 min
+  całość). Scenariusze zależą od miejsca: `raid` tylko na początku nowej gry w Ardei, `campfire` przy ognisku (40 m),
+  `perception` przy zwierzęciu Angry/Hostile (60 m), `calm` przy spokojnej postaci (40 m) – inaczej SKIP. Brak scenariuszy:
+  pojedynek z Toporkiem, uwolnienie niewolników/Kliffa (wymagają zapisu w danym miejscu fabuły i przebiegu rozmów –
+  do dodania, gdy użytkownik przyśle zapis z tego miejsca), Fix 1198 jako osobny scenariusz (sprawdzany ogólnie w każdym
+  scenariuszu: nieprzytomny w stanie Idle > 1 s = FAIL).
+- **[nasze]** Fix 1203: limity czekania scenariuszy (25 s na cel orków, 60 s na powalenie, 3–12 s leżenia, 15 s na reakcję
+  zwierzęcia, 9 m od zwierzęcia, 110 cm od postaci przy ciosie, 10 % / 8 % życia przed powaleniem, 180 s na scenariusz) są
+  wartościami testu, nie gry. Ustawienie sytuacji przesuwa bohatera bez ekranu wczytywania (tylko w teście).
+
 ## Interpreter `Script_Game.dll` i zdarzenia silnika
 
 - **[brak]** Fix 1199: port działa tylko z `Script_Game.dll` 1 265 664 B (1.75 CP/EE). Inne wersje (np. 2 457 600 B, „oryginalne pliki”) mają skrypty pod innymi adresami – trzeba by szukać funkcji po nazwach/wzorcach zamiast stałych adresów z `gamescript_index.inc`. Na razie tylko ostrzeżenie.

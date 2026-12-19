@@ -397,6 +397,60 @@ class Viewer final : public Tempest::Window {
     void                     writeScriptReport(const char* why);
     void                     runCoverage();             // Fix 877: the dry run of the scripts, at the first pause
     bool                     coveragePending = false;
+    // (Fix 1203) the scenario tests in the running game (src/scenario.cpp): the console command "test" and the button of
+    // "Testy i logi" run the scenarios one after another on a copy of the game - saves/scenario_backup.sav written
+    // first and loaded again after each scenario and at the end. Each one sets a situation up (the hero put somewhere,
+    // his life lowered, a blow pressed, an item used - through the port's own functions, as the player's buttons), lets
+    // the game run (real time: the logic of a frame is tied to its drawing, see docs/testy.md) and checks the world:
+    // "SCENARIO <name>: PASS / FAIL - <what was, what was expected> / SKIP - <why>" in the log and in
+    // Gothic3Android/scenarios.txt, "SCENARIOS: N passed, M failed" at the end
+    struct ScenarioState {
+      bool                     active = false;
+      std::vector<std::string> queue;          // the scenarios to run
+      size_t                   at = 0;         // the one running
+      std::string              arg;            // a person named by the player (test calm <person>)
+      int                      phase = 0;      // 1 running a scenario, 2 loading the copy again, 3 the end
+      int                      step = 0;
+      float                    t = 0, stepT = 0;   // seconds of the game in the scenario, in its step
+      uint64_t                 realStart = 0;      // tick count when the scenario began (the cap of real time)
+      std::string              waitFor;            // what the step waits for (said by a timeout)
+      bool                     ended = false;      // the result of the running scenario is set
+      std::vector<std::string> results;            // the lines of scenarios.txt
+      int                      passed = 0, failed = 0, skipped = 0;
+      std::vector<std::string> tap;                // the lines of the log since the scenario began
+      std::function<void(const std::string&)> prevLog;
+      std::vector<std::string> notes;              // what went wrong (one FAIL says all of them)
+      std::vector<std::string> info;               // what was seen (said with a PASS)
+      long                     npc = -1;           // the person of the scenario
+      float                    f[8] = {};
+      int                      n[8] = {};
+      Float3                   p0;
+      std::string              s0, s1;
+      std::set<std::string>    seen;               // things logged once
+      float                    idleDown = 0;       // the hero unconscious in the state Idle (Fix 1198), seconds
+      bool                     godWas = false, fastWas = false;
+      bool                     qsBacked = false;   // the quick saves of the player put aside (scenario quicksave)
+      std::vector<std::pair<int,long long>> qsTimes;   // which of them were there, the time of the file
+      };
+    ScenarioState            scen;
+    static constexpr int     kScenarioSlot = 99;   // slotFile: saves/scenario_backup.sav
+    void                     scenarioCommand(const std::string& args, const char* from);
+    void                     scenarioTick(float dt);
+    void                     scenarioBegin();
+    void                     scenarioRestore();
+    void                     scenarioFinish(const std::string& why);
+    void                     scenEnd(int result, const std::string& msg);   // 0 PASS, 1 FAIL, 2 SKIP
+    void                     scenStep(int step, const std::string& waitFor);
+    void                     scenPlace(const Float3& at, const Float3& face);
+    bool                     scenTap(const std::string& needle, size_t from = 0) const;
+    void                     scenQuickSavesBack();
+    void                     scenRaid(float dt);
+    void                     scenCalm(float dt);
+    void                     scenQuickSave(float dt);
+    void                     scenRune(float dt);
+    void                     scenCampfire(float dt);
+    void                     scenPerception(float dt);
+    void                     scenDual(float dt);
     uint64_t                 scriptReportSeq = 0;        // dbg::scriptSeq at the last report
     void                     talkNext();                 // the next line of the info, its commands; then the choices
     void                     talkChoices();

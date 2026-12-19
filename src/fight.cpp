@@ -2341,6 +2341,17 @@ float World::heroParadeWalkSpeed(int way) const {
   }
 
 bool World::heroFightDead() const { return fightImpl && fightImpl->heroDead; }
+// (Fix 1203) the scenario tests: the state of the hero in the combat system, the file of a blow of the set in use
+std::string World::heroFightStateName() const {
+  if(!fightImpl || fightImpl->hero==combat::kNone) return "none";
+  return combat::stateName(fightImpl->cs->view(fightImpl->control()).state);
+  }
+std::string World::heroFightClipName(int kind, int side) const {
+  if(kind<0 || kind>2 || side<0 || side>2 || !heroAnim) return {};
+  const int clip = heroMoves.blows[size_t(kind)][size_t(side)].hit.clip;
+  if(clip<0 || size_t(clip)>=heroAnim->motions.size() || !heroAnim->motions[size_t(clip)]) return {};
+  return heroAnim->motions[size_t(clip)]->name;
+  }
 bool World::heroFightAlive() const { return fightImpl && !fightImpl->heroDead && fightImpl->hero!=combat::kNone; }
 
 // PSNpc::GetPrimaryPose for a character that fights: the pose its motion of the fight stands in now (the same

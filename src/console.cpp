@@ -55,6 +55,7 @@ const ConCommand kCommands[] = {
   {"script", "<Funkcja> [argumenty]", "funkcja skryptu gry po nazwie (Kill, AddStrength, _AI_Goto_Ext, Attack...)"},
   {"scripts","[początek] [all]",      "funkcje skryptu: zrobione (all: także te z DLL, jeszcze nie zrobione)"},
   {"later",  "<ms> <Funkcja> [arg]",  "funkcja skryptu gry po czasie (jak opóźnione wywołania NB)"},
+  {"test",   "[scenarios|raid|calm|quicksave|rune|campfire|perception|dual] [postać]", "testy scenariuszy na kopii gry (wynik: scenarios.txt)"},
   {"clear",  "",                      "czyści konsolę"},
 };
 
@@ -129,6 +130,10 @@ std::vector<std::string> Viewer::conSuggestions() const {
         }
       pool.push_back("player");
       }
+    else if(cmd=="test" && arg==1)
+      pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual"};
+    else if(cmd=="test" && arg==2 && cur.size()>=2)
+      for(size_t i=0; i<world->npcCount(); ++i) pool.push_back(world->npcEntity(i));
     else if(cmd=="run" && arg==1)
       pool = {"Give","GiveXP","SetGameEvent","ClearGameEvent","SetSectorStatus","RunQuest","SucceedQuest","FailQuest"};
     }
@@ -321,6 +326,12 @@ void Viewer::conExec(const std::string& line) {
     for(size_t i=3; i<w.size(); ++i) sc.args.push_back(w[i]);
     script.callLater(sc,uint64_t(ms));
     conPrint(sc.name + " za " + std::to_string(ms) + " ms (" + std::to_string(script.pending()) + " w kolejce)",2);
+    }
+  else if(cmd=="test") {
+    // (Fix 1203) the scenario tests (src/scenario.cpp); the console closes when they begin
+    std::string rest;
+    for(size_t i=1; i<w.size(); ++i) rest += (i>1 ? " " : "") + w[i];
+    scenarioCommand(rest.empty() ? std::string("scenarios") : rest,"console");
     }
   else if(cmd=="scripts") {
     const bool all = lower(arg(1))=="all" || lower(arg(2))=="all";
