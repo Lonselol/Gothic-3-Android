@@ -871,14 +871,11 @@ class World {
     // the processing range), and where they stand (one picked at random gives the place of an ambient sound)
     void ambientTrees(const Float3& at, float radius, int counts[6], std::vector<Float3>& where) const;
     bool startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach = true,
-                     std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {});
+                     std::vector<uint32_t>* persistent = nullptr, const std::string& voice = {}, bool* soundQueued = nullptr);
     // a step of the hero (Game.dll 0x100dd0a0..0x100dd870): EFF_Step_Human_<Walk|Run|Sprint>_<Left|Right>_<material>_01
     // by the eEShapeMaterial under his feet; false where the effect map has no such effect (the game: nothing)
     bool heroStepEffect(int gait, bool right, const Float3& feet);
     // Fix 976: an effect started with startEffect(persistent ids): moved along (the wisp) / taken away
-    // Fix 977: the sounds of effects not played yet near from move by delta (a teleport: its cast sound was left at the
-    // old place, out of hearing once the hero was gone)
-    void shiftSoundsNear(const Float3& from, float radius, const Float3& delta);
     // Fix 977: the wisp's look - one small emitter made from the first textured spawn of an effect (its picture), a few
     // tiny short-lived particles instead of the whole effect ([ours]: the size 8..12 cm, 3 particles); 0: none
     // kind 0: the white glow of the wisp, 1: its trail of sparks (Fix 985)

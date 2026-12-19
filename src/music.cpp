@@ -88,6 +88,7 @@ struct MusicVoice {
   int             rate = 44100, ch = 2;
   int64_t         base = 0;          // the frame of buf[0]
   std::vector<float> buf;            // stereo frames, decoded ahead
+  int64_t         repeatFrame = 0;
   double          pos = 0;           // the frame playing now
   bool            eof = false, done = false;
   float           gain = 1.f, cur = 1.f;
@@ -126,6 +127,7 @@ struct MusicVoice {
     if(f>0 && (total<0 || f<total) && ov_pcm_seek(&vf,f)==0) base = f;
     else if(f>0 && total>=0 && f>=total) { eof = true; base = total; }
     pos = double(base);
+    repeatFrame = base;
     return true;
     }
 
@@ -163,15 +165,23 @@ class MusicMixer : public SoundProducer {
       mix.assign(n*2,0.f);
       {
       std::lock_guard<std::mutex> g(sync);
-      for(auto& vp:voices) {
+      for(size_t slot=0; slot<std::size(voices); ++slot) {
+        auto& vp = voices[slot];
         if(!vp || vp->done) continue;
 #if defined(G3_HAVE_VORBIS)
         auto& v = *vp;
         const double step = double(v.rate)/44100.0;
         const float  g0 = v.cur, g1 = v.gain;
         for(size_t k=0; k<n; ++k) {
-          const int64_t i = int64_t(v.pos);
-          if(!v.fill(i)) { v.done = true; break; }
+          int64_t i = int64_t(v.pos);
+          if(!v.fill(i)) {
+            if(int(slot)!=repeatSlot || ov_pcm_seek(&v.vf,v.repeatFrame)!=0) { v.done = true; break; }
+            v.buf.clear();
+            v.eof = false;
+            i = v.base = v.repeatFrame;
+            v.pos = double(i);
+            if(!v.fill(i)) { v.done = true; break; }
+            }
           const double fr = v.pos-double(i);
           const size_t at = size_t(i-v.base)*2;
           float l = v.buf[at], r = v.buf[at+1];
@@ -209,6 +219,10 @@ class MusicMixer : public SoundProducer {
       }
       }
     void stop(int slot) { start(slot,nullptr); }
+    void repeat(int slot) {
+      std::lock_guard<std::mutex> lk(sync);
+      repeatSlot = slot;
+      }
     void gain(int slot, float g) {
       std::lock_guard<std::mutex> lk(sync);
       if(auto& v = voices[size_t(slot)]) v->gain = g;
@@ -228,6 +242,7 @@ class MusicMixer : public SoundProducer {
 
   private:
     std::mutex                  sync;
+    int                         repeatSlot = -1;
     std::unique_ptr<MusicVoice> voices[3];
     std::vector<float>          mix;
   };
@@ -260,8 +275,11 @@ MusicSequencer::~MusicSequencer() {
   }
 
 void MusicSequencer::reset() {
-  if(mixer!=nullptr)
+  loadingPlayback = false;
+  if(mixer!=nullptr) {
+    mixer->repeat(-1);
     for(int i=0; i<3; ++i) mixer->stop(i);
+    }
   for(Channel* c:{&chA,&chB,&chT}) { c->fragment = nullptr; c->transition = nullptr; c->src = c->dst = nullptr; }
   primary = &chA; secondary = &chB;
   events.clear();
@@ -730,13 +748,31 @@ void MusicSequencer::updateChannels() {
   if(chT.dst && chT.dst->fragment) mixer->gain(chT.dst->voice,chT.dst->fragment->volume*calcDst(chT));
   }
 
+void MusicSequencer::keepLoadingPlayback() {
+  if(mixer==nullptr || loadingPlayback) return;
+  const Channel* audible = primary;
+  if(chT.transition!=nullptr && chT.src!=nullptr && playing(*chT.src) &&
+     (!playing(*primary) || calcSrc(chT)>calcDst(chT)))
+    audible = chT.src;
+  if(audible->fragment==nullptr || !playing(*audible)) return;
+  loadingPlayback = true;
+  mixer->repeat(audible->voice);
+  mixer->gain(audible->voice,audible->fragment->volume);
+  // Silence the other channels without invalidating their positions; reset() discards them after a save load.
+  for(const Channel* c:{&chA,&chB,&chT})
+    if(c!=audible) mixer->gain(c->voice,0.f);
+  if(log) log("music: keeping " + audible->fragment->id() + " through save loading");
+  }
+
 void MusicSequencer::process(float volume, const float listener[3]) {
   if(mixer==nullptr) return;
-  if(!outPlaying) { out.play(); outPlaying = true; }
+  if(!outPlaying || out.isFinished()) { out.play(); outPlaying = true; }
   out.setVolume(volume);
   out.setPosition(listener[0],listener[1],listener[2]);
-  startDueEvents();
-  updateChannels();
+  if(!loadingPlayback) {
+    startDueEvents();
+    updateChannels();
+    }
   }
 
 // gCMusicModule::SetLocation (0x10100ee0): matching connectors, at the next exit, from a random entrance

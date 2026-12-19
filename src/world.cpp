@@ -2471,7 +2471,8 @@ const g3::ParticleTemplate* World::vfxTemplateByName(const std::string& name, in
   }
 
 bool World::startEffect(const std::string& name, const Float3& at, const std::string& why, bool logEach,
-                        std::vector<uint32_t>* persistent, const std::string& voice) {
+                        std::vector<uint32_t>* persistent, const std::string& voice, bool* soundQueued) {
+  if(soundQueued) *soundQueued = false;
   if(name.empty())
     return false;
   if(effectMapState==0) {
@@ -2509,6 +2510,7 @@ bool World::startEffect(const std::string& name, const Float3& at, const std::st
   auto rnd = [&r]() { r = r*1664525u+1013904223u; return float(r>>8)/float(1u<<24); };
   std::string what;
   auto soundAt = [&](FightSound sound, float timeOffset) {
+    if(soundQueued) *soundQueued = true;
     if(timeOffset>0.f)
       delayedFightSounds.push_back({timeOffset,std::move(sound)});
     else
@@ -3115,11 +3117,6 @@ std::string World::itemDescription(const g3::ItemTemplate& t) const {
   return strings.get("ITEMDESC_"+t.name);
   }
 
-void World::shiftSoundsNear(const Float3& from, float radius, const Float3& delta) {
-  auto near = [&](const Float3& p) { const float dx = p.x-from.x, dz = p.z-from.z; return dx*dx+dz*dz<radius*radius; };
-  for(auto& s:fightSounds)        if(near(s.pos)) s.pos = s.pos+delta;
-  for(auto& t:delayedFightSounds) if(near(t.sound.pos)) t.sound.pos = t.sound.pos+delta;
-  }
 std::vector<uint32_t> World::startScaledLight(const std::string& effect, const Float3& at, float k) {
   std::vector<uint32_t> ids;
   if(scaledLight.empty()) {

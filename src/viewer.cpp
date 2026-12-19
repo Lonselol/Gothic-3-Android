@@ -810,7 +810,8 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
   trackMoveMode();
   if(world==nullptr)
     return;
-  if(teleportArrive!=0) {
+  const bool arriving = teleportArrive!=0;
+  if(arriving) {
     // (Fix 988) held at the place of the teleport while it loads: after a PC import the hero was found back at the
     // place he cast from within 3 s (something of the frame wrote the old position back)
     if(std::fabs(heroPos.x-teleportTo.x)+std::fabs(heroPos.z-teleportTo.z)>50.f) {
@@ -844,6 +845,13 @@ void Viewer::tickWalk(float dt, float mx, float mz, bool run) {
       placed    = true;
       onGround  = true;
       }
+    }
+
+  if(arriving) {
+    bool soundQueued = false;
+    world->startEffect("eff_magic_teleport_cast_01",heroPos,"teleport arrival",true,nullptr,{},&soundQueued);
+    if(!soundQueued)
+      playSfx("sfx_magic_teleport_cast_01",heroPos);
     }
 
   if(!heroMove.read && world->collisionReady())
@@ -5699,6 +5707,7 @@ void Viewer::resetGame() {
   bodyPending = BodyPending{};
   quickLootBody = false;
   for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
+  teleportArrive = 0;
   sprintOn = fastTime = runToggle = sneakOn = false;
   if(world!=nullptr && (!world->takenItems().empty() || !world->landedItems().empty())) {
     world->setLandedItems({});
@@ -6270,6 +6279,8 @@ bool Viewer::loadGame(int i, const std::string& path) {
     }
   if(!complete)
     return false;   // cut short: not used
+  if(started && settings.music && musicSeq)
+    musicSeq->keepLoadingPlayback();  // Before restoring sectors and NPCs, which can take time.
   gold = g; inventory = std::move(inv); quick = q; invSel = -1; stats = st; gameDay = day;
   gateFightReinforcements.clear();
   intruderTowns.clear(); intruderSince.clear(); intruderGate.clear(); intruderWasIn.clear();   // Fix 1010: a loaded game starts with no intruder
@@ -6357,6 +6368,7 @@ bool Viewer::loadGame(int i, const std::string& path) {
   bodyPending = BodyPending{};
   quickLootBody = false;
   for(auto& t:touches) if(t.bodyNpc!=SIZE_MAX) t = Touch{};
+  teleportArrive = 0;
   sprintOn = fastTime = runToggle = sneakOn = false;
   heroPos = pos; heroYaw = hy; yaw = cy; pitch = cp; hour = std::fmod(std::max(0.f,hr),24.f);
   placed = false; onGround = false; fallSpeed = 0; walk = true; started = true;
@@ -6967,8 +6979,8 @@ bool Viewer::useItem(size_t at, bool fromQuickBar) {
 // each member of PartyMemberType 1..3 WaitPlayerParty (it waits there), 0 and 5 DismissPlayerParty, 4 its routine
 // again. Here the entity is
 // Teleport_<the part of the spell template's name from "Teleport_"> (the item's own name when its spell is not
-// found), looked up in the world files. The scroll is used up, the rune stays. Ours: no mana taken, no casting motion
-// nor effect (eff_magic_teleport_cast_01) yet. (Before Fix 688 the party came along beside him - ours.)
+// found), looked up in the world files. The scroll is used up, the rune stays. Direct use skips the casting
+// motion and mana cost; it still plays the arrival effect. (Before Fix 688 the party came along beside him - ours.)
 bool Viewer::castTeleport(size_t at) {
   if(world==nullptr || at>=inventory.size())
     return false;
@@ -7047,9 +7059,6 @@ bool Viewer::teleportToSpellPlace(const std::string& spell, const char* by) {
   // (Fix 974) as on the PC: no loading screen - Entity::Teleport puts the player there at once; the port streams the
   // cells round the place first (teleportArrive, several a frame) and builds the collision once they are there, the hero
   // held where he arrives until it is ready
-  // Fix 977: the cast sound of the teleport (eff_magic_teleport_cast_01: sfx_magic_teleport_cast_01) goes along - it
-  // was queued at the old place and fell silent with the hero gone
-  world->shiftSoundsNear(heroPos,1500.f,Float3{p.x,p.y+100.f,p.z}-heroPos);
   heroPos   = Float3{p.x,p.y+100.f,p.z};
   teleportTo = heroPos;
   // (Fix 989) the camera goes along at once: the world streams round it, and a switch to the free camera and back
@@ -14853,7 +14862,7 @@ void Viewer::updateSounds(float dt) {
   const float  fw[3]  = {f.x,f.y,f.z};
   if(screen==Screen::Loading) {
     // Don't choose new tracks from the partially loaded world. Keep the old playback running.
-    ambience->update(dt,hour,lis,fw,false,false,true);
+    ambience->update(dt,hour,lis,fw,false,started && settings.music!=0 && !musicSeq,true);
     if(musicSeq) musicSeq->process(started && settings.music!=0 ? 0.4f : 0.f,lis);
     return;
     }
