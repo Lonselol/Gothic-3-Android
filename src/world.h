@@ -947,6 +947,8 @@ class World {
     // g3_hud_maps_03): their middles and sizes in 0..1 of the area x0,y0,w,h of the texture
     struct MapIcon { float u = 0, v = 0, size = 0; };
     const std::vector<MapIcon>& uiMapIcons(const std::string& name, int x0, int y0, int w, int h);
+    // (Fix 1234) the mean colours (N x N cells, rgb) of rectangles {x,y,w,h} (texels) of a picture of the interface
+    std::vector<std::vector<float>> uiSampleRects(const std::string& name, const std::vector<std::array<float,4>>& rects, int n);
     // any file of the archives (music of the menu); empty: not found
     std::vector<uint8_t> readFile(const std::string& name) const { return vfs.read(g3::lowerName(name)); }
     std::vector<std::string> findFiles(std::string_view contains) const { return vfs.find(contains); }

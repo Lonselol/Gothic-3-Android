@@ -13313,6 +13313,51 @@ const std::vector<World::MapIcon>& World::uiMapIcons(const std::string& name, in
   return out;
   }
 
+// (Fix 1234) the mean colour of N x N cells of each rectangle of a picture of the interface (a .dds of gui.pak or the
+// .ximg of a .tga name), to tell which picture of a sign stands on a map
+std::vector<std::vector<float>> World::uiSampleRects(const std::string& name, const std::vector<std::array<float,4>>& rects, int n) {
+  std::vector<std::vector<float>> out(rects.size());
+  std::string key = g3::lowerName(name);
+  try {
+    std::vector<uint8_t> data;
+    if(key.ends_with(".dds")) data = vfs.read(key);
+    else {
+      if(auto k = key.rfind(".tga"); k!=std::string::npos) key.resize(k);
+      g3::Image img;
+      auto raw = vfs.read(key+".ximg");
+      if(!raw.empty() && g3::loadImage(raw,img)) data = std::move(img.dds);
+      }
+    if(data.empty()) return out;
+    MemReader rd(data.data(),data.size());
+    Pixmap    src(rd);
+    Pixmap    pm(src,TextureFormat::RGBA8);
+    const int W = int(pm.w()), H = int(pm.h());
+    const auto* px = reinterpret_cast<const uint8_t*>(pm.data());
+    for(size_t r=0; r<rects.size(); ++r) {
+      auto& v = out[r];
+      v.assign(size_t(n*n*3),0.f);
+      const auto& rc = rects[r];
+      for(int cy=0; cy<n; ++cy)
+        for(int cx=0; cx<n; ++cx) {
+          const int x0 = int(rc[0]+rc[2]*float(cx)/float(n)), x1 = std::max(x0+1,int(rc[0]+rc[2]*float(cx+1)/float(n)));
+          const int y0 = int(rc[1]+rc[3]*float(cy)/float(n)), y1 = std::max(y0+1,int(rc[1]+rc[3]*float(cy+1)/float(n)));
+          float s[3] = {0,0,0}; int m = 0;
+          for(int y=std::max(0,y0); y<std::min(H,y1); ++y)
+            for(int x=std::max(0,x0); x<std::min(W,x1); ++x) {
+              const uint8_t* c = px+(size_t(y)*size_t(W)+size_t(x))*4;
+              for(int k=0; k<3; ++k) s[k] += float(c[k])/255.f;
+              ++m;
+              }
+          for(int k=0; k<3; ++k) v[size_t((cy*n+cx)*3+k)] = m>0 ? s[k]/float(m) : 0.f;
+          }
+      }
+    }
+  catch(const std::exception& e) {
+    Log::e("gui sample ",name,": ",e.what());
+    }
+  return out;
+  }
+
 // (Fix 1127) the pictures of the slides (and of the cells of the Quest Pack's sheets) are wide pictures with black bands
 // above and below them: the rows where a part of the middle of the row is not black hold the picture
 bool World::uiSlideRows(const std::string& name, int cell, float& top, float& bottom) {

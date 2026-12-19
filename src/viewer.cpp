@@ -3356,6 +3356,50 @@ int Viewer::transferAllLoot() {
   return taken;
   }
 
+// (Fix 1234) the places of the journal (gCHUDViewLocation2 / gCHUDListCtrlQuests, Game.dll): 0..22 the towns, 23 Main, 24 World.
+// Per place the tables of the DLL: its picture (0x103f28c0), its name (0x103f2938: GO_Enclave_<X>, HUD_Main, HUD_All), the
+// entity of its enclave for the reputation (0x103f29b0), the word its quests' Folder holds (0x103f2830, lower case; 0x1009f120
+// lists a quest when its Folder contains it, World all of them)
+namespace {
+struct JournalPlace { const char* icon; const char* nameKey; const char* fallback; const char* enclave; const char* filter; };
+const JournalPlace& journalPlace(int l) {
+  static const JournalPlace t[25] = {
+    {"G3_HUD_Icon_Location_Ardea","GO_Enclave_Ardea","Ardea","Ardea","ardea"},
+    {"G3_HUD_Icon_Location_Bakaresh","GO_Enclave_Bakaresh","Bakaresh","Bakaresh","bakaresh"},
+    {"G3_HUD_Icon_Location_BenErai","GO_Enclave_BenErai","Ben Erai","BenErai","benerai"},
+    {"G3_HUD_Icon_Location_BenSala","GO_Enclave_BenSala","Ben Sala","BenSala","bensala"},
+    {"G3_HUD_Icon_Location_Braga","GO_Enclave_Braga","Braga","Braga","braga"},
+    {"G3_HUD_Icon_Location_Faring","GO_Enclave_Faring","Faring","Faring","faring"},
+    {"G3_HUD_Icon_Location_FireClan","GO_Enclave_FireClan","Klan Ognia","Fireclan","fireclan"},
+    {"G3_HUD_Icon_Location_Geldern","GO_Enclave_Geldern","Geldern","Geldern","geldern"},
+    {"G3_HUD_Icon_Location_Gotha","GO_Enclave_Gotha","Gotha","Gotha","gotha"},
+    {"G3_HUD_Icon_Location_HammerClan","GO_Enclave_HammerClan","Klan Młota","Hammerclan","hammerclan"},
+    {"G3_HUD_Icon_Location_InnosMonastery","GO_Enclave_Monastery","Klasztor","Monastery","innos"},
+    {"G3_HUD_Icon_Location_Ishtar","GO_Enclave_Ishtar","Ishtar","Ishtar","ishtar"},
+    {"G3_HUD_Icon_Location_KapDun","GO_Enclave_KapDun","Kap Dun","KapDun","kapdun"},
+    {"G3_HUD_Icon_Location_Lago","GO_Enclave_Lago","Lago","Enclave_Lago","lago"},
+    {"G3_HUD_Icon_Location_Montera","GO_Enclave_Montera","Montera","Montera","montera"},
+    {"G3_HUD_Icon_Location_MoraSul","GO_Enclave_MoraSul","Mora Sul","MoraSul","morasul"},
+    {"G3_HUD_Icon_Location_Nemora","GO_Enclave_Nemora","Nemora","Nemora","nemora"},
+    {"G3_HUD_Icon_Location_Okara","GO_Enclave_Okara","Okara","Okara","okara"},
+    {"G3_HUD_Icon_Location_Reddock","GO_Enclave_Reddock","Reddock","Reddock","reddock"},
+    {"G3_HUD_Icon_Location_Silden","GO_Enclave_Silden","Silden","Silden","silden"},
+    {"G3_HUD_Icon_Location_Trelis","GO_Enclave_Trelis","Trelis","Trelis","trelis"},
+    {"G3_HUD_Icon_Location_Vangard","GO_Enclave_Vangard","Vengard","Vangard","vangard"},
+    {"G3_HUD_Icon_Location_WolfClan","GO_Enclave_WolfClan","Klan Wilka","Wolfclan","wolfclan"},
+    {"G3_HUD_Icon_Location_Main","HUD_Main","Główne","Main","haupt"},
+    {"G3_HUD_Icon_Location_World","HUD_All","Wszystkie","World","world"},
+    };
+  return t[std::clamp(l,0,24)];
+  }
+}
+
+bool Viewer::journalShows(const std::string& q) const {
+  if(journalLoc==24 || world==nullptr) return true;
+  const auto* d = world->dialogs().quest(q);
+  return d!=nullptr && g3::lowerName(d->folder).find(journalPlace(journalLoc).filter)!=std::string::npos;
+  }
+
 void Viewer::menuAction(int a) {
   if(a>=7000 && a<7500) { conKey(a); return; }      // the console
   if(a==6000) {
@@ -3470,15 +3514,16 @@ void Viewer::menuAction(int a) {
     return;
     }
   if(a>=3000 && a<3003) { questTab = a-3000; questSel = -1; questScroll = 0; return; }
-  // (Fix 1229) a town on the map of the journal: its quests (again: all of them); the map elsewhere: all
-  if(a>=3700 && a<3700+int(journalTowns.size())) {
-    const std::string& t = journalTowns[size_t(a-3700)];
-    questTown = questTown==t ? std::string() : t;
+  // (Fix 1229, 1234) a sign on the map of the journal: the quests of its place (gCHUDViewLocation2; Main and World too);
+  // the same sign again or the map elsewhere: all (World, as the page opens)
+  if(a>=3700 && a<3700+int(journalLocs.size())) {
+    const int l = journalLocs[size_t(a-3700)];
+    journalLoc = journalLoc==l ? 24 : l;
     questSel = -1; questScroll = 0; questLogScroll = 0;
-    if(world && world->onLog) world->onLog("journal: the quests of " + (questTown.empty() ? std::string("all places") : questTown) + " (map, Fix 1229)");
+    if(world && world->onLog) world->onLog(std::string("journal: the quests of ") + journalPlace(journalLoc).filter + " (map, Fix 1234)");
     return;
     }
-  if(a==3699) { if(!questTown.empty()) { questTown.clear(); questSel = -1; questScroll = 0; } return; }
+  if(a==3699) { if(journalLoc!=24) { journalLoc = 24; questSel = -1; questScroll = 0; } return; }
   if(a>=3100 && a<3600) { questSel = a-3100; questLogScroll = 0; return; }
   if(a==3050) { questScroll = std::max(0.f,questScroll-3.f); return; }
   if(a==3051) { questScroll += 3.f; return; }
@@ -4384,7 +4429,11 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
               red(0.86f,0.30f,0.24f,1.f), dim(0.60f,0.57f,0.52f,1.f);
 
   sprite(p,HudSprite{"g3_hud_backgrounds_09.dds",1,1,937,638},X(0),Y(0),937*S,638*S);
-  centred(fontTitle,22,text("HUD_Quests","Zadania"),X(32),X(904),Y(33),head);
+  // (Fix 1234) the title: the name of the place and "Zadania" ("Reddock Zadania", "Główne Zadania", "Wszystkie Zadania")
+  {
+    const auto& jp = journalPlace(journalLoc);
+    centred(fontTitle,22,text(jp.nameKey,jp.fallback) + " " + text("HUD_Quests","Zadania"),X(32),X(904),Y(33),head);
+  }
 
   // the reputation (42..242 the name, 206..306 the value): PSPlayerMemory GetPoliticalFame of the six sides - the
   // fame the port keeps under the name of the side (PoliticalSuccess / PoliticalFailure of the quests, ModReputPol;
@@ -4414,6 +4463,21 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     std::snprintf(t,sizeof(t),"%d. dzień, %02d:%02d",gameDay,int(hour),int((hour-std::floor(hour))*60.f));
     centred(fontItem,15,t,X(330),X(488),Y(515),light);
   }
+  // (Fix 1234) the place shown (gCHUDViewLocation2, Game.dll 0x10083e00): its picture and name, below "Reputacja" and the
+  // fame of its enclave; hidden for Main and World. [zgad] the places of these lines (Y 532 / 566): from the recording of the PC
+  if(journalLoc<23) {
+    const auto& jp = journalPlace(journalLoc);
+    sprite(p,hud::button,X(330),Y(532),158*S,30*S);
+    if(const g3::UiImage* im = uiImage(g3::lowerName(jp.icon)))
+      sprite(p,HudSprite{im->tex.c_str(),im->x,im->y,im->w,im->h},X(336),Y(536),22*S,22*S);
+    put(fontItem,15,text(jp.nameKey,jp.fallback),X(364),Y(553),light);
+    put(fontItem,15,text("HUD_Reputation","Reputacja"),X(334),Y(583),light);
+    auto it = talkState.reput.find(g3::lowerName(jp.enclave));
+    if(it==talkState.reput.end()) it = talkState.reput.find(jp.filter);
+    const std::string v = std::to_string(it==talkState.reput.end() ? 0 : it->second);
+    fontItem.setPixelSize(15*S);
+    put(fontItem,15,v,X(484)-textW(fontItem,v),Y(583),light);
+    }
   // the map of the world (38,46 - 480,438): g3_hud_maps_03, the map with the signs of the towns
   sprite(p,HudSprite{"g3_hud_maps_03.dds",1,1,510,510},X(40),Y(48),438*S,388*S);
   {
@@ -4439,28 +4503,87 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
       arrow(9.f*S,Color(0.f,0.f,0.f,0.8f));
       arrow(6.f*S,Color(0.85f,0.12f,0.08f,1.f));
       }
-    // (Fix 1229, 1231) the signs of the towns painted on the map (g3_hud_maps_03) are the buttons: each sign goes
-    // with the town whose middle (of its people) is nearest to it (within 5% of the map); a tap shows only the quests
-    // of that town (Folder of the .quest file: Myrtana/KapDun_City/ -> KapDun), a gold frame round its sign
-    journalTowns.clear();
-    std::string selName;
+    // (Fix 1229, 1231, 1234) the signs painted on the map (g3_hud_maps_03) are the buttons of gCHUDViewLocation2: the towns,
+    // and in the corner Main ("Główne") and World ("Wszystkie"). Which place a sign is: the picture of the place
+    // (G3_HUD_Icon_Location_<X>.tga of g3.igl, the table of Game.dll 0x103f28c0) most like it, each picture once; when
+    // g3.igl does not have them, the town whose middle (of its people) is nearest (within 5% of the map)
+    journalLocs.clear();
     {
-      std::vector<std::pair<std::string,std::pair<float,float>>> towns;
-      for(auto& t:world->cityNames()) {
-        Float3 c;
-        if(!world->cityCentre(t,c)) continue;
-        towns.push_back({t,{(c.x-a[0])/(a[2]-a[0]),(c.z-a[1])/(a[3]-a[1])}});
-        }
-      for(auto& ic:world->uiMapIcons("g3_hud_maps_03.dds",1,1,510,510)) {
-        std::string best; float bd = 0.05f*0.05f;
-        for(auto& [t,uv]:towns) {
-          const float du = uv.first-ic.u, dv = uv.second-ic.v, d2 = du*du+dv*dv;
-          if(d2<bd) { bd = d2; best = t; }
+      const auto& icons = world->uiMapIcons("g3_hud_maps_03.dds",1,1,510,510);
+      if(mapIconLocWorld!=world || mapIconLoc.size()!=icons.size()) {
+        mapIconLocWorld = world;
+        mapIconLoc.assign(icons.size(),-1);
+        std::string how;
+        // the pictures of the places, all on one sheet of g3.igl
+        std::vector<int> locs; std::vector<std::array<float,4>> picRects; std::string sheet;
+        for(int l=0; l<25; ++l) {
+          const g3::UiImage* im = uiImage(g3::lowerName(journalPlace(l).icon));
+          if(im==nullptr || (!sheet.empty() && im->tex!=sheet)) continue;
+          sheet = im->tex;
+          locs.push_back(l); picRects.push_back({im->x,im->y,im->w,im->h});
           }
-        if(best.empty()) continue;
+        if(!locs.empty() && !icons.empty()) {
+          constexpr int N = 6;
+          std::vector<std::array<float,4>> mapRects;
+          for(auto& ic:icons) {
+            const float sz = ic.size*510.f;
+            mapRects.push_back({1.f+ic.u*510.f-sz*0.5f,1.f+ic.v*510.f-sz*0.5f,sz,sz});
+            }
+          const auto mp = world->uiSampleRects("g3_hud_maps_03.dds",mapRects,N);
+          const auto pc = world->uiSampleRects(sheet,picRects,N);
+          struct Pair { float d; size_t i; size_t l; };
+          std::vector<Pair> pairs;
+          for(size_t i=0; i<mp.size(); ++i)
+            for(size_t l=0; l<pc.size(); ++l) {
+              if(mp[i].size()!=pc[l].size() || mp[i].empty()) continue;
+              float d = 0;
+              for(size_t k=0; k<mp[i].size(); ++k) d += (mp[i][k]-pc[l][k])*(mp[i][k]-pc[l][k]);
+              pairs.push_back({d/float(N*N),i,l});
+              }
+          std::sort(pairs.begin(),pairs.end(),[](const Pair& x, const Pair& y){ return x.d<y.d; });
+          std::vector<uint8_t> usedL(pc.size(),0);
+          for(auto& pr:pairs) {
+            if(mapIconLoc[pr.i]>=0 || usedL[pr.l]) continue;
+            // [zgad] a mean squared difference of the colours above 0.08 is not that picture
+            if(pr.d>0.08f) break;
+            mapIconLoc[pr.i] = locs[pr.l]; usedL[pr.l] = 1;
+            char t[64]; std::snprintf(t,sizeof(t)," %d,%d=%s(%.3f)",int(icons[pr.i].u*510),int(icons[pr.i].v*510),
+                                      journalPlace(locs[pr.l]).filter,double(pr.d));
+            how += t;
+            }
+          how = "the pictures of the places (" + std::to_string(locs.size()) + " on " + sheet + "):" + how;
+          }
+        else {
+          // no pictures: the nearest town, its name holding the key of a place (or held in it)
+          std::vector<std::pair<std::string,std::pair<float,float>>> towns;
+          for(auto& t:world->cityNames()) {
+            Float3 c;
+            if(!world->cityCentre(t,c)) continue;
+            towns.push_back({g3::lowerName(t),{(c.x-a[0])/(a[2]-a[0]),(c.z-a[1])/(a[3]-a[1])}});
+            }
+          for(size_t i=0; i<icons.size(); ++i) {
+            std::string best; float bd = 0.05f*0.05f;
+            for(auto& [t,uv]:towns) {
+              const float du = uv.first-icons[i].u, dv = uv.second-icons[i].v, d2 = du*du+dv*dv;
+              if(d2<bd) { bd = d2; best = t; }
+              }
+            for(int l=0; l<23 && !best.empty(); ++l) {
+              const std::string k = journalPlace(l).filter;
+              if(best.find(k)!=std::string::npos || k.find(best)!=std::string::npos) { mapIconLoc[i] = l; how += " " + best + "=" + k; break; }
+              }
+            }
+          how = "no pictures of the places in g3.igl, by the towns:" + how;
+          }
+        if(world->onLog) world->onLog("journal map: " + how + " (Fix 1234)");
+        }
+      for(size_t i=0; i<icons.size(); ++i) {
+        const int l = mapIconLoc[i];
+        if(l<0) continue;
+        const auto& ic = icons[i];
         const float cx = X(40)+ic.u*438*S, cy = Y(48)+ic.v*388*S;
         const float half = std::max(15.f*S,ic.size*438*S*0.5f+4*S);
-        if(best==questTown) {
+        // [nasze] a gold frame round the sign of the place shown (not World)
+        if(l==journalLoc && l!=24) {
           const float r = ic.size*438*S*0.5f+3*S;
           p.setBrush(Brush(Color(0.95f,0.80f,0.35f,1.f)));
           const float th = std::max(2.f,2.5f*S);
@@ -4469,24 +4592,10 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
           p.drawRect(int(cx-r),int(cy-r),int(th),int(2*r));
           p.drawRect(int(cx+r-th),int(cy-r),int(th),int(2*r));
           }
-        menuItems.push_back({cx-half,cy-half,2*half,2*half,3700+int(journalTowns.size())});
-        journalTowns.push_back(best);
-        }
-      // its name as a Folder writes it (KapDun_City -> KapDun), from one of the quests of the town
-      for(auto& q:talkState.order) {
-        if(questTown.empty() || !selName.empty()) break;
-        std::string sh;
-        if(world->dialogs().questTown(q,&sh)==questTown) selName = sh;
+        menuItems.push_back({cx-half,cy-half,2*half,2*half,3700+int(journalLocs.size())});
+        journalLocs.push_back(l);
         }
     }
-    // the name of the town shown, under the map
-    if(!questTown.empty()) {
-      std::string n = selName.empty() ? questTown : selName;
-      for(size_t k=1; k<n.size(); ++k)
-        if(std::isupper(static_cast<unsigned char>(n[k])) && std::islower(static_cast<unsigned char>(n[k-1]))) { n.insert(k," "); ++k; }
-      std::replace(n.begin(),n.end(),'_',' ');
-      centred(fontItem,15,n,X(40),X(478),Y(428),goldC);
-      }
     menuItems.push_back({X(40),Y(48),438*S,388*S,3699});
   }
 
@@ -4505,7 +4614,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
   std::vector<std::string> shown;
   const int want = questTab==0 ? Dialogs::Running : questTab==1 ? Dialogs::Success : Dialogs::Closed;
   for(auto it=talkState.order.rbegin(); it!=talkState.order.rend(); ++it)
-    if(talkState.quest(*it)==want && (questTown.empty() || world->dialogs().questTown(*it)==questTown))
+    if(talkState.quest(*it)==want && journalShows(*it))
       shown.push_back(*it);
   const float rowH = 22, lx = 512, ly = 100, lw = 380;
   const int   rows = int(170/rowH);
@@ -4534,6 +4643,9 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     menuItems.push_back({X(886),Y(236),36*S,40*S,3051});
     }
   // the lines about the selected quest (508,300 - 918,602)
+  // (Fix 1234) an empty list: HUD_NoQuests in it (gCHUDListCtrlQuests, Game.dll 0x1009f330)
+  if(shown.empty())
+    centred(fontItem,16,text("HUD_NoQuests","Brak dostępnych zadań"),X(508),X(918),Y(190),light);
   if(questSel<0) {
     centred(fontItem,16,text("HUD_NoQuestSelected","Nie wybrano zadania"),X(508),X(918),Y(456),light);
     return;

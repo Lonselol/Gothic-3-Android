@@ -701,8 +701,11 @@ class Viewer final : public Tempest::Window {
     bool                     itemPicture(const g3::ItemTemplate& t, HudSprite& out);   // Fix 1008: the g3.igl picture (Texture) of a rune / scroll
     int                      questTab = 0;           // 0 running, 1 succeeded, 2 failed
     // (Fix 1229) the town tapped on the map of the journal: only its quests in the list (empty: all); the towns on the map
-    std::string              questTown;
-    std::vector<std::string> journalTowns;
+    int                      journalLoc = 24;     // (Fix 1234) the place of the journal (gCHUDViewLocation2: 0..22 towns, 23 Main, 24 World)
+    std::vector<int>         journalLocs;         // the place of each sign button drawn
+    std::vector<int>         mapIconLoc;          // the place of each sign of the map (-1 none), once
+    const void*              mapIconLocWorld = nullptr;
+    bool                     journalShows(const std::string& q) const;   // (Fix 1234) the quest in the place of the journal
     int                      questSel = -1;
     float                    questScroll = 0, questLogScroll = 0;
     void                     paintDialog(Tempest::Painter& p);

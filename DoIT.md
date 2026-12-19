@@ -710,9 +710,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
-- **[nasze]** (Fix 1229) Znaki miast z zadaniami na mapie dziennika (złoty kwadrat z liczbą, środek mieszkańców miasta) i nazwa
-  miasta pod mapą – wygląd i miejsce nie z gry (GUI oryginału nieodczytane). Zadania bez miasta w folderze (np.
-  `PC_Hero/`, miejsca poza miastami) nie mają znaku.
+- **[zgad]** (Fix 1234) Mapa dziennika: który znak na `g3_hud_maps_03` jest którym miejscem, port rozpoznaje po podobieństwie
+  kolorów do obrazków `G3_HUD_Icon_Location_*` z `g3.igl` (próg 0,08 zgadnięty). Na PC przyciski są osobnymi kontrolkami
+  widoku, których położeń nie ma w plikach. Pozycje okienka miejsca z reputacją pod zegarem (Y 532 / 566) wzięte z nagrania.
+- **[nasze]** (Fix 1229, 1234) Złota ramka wokół znaku wybranego miejsca.
 
 - **[nasze]** Fix 1189: przy powalonym (nieprzytomnym) albo martwym bohaterze wszystkie przyciski i pasek szybkiego wyboru są
   zablokowane i wyszarzone, działa tylko pauza (reguła użytkownika; na PC klawisze po prostu nic nie robią w
