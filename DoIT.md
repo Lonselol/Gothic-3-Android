@@ -498,6 +498,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `G3A_Goal_<zadanie>` (otwiera rozmowę Delivery), a zadanie bez takiej rozmowy kończy `checkDeliveryStatus`.
 - **[brak]** Liczniki `OnNPCDefeated` (typ 3 poza areną) i `OnReceiveItem`. (`OnNPCKilled`: Fix 1136, `OnSpellCast`: Fix 1137,
   `OnEnter`: Fix 851, `OnEnclaveStateChanged`: Fix 700.)
+- **[dane]** Fix 1204–1205: przejście fabuły (`test story`, `story.txt`) czeka na pierwszy przebieg na danych gry – sprawdzić
+  liczby rozmów osiągniętych, gałęzie `side:*` / `end:*` i listę „GDZIE FABUŁA UTYKA”; przyczyny [a] to rzeczy do zrobienia.
 - **[zgad]** Fix 1137: `OnSpellCast` porównuje `SpellName` z nazwą szablonu czaru bez wielkości liter (bCString::Compare
   nieodczytany); tylko czary bohatera z celem-postacią. Log `quest: gCQuestManager_PS::OnSpellCast`.
 - **[zgad]** Fix 1135: `PERM_NEWS` ustawiany przy każdej rozmowie (w grze w `ZS_Talk` gracza – czy ten stan biegnie też,
@@ -524,6 +526,17 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   - **[zgad]** Napisy kwestii SVM w rozmowie: klucz tekstu z nazwy próbki, potem `SVM_<głos>_<klucz>`,
     `SVM_<klucz>`, sam klucz (`gCSVMManager::GetStringID` nieodczytane do końca); długość z `.xlip` albo z tekstu.
   - **[zgad]** `FUN_1000ba50` (najwyższy poziom przestępstw strażnika) bez sprawdzenia bloku SVM `GuardAndBoss`.
+- **[zgad]** Fix 1204: przejście fabuły – przyczyny [b] „zdarzenie, którego nic nie ustawia” spoza listy z Fix 1138 mogą
+  być skryptami `Script_Game.dll`, których port nie zna (wtedy [a]). Zadanie „przynieś” bez rozmowy oddania liczone jako
+  [a] (gra może je kończyć `OnReceiveItem` / `CheckDeliveryEntitiesStatus` – nieodczytane).
+- **[nasze]** Fix 1204: założenia przejścia fabuły (nie z gry, to narzędzie testu): rozmowy osoba po osobie w kolejności
+  `SortID`, zachłannie (pierwsza otwarta wygrywa – wybory poza stronami i zakończeniami rozstrzyga kolejność danych);
+  `Permanent` mówione raz; bohater zawsze w mieście rozmowy (`Folder`); cele typów 2–13 osiągnięte, gdy zadanie biegnie,
+  „zabij” – cel martwy; brakujące przedmioty zadań i rozmów, zdarzenia skryptów/`UseFunc`, złoto `GoldCost`, sława 75
+  (EnclaveFriend/PoliticalFriend) – przyjęte; warunki sytuacyjne (0, 4, 16, 17, 18, 26, 27, 31, 32, 34–39 i Join/Dismiss
+  bohatera) nie grane. Gałęzie: strona = zadania z jej `PoliticalSuccess` bez zadań z jej `PoliticalFailure`, plus
+  pomijanie ustawiających `ConditionPlayerKnowsNot` łańcucha celu (łańcuch z wszystkimi możliwymi źródłami – przybliżenie
+  w górę); zakończenie = rozmowa z `EndGame` (do 12 gałęzi). Kolejność założeń: dopiero po wyczerpaniu rozmów.
 - **[gra] martwe zdarzenia gry** (Fix 1138): zdarzenia z `ConditionPlayerKnows`, których nie ustawia żadna rozmowa ani
   skrypt `Script_Game.dll` / `Game.dll` (brak ich nazw w dekompilacji): `BUG`, `BUGGY`, `Hoshi_Raus`, `Hohi_Raus`,
   `Raus_Info`, `PARANOIA`, `ForSave`, `ROLESWITCH`, `sh_DeadInfoFile`, `Nogame_Outro`, `NoGameInfo`, `NoGameInfo_Outro`,

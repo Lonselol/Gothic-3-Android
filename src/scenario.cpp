@@ -15,6 +15,7 @@
 // The limits of the waits (25 s, 60 s, 3..12 s of lying...) are ours, for the test only - no value of the game.
 #include "viewer.h"
 #include "gamedll.h"
+#include "story.h"
 
 #include <Tempest/Application>
 
@@ -940,4 +941,78 @@ void Viewer::scenDual(float dt) {
       else scenEnd(1,join(s.notes,"; ") + " | " + join(s.info,", "));
       return;
     }
+  }
+
+// (Fix 1205) The walk through the story (src/story.cpp, Fix 1204): "test story" from the start of a new game, "test
+// story here" from the state of this game (its talks and quests, the bag, the dead). It runs at once on copies - the
+// world and the talk state of the game are not touched - and writes the log (STORY ...) and Gothic3Android/story.txt
+void Viewer::storyTest(const std::string& args, const char* from) {
+  namespace fs = std::filesystem;
+  auto log = [this](const std::string& s) { if(world && world->onLog) world->onLog(s); };
+  if(world==nullptr || world->dialogs().size()==0) {
+    const std::string why = "najpierw rozpocznij albo wczytaj grę (rozmowy nie wczytane)";
+    log("STORY: not started - " + why + " (Fix 1205)");
+    if(screen==Screen::Console) conPrint("test story: " + why,3);
+    toast = "Przejście fabuły: " + why;
+    toastUntil = Application::tickCount()+3500;
+    return;
+    }
+  const bool here = lower(args)=="here";
+  const auto& D = world->dialogs();
+  StoryWalk walk(D);
+  StoryWalk::Options opt;
+  opt.eventSource = [this](const std::string& e) { return storyEventSource(e); };
+  opt.commandDone = [this](const std::string& c) { return infoCommandDone(c); };
+  if(here) {
+    opt.start = talkState;
+    for(auto& e:inventory) opt.items[lower(e.tmpl.name)] += e.count;
+    opt.items["it_gold"] = gold;
+    for(auto& k:talkState.known)
+      if(k.rfind("G3A_Skill_",0)==0) { const std::string n = lower(k.substr(10)); opt.items[n] = 1; opt.items["it_"+n] = 1; }
+    for(size_t i=0; i<world->npcCount(); ++i)
+      if(!world->npcAlive(i)) opt.dead.insert(lower(world->npcEntity(i)));
+    }
+  else {
+    opt.start.day  = 1;
+    opt.start.hour = 0;
+    }
+  const uint64_t t0 = Application::tickCount();
+  const auto branches = walk.branches();
+  log("STORY: begins (" + std::string(from) + ", " + (here ? "from the state now" : "from the start of a new game") + "): " +
+      std::to_string(D.size()) + " infos, " + std::to_string(D.questCount()) + " quests, " + std::to_string(branches.size()) +
+      " branches (Fix 1204)");
+  std::vector<StoryWalk::Result> res;
+  for(auto& b:branches) res.push_back(walk.run(opt,b));
+  const auto lines = walk.report(opt,res);
+  const uint64_t ms = Application::tickCount()-t0;
+  for(auto& l:lines) log(l.rfind("STORY",0)==0 ? l : "STORY " + l);
+  // the assumptions of the first branch (everything) one by one; of the others only their number (in the report)
+  if(!res.empty()) {
+    size_t n = 0;
+    for(auto& a:res.front().assumptions) { if(++n>3000) { log("STORY all: ... " + std::to_string(res.front().assumptions.size()-3000) + " more assumptions"); break; } log("STORY all " + a); }
+    }
+  log("STORY: done in " + std::to_string(ms) + " ms");
+  const fs::path dir = !saveDir.empty() ? fs::path(saveDir) : settingsFile.empty() ? fs::path(".") : fs::path(settingsFile).parent_path();
+  const fs::path file = dir/"story.txt";
+  std::ofstream out(file,std::ios::trunc);
+  if(out) {
+    char when[32] = {};
+    const std::time_t now = std::time(nullptr);
+    std::strftime(when,sizeof(when),"%Y-%m-%d %H:%M",std::localtime(&now));
+    out << "Gothic 3 Android: przejście fabuły bez grania (Fix 1204-1205), " << when << "\n";
+    out << "Start: " << (here ? "stan tej gry (test story here)" : "początek nowej gry (test story)") << "; rozmów " << D.size()
+        << ", zadań " << D.questCount() << ", gałęzi " << branches.size() << ", czas " << ms << " ms\n";
+    out << "Script_Game.dll: " << (scriptDll ? std::to_string(scriptDll->fileSize) + " B" : std::string("nie wczytany")) << "\n";
+    out << "Kategorie blokad: [a] brak w porcie, [b] tak samo w oryginale (albo skrypt, którego port nie zna), [c] założenie "
+           "symulacji, [x] wybór gałęzi, [d] już po fakcie\n\n";
+    for(auto& l:lines) out << l << "\n";
+    }
+  log("STORY: result -> " + file.string() + (out ? "" : " (cannot write)"));
+  size_t stuck = 0;
+  if(!res.empty()) stuck = res.front().stuckQuests.size();
+  const std::string sum = "rozmowy " + (res.empty() ? std::string("0") : std::to_string(res.front().reached)) + "/" + std::to_string(D.size()) +
+                          ", aktywne bez końca: " + std::to_string(stuck) + ", " + std::to_string(ms) + " ms (story.txt)";
+  if(screen==Screen::Console) conPrint("przejście fabuły: " + sum,2);
+  toast = "Przejście fabuły: " + sum;
+  toastUntil = Application::tickCount()+6000;
   }

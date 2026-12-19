@@ -55,7 +55,7 @@ const ConCommand kCommands[] = {
   {"script", "<Funkcja> [argumenty]", "funkcja skryptu gry po nazwie (Kill, AddStrength, _AI_Goto_Ext, Attack...)"},
   {"scripts","[początek] [all]",      "funkcje skryptu: zrobione (all: także te z DLL, jeszcze nie zrobione)"},
   {"later",  "<ms> <Funkcja> [arg]",  "funkcja skryptu gry po czasie (jak opóźnione wywołania NB)"},
-  {"test",   "[scenarios|raid|calm|quicksave|rune|campfire|perception|dual] [postać]", "testy scenariuszy na kopii gry (wynik: scenarios.txt)"},
+  {"test",   "[scenarios|raid|calm|quicksave|rune|campfire|perception|dual] [postać] | story [here]", "testy scenariuszy na kopii gry (scenarios.txt); story: przejście fabuły bez grania (story.txt)"},
   {"clear",  "",                      "czyści konsolę"},
 };
 
@@ -131,7 +131,9 @@ std::vector<std::string> Viewer::conSuggestions() const {
       pool.push_back("player");
       }
     else if(cmd=="test" && arg==1)
-      pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual"};
+      pool = {"scenarios","raid","calm","quicksave","rune","campfire","perception","dual","story"};
+    else if(cmd=="test" && arg==2 && lower(w[1])=="story")
+      pool = {"here"};
     else if(cmd=="test" && arg==2 && cur.size()>=2)
       for(size_t i=0; i<world->npcCount(); ++i) pool.push_back(world->npcEntity(i));
     else if(cmd=="run" && arg==1)
@@ -331,7 +333,9 @@ void Viewer::conExec(const std::string& line) {
     // (Fix 1203) the scenario tests (src/scenario.cpp); the console closes when they begin
     std::string rest;
     for(size_t i=1; i<w.size(); ++i) rest += (i>1 ? " " : "") + w[i];
-    scenarioCommand(rest.empty() ? std::string("scenarios") : rest,"console");
+    // (Fix 1205) "test story [here]": the walk through the story, at once (no copy of the game needed)
+    if(lower(arg(1))=="story") storyTest(arg(2),"console");
+    else scenarioCommand(rest.empty() ? std::string("scenarios") : rest,"console");
     }
   else if(cmd=="scripts") {
     const bool all = lower(arg(1))=="all" || lower(arg(2))=="all";

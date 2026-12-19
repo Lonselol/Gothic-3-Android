@@ -164,6 +164,25 @@ void Dialogs::resetTeachMenu(State& st) const {
     }
   }
 
+std::string Dialogs::townOf(const g3::Info& in) const {
+  // the last part of the Folder that names a town of the world (without _city / _village / _camp)
+  if(in.folder.empty() || in.folder.rfind("PC_Hero",0)==0) return {};
+  const std::string f = lower(in.folder);
+  std::string bound;
+  size_t a = 0;
+  while(a<f.size()) {
+    size_t b = f.find('/',a);
+    if(b==std::string::npos) b = f.size();
+    std::string part = f.substr(a,b-a);
+    for(const char* suf:{"_city","_village","_camp"})
+      if(part.size()>std::strlen(suf) && part.compare(part.size()-std::strlen(suf),std::strlen(suf),suf)==0)
+        part.resize(part.size()-std::strlen(suf));
+    if(towns.count(part)) bound = part;
+    a = b+1;
+    }
+  return bound;
+  }
+
 bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) const {
   // the place of the info (Folder: Myrtana/Ardea_City/, Varant/Braga/), when it must be said near something there:
   // only in that city. The same person talks of other
@@ -174,19 +193,8 @@ bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) 
   // in the folder of Ardea. The folder is no condition of the game, only our guess of the place)
   const bool questRuns = !in.quest.empty() && st.quest(in.quest)==Running;
   if(!questRuns && !in.folder.empty() && in.folder.rfind("PC_Hero",0)!=0) {
-    std::string f = lower(in.folder);
-    std::string bound;
-    size_t a = 0;
-    while(a<f.size()) {
-      size_t b = f.find('/',a);
-      if(b==std::string::npos) b = f.size();
-      std::string part = f.substr(a,b-a);
-      for(const char* suf:{"_city","_village","_camp"})
-        if(part.size()>std::strlen(suf) && part.compare(part.size()-std::strlen(suf),std::strlen(suf),suf)==0)
-          part.resize(part.size()-std::strlen(suf));
-      if(towns.count(part)) bound = part;
-      a = b+1;
-      }
+    const std::string f = lower(in.folder);
+    const std::string bound = townOf(in);
     if(!bound.empty() && bound!=st.place && (!st.place.empty() || !in.nearEntity.empty()))
       return false;
     if(bound.empty() && !in.nearEntity.empty() && !st.place.empty()) {

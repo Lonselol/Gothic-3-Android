@@ -3227,7 +3227,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3739,6 +3739,15 @@ void Viewer::menuAction(int a) {
         }
       screen = Screen::Game;
       scenarioCommand("scenarios","the button of Testy i logi");
+      break;
+    case ActStory:
+      // (Fix 1205) the walk through the story from the options: at once, on copies (src/story.cpp)
+      if(!started || world==nullptr) {
+        toast = "Przejście fabuły: najpierw rozpocznij albo wczytaj grę";
+        toastUntil = Application::tickCount()+3000;
+        break;
+        }
+      storyTest("","the button of Testy i logi");
       break;
     case ActScriptReport:
       settings.scriptReport = 1-settings.scriptReport; saveSettings();
@@ -14493,6 +14502,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
       // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
       add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
+      // (Fix 1205) a button: the walk through the story without playing (story.txt)
+      add("Przejście fabuły",{"uruchom"},nullptr,ActStory,true);
       break;
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf

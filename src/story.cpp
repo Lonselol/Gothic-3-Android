@@ -1,0 +1,804 @@
+#include "story.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+
+// (Fix 1204) The walk through the story: see story.h. Everything here works on copies - Dialogs::State, the bag, the
+// dead - never on the world or the talk state of the game.
+
+namespace {
+std::string lower(std::string s) {
+  for(auto& c:s) c = char(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+  }
+
+bool isHero(const std::string& e) { const std::string l = lower(e); return l=="player" || l=="pc_hero"; }
+
+// the bool of an argument as IS_Running_ProcessInfo (Script_Game 0x100b7f10) reads it: GetInteger != 0, or "rue" in it
+bool argBool(const std::string& v) { return std::atoi(v.c_str())!=0 || v.find("rue")!=std::string::npos; }
+
+// gEPoliticalAlignment as SetPAL of IS_Running_ProcessInfo numbers it (a side given as its number in a .quest)
+std::string sideName(const std::string& v) {
+  static const char* pal[] = {"None","Orc","Nrd","Reb","Mid","Ass","Nom","Out","Slave","Pir"};
+  if(!v.empty() && std::isdigit(static_cast<unsigned char>(v[0]))) {
+    const int k = std::atoi(v.c_str());
+    if(k>=0 && k<=9) return pal[k];
+    }
+  return v;
+  }
+
+// the conditions gCInfo_PS::AreConditionsFulfilled (Game 0x101c3370) never opens: 1 Fight, 30 LongTimeNoSee, 40-49
+// (the return false before its switch), 23 MasterThief (HasMasterThiefInfo returns 0) - Fix 841 / Fix 1138
+bool condNever(uint32_t c) { return c==1 || c==23 || c==30 || (c>=40 && c<=49); }
+// the conditions Dialogs::open knows (the rest: the default of its switch, never open with us)
+bool condKnown(uint32_t c) {
+  return (c<=39 && c!=1 && c!=23 && c!=30) || (c>=50 && c<=53);
+  }
+
+// the quest types whose goal the port watches in the world (Viewer::storyUpdate, OnNPCKilled Fix 1136, OnSpellCast
+// Fix 1137, OnEnter Fix 851, OnEnclaveStateChanged Fix 700): the walk takes their goal as reached once the quest runs
+bool typeWatched(int t) { return t==2 || t==3 || t==4 || t==5 || t==6 || t==8 || t==10 || t==11 || t==13; }
+const char* typeVerb(int t) {
+  switch(t) {
+    case 2: return "kill"; case 3: return "defeat"; case 4: return "drive away"; case 5: return "arena";
+    case 6: return "bring person"; case 8: return "reach place"; case 10: return "free town"; case 11: return "arena";
+    case 13: return "cast spell"; default: return "goal";
+    }
+  }
+
+// the game events nothing sets in the game either (Fix 1138: test names and "überflüssig", no source in the DLLs)
+bool deadInGame(const std::string& lk) {
+  static const std::set<std::string> dead = {"bug","buggy","hoshi_raus","hohi_raus","raus_info","paranoia","forsave","roleswitch",
+    "sh_deadinfofile","nogame_outro","nogameinfo","nogameinfo_outro","dasistueberfluessig","xardas_diesesendeistueberfluessig",
+    "russel_maulkorb_uberfluessigeinfo","overtimeimarsch_bugfix","olivier_test"};
+  return dead.count(lk)>0;
+  }
+
+const char* statusName(int s) {
+  static const char* n[] = {"Open","Running","Success","Failed","Obsolete","Cancelled","Lost","Won"};
+  return s>=0 && s<=7 ? n[s] : "?";
+  }
+
+std::string who(const g3::InfoLine& l, const g3::Info& in) {
+  return l.entity1.empty() || lower(l.entity1)=="npc" ? in.owner : l.entity1;
+  }
+}
+
+bool StoryWalk::situationCond(uint32_t c) {
+  // 0 Crime, 4 Overtime (the clock), 16 Teach, 17 Trade, 18 PickPocket, 26 / 27 the warnings of a gate guard,
+  // 31 / 32 the news of crimes, 34-39 the state of the one talked to (party, heal, animal, companion, not a friend)
+  return c==0 || c==4 || c==16 || c==17 || c==18 || c==26 || c==27 || c==31 || c==32 || (c>=34 && c<=39);
+  }
+
+static bool situationInfo(const g3::Info& in) {
+  if(StoryWalk::situationCond(in.cond)) return true;
+  // the hero's own infos that ask the other side of the talk: Join, Dismiss, MobJoin, SlaveJoin, MobDismiss
+  return isHero(in.owner) && (in.cond==14 || in.cond==15 || in.cond==28 || in.cond==29 || in.cond==33);
+  }
+
+StoryWalk::StoryWalk(const Dialogs& d) : D(d) {
+  const auto& all = D.all();
+  std::map<std::string,size_t> ownerIdx;
+  ownerOf.resize(all.size());
+  for(size_t i=0; i<all.size(); ++i) {
+    const auto& in = all[i];
+    const std::string o = lower(in.owner);
+    auto it = ownerIdx.find(o);
+    if(it==ownerIdx.end()) { it = ownerIdx.emplace(o,owners.size()).first; owners.push_back(o); ownerInfos.emplace_back(); }
+    ownerOf[i] = it->second;
+    ownerInfos[it->second].push_back(i);
+    byName.emplace(lower(in.name),i);
+    }
+  for(auto& v:ownerInfos)
+    std::stable_sort(v.begin(),v.end(),[&](size_t a, size_t b){ return all[a].sort<all[b].sort; });
+  // who makes what known, begins and ends which quest
+  for(size_t i=0; i<all.size(); ++i) {
+    const auto& in = all[i];
+    setters[lower(in.name)].push_back(i);
+    const std::string q = lower(in.quest), me = lower(in.owner);
+    if(!q.empty() && (in.cond==6 || in.cond==21)) starters[q].push_back(i);
+    if(!q.empty() && in.cond==8)                  finishers[q].push_back(i);
+    if(!q.empty() && in.cond==11)                 failers[q].push_back(i);
+    if(in.cond==14 || in.cond==28 || in.cond==29) setters["g3a_party_"+me].push_back(i);
+    for(auto& l:in.lines) {
+      const std::string c = lower(l.command), id = lower(l.id1), w = lower(who(l,in));
+      if(c=="setgameevent" && !id.empty()) setters[id].push_back(i);
+      else if(c=="runquest")                      starters[id].push_back(i);
+      else if(c=="succeedquest")                  finishers[id].push_back(i);
+      else if(c=="failquest" || c=="closequest" || c=="cancelquest") failers[id].push_back(i);
+      else if(c=="setpartyenabled" && argBool(l.id1))   setters["g3a_partyon_"+w].push_back(i);
+      else if(c=="setmobenabled" && argBool(l.id1))     setters["g3a_mob_"+w].push_back(i);
+      else if(c=="setslaveryenabled" && argBool(l.id1)) setters["g3a_slavery_"+w].push_back(i);
+      else if(c=="joinplayer" && id!="false")           setters["g3a_party_"+me].push_back(i);
+      else if(c=="endgame")                             endGame.push_back(i);
+      }
+    }
+  // the keys each owner's infos depend on (a change of one of them asks that owner again)
+  for(size_t i=0; i<all.size(); ++i) {
+    const auto& in = all[i];
+    std::set<std::string> k;
+    const std::string me = lower(in.owner);
+    if(!in.parent.empty()) k.insert("k:"+lower(in.parent));
+    for(auto& x:in.knows)    k.insert("k:"+lower(x));
+    for(auto& x:in.knowsNot) k.insert("k:"+lower(x));
+    for(auto& x:in.items)    k.insert("i:"+lower(x));
+    if(!in.quest.empty()) {
+      const std::string q = lower(in.quest);
+      k.insert("q:"+q);
+      k.insert("k:g3a_goal_"+q);
+      k.insert("k:g3a_arrived_"+q);
+      if(const auto* d = D.quest(in.quest)) {
+        for(auto& f:d->finished) k.insert("q:"+lower(f));
+        for(auto& x:d->delivery) k.insert("i:"+lower(x));
+        }
+      }
+    for(const char* p:{"g3a_talked_","g3a_party_","g3a_partyon_","g3a_mob_","g3a_slavery_","g3a_trade_"})
+      k.insert(std::string("k:")+p+me);
+    if(in.cond==28) k.insert("q:reto_freemine");
+    for(auto& key:k) {
+      auto& v = deps[key];
+      if(v.empty() || v.back()!=ownerOf[i]) v.push_back(ownerOf[i]);
+      }
+    }
+  for(auto& [k,v]:deps) { std::sort(v.begin(),v.end()); v.erase(std::unique(v.begin(),v.end()),v.end()); }
+  }
+
+// ---------------------------------------------------------------------------------------------------------------
+// the branches
+
+void StoryWalk::closure(size_t info, std::set<size_t>& out) const {
+  // what an info needs, back to the start: its parent, the setters of what it must know, the infos that begin its
+  // quest (and end it, or the quests before it, where the condition asks for that). All setters of a key are taken
+  // (any of them would do) - an over-estimate on purpose
+  const auto& all = D.all();
+  std::vector<size_t> stack{info};
+  auto add = [&](const std::vector<size_t>* v) { if(v) for(size_t j:*v) if(!out.count(j)) stack.push_back(j); };
+  auto find = [](const std::map<std::string,std::vector<size_t>>& m, const std::string& k) -> const std::vector<size_t>* {
+    auto it = m.find(k); return it==m.end() ? nullptr : &it->second;
+    };
+  while(!stack.empty()) {
+    const size_t i = stack.back(); stack.pop_back();
+    if(!out.insert(i).second) continue;
+    const auto& in = all[i];
+    if(!in.parent.empty()) add(find(setters,lower(in.parent)));
+    for(auto& k:in.knows) add(find(setters,lower(k)));
+    if(in.quest.empty()) continue;
+    const std::string q = lower(in.quest);
+    switch(in.cond) {
+      case 5: case 6: case 21:
+        if(const auto* d = D.quest(in.quest)) for(auto& f:d->finished) { add(find(starters,lower(f))); add(find(finishers,lower(f))); }
+        break;
+      case 7: case 8: case 9: case 11: case 19:
+        add(find(starters,q)); break;
+      case 10: case 22:
+        add(find(starters,q)); add(find(finishers,q)); break;
+      default: break;
+      }
+    }
+  }
+
+void StoryWalk::blockersOf(const std::set<size_t>& cl, std::set<size_t>& avoid) const {
+  // what shuts a closure out: the setters of whatever its infos must not know, the infos that fail or cancel the
+  // quests it needs running or succeeded
+  const auto& all = D.all();
+  for(size_t i:cl) {
+    const auto& in = all[i];
+    for(auto& k:in.knowsNot)
+      if(auto it = setters.find(lower(k)); it!=setters.end()) avoid.insert(it->second.begin(),it->second.end());
+    if(!in.quest.empty())
+      if(auto it = failers.find(lower(in.quest)); it!=failers.end()) avoid.insert(it->second.begin(),it->second.end());
+    }
+  for(size_t i:cl) avoid.erase(i);
+  }
+
+std::vector<StoryWalk::Branch> StoryWalk::branches() const {
+  std::vector<Branch> out;
+  const auto& all = D.all();
+  out.push_back({"all","wszystko, co się otworzy, w kolejności danych",{},{}});
+  // the political sides of the quests: PoliticalSuccess raises the fame of a side, PoliticalFailure lowers it (both at
+  // Success, gCQuest_PS::SetStatus 0x10157840)
+  std::map<std::string,std::vector<std::string>> forSide, againstSide;
+  for(auto& qn:D.questNames()) {
+    const auto* d = D.quest(qn);
+    if(d==nullptr) continue;
+    const std::string s = sideName(d->politicalSuccess), f = sideName(d->politicalFailure);
+    if(!s.empty() && lower(s)!="none" && d->politicalSuccessAmount>0) forSide[s].push_back(lower(qn));
+    if(!f.empty() && lower(f)!="none" && d->politicalFailureAmount>0) againstSide[f].push_back(lower(qn));
+    }
+  for(auto& [side,qs]:forSide) {
+    Branch b;
+    b.name = "side:" + side;
+    b.what = "zadania strony " + side + " (PoliticalSuccess, " + std::to_string(qs.size()) + "), bez zadań przeciw niej (PoliticalFailure)";
+    std::set<size_t> cl;
+    for(auto& q:qs)
+      if(auto it = finishers.find(q); it!=finishers.end())
+        for(size_t i:it->second) { b.goal.push_back(i); closure(i,cl); }
+    if(auto it = againstSide.find(side); it!=againstSide.end())
+      for(auto& q:it->second)
+        if(auto f = finishers.find(q); f!=finishers.end()) b.avoid.insert(f->second.begin(),f->second.end());
+    blockersOf(cl,b.avoid);
+    for(size_t i:cl) b.avoid.erase(i);
+    out.push_back(std::move(b));
+    }
+  // the endings: each info with EndGame (IS_Running_ProcessInfo 49: the credits, the end of the game)
+  for(size_t k=0; k<endGame.size() && k<12; ++k) {
+    const size_t e = endGame[k];
+    Branch b;
+    b.name = "end:" + all[e].owner + "/" + all[e].name;
+    b.what = "zakończenie (EndGame) w rozmowie " + all[e].owner + "/" + all[e].name;
+    b.goal.push_back(e);
+    std::set<size_t> cl;
+    closure(e,cl);
+    for(size_t o:endGame) if(o!=e) b.avoid.insert(o);
+    blockersOf(cl,b.avoid);
+    for(size_t i:cl) b.avoid.erase(i);
+    out.push_back(std::move(b));
+    }
+  return out;
+  }
+
+// ---------------------------------------------------------------------------------------------------------------
+// the walk of one branch
+
+struct StoryWalk::Sim {
+  const StoryWalk&              W;
+  const Dialogs&                D;
+  const Options&                O;
+  const Branch&                 B;
+  Result&                       R;
+  Dialogs::State                st;
+  std::map<std::string,int>     items;
+  std::map<std::string,std::string> dead;        // lower case person -> why
+  std::vector<char>             taken, dirty;
+  std::vector<size_t>           queue;
+  std::set<size_t>              prio;            // the closure of the goal: told first
+  Dialogs::ItemCount            itemFn;
+  bool                          ended = false;
+
+  Sim(const StoryWalk& w, const Options& o, const Branch& b, Result& r)
+    : W(w), D(w.D), O(o), B(b), R(r), st(o.start), items(o.items) {
+    for(auto& p:o.dead) dead[lower(p)] = "dead at the start";
+    taken.assign(D.all().size(),0);
+    dirty.assign(W.owners.size(),1);
+    for(size_t k=0; k<W.owners.size(); ++k) queue.push_back(k);
+    itemFn = [this](const std::string& n) { auto it = items.find(lower(n)); return it==items.end() ? 0 : it->second; };
+    for(size_t g:B.goal) W.closure(g,prio);
+    }
+
+  void mark(const std::string& key) {
+    auto it = W.deps.find(key);
+    if(it==W.deps.end()) return;
+    for(size_t o:it->second) if(!dirty[o]) { dirty[o] = 1; queue.push_back(o); }
+    }
+  void know(const std::string& k)   { if(!k.empty() && st.known.insert(k).second) mark("k:"+lower(k)); }
+  void forget(const std::string& k) { if(st.known.erase(k)) mark("k:"+lower(k)); }
+  void addItem(const std::string& n, int d) {
+    int& v = items[lower(n)];
+    v = std::max(0,v+d);
+    mark("i:"+lower(n));
+    }
+  void assume(const std::string& kind, const std::string& text) {
+    ++R.assumedKinds[kind];
+    R.assumptions.push_back("assumed: " + text);
+    }
+
+  // gCQuest_PS::SetStatus (0x10157840) as Viewer::questStatus: the transitions allowed, the state of the port, the fame
+  // of the rewards (PoliticalSuccess / Failure, EnclaveSuccess / Failure)
+  bool setStatus(const std::string& q, int to) {
+    const int from = st.status(q);
+    bool ok = false;
+    switch(to) {
+      case 1: ok = from==0 || from==6; break;
+      case 2: case 7: case 3: ok = from==0 || from==1; break;
+      case 4: ok = from==0; break;
+      case 5: case 6: ok = from==1; break;
+      default: break;
+      }
+    if(!ok) {
+      st.quests[q] = from==1 ? Dialogs::Running : (from==2 || from==7) ? Dialogs::Success : from==0 ? Dialogs::NotStarted : Dialogs::Closed;
+      return false;
+      }
+    st.nums["qstatus."+lower(q)] = to;
+    st.quests[q] = to==1 ? Dialogs::Running : (to==2 || to==7) ? Dialogs::Success : Dialogs::Closed;
+    if(to==1 && std::find(st.order.begin(),st.order.end(),q)==st.order.end()) st.order.push_back(q);
+    if((to==2 || to==7)) if(const auto* d = D.quest(q)) {
+      auto fame = [&](const std::string& w, int n, bool up) {
+        if(w.empty() || n<=0) return;
+        int& v = st.reput[lower(sideName(w))];
+        v = up ? std::min(100,v+n) : std::max(0,v-n);
+        };
+      fame(d->politicalSuccess,d->politicalSuccessAmount,true);
+      fame(d->politicalFailure,d->politicalFailureAmount,false);
+      fame(d->enclaveSuccess,d->enclaveSuccessAmount,true);
+      fame(d->enclaveFailure,d->enclaveFailureAmount,false);
+      }
+    mark("q:"+lower(q));
+    return true;
+    }
+
+  bool gone(const g3::Info& in) const { return dead.count(lower(in.owner))>0; }
+
+  bool isOpen(size_t i) {
+    const auto& in = D.all()[i];
+    if(gone(in) || situationInfo(in)) return false;
+    // the hero is wherever the info is said (its town), talking to its owner
+    st.place      = D.townOf(in);
+    st.ctxOwner   = in.owner;
+    st.teachOwner = isHero(in.owner) ? std::string() : in.owner;
+    return D.open(in,st,itemFn);
+    }
+
+  // a command of the script of the info, as far as it changes the state of the talks (Viewer::scriptCommand,
+  // talkNext); the commands that only move the world (routines, sectors, doors, effects) change nothing here
+  void command(const g3::InfoLine& l, const g3::Info& in) {
+    const std::string c = lower(l.command);
+    if(O.commandDone && !O.commandDone(c)) ++R.portCommands[c.empty() ? std::string("(none)") : c];
+    const std::string w = lower(who(l,in));
+    if(c=="give" || c=="giveall") {
+      const int n = std::max(1,std::atoi(l.id2.c_str()));
+      if(isHero(l.entity2)) addItem(l.id1,n);
+      else if(isHero(l.entity1)) {
+        if(itemFn(l.id1)<n) { assume("item",l.id1 + " x" + std::to_string(n-itemFn(l.id1)) + " for giving in " + in.name); addItem(l.id1,n-itemFn(l.id1)); }
+        addItem(l.id1,-n);
+        }
+      }
+    else if(c=="erase") { const int n = std::atoi(l.id2.c_str()); if(n>=1 && (isHero(l.entity1) || l.entity1.empty())) addItem(l.id1,-n); }
+    else if((c=="wear" || c=="use") && isHero(l.entity1)) { if(itemFn(l.id1)<1) addItem(l.id1,1); }
+    else if(c=="setgameevent" && !l.id1.empty()) know(l.id1);
+    else if(c=="cleargameevent") forget(l.id1);
+    else if(c=="setteachenabled") { if(lower(l.id1)=="false") forget("G3A_Teach_"+w); else know("G3A_Teach_"+w); }
+    else if(c=="settradeenabled") {
+      if(lower(l.id1)=="false" || lower(l.id2)=="false" || lower(l.text)=="false") forget("G3A_Trade_"+w); else know("G3A_Trade_"+w);
+      }
+    else if(c=="setslaveryenabled" || c=="setmobenabled" || c=="setpartyenabled") {
+      const std::string k = std::string(c=="setslaveryenabled" ? "G3A_Slavery_" : c=="setmobenabled" ? "G3A_Mob_" : "G3A_PartyOn_") + w;
+      if(argBool(l.id1)) know(k); else forget(k);
+      }
+    else if(c=="joinplayer" && lower(l.id1)!="false") know("G3A_Party_"+lower(in.owner));
+    else if(c=="setchapter") { know("G3A_Chapter_"+l.id1); R.chapters.push_back(l.id1); }
+    else if(c=="modreputenc" || c=="modreput" || c=="modreputpol") st.reput[lower(l.id1)] += std::atoi(l.id2.c_str());
+    else if(c=="setrevolutionenabled" || c=="setraidenabled") {
+      const std::string e = lower(l.entity1);
+      if(!e.empty()) { const std::string k = std::string("G3A_Enclave_") + (c=="setraidenabled" ? "raid_" : "revolution_") + e; if(argBool(l.id1)) know(k); else forget(k); }
+      }
+    else if(c=="setpal" && l.id1=="Reb" && w=="wenzel") know("G3A_Enclave_raid_kapdun");
+    else if(c=="runquest")     { if(st.status(l.id1)==0) setStatus(l.id1,1); }
+    else if(c=="succeedquest") { const int n = st.status(l.id1); if(n==0 || n==1) setStatus(l.id1,2); }
+    else if(c=="failquest")    setStatus(l.id1,3);
+    else if(c=="closequest" || c=="cancelquest") setStatus(l.id1,st.status(l.id1)==0 ? 4 : 5);
+    else if(c=="endgame") {
+      R.endings.push_back(in.owner + "/" + in.name);
+      ended = true;
+      }
+    }
+
+  void tell(size_t i) {
+    const auto& in = D.all()[i];
+    // gCInfo_PS::Execute: GoldCost paid (short: the walk assumes the gold earned); the fame of EnclaveFriend /
+    // PoliticalFriend (75) is not known without the world: assumed
+    if(in.gold>0) {
+      const int have = itemFn("It_Gold");
+      if(have<in.gold) { assume("gold",std::to_string(in.gold-have) + " gold for " + in.owner + "/" + in.name); addItem("It_Gold",in.gold-have); }
+      addItem("It_Gold",-in.gold);
+      }
+    if(in.cond==24 || in.cond==25) assume("fame",std::string(in.cond==24 ? "town" : "side") + " fame 75 for " + in.owner + "/" + in.name);
+    for(auto& l:in.lines) command(l,in);
+    // OnEndInfo: Join / Dismiss / MobJoin / SlaveJoin / MobDismiss of the owner
+    const std::string me = lower(in.owner);
+    if(in.cond==14 || in.cond==28 || in.cond==29) know("G3A_Party_"+me);
+    if(in.cond==15 || in.cond==33) forget("G3A_Party_"+me);
+    // Dialogs::told (Activator / Reactivator Running, Delivery Success), then the status of the game
+    const std::string q = in.quest;
+    const int before = q.empty() ? 0 : st.status(q);
+    const int r = Dialogs::told(in,st);
+    mark("k:"+lower(in.name));
+    if(r>=0) { st.quests[q] = before==1 ? Dialogs::Running : before==0 ? Dialogs::NotStarted : st.quests[q]; setStatus(q,r==Dialogs::Running ? 1 : 2); }
+    if(q.empty()) return;
+    const auto* d = D.quest(q);
+    if(in.cond==11) setStatus(q,st.status(q)==0 ? 4 : 5);
+    if(d==nullptr) return;
+    if((in.cond==8 || in.cond==9) && d->type==0) {
+      // OnDelivery HasItems: the missing DeliveryEntities handed over (Viewer::questAfterInfo)
+      for(size_t k=0; k<d->delivery.size(); ++k) {
+        const int want = k<d->amounts.size() ? std::max(1,d->amounts[k]) : 1;
+        int& got = st.nums["qcount." + lower(q) + "." + std::to_string(k)];
+        const int give = std::min(std::max(0,want-got),itemFn(d->delivery[k]));
+        if(give>0) { addItem(d->delivery[k],-give); got += give; }
+        }
+      }
+    else if(in.cond==8 && (d->type==3 || d->type==6 || d->type==13))
+      for(auto& e:d->delivery) {
+        const std::string lo = lower(e);
+        forget("G3A_PartyOn_"+lo); forget("G3A_Slavery_"+lo); forget("G3A_Mob_"+lo); forget("G3A_Party_"+lo);
+        }
+    }
+
+  // one talk with an owner: its open infos told one after another (the goal of the branch first, then by SortID),
+  // until none is left; then EndInfoManager (TalkedToPlayer)
+  void talk(size_t o) {
+    dirty[o] = 0;
+    bool any = false;
+    for(size_t guard=0; guard<=W.ownerInfos[o].size(); ++guard) {
+      long pick = -1;
+      for(int pass=0; pass<2 && pick<0; ++pass)
+        for(size_t i:W.ownerInfos[o]) {
+          if(taken[i] || B.avoid.count(i)) continue;
+          if(!B.goal.empty() && (prio.count(i)>0)!=(pass==0)) continue;
+          if(B.goal.empty() && pass==1) break;
+          if(!isOpen(i)) continue;
+          pick = long(i);
+          break;
+          }
+      if(pick<0) break;
+      const auto& in = D.all()[size_t(pick)];
+      taken[size_t(pick)] = 1;
+      R.got[size_t(pick)] = 1;
+      // End, NothingToSay, Back, StepBack: nothing to tell
+      if(in.cond>=50 && in.cond<=53) continue;
+      tell(size_t(pick));
+      any = true;
+      }
+    if(any) {
+      Dialogs::talkEnded(W.owners[o],st);
+      mark("k:g3a_talked_"+W.owners[o]);
+      }
+    }
+
+  // the world's part, once the talks are over: what playing would do for the running quests and the infos that wait
+  // for an item or a game event of the world
+  bool assumeWorld() {
+    bool any = false;
+    std::vector<std::string> running;
+    for(auto& [q,s]:st.quests) if(s==Dialogs::Running) running.push_back(q);
+    for(auto& q:running) {
+      const auto* d = D.quest(q);
+      if(d==nullptr) continue;
+      const std::string lq = lower(q);
+      if(d->type==0) {
+        for(size_t k=0; k<d->delivery.size(); ++k) {
+          const int want = k<d->amounts.size() ? std::max(1,d->amounts[k]) : 1;
+          const int need = want - st.counter(q,k) - itemFn(d->delivery[k]);
+          if(need<=0) continue;
+          assume("item",d->delivery[k] + " x" + std::to_string(need) + " brought for quest " + q);
+          addItem(d->delivery[k],need);
+          any = true;
+          }
+        }
+      else if(d->type==7) {
+        if(!st.known.count("G3A_Arrived_"+q)) {
+          assume("follow",(d->delivery.empty() ? std::string("guide") : d->delivery[0]) + " leads to " + d->destination + " for quest " + q);
+          know("G3A_Arrived_"+q);
+          any = true;
+          }
+        }
+      else if(typeWatched(d->type)) {
+        if(st.known.count("G3A_Goal_"+lq)) continue;
+        std::string what;
+        for(auto& e:d->delivery) what += (what.empty() ? "" : ",") + e;
+        if(what.empty()) what = d->destination;
+        assume(typeVerb(d->type),std::string(typeVerb(d->type)) + " " + what + " for quest " + q);
+        know("G3A_Goal_"+lq);
+        if(d->type==2)
+          for(auto& e:d->delivery) dead.emplace(lower(e),"killed for quest " + q + " (assumed)");
+        if(!D.hasFinisher(q)) setStatus(q,2);
+        any = true;
+        }
+      }
+    // the infos that still wait: a game event set outside the infos (a script, a UseFunc), an item they ask for
+    Dialogs::ItemCount plenty = [this](const std::string& n) { return std::max(itemFn(n),1<<20); };
+    const auto& all = D.all();
+    for(size_t i=0; i<all.size(); ++i) {
+      const auto& in = all[i];
+      if(taken[i] || B.avoid.count(i) || gone(in) || situationInfo(in)) continue;
+      if(isOpen(i)) { if(!dirty[ownerOf()[i]]) { dirty[ownerOf()[i]] = 1; queue.push_back(ownerOf()[i]); any = true; } continue; }
+      for(auto& k:in.knows) {
+        if(st.known.count(k) || W.setters.count(lower(k))) continue;
+        const std::string src = O.eventSource ? O.eventSource(k) : std::string();
+        if(src.empty()) continue;
+        assume("event",k + " (" + src + ") for " + in.owner + "/" + in.name);
+        know(k);
+        any = true;
+        }
+      if(in.items.empty()) continue;
+      st.place = D.townOf(in); st.ctxOwner = in.owner; st.teachOwner = isHero(in.owner) ? std::string() : in.owner;
+      Dialogs::ItemCount gen = [&](const std::string& n) {
+        for(size_t k=0; k<in.items.size(); ++k)
+          if(lower(in.items[k])==lower(n) && (k>=in.itemAmounts.size() || in.itemAmounts[k]>0)) return plenty(n);
+        return itemFn(n);
+        };
+      if(!D.open(in,st,gen)) continue;
+      for(size_t k=0; k<in.items.size(); ++k) {
+        const int want = k<in.itemAmounts.size() ? int(in.itemAmounts[k]) : 1;
+        if(want<=0 || itemFn(in.items[k])>=want) continue;
+        assume("item",in.items[k] + " x" + std::to_string(want-itemFn(in.items[k])) + " found for " + in.owner + "/" + in.name);
+        addItem(in.items[k],want-itemFn(in.items[k]));
+        any = true;
+        }
+      }
+    return any;
+    }
+  const std::vector<size_t>& ownerOf() const { return W.ownerOf; }
+
+  void run() {
+    for(int phase=0; phase<2000; ++phase) {
+      while(!queue.empty()) {
+        const size_t o = queue.back(); queue.pop_back();
+        if(dirty[o]) talk(o);
+        }
+      ++R.rounds;
+      if(!assumeWorld()) break;
+      }
+    }
+  };
+
+// why an info was not reached, followed back to the first thing that blocks the chain
+StoryWalk::Block StoryWalk::why(const Sim& s, size_t i, std::set<size_t>& seen, int depth) const {
+  const auto& all = D.all();
+  const auto& in = all[i];
+  const auto& st = s.st;
+  if(depth>48 || !seen.insert(i).second) return {'b',"cycle of conditions at " + in.owner + "/" + in.name};
+  if(s.taken[i]) return {'d',"told"};
+  if(s.B.avoid.count(i)) return {'x',"avoided by the branch"};
+  if(auto it = s.dead.find(lower(in.owner)); it!=s.dead.end()) return {'c',"person " + in.owner + " " + it->second};
+  if(situationInfo(in))
+    return {'c',"condition c" + std::to_string(in.cond) + " depends on the situation in the world (crime, guard, party, lesson, trade, time) - not played"};
+  if(condNever(in.cond)) return {'b',"condition c" + std::to_string(in.cond) + " never opens in the game (AreConditionsFulfilled 0x101c3370)"};
+  if(!condKnown(in.cond)) return {'a',"condition c" + std::to_string(in.cond) + " unknown to the port (Dialogs::open)"};
+
+  auto pickFrom = [&](const std::vector<size_t>& v) -> long {
+    long first = -1;
+    for(size_t j:v) {
+      if(s.B.avoid.count(j) || j==i) continue;
+      if(first<0) first = long(j);
+      if(!s.dead.count(lower(all[j].owner))) return long(j);
+      }
+    return first;
+    };
+  auto follow = [&](const std::vector<size_t>& v, const std::string& what) -> Block {
+    const long j = pickFrom(v);
+    if(j<0) return {'x',what + ": only by infos the branch avoids"};
+    if(s.taken[size_t(j)]) return {'d',what + ": was set and cleared or changed again"};
+    return why(s,size_t(j),seen,depth+1);
+    };
+  std::function<Block(const std::string&)> questStart, questOver;
+  questStart = [&](const std::string& q) -> Block {
+    auto it = starters.find(lower(q));
+    if(it==starters.end()) return {D.quest(q) ? 'b' : 'a',"nothing begins quest " + q + " (no Activator info, no RunQuest)" +
+                                                          (D.quest(q) ? std::string() : ", no quest file read")};
+    return follow(it->second,"quest " + q + " begins");
+    };
+  questOver = [&](const std::string& q) -> Block {
+    const int gs = st.status(q);
+    if(gs==0) return questStart(q);
+    if(gs!=1) return {'x',"quest " + q + " " + statusName(gs) + " in this branch"};
+    const auto* d = D.quest(q);
+    auto it = finishers.find(lower(q));
+    if(it!=finishers.end()) {
+      // a finisher of the quest: the first one not avoided, and why it does not open
+      const long j = pickFrom(it->second);
+      if(j<0) return {'x',"quest " + q + " ends only by infos the branch avoids"};
+      if(!s.taken[size_t(j)]) return why(s,size_t(j),seen,depth+1);
+      }
+    if(d==nullptr) return {'a',"quest " + q + ": no quest file read, nothing ends it"};
+    // (HasItems without a Delivery info: the game may end it by its counters - OnReceiveItem and
+    // CheckDeliveryEntitiesStatus, which the port does not have, DoIT "Rozmowy i zadania" - so the port's part)
+    if(d->type==0) return {'a',"quest " + q + " (bring items" + (d->destination.empty() ? "" : " to " + d->destination) +
+                               "): no Delivery info, no SucceedQuest - the game may end it by OnReceiveItem / CheckDeliveryEntitiesStatus, not in the port"};
+    if(d->type==1) return {'b',"quest " + q + " (report): no Delivery info ends it"};
+    if(!typeWatched(d->type) && d->type!=7)
+      return {'a',"quest " + q + ": the goal of quest type " + std::to_string(d->type) + " is not watched by the port (Viewer::storyUpdate)"};
+    return {'b',"quest " + q + " (type " + std::to_string(d->type) + "): its goal reached (assumed), but no info ends it"};
+    };
+  auto flag = [&](const std::string& key, const std::string& what) -> Block {
+    auto it = setters.find(lower(key));
+    if(it==setters.end()) return {'b',what + ": nothing sets it (" + key + ")"};
+    return follow(it->second,what);
+    };
+
+  if(!in.parent.empty() && !st.known.count(in.parent)) {
+    auto it = byName.find(lower(in.parent));
+    if(it==byName.end()) return {'b',"parent info " + in.parent + " does not exist"};
+    return why(s,it->second,seen,depth+1);
+    }
+  for(auto& k:in.knows) {
+    if(st.known.count(k)) continue;
+    const std::string lk = lower(k);
+    if(lk.rfind("g3a_goal_",0)==0) return questOver(k.substr(9));
+    if(lk.rfind("g3a_",0)==0) return flag(k,"flag " + k);
+    if(auto it = setters.find(lk); it!=setters.end()) return follow(it->second,"event " + k);
+    if(deadInGame(lk)) return {'b',"event " + k + " is set nowhere in the game (test name, Fix 1138)"};
+    const std::string src = s.O.eventSource ? s.O.eventSource(k) : std::string();
+    if(!src.empty()) return {'c',"event " + k + " (" + src + ") taken as set, still closed"};
+    return {'b',"event " + k + ": nothing sets it (no info, no script known to the port, no UseFunc of the cells read)"};
+    }
+  for(auto& k:in.knowsNot)
+    if(st.known.count(k)) return {'x',"closed by " + k + " (a choice made in this branch)"};
+  for(size_t k=0; k<in.items.size(); ++k)
+    if(k<in.itemAmounts.size() && in.itemAmounts[k]==0 && s.itemFn(in.items[k])>0)
+      return {'c',"the hero must not have " + in.items[k]};
+  const std::string q = in.quest;
+  const int gs = q.empty() ? -1 : st.status(q);
+  const auto* d = q.empty() ? nullptr : D.quest(q);
+  switch(in.cond) {
+    case 2:  return {'c',"Hello: the walk talked to " + in.owner + " before this opened"};
+    case 5: case 6:
+      if(gs>0) return {'d',"quest " + q + " " + statusName(gs) + " already"};
+      if(d) for(auto& f:d->finished) { const int fs = st.status(f); if(fs==0 || fs==1) return questOver(f); }
+      break;
+    case 7: case 11: case 19:
+      if(gs==0 && in.cond!=19) return questStart(q);
+      if(gs>1) return {'d',"quest " + q + " " + statusName(gs) + " already"};
+      break;
+    case 8: case 9:
+      if(gs==0) return questStart(q);
+      if(gs>1) return {'d',"quest " + q + " " + statusName(gs) + " already"};
+      if(d==nullptr) return {'a',"Delivery of quest " + q + ": no quest file read"};
+      if(d->type==0 && !d->destination.empty() && lower(d->destination)!=lower(in.owner))
+        return {'b',"Delivery of quest " + q + " said by " + in.owner + ", but its DestinationEntity is " + d->destination};
+      if(in.cond==9 && d->type!=0) return {'b',"PartDelivery of quest " + q + " of type " + std::to_string(d->type) + " (only HasItems has it)"};
+      if(d->type!=0 && d->type!=1 && d->type!=7 && !typeWatched(d->type))
+        return {'a',"the goal of quest " + q + " (type " + std::to_string(d->type) + ") is not watched by the port"};
+      if(in.cond==9) return {'x',"PartDelivery of " + q + ": all handed over at once in the walk"};
+      break;
+    case 10: case 22:
+      if(gs==3 || gs==4 || gs==5 || gs==6) return {'x',"quest " + q + " " + statusName(gs) + " in this branch"};
+      return questOver(q);
+    case 12: case 13: case 20:
+      return {'x',"quest " + q + " did not fail / was not cancelled / lost in this branch (" + statusName(gs) + ")"};
+    case 21: return {'c',"Reactivator of " + q + ": an arena fight lost (not played)"};
+    case 14: return flag("G3A_PartyOn_"+lower(in.owner),"Join of " + in.owner + " (PartyEnabled)");
+    case 15: case 33: return flag("G3A_Party_"+lower(in.owner),"Dismiss: " + in.owner + " in the party");
+    case 29: return flag("G3A_Slavery_"+lower(in.owner),"SlaveJoin of " + in.owner + " (SlaveryEnabled)");
+    case 28:
+      if(!st.known.count("G3A_Mob_"+lower(in.owner))) return flag("G3A_Mob_"+lower(in.owner),"MobJoin of " + in.owner + " (MobEnabled)");
+      if(st.quest("Reto_FreeMine")!=Dialogs::Running) return questStart("Reto_FreeMine");
+      break;
+    case 52: case 50: case 51: case 53: return {'d',"generic choice (Back / End / NothingToSay)"};
+    default: break;
+    }
+  if(!in.folder.empty() && !D.townOf(in).empty() && !in.nearEntity.empty())
+    return {'a',"place of the info " + in.folder + " (walk: should be there)"};
+  return {'a',"closed for a reason the walk cannot name (c" + std::to_string(in.cond) + ", quest " + (q.empty() ? std::string("-") : q + " " + statusName(gs)) + ")"};
+  }
+
+StoryWalk::Result StoryWalk::run(const Options& opt, const Branch& br) const {
+  const auto t0 = std::chrono::steady_clock::now();
+  Result R;
+  R.name = br.name;
+  R.what = br.what;
+  R.total = D.all().size();
+  R.got.assign(R.total,0);
+  Sim s(*this,opt,br,R);
+  s.run();
+  const auto& all = D.all();
+  for(size_t i=0; i<all.size(); ++i) {
+    if(R.got[i]) ++R.reached;
+    if(situationInfo(all[i])) ++R.situation;
+    }
+  for(auto& q:D.questNames()) {
+    const int gs = s.st.status(q);
+    if(gs==2 || gs==7) R.questsDone.push_back(q);
+    else if(gs==3) R.questsFailed.push_back(q);
+    else if(gs==1) R.questsRunning.push_back(q);
+    }
+  // the roots of everything not reached
+  R.rootOf.assign(all.size(),Block{});
+  for(size_t i=0; i<all.size(); ++i) {
+    if(R.got[i]) continue;
+    std::set<size_t> seen;
+    Block b = why(s,i,seen,0);
+    R.rootOf[i] = b;
+    if(b.cat=='x') { ++R.choice; continue; }
+    if(b.cat=='d') { ++R.done; continue; }
+    auto& r = R.roots[std::string("(") + b.cat + ") " + b.text];
+    if(r.first++==0) r.second = all[i].owner + "/" + all[i].name;
+    }
+  for(auto& q:R.questsRunning) {
+    // an active quest that does not close: why its end does not open (the finisher, or the lack of one)
+    std::set<size_t> seen;
+    Block b{'b',"?"};
+    auto it = finishers.find(lower(q));
+    long j = -1;
+    if(it!=finishers.end()) for(size_t k:it->second) if(!s.taken[k] && !br.avoid.count(k)) { j = long(k); break; }
+    std::string end;
+    if(j>=0) { b = why(s,size_t(j),seen,0); end = "end " + all[size_t(j)].owner + "/" + all[size_t(j)].name + ": "; }
+    else {
+      const auto* d = D.quest(q);
+      if(d==nullptr)                  b = {'a',"no quest file read"};
+      else if(d->type==0)             b = {'a',"bring items" + (d->destination.empty() ? std::string() : " to " + d->destination) +
+                                               ": no Delivery info, no SucceedQuest (the game may end it by OnReceiveItem / CheckDeliveryEntitiesStatus - not in the port)"};
+      else if(d->type==1)             b = {'b',"report: no Delivery info"};
+      else if(!typeWatched(d->type) && d->type!=7) b = {'a',"goal of quest type " + std::to_string(d->type) + " not watched by the port"};
+      else                            b = {'b',"type " + std::to_string(d->type) + ": no info ends it after the goal"};
+      }
+    R.stuckQuests.push_back(std::string(1,b.cat) + "|" + q + " [" + std::string(1,b.cat) + "] " + end + b.text);
+    }
+  // the causes of the port and of the game first, then the assumptions, the choices, the rest; by name
+  auto rank = [](char c) { return c=='a' ? 0 : c=='b' ? 1 : c=='c' ? 2 : c=='x' ? 3 : 4; };
+  std::sort(R.stuckQuests.begin(),R.stuckQuests.end(),[&](const std::string& x, const std::string& y) {
+    if(rank(x[0])!=rank(y[0])) return rank(x[0])<rank(y[0]);
+    return x<y;
+    });
+  for(auto& x:R.stuckQuests) x = x.substr(2);
+  for(size_t g:br.goal)
+    if(!R.got[g]) R.goalMissed.push_back(all[g].owner + "/" + all[g].name + " [" + std::string(1,R.rootOf[g].cat) + "] " + R.rootOf[g].text);
+  R.ms = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
+  return R;
+  }
+
+std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector<Result>& res) const {
+  std::vector<std::string> out;
+  const size_t M = opt.maxList;
+  auto list = [&](const std::vector<std::string>& v, size_t max, const char* sep) {
+    std::string a;
+    for(size_t k=0; k<v.size() && k<max; ++k) a += (k ? sep : "") + v[k];
+    if(v.size()>max) a += std::string(sep) + "... +" + std::to_string(v.size()-max);
+    return a.empty() ? std::string("brak") : a;
+    };
+  for(auto& r:res) {
+    const std::string h = "STORY " + r.name + ": ";
+    out.push_back("== " + r.name + " - " + r.what + " ==");
+    out.push_back(h + "rozmowy osiągnięte " + std::to_string(r.reached) + " z " + std::to_string(r.total) + " (sytuacyjne, nie grane: " +
+                  std::to_string(r.situation) + "; zamknięte wyborem gałęzi " + std::to_string(r.choice) + ", po fakcie " +
+                  std::to_string(r.done) + "), rundy " + std::to_string(r.rounds) + ", " + std::to_string(int(r.ms)) + " ms");
+    out.push_back(h + "zadania ukończone " + std::to_string(r.questsDone.size()) + ", nieudane " + std::to_string(r.questsFailed.size()) +
+                  ", nadal aktywne " + std::to_string(r.questsRunning.size()));
+    out.push_back(h + "zakończenia (EndGame): " + list(r.endings,8,", ") + "; rozdziały (SetChapter): " + list(r.chapters,12," "));
+    {
+      std::string k;
+      for(auto& [n,c]:r.assumedKinds) k += " " + n + " " + std::to_string(c);
+      out.push_back(h + "założenia " + std::to_string(r.assumptions.size()) + ":" + (k.empty() ? std::string(" brak") : k));
+    }
+    if(&r!=&res.front()) {
+      // what this branch ends that the first one (everything) does not, and the other way round
+      std::vector<std::string> plus, minus;
+      const auto& a = res.front().questsDone;
+      for(auto& q:r.questsDone) if(std::find(a.begin(),a.end(),q)==a.end()) plus.push_back(q);
+      for(auto& q:a) if(std::find(r.questsDone.begin(),r.questsDone.end(),q)==r.questsDone.end()) minus.push_back(q);
+      out.push_back(h + "względem 'all': ukończone dodatkowo (" + std::to_string(plus.size()) + "): " + list(plus,M/2,", ") +
+                    "; nieukończone (" + std::to_string(minus.size()) + "): " + list(minus,M/2,", "));
+      }
+    if(!r.goalMissed.empty()) out.push_back(h + "CEL GAŁĘZI NIEOSIĄGNIĘTY (" + std::to_string(r.goalMissed.size()) + "): " + list(r.goalMissed,M/2,"; "));
+    out.push_back(h + "AKTYWNE ZADANIA, KTÓRE SIĘ NIE ZAMYKAJĄ (" + std::to_string(r.stuckQuests.size()) + "): " + list(r.stuckQuests,M,"; "));
+    }
+  // the infos no branch reaches: the roots from the first branch (everything), by cause
+  if(res.empty()) return out;
+  const auto& all = D.all();
+  std::vector<char> any(all.size(),0);
+  for(auto& r:res) for(size_t i=0; i<all.size() && i<r.got.size(); ++i) if(r.got[i]) any[i] = 1;
+  std::map<std::string,std::pair<int,std::string>> roots;
+  size_t never = 0, sit = 0, choice = 0, done = 0;
+  for(size_t i=0; i<all.size(); ++i) {
+    if(any[i]) continue;
+    ++never;
+    const Block& b = res[0].rootOf[i];
+    if(situationInfo(all[i])) { ++sit; continue; }
+    if(b.cat=='x') { ++choice; continue; }
+    if(b.cat=='d') { ++done; continue; }
+    auto& e = roots[std::string(1,b.cat) + "|" + b.text];
+    if(e.first++==0) e.second = all[i].owner + "/" + all[i].name;
+    }
+  out.push_back("== GDZIE FABUŁA UTYKA: rozmowy nieosiągnięte w żadnej gałęzi " + std::to_string(never) + " (sytuacyjne " +
+                std::to_string(sit) + ", wybór " + std::to_string(choice) + ", po fakcie " + std::to_string(done) + ") ==");
+  static const std::pair<char,const char*> cats[] = {{'a',"(a) brak w porcie"},{'b',"(b) tak samo w oryginale (albo skrypt, którego port nie zna)"},
+                                                     {'c',"(c) założenie symulacji"}};
+  for(auto& [c,title]:cats) {
+    std::vector<std::pair<int,std::string>> v;
+    for(auto& [k,e]:roots) if(k[0]==c) v.push_back({e.first,k.substr(2) + " (np. " + e.second + ")"});
+    std::sort(v.begin(),v.end(),[](auto& x, auto& y){ return x.first>y.first; });
+    int n = 0;
+    for(auto& x:v) n += x.first;
+    out.push_back("STORY stuck " + std::string(title) + ": " + std::to_string(n) + " rozmów, " + std::to_string(v.size()) + " przyczyn");
+    for(size_t k=0; k<v.size() && k<M; ++k) out.push_back("  " + std::to_string(v[k].first) + " x " + v[k].second);
+    if(v.size()>M) out.push_back("  ... +" + std::to_string(v.size()-M) + " przyczyn");
+    }
+  {
+    std::map<std::string,int> cmds;
+    for(auto& r:res) for(auto& [c,n]:r.portCommands) cmds[c] = std::max(cmds[c],n);
+    std::string a;
+    for(auto& [c,n]:cmds) a += " " + c + " " + std::to_string(n);
+    out.push_back("STORY commands of reached infos the port does not carry out:" + (a.empty() ? std::string(" none") : a));
+  }
+  return out;
+  }

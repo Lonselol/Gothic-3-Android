@@ -87,6 +87,9 @@ class Dialogs {
     const std::vector<g3::Info>& all() const { return infos; }
     // the towns of the world (ardea, gotha, ...): an info whose Folder names one is said only there
     void   setTowns(std::set<std::string> t) { towns = std::move(t); }
+    // the town an info is bound to by its Folder (the part open() asks for), empty when none (Fix 1204: the story
+    // walk puts the hero there)
+    std::string townOf(const g3::Info& in) const;
     // the quest has an info that finishes it (condition 8 or 9); without one it ends when its goal is reached
     bool   hasFinisher(const std::string& quest) const;
     // FinishedQuests of a quest all over (gCQuest_PS::AreFinishedQuestsFinished: none of them Open, Running or Lost)

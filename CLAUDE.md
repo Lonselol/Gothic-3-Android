@@ -67,6 +67,9 @@ Użytkownik gra na telefonie (Adreno 840) i odsyła:
   `campfire`, `perception [postać]`, `dual`) lub przycisk „Testy scenariuszy” w ustawieniach „Testy i logi”. Grają się same
   na kopii gry (`saves/scenario_backup.sav`, wczytywana z powrotem), ok. 3–6 min; nie dotykać ekranu. Odesłać
   `Gothic3Android/scenarios.txt` i log (linie `SCENARIO`). `raid` tylko na początku nowej gry w Ardei. Opis: `docs/testy.md`;
+- **przejście fabuły** (Fix 1204–1205): konsola `test story` (od początku gry) albo `test story here` (od stanu tej gry), lub
+  przycisk „Przejście fabuły” w „Testy i logi”; liczy kilka sekund na kopii stanu rozmów. Odesłać `Gothic3Android/story.txt`
+  (i log, linie `STORY`). Opis: `docs/testy.md`;
 - **raport całej gry** z `tools/skan.py` (`python skan.py`, wynik `Download/skan.txt`): klasy i właściwości szablonów,
   encji i materiałów z wartościami, wyliczenia, ruchy według aktora, nagłówki plików. Najpierw tu szukać, zanim
   poprosi się o próbki.

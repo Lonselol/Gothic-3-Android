@@ -1,4 +1,5 @@
 #include "dialog.h"
+#include "story.h"
 #include "g3/rules.h"
 #include "g3/bookstand.h"
 
@@ -251,6 +252,70 @@ int main() {
   info.name = "overtime";
   info.cond = 4;
   check(!dialogs.open(info,state,{}), "overtime opened for completed quest");
+
+  {
+    // Fix 1204: the walk through the story on a made-up graph - a chain of game events, a quest with a goal of the
+    // world (assumed), two sides that shut each other out (walked as separate branches), an ending, and the places
+    // where it gets stuck: an event nothing sets (b), a condition the port does not know (a), a quest of bringing
+    // items with no info to hand them over (a: OnReceiveItem of the game is not in the port)
+    auto info = [](const char* name, const char* owner, uint32_t cond, const char* quest = "") {
+      g3::Info in; in.name = name; in.owner = owner; in.cond = cond; in.type = 3; in.quest = quest; return in;
+      };
+    auto line = [](const char* cmd, const char* id1 = "", const char* e1 = "", const char* e2 = "", const char* id2 = "") {
+      g3::InfoLine l; l.command = cmd; l.id1 = id1; l.entity1 = e1; l.entity2 = e2; l.id2 = id2; return l;
+      };
+    std::vector<g3::Info> v;
+    auto a1 = info("A1","Alice",6,"QA"); a1.lines.push_back(line("SetGameEvent","E1")); v.push_back(a1);
+    v.push_back(info("A2","Alice",8,"QA"));
+    auto b1 = info("B1","Bob",3); b1.knows = {"E1"}; b1.lines.push_back(line("SetGameEvent","E2"));
+    b1.lines.push_back(line("Give","It_Key","Bob","Player","1")); v.push_back(b1);
+    auto c1 = info("C1","Carl",3); c1.knows = {"E2"}; c1.items = {"It_Key"}; c1.itemAmounts = {1}; v.push_back(c1);
+    auto r1 = info("R1","Lee",6,"QR"); r1.knowsNot = {"O1"}; v.push_back(r1);
+    v.push_back(info("R2","Lee",8,"QR"));
+    auto o1 = info("O1","Kan",6,"QO"); o1.knowsNot = {"R1"}; v.push_back(o1);
+    v.push_back(info("O2","Kan",8,"QO"));
+    auto d1 = info("D1","Dan",3); d1.knows = {"NeverSet"}; v.push_back(d1);
+    auto d2 = info("D2","Dan",3); d2.parent = "D1"; v.push_back(d2);
+    v.push_back(info("U1","Ugo",60));
+    v.push_back(info("S1","Eve",6,"QS"));
+    auto x1 = info("X1","Xardas",3); x1.knows = {"E2"}; x1.lines.push_back(line("EndGame")); v.push_back(x1);
+    auto w1 = info("W1","Wim",3); w1.items = {"It_Ring"}; w1.itemAmounts = {1}; v.push_back(w1);
+    Dialogs d;
+    d.loadQuest("[Quest]\nName=QA\nType=2\nDeliveryEntities=Orc_X\n");
+    d.loadQuest("[Quest]\nName=QR\nType=1\nPoliticalSuccess=Reb\nPoliticalSuccessAmount=10\n");
+    d.loadQuest("[Quest]\nName=QO\nType=1\nPoliticalSuccess=1\nPoliticalSuccessAmount=10\nPoliticalFailure=Reb\nPoliticalFailureAmount=10\n");
+    d.loadQuest("[Quest]\nName=QS\nType=0\nDestinationEntity=Eve\nDeliveryEntities=It_Gem\nDeliveryAmounts=2\n");
+    d.load(v);
+    StoryWalk walk(d);
+    StoryWalk::Options opt;
+    const auto brs = walk.branches();
+    check(brs.size()==4 && brs[0].name=="all","story walk: branches all, side:Orc, side:Reb, end:Xardas/X1 expected");
+    std::vector<StoryWalk::Result> res;
+    for(auto& b:brs) res.push_back(walk.run(opt,b));
+    auto idx = [&](const char* n) { for(size_t i=0; i<d.all().size(); ++i) if(d.all()[i].name==n) return i; return size_t(0); };
+    auto has = [](const std::vector<std::string>& v, const std::string& x) { return std::find(v.begin(),v.end(),x)!=v.end(); };
+    const auto& all = res[0];
+    check(all.got[idx("C1")] && all.got[idx("B1")],"story walk: the chain of events E1 -> E2 (and the key given) did not reach C1");
+    check(has(all.questsDone,"QA") && all.assumedKinds.count("kill"),"story walk: the kill quest was not taken as done (assumed)");
+    check(all.got[idx("W1")] && all.assumedKinds.count("item"),"story walk: the item of an info was not assumed found");
+    check(!all.got[idx("D1")] && all.rootOf[idx("D1")].cat=='b',"story walk: an event nothing sets was not a (b) block");
+    check(!all.got[idx("D2")] && all.rootOf[idx("D2")].text.find("NeverSet")!=std::string::npos,
+          "story walk: the block behind a parent was not followed back to its root");
+    check(!all.got[idx("U1")] && all.rootOf[idx("U1")].cat=='a',"story walk: a condition unknown to the port was not an (a) block");
+    check(has(all.questsRunning,"QS") && all.stuckQuests.size()==1 && all.stuckQuests[0].rfind("QS [a]",0)==0,
+          "story walk: the quest of bringing items with no Delivery info was not reported stuck");
+    check(all.endings.size()==1 && all.endings[0]=="Xardas/X1","story walk: the ending was not reached");
+    check(has(all.questsDone,"QR")!=has(all.questsDone,"QO"),"story walk: both exclusive sides done in one branch");
+    const StoryWalk::Result* reb = nullptr; const StoryWalk::Result* orc = nullptr;
+    for(auto& r:res) { if(r.name=="side:Reb") reb = &r; if(r.name=="side:Orc") orc = &r; }
+    check(reb && has(reb->questsDone,"QR") && !has(reb->questsDone,"QO"),"story walk: the branch of Reb did not finish QR only");
+    check(orc && has(orc->questsDone,"QO") && !has(orc->questsDone,"QR"),"story walk: the branch of Orc did not finish QO only");
+    check(orc && orc->rootOf[idx("R1")].cat=='x',"story walk: the side shut out was not counted as a choice");
+    const auto rep = walk.report(opt,res);
+    bool stuckLine = false;
+    for(auto& l:rep) if(l.find("NeverSet")!=std::string::npos) stuckLine = true;
+    check(stuckLine,"story walk: the report did not name the event nothing sets");
+  }
 
   int level = 1, xp = 0, lp = 0;
   check(g3::rules::awardXp(level,xp,lp,1499,false)==0 && level==1 && lp==0, "early level up");

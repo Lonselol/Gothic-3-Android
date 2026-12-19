@@ -59,7 +59,7 @@ add_library(g3combat STATIC
   src/combat/move_names.cpp)
 target_include_directories(g3combat PUBLIC src)
 
-set(APP_SOURCES src/main.cpp src/particles.cpp src/precipitation.cpp src/viewer.cpp src/console.cpp src/scenario.cpp src/gamescript.cpp src/world.cpp src/fight.cpp src/ambience.cpp src/music.cpp src/dialog.cpp src/video.cpp
+set(APP_SOURCES src/main.cpp src/particles.cpp src/precipitation.cpp src/viewer.cpp src/console.cpp src/scenario.cpp src/story.cpp src/gamescript.cpp src/world.cpp src/fight.cpp src/ambience.cpp src/music.cpp src/dialog.cpp src/video.cpp
                 src/gamedll.cpp src/performance.cpp src/debuglog.cpp src/ranged.cpp src/dropitems.cpp src/magic.cpp src/transform.cpp src/routine.cpp src/interact.cpp src/tts.cpp
                 lib/bink/video.cpp lib/bink/frame.cpp)
 if(ANDROID)
@@ -92,7 +92,7 @@ if(NOT ANDROID)
   target_link_libraries(material_check PRIVATE g3formats)
   add_executable(performance_check tests/performance_check.cpp src/performance.cpp)
   target_include_directories(performance_check PRIVATE src)
-  add_executable(quest_check tests/quest_check.cpp src/dialog.cpp)
+  add_executable(quest_check tests/quest_check.cpp src/dialog.cpp src/story.cpp)
   target_include_directories(quest_check PRIVATE src)
   # the particles of the effects (eCParticle_PS): particles_check
   add_executable(particles_check tests/particles_check.cpp src/particles.cpp)

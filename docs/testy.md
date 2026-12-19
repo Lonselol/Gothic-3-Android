@@ -2,8 +2,79 @@
 
 ## Testy bez gry (`ctest`, `ninja check_combat`)
 
-Programy z `tests/` (walka na zastępczych ciałach, NPC, materiały, zadania…) – nie potrzebują plików gry. Przed commitem
+Programy z `tests/` (walka na zastępczych ciałach, NPC, materiały, zadania i przejście fabuły na sztucznym grafie – Fix
+1206…) – nie potrzebują plików gry. Przed commitem
 zmian walki: `ninja check_combat` (musi skończyć się „all passed”).
+
+## Przejście fabuły (Fix 1204–1205)
+
+Symulacja całego grafu rozmów i zadań bez grania – sprawdza, czy fabuła gdzieś nie utyka. Działa na kopii stanu rozmów
+(`Dialogs::State`), zadań i torby bohatera; świat i gra gracza nie są ruszane. Kod: `src/story.cpp` (`StoryWalk`),
+wywołanie: `Viewer::storyTest` (`src/scenario.cpp`).
+
+### Uruchomienie
+
+- konsola: `test story` – od początku nowej gry (pusty stan rozmów i zadań, pusta torba, wszyscy żywi);
+  `test story here` – od stanu tej gry (rozmowy, zadania, torba, martwe postacie);
+- albo w ustawieniach **Testy i logi → Przejście fabuły** („uruchom”, od początku gry).
+
+Trwa sekundy (na komputerze z 4600 sztucznymi rozmowami i 17 gałęziami ok. 0,7 s); gra w tym czasie stoi. Wynik: linie
+`STORY …` w logu i krótki plik `Gothic3Android/story.txt` – ten plik odsyła użytkownik.
+
+### Jak liczy
+
+1. Pętla do punktu stałego, osoba po osobie („rozmowa”): otwarte rozmowy tej osoby (warunki jak w grze –
+   `Dialogs::open`, czyli `gCInfo_PS::AreConditionsFulfilled` w porcie; miejsce: bohater jest w mieście z `Folder`
+   rozmowy) są „mówione” po kolei (najpierw cel gałęzi, potem `SortID`); po rozmowie `TalkedToPlayer` (koniec `Hello`).
+   Jednorazowe raz, `Permanent` też tylko raz (drugi raz nic nowego nie daje). End / NothingToSay / Back / StepBack
+   liczą się jako osiągnięte, nic nie robią.
+2. Powiedziana rozmowa robi to, co port: `GoldCost` (`gCInfo_PS::Execute`), polecenia zmieniające stan rozmów
+   (`Give`/`GiveAll`/`Erase`/`Wear`/`Use` – torba; `SetGameEvent`/`ClearGameEvent`; `RunQuest`/`SucceedQuest`/`FailQuest`/
+   `CloseQuest`/`CancelQuest` z przejściami `gCQuest_PS::SetStatus` 0x10157840 i nagrodami sławy; `SetTeachEnabled`,
+   `SetTradeEnabled`, `SetPartyEnabled`/`SetMobEnabled`/`SetSlaveryEnabled`, `JoinPlayer`, `SetChapter`, `ModReput*`,
+   `SetRevolutionEnabled`/`SetRaidEnabled`, `EndGame`), `Dialogs::told` (Activator/Reactivator → Running, Delivery →
+   Success), `OnDelivery` HasItems (oddanie przedmiotów), Join/Dismiss/MobJoin/SlaveJoin/MobDismiss właściciela, DoCancel.
+   Polecenia, które ruszają tylko świat (rutyny, sektory, drzwi, efekty, dźwięki), nic tu nie zmieniają.
+3. Gdy nic się już nie otwiera – część świata jako **założenia** (linie `STORY all assumed: …`):
+   - zadanie aktywne typu 2/3/4/5/6/8/10/11/13 (zabij, pokonaj, przepędź, arena, przyprowadź, dojdź, uwolnij miasto,
+     rzuć czar): cel osiągnięty (`G3A_Goal_<zadanie>`), zadanie bez rozmowy kończącej → Success; przy „zabij” cele
+     (`DeliveryEntities`) są od tej chwili martwe – ich rozmowy się zamykają;
+   - typ 0 (przynieś): brakujące `DeliveryEntities` w torbie; typ 7 (prowadzenie): przewodnik doszedł (`G3A_Arrived_`);
+   - rozmowa czeka tylko na przedmiot (`CondItems`): przedmiot znaleziony; na zdarzenie, które ustawia skrypt albo
+     `UseFunc` rzeczy świata (`storyEventSource`, Fix 1138): zdarzenie ustawione;
+   - za mało złota na `GoldCost`/oddanie: złoto zarobione; EnclaveFriend/PoliticalFriend: sława 75 przyjęta.
+   Potem znów punkt 1, aż nic nowego.
+4. **Gałęzie** (każda na osobnej kopii): `all` – wszystko, co się otworzy, w kolejności danych; `side:<strona>` dla każdej
+   strony z `PoliticalSuccess` zadań – cel: rozmowy kończące jej zadania, pomijane: kończące zadania z `PoliticalFailure`
+   tej strony i rozmowy ustawiające to, co zamyka cel (`ConditionPlayerKnowsNot` w łańcuchu celu, porażka/anulowanie
+   potrzebnych zadań); `end:<osoba>/<rozmowa>` dla każdej rozmowy z `EndGame` (do 12) – pomijane pozostałe zakończenia i to,
+   co zamyka to jedno.
+
+### Wynik (`story.txt`)
+
+Dla każdej gałęzi: rozmowy osiągnięte z wszystkich (osobno: sytuacyjne, zamknięte wyborem gałęzi, po fakcie), zadania
+ukończone/nieudane/aktywne, zakończenia (`EndGame`) i rozdziały (`SetChapter`), liczba założeń według rodzaju, dla gałęzi
+innych niż `all` różnica ukończonych zadań, cel gałęzi nieosiągnięty, **aktywne zadania, które się nie zamykają** (z
+przyczyną: co blokuje rozmowę kończącą). Na końcu **GDZIE FABUŁA UTYKA**: rozmowy nieosiągnięte w żadnej gałęzi, z
+przyczyną źródłową (blokada śledzona wstecz: rodzic → zdarzenie → kto je ustawia → zadanie → kto je zaczyna/kończy …):
+
+- **[a] brak w porcie** – warunek nieznany `Dialogs::open`, cel typu zadania, którego port nie pilnuje, zadanie
+  „przynieś” bez rozmowy oddania (gra może je kończyć `OnReceiveItem`/`CheckDeliveryEntitiesStatus`, portu brak);
+- **[b] tak samo w oryginale** – warunek, którego gra nie otwiera (1, 23, 30, 40–49), zdarzenie, którego nic nie
+  ustawia (z listy martwych z Fix 1138 albo bez źródła – wtedy może to być skrypt, którego port nie zna), zadania bez
+  rozmowy startu/końca, Delivery u złej osoby;
+- **[c] założenie symulacji** – warunki sytuacyjne (przestępstwa, strażnik, drużyna, nauka, handel, czas – nie grane),
+  postać martwa (w zapisie albo zabita dla zadania), `Hello` po pierwszej rozmowie, przedmiot, którego nie wolno mieć;
+- [x] wybór gałęzi i [d] po fakcie – liczone, nie wypisywane jako utknięcia.
+
+Ostatnia linia: polecenia osiągniętych rozmów, których port nie wykonuje.
+
+### Ograniczenia
+
+Kolejność „rozmów” jest zachłanna (pierwsza otwarta wygrywa), więc wybory wykluczające poza stronami i zakończeniami
+rozstrzyga kolejność danych. Atrybuty, poziom, pora dnia nie są warunkami rozmów w grze (wymagania nauki sprawdza
+`Execute` – lekcje są sytuacyjne). `ClearChildren` nie jest obsługiwane (port też go nie ma). Wynik mówi, gdzie graf się
+nie domyka – nie zastępuje grania (walka, prowadzenie, skrypty świata). Lista w `DoIT.md` („Rozmowy i zadania”).
 
 ## Testy scenariuszy w grze (Fix 1203)
 

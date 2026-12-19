@@ -297,6 +297,10 @@ std::string Viewer::storyEventSource(const std::string& event) const {
   return {};
   }
 
+bool Viewer::infoCommandDone(const std::string& c) const {
+  return kInfoCommandsDone.count(c)>0 || script.implemented(c);
+  }
+
 std::vector<std::string> Viewer::storyCensus() const {
   if(world==nullptr) return {};
   return world->dialogs().census([this](const std::string& c) { return kInfoCommandsDone.count(c)>0 || script.implemented(c); },

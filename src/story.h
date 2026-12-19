@@ -1,0 +1,99 @@
+#pragma once
+
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "dialog.h"
+
+// (Fix 1204) The walk through the story without playing ("test story"): the graph of all the infos and quests is run
+// on a copy of the state of the talks (Dialogs::State), of the quests and of the hero's bag - never on the world. The
+// same conditions as the game (Dialogs::open: gCInfo_PS::AreConditionsFulfilled as the port has it) decide which infos
+// are open; an open info is told as the port tells it (Dialogs::told, the quest transitions of gCQuest_PS::SetStatus,
+// OnDelivery of HasItems, the commands of IS_Running_ProcessInfo that change the state of the talks). Repeated until
+// nothing new opens. What only playing does - kill / defeat / bring a person / reach a place / find an item / use a
+// thing of the world - is taken as done once the quest runs and the talks are over, and written as an assumption.
+// Choices that shut each other out (the sides, the endings) are walked on separate copies (branches).
+// The result: how many infos each branch reaches, which quests end, which endings are reached, and the places where
+// the story gets stuck, each with the condition that blocks it and whether the cause is (a) the port, (b) the game
+// itself, (c) an assumption of the walk.
+class StoryWalk {
+  public:
+    struct Options {
+      Dialogs::State             start;          // the state the walk begins with (a copy)
+      std::map<std::string,int>  items;          // the bag of the hero (lower case name -> count; it_gold: gold)
+      // where a game event that no info sets comes from (a script of Script_Game.dll, the UseFunc of a thing of the
+      // world): empty when nothing known sets it (Viewer::storyEventSource)
+      std::function<std::string(const std::string&)> eventSource;
+      // whether the port carries out a command of the infos (Viewer: kInfoCommandsDone, the bound scripts)
+      std::function<bool(const std::string&)>        commandDone;
+      std::set<std::string>      dead;           // persons dead at the start (lower case entity names)
+      size_t                     maxList = 40;   // the length of the lists of the report
+      };
+
+    // one branch: the infos it aims at (empty: everything) and those it avoids
+    struct Branch {
+      std::string        name, what;
+      std::vector<size_t> goal;                  // indices into Dialogs::all()
+      std::set<size_t>    avoid;
+      };
+
+    // a reason an info was not reached, followed back to its root
+    struct Block {
+      char        cat = 0;      // 'a' port, 'b' the game itself, 'c' an assumption of the walk, 'x' a choice of the
+                                // branch (not stuck), 'd' done already (told before, its quest over)
+      std::string text;
+      };
+
+    struct Result {
+      std::string               name, what;
+      size_t                    reached = 0, total = 0, situation = 0, rounds = 0;
+      std::vector<char>         got;                       // by info
+      std::vector<std::string>  questsDone, questsFailed, questsRunning;
+      std::vector<std::string>  stuckQuests;               // "quest: why it does not close"
+      std::vector<std::string>  endings;                   // the EndGame infos reached (owner/name)
+      std::vector<std::string>  chapters;                  // SetChapter reached
+      std::vector<std::string>  assumptions;               // "assumed: ..." in their order
+      std::map<std::string,int> assumedKinds;              // kill 12, item 30 ...
+      std::map<std::string,std::pair<int,std::string>> roots;   // "(a) text" -> count, an example info
+      std::map<std::string,int> portCommands;              // commands of reached infos the port does not carry out
+      std::vector<std::string>  goalMissed;                // infos of the goal of the branch not reached, with why
+      std::vector<Block>        rootOf;                    // by info: the root of why it was not reached
+      size_t                    choice = 0, done = 0;      // not reached by a choice of the branch / over already
+      double                    ms = 0;
+      };
+
+    explicit StoryWalk(const Dialogs& d);
+
+    // the branches found in the data: everything; each political side of the quests (PoliticalSuccess) - its quests
+    // as the goal, avoiding those whose success lowers its fame (PoliticalFailure) and what shuts its goal out; each
+    // info with the command EndGame (an ending) - avoiding the others and what shuts it out
+    std::vector<Branch> branches() const;
+    Result              run(const Options& opt, const Branch& br) const;
+    // the report: a few lines per branch, then the infos no branch reaches with their roots (story.txt and the log)
+    std::vector<std::string> report(const Options& opt, const std::vector<Result>& res) const;
+
+    // the names of the gEInfoCondType values the walk does not play (crimes, guards, the party, lessons, trade): the
+    // situation of the world decides them, not the story
+    static bool situationCond(uint32_t c);
+
+  private:
+    const Dialogs& D;
+    std::vector<std::vector<size_t>>     ownerInfos;     // owner index -> infos
+    std::vector<size_t>                  ownerOf;        // info -> owner index
+    std::vector<std::string>             owners;         // lower case
+    std::map<std::string,std::vector<size_t>> deps;      // key -> owners whose infos depend on it
+    std::map<std::string,std::vector<size_t>> setters;   // lower case event / info name -> infos that make it known
+    std::map<std::string,std::vector<size_t>> starters;  // lower case quest -> infos that begin it
+    std::map<std::string,std::vector<size_t>> finishers; // lower case quest -> infos that end it with Success
+    std::map<std::string,std::vector<size_t>> failers;   // lower case quest -> infos that fail / cancel it
+    std::map<std::string,size_t>         byName;         // lower case info name -> index
+    std::vector<size_t>                  endGame;        // infos with EndGame
+
+    struct Sim;
+    void   closure(size_t info, std::set<size_t>& out) const;
+    void   blockersOf(const std::set<size_t>& cl, std::set<size_t>& avoid) const;
+    Block  why(const Sim& s, size_t info, std::set<size_t>& seen, int depth) const;
+  };
