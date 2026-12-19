@@ -267,22 +267,33 @@ void Dialogs::resetTeachMenu(State& st) const {
   }
 
 std::string Dialogs::townOf(const g3::Info& in) const {
+  return townOfFolder(in.folder);
+  }
+
+std::string Dialogs::townOfFolder(const std::string& folder, std::string* shown) const {
   // the last part of the Folder that names a town of the world (without _city / _village / _camp)
-  if(in.folder.empty() || in.folder.rfind("PC_Hero",0)==0) return {};
-  const std::string f = lower(in.folder);
+  if(folder.empty() || folder.rfind("PC_Hero",0)==0) return {};
+  const std::string f = lower(folder);
   std::string bound;
   size_t a = 0;
   while(a<f.size()) {
     size_t b = f.find('/',a);
     if(b==std::string::npos) b = f.size();
     std::string part = f.substr(a,b-a);
+    size_t keep = part.size();
     for(const char* suf:{"_city","_village","_camp"})
       if(part.size()>std::strlen(suf) && part.compare(part.size()-std::strlen(suf),std::strlen(suf),suf)==0)
-        part.resize(part.size()-std::strlen(suf));
-    if(towns.count(part)) bound = part;
+        keep = part.size()-std::strlen(suf);
+    part.resize(keep);
+    if(towns.count(part)) { bound = part; if(shown) *shown = folder.substr(a,keep); }
     a = b+1;
     }
   return bound;
+  }
+
+std::string Dialogs::questTown(const std::string& q, std::string* shown) const {
+  const QuestDef* d = quest(q);
+  return d ? townOfFolder(d->folder,shown) : std::string();
   }
 
 bool Dialogs::open(const g3::Info& in, const State& st, const ItemCount& items) const {

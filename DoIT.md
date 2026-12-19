@@ -710,6 +710,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Sterowanie, HUD, ekwipunek, ustawienia
 
+- **[nasze]** (Fix 1229) Znaki miast z zadaniami na mapie dziennika (złoty kwadrat z liczbą, środek mieszkańców miasta) i nazwa
+  miasta pod mapą – wygląd i miejsce nie z gry (GUI oryginału nieodczytane). Zadania bez miasta w folderze (np.
+  `PC_Hero/`, miejsca poza miastami) nie mają znaku.
+
 - **[nasze]** Fix 1189: przy powalonym (nieprzytomnym) albo martwym bohaterze wszystkie przyciski i pasek szybkiego wyboru są
   zablokowane i wyszarzone, działa tylko pauza (reguła użytkownika; na PC klawisze po prostu nic nie robią w
   `ZS_Unconscious`/śmierci). Siedzący po powaleniu (`ZS_SitKnockDown`) nie jest blokowany – wstaje klawiszem ataku/parady.

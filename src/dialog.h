@@ -101,6 +101,10 @@ class Dialogs {
     // the town an info is bound to by its Folder (the part open() asks for), empty when none (Fix 1204: the story
     // walk puts the hero there)
     std::string townOf(const g3::Info& in) const;
+    // (Fix 1229) the town of a Folder (Myrtana/KapDun_City/ -> kapdun; its name as written, "KapDun", in *shown) and of
+    // a quest (the Folder of its .quest file); empty when no part of it is a town of the world
+    std::string townOfFolder(const std::string& folder, std::string* shown = nullptr) const;
+    std::string questTown(const std::string& quest, std::string* shown = nullptr) const;
     // the quest has an info that finishes it (condition 8 or 9); without one it ends when its goal is reached
     bool   hasFinisher(const std::string& quest) const;
     void   setNpcDeaths(std::function<std::pair<int,int>(const std::string&)> count) { npcDeaths = std::move(count); }

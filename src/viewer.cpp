@@ -3470,6 +3470,15 @@ void Viewer::menuAction(int a) {
     return;
     }
   if(a>=3000 && a<3003) { questTab = a-3000; questSel = -1; questScroll = 0; return; }
+  // (Fix 1229) a town on the map of the journal: its quests (again: all of them); the map elsewhere: all
+  if(a>=3700 && a<3700+int(journalTowns.size())) {
+    const std::string& t = journalTowns[size_t(a-3700)];
+    questTown = questTown==t ? std::string() : t;
+    questSel = -1; questScroll = 0; questLogScroll = 0;
+    if(world && world->onLog) world->onLog("journal: the quests of " + (questTown.empty() ? std::string("all places") : questTown) + " (map, Fix 1229)");
+    return;
+    }
+  if(a==3699) { if(!questTown.empty()) { questTown.clear(); questSel = -1; questScroll = 0; } return; }
   if(a>=3100 && a<3600) { questSel = a-3100; questLogScroll = 0; return; }
   if(a==3050) { questScroll = std::max(0.f,questScroll-3.f); return; }
   if(a==3051) { questScroll += 3.f; return; }
@@ -4430,6 +4439,53 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
       arrow(9.f*S,Color(0.f,0.f,0.f,0.8f));
       arrow(6.f*S,Color(0.85f,0.12f,0.08f,1.f));
       }
+    // (Fix 1229) the towns with quests of this tab: a sign on the map where the middle of their people is, with how
+    // many; a tap shows only their quests in the list (Folder of the .quest file: Myrtana/KapDun_City/ -> KapDun).
+    // The look of the signs is ours
+    const int wantTab = questTab==0 ? Dialogs::Running : questTab==1 ? Dialogs::Success : Dialogs::Closed;
+    std::map<std::string,std::pair<int,std::string>> perTown;
+    for(auto& q:talkState.order)
+      if(talkState.quest(q)==wantTab) {
+        std::string shownName;
+        const std::string t = world->dialogs().questTown(q,&shownName);
+        if(t.empty()) continue;
+        auto& e = perTown[t];
+        ++e.first;
+        if(e.second.empty()) e.second = shownName;
+        }
+    if(!questTown.empty() && !perTown.count(questTown)) perTown[questTown] = {0,questTown};
+    journalTowns.clear();
+    std::string selName;
+    for(auto& [t,e]:perTown) {
+      Float3 c;
+      if(!world->cityCentre(t,c)) continue;
+      const float tu = (c.x-a[0])/(a[2]-a[0]), tv = (c.z-a[1])/(a[3]-a[1]);
+      if(tu<=0.f || tu>=1.f || tv<=0.f || tv>=1.f) continue;
+      const float cx = X(40)+tu*438*S, cy = Y(48)+tv*388*S;
+      const bool sel = t==questTown;
+      if(sel) selName = e.second;
+      const float r = (sel ? 11.f : 8.f)*S;
+      p.setBrush(Brush(Color(0.f,0.f,0.f,0.75f)));
+      p.drawRect(int(cx-r-2*S),int(cy-r-2*S),int(2*r+4*S),int(2*r+4*S));
+      p.setBrush(Brush(sel ? Color(0.95f,0.80f,0.35f,1.f) : Color(0.75f,0.58f,0.25f,0.95f)));
+      p.drawRect(int(cx-r),int(cy-r),int(2*r),int(2*r));
+      if(e.first>0) {
+        const std::string n = std::to_string(e.first);
+        fontItem.setPixelSize(13*S);
+        put(fontItem,13,n,cx-textW(fontItem,n)*0.5f,cy+5*S,Color(0.08f,0.05f,0.02f,1.f));
+        }
+      menuItems.push_back({cx-18*S,cy-18*S,36*S,36*S,3700+int(journalTowns.size())});
+      journalTowns.push_back(t);
+      }
+    // the name of the town shown, under the map
+    if(!questTown.empty()) {
+      std::string n = selName.empty() ? questTown : selName;
+      for(size_t k=1; k<n.size(); ++k)
+        if(std::isupper(static_cast<unsigned char>(n[k])) && std::islower(static_cast<unsigned char>(n[k-1]))) { n.insert(k," "); ++k; }
+      std::replace(n.begin(),n.end(),'_',' ');
+      centred(fontItem,15,n,X(40),X(478),Y(428),goldC);
+      }
+    menuItems.push_back({X(40),Y(48),438*S,388*S,3699});
   }
 
   // the tabs (503,44 - 918,88)
@@ -4447,7 +4503,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
   std::vector<std::string> shown;
   const int want = questTab==0 ? Dialogs::Running : questTab==1 ? Dialogs::Success : Dialogs::Closed;
   for(auto it=talkState.order.rbegin(); it!=talkState.order.rend(); ++it)
-    if(talkState.quest(*it)==want)
+    if(talkState.quest(*it)==want && (questTown.empty() || world->dialogs().questTown(*it)==questTown))
       shown.push_back(*it);
   const float rowH = 22, lx = 512, ly = 100, lw = 380;
   const int   rows = int(170/rowH);
