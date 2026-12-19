@@ -109,6 +109,11 @@ bool ScriptDll::load(const std::string& path, Host h) {
   }
   bindEngine();
   scanScripts();
+  // (Fix 1209) the info commands the port does not know how the game carries out: what their cases call
+  for(auto [no,name]:{std::pair<int,const char*>{56,"Spawn"},{37,"MoveTo"}}) {
+    const std::string c = switchCaseCalls("IS_Running_ProcessInfo",no);
+    log("scriptdll: IS_Running_ProcessInfo case " + std::to_string(no) + " " + name + ": " + (c.empty() ? std::string("not found (the jump table)") : c));
+    }
   size_t bound = 0, data = 0;
   for(auto& i:m.importList()) { if(i.fn) ++bound; if(i.data) ++data; }
   log("scriptdll: "+path+": "+std::to_string(file.size())+" bytes, "+std::to_string(m.sectionList().size())+" sections, "+
@@ -117,6 +122,67 @@ bool ScriptDll::load(const std::string& path, Host h) {
   fileSize = file.size();
   ok = !scripts.empty();
   return ok;
+  }
+
+std::string ScriptDll::switchCaseCalls(const std::string& function, int caseNo) const {
+  const uint32_t fn = this->function(function);
+  const x86::Machine::Section* text = nullptr;
+  for(auto& s2:m.sectionList()) if(s2.name==".text") text = &s2;
+  if(fn==0 || text==nullptr || caseNo<0) return {};
+  auto inText = [&](uint32_t a) { return a>=text->addr && a<text->addr+text->size; };
+  // jmp dword ptr [reg*4 + table] (FF 24 85/8D/95/9D/B5/BD ...): the table of the largest switch with all entries in the function
+  uint32_t table = 0, entries = 0;
+  for(uint32_t a=fn; a+7<fn+0x6000 && inText(a+7); ++a) {
+    if(m.mem.r8(a)!=0xFF || m.mem.r8(a+1)!=0x24 || (m.mem.r8(a+2)&0xC7)!=0x85) continue;
+    const uint32_t t = m.mem.r32(a+3);
+    if(!m.inImage(t)) continue;
+    uint32_t k = 0;
+    while(k<256 && m.inImage(t+4*k+3)) { const uint32_t e = m.mem.r32(t+4*k); if(e<fn || e>=fn+0x6000) break; ++k; }
+    if(k>entries) { entries = k; table = t; }
+    }
+  if(table==0 || uint32_t(caseNo)>=entries) return {};
+  const uint32_t at = m.mem.r32(table+4*uint32_t(caseNo));
+  uint32_t end = table>at ? table : fn+0x6000;
+  for(uint32_t k=0; k<entries; ++k) { const uint32_t e = m.mem.r32(table+4*k); if(e>at && e<end) end = e; }
+  end = std::min(end,at+0x400);
+  std::unordered_map<uint32_t,std::string> byThunk;
+  for(auto& i:m.importList()) if(!i.data) byThunk[i.thunk] = i.name;
+  auto plain = [](const std::string& d) {
+    // ?name@Class@@... -> Class::name (enough to read)
+    if(d.empty() || d[0]!='?') return d;
+    const size_t e = d.find("@@");
+    std::vector<std::string> parts;
+    size_t a = 1;
+    while(a<e) { size_t b = d.find('@',a); if(b==std::string::npos || b>e) b = e; parts.push_back(d.substr(a,b-a)); a = b+1; }
+    std::string r;
+    for(size_t k=parts.size(); k-->0;) r += (r.empty() ? "" : "::") + parts[k];
+    return r.empty() ? d : r;
+    };
+  std::vector<std::string> calls, strings, inner;
+  auto add = [](std::vector<std::string>& v, const std::string& x) { if(std::find(v.begin(),v.end(),x)==v.end()) v.push_back(x); };
+  for(uint32_t p=at; p+4<=end; ++p) {
+    const uint32_t v = m.mem.r32(p);
+    if(m.inImage(v) && !inText(v) && m.inImage(v+3) && byThunk.count(m.mem.r32(v))) { add(calls,plain(byThunk[m.mem.r32(v)])); continue; }
+    if(m.mem.r8(p)==0xE8 && p+5<=end) {
+      const uint32_t t = p+5+m.mem.r32(p+1);
+      if(byThunk.count(t)) add(calls,plain(byThunk[t]));
+      else if(inText(t)) {
+        std::string n;
+        for(auto& [k,a]:scripts) if(a==t) n = k;
+        char b[16]; std::snprintf(b,sizeof(b),"0x%08x",unsigned(t));
+        add(inner,n.empty() ? std::string(b) : n);
+        }
+      }
+    if(m.inImage(v) && !inText(v)) {
+      std::string str;
+      for(uint32_t k=0; k<80 && m.inImage(v+k); ++k) { const char ch = char(m.mem.r8(v+k)); if(ch==0) break; if(ch<32 || ch>126) { str.clear(); break; } str.push_back(ch); }
+      if(str.size()>=3 && m.mem.r8(v+uint32_t(str.size()))==0) add(strings,"\"" + str + "\"");
+      }
+    }
+  auto join = [](const std::vector<std::string>& v) { std::string r; for(auto& x:v) r += (r.empty() ? "" : ", ") + x; return r.empty() ? std::string("none") : r; };
+  char head[96];
+  std::snprintf(head,sizeof(head),"at 0x%08x..0x%08x (table 0x%08x, %u cases)",unsigned(at),unsigned(end),unsigned(table),unsigned(entries));
+  return std::string(head) + "; engine calls: " + join(calls) + "; calls in the DLL: " + join(inner) + "; strings: " + join(strings);
   }
 
 uint32_t ScriptDll::function(const std::string& name) const {

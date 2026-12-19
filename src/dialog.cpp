@@ -870,54 +870,127 @@ void Dialogs::talkEnded(const std::string& owner, State& st) {
   }
 
 void Dialogs::loadQuest(const std::string& ini) {
+  // gCQuest_PS::Read (Game.dll 0x10159bc0) through eCConfigFile (Engine.dll ReadFile 0x102a2120, GetValue 0x102a1360 /
+  // eCConfigFile_SectionObject::GetValue 0x1029fe10): each line trimmed; "[name]" begins a section; else the key is the
+  // word before "=" and the value the word after it, both trimmed (bCString::GetWord with trimming); the values are
+  // asked in the section "Quest" (sections and keys compared without case, CompareNoCase), the first line of a key wins.
+  // Lists (DeliveryEntities, DeliveryAmounts, FinishedQuests) are split at ";" and each word trimmed (GetWord true, true).
+  // (Fix 1210: before, the port took the keys only in this exact case, untrimmed, from any section, the last one winning -
+  // a file written otherwise lost its quest, see the log line "quests: ... referenced by infos, no quest file")
   QuestDef d;
-  auto list = [](const std::string& v) {
+  auto trim = [](std::string v) {
+    size_t a = 0, b = v.size();
+    while(a<b && (v[a]==' ' || v[a]=='\t' || v[a]=='\r' || v[a]=='\n')) ++a;
+    while(b>a && (v[b-1]==' ' || v[b-1]=='\t' || v[b-1]=='\r' || v[b-1]=='\n')) --b;
+    return v.substr(a,b-a);
+    };
+  auto list = [&](const std::string& v) {
     std::vector<std::string> out;
     size_t a = 0;
     while(a<=v.size()) {
       size_t b = v.find(';',a);
       if(b==std::string::npos) b = v.size();
-      if(b>a) out.push_back(v.substr(a,b-a));
+      std::string w = trim(v.substr(a,b-a));
+      if(!w.empty()) out.push_back(std::move(w));
       a = b+1;
       }
     return out;
     };
+  std::map<std::string,std::string> kv;    // the section Quest: lower case key -> value (the first one)
+  std::string section;
   size_t a = 0;
+  // (a UTF-8 byte order mark before the first line is not part of it)
+  if(ini.size()>=3 && uint8_t(ini[0])==0xEF && uint8_t(ini[1])==0xBB && uint8_t(ini[2])==0xBF) a = 3;
   while(a<ini.size()) {
     size_t b = ini.find('\n',a);
     if(b==std::string::npos) b = ini.size();
-    std::string line = ini.substr(a,b-a);
+    const std::string line = trim(ini.substr(a,b-a));
     a = b+1;
-    while(!line.empty() && (line.back()=='\r' || line.back()==' ')) line.pop_back();
+    if(line.size()>=2 && line.front()=='[' && line.back()==']') { section = lower(trim(line.substr(1,line.size()-2))); continue; }
+    // (a line beginning with one character - its value read from a pointer the decompilation does not show - is kept
+    // apart as a comment by ReadFile: taken as ";" [zgad])
+    if(line.empty() || line[0]==';') continue;
     const auto eq = line.find('=');
-    if(eq==std::string::npos) continue;
-    const std::string k = line.substr(0,eq), v = line.substr(eq+1);
-    if(k=="Name")                   d.name = v;
-    else if(k=="Type")              d.type = std::atoi(v.c_str());
-    else if(k=="LogTopic")          d.logTopic = v;
-    else if(k=="ExperiencePoints")  d.xp = std::atoi(v.c_str());
-    else if(k=="RunningTimeYears")  d.timeYears = std::max(0,std::atoi(v.c_str()));
-    else if(k=="RunningTimeDays")   d.timeDays = std::max(0,std::atoi(v.c_str()));
-    else if(k=="RunningTimeHours")  d.timeHours = std::max(0,std::atoi(v.c_str()));
-    else if(k=="Folder")            d.folder = v;
-    else if(k=="DestinationEntity") d.destination = v;
-    else if(k=="DeliveryEntities")  d.delivery = list(v);
-    else if(k=="DeliveryAmounts")   for(auto& x:list(v)) d.amounts.push_back(std::atoi(x.c_str()));
-    else if(k=="FinishedQuests")    d.finished = list(v);
-    else if(k=="PoliticalSuccess")        d.politicalSuccess = v;
-    else if(k=="PoliticalSuccessAmount")  d.politicalSuccessAmount = std::atoi(v.c_str());
-    else if(k=="PoliticalFailure")        d.politicalFailure = v;
-    else if(k=="PoliticalFailureAmount")  d.politicalFailureAmount = std::atoi(v.c_str());
-    else if(k=="EnclaveSuccess")          d.enclaveSuccess = v;
-    else if(k=="EnclaveSuccessAmount")    d.enclaveSuccessAmount = std::atoi(v.c_str());
-    else if(k=="EnclaveFailure")          d.enclaveFailure = v;
-    else if(k=="EnclaveFailureAmount")    d.enclaveFailureAmount = std::atoi(v.c_str());
-    else if(k=="AttribSuccess")           d.attribSuccess = v;
-    else if(k=="AttribSuccessAmount")     d.attribSuccessAmount = std::atoi(v.c_str());
-    else if(k=="SpellName")               d.spellName = v;
+    if(eq==std::string::npos || section!="quest") continue;
+    const std::string k = lower(trim(line.substr(0,eq)));
+    if(k.empty() || kv.count(k)) continue;
+    std::string v = line.substr(eq+1);
+    if(auto e2 = v.find('='); e2!=std::string::npos) v = v.substr(0,e2);   // (GetWord 1 of "=": up to the next one)
+    kv.emplace(k,trim(v));
     }
-  if(!d.name.empty())
-    quests[lower(d.name)] = std::move(d);
+  auto num = [](const std::string& v) { return std::atoi(v.c_str()); };
+  for(auto& [k,v]:kv) {
+    if(k=="name")                        d.name = v;
+    else if(k=="type")                   d.type = num(v);
+    else if(k=="logtopic")               d.logTopic = v;
+    else if(k=="experiencepoints")       d.xp = num(v);
+    else if(k=="runningtimeyears")       d.timeYears = std::max(0,num(v));
+    else if(k=="runningtimedays")        d.timeDays = std::max(0,num(v));
+    else if(k=="runningtimehours")       d.timeHours = std::max(0,num(v));
+    else if(k=="folder")                 d.folder = v;
+    else if(k=="destinationentity")      d.destination = v;
+    else if(k=="deliveryentities")       d.delivery = list(v);
+    else if(k=="deliveryamounts")        for(auto& x:list(v)) d.amounts.push_back(num(x));
+    else if(k=="finishedquests")         d.finished = list(v);
+    else if(k=="politicalsuccess")       d.politicalSuccess = v;
+    else if(k=="politicalsuccessamount") d.politicalSuccessAmount = num(v);
+    else if(k=="politicalfailure")       d.politicalFailure = v;
+    else if(k=="politicalfailureamount") d.politicalFailureAmount = num(v);
+    else if(k=="enclavesuccess")         d.enclaveSuccess = v;
+    else if(k=="enclavesuccessamount")   d.enclaveSuccessAmount = num(v);
+    else if(k=="enclavefailure")         d.enclaveFailure = v;
+    else if(k=="enclavefailureamount")   d.enclaveFailureAmount = num(v);
+    else if(k=="attribsuccess")          d.attribSuccess = v;
+    else if(k=="attribsuccessamount")    d.attribSuccessAmount = num(v);
+    else if(k=="spellname")              d.spellName = v;
+    }
+  if(d.name.empty()) { ++questsUnnamed; return; }
+  // LoadQuestsFromInis (Game.dll 0x1015e610): a name already there - "Duplicated quest name" warned, the first one kept
+  if(quests.count(lower(d.name))) { questDuplicates.push_back(d.name); return; }
+  quests[lower(d.name)] = std::move(d);
+  }
+
+// gCQuest_PS::OnReceiveItem (Game.dll 0x10158c70), one quest, from gCQuestManager_PS::OnReceiveItem (0x1015eaf0) for an
+// item moved by gCInventory_PS (InsertStack 0x100b43c0: picked up, amount 1 - into the receiver from nobody; TransferItemsTo
+// 0x100b6e20 -> NotifyQuestManager 0x100b4880: given, traded, looted - from the giver to the receiver; DropStack /
+// DropItemsFromStack: out of the giver to nobody). Only types 0 HasItems and 11 Plunder:
+//   HasItems: the receiver is the DestinationEntity -> + amount; else the giver is it -> - amount; else nothing;
+//   Plunder: the giver is the DestinationEntity -> + amount (taken from it); else the receiver is it -> - amount.
+// Then each DeliveryEntity named as the item's template gets the change on its DeliveryCounter; with one of them
+// changed by a positive amount the game asks CheckDeliveryEntitiesStatus - returned true. (The status of the quest is
+// not asked here: an Open quest counts as well, CheckDeliveryEntitiesStatus decides.) Names compared without case
+// (the port's names of templates and entities; the game: bCString ==)
+bool Dialogs::onReceiveItem(const QuestDef& d, State& st, const std::string& giver, const std::string& receiver,
+                            const std::string& item, int amount) {
+  if(d.type!=0 && d.type!=11) return false;
+  const std::string dest = lower(d.destination);
+  const bool toDest = !receiver.empty() && lower(receiver)==dest, fromDest = !giver.empty() && lower(giver)==dest;
+  int change = 0;
+  if(d.type==0)  change = toDest ? amount : fromDest ? -amount : 0;
+  else           change = fromDest ? amount : toDest ? -amount : 0;
+  if(change==0) return false;
+  bool hit = false;
+  for(size_t i=0; i<d.delivery.size(); ++i)
+    if(lower(d.delivery[i])==lower(item)) {
+      st.nums["qcount." + lower(d.name) + "." + std::to_string(i)] += change;
+      hit = true;
+      }
+  return hit && change>0;
+  }
+
+// gCQuest_PS::CheckDeliveryEntitiesStatus (Game.dll 0x10156bb0): for a quest Open, Running or Lost (type 13 SpellCast
+// only Running), types 0..13, a jump through a table of two addresses. Which type takes which branch is not readable
+// without the bytes of Game.dll; read from its callers: HasItems (gCInfo_PS::OnDelivery 0x101c2620 hands the items
+// over and sets no status itself, OnReceiveItem then asks this) and Report (OnDelivery: counter + 1, this) must take the
+// branch that compares the DeliveryCounters with DeliveryAmounts and ends the quest - their quests do end in the game.
+// The port: every DeliveryCounter at its amount (no DeliveryAmounts in the file: 1) -> Success (Won for Sparring 12,
+// as the port did), else -1
+int Dialogs::deliveryResult(const QuestDef& d, const State& st) {
+  const int s = st.status(d.name);
+  if(!(s==0 || s==1 || s==6) || d.type>13 || d.type==9 || (d.type==13 && s!=1)) return -1;
+  for(size_t i=0; i<d.delivery.size(); ++i)
+    if(st.counter(d.name,i)<(i<d.amounts.size() ? d.amounts[i] : 1)) return -1;
+  return d.type==12 ? 7 : 2;
   }
 
 int Dialogs::State::status(const std::string& q, bool* known) const {
@@ -939,6 +1012,11 @@ const Dialogs::QuestDef* Dialogs::quest(const std::string& name) const {
   }
 
 std::string Dialogs::label(const g3::Info& in) {
+  // gCInfo_PS::GetDialogDescription (Game.dll 0x101c60b0): the text of the FIRST line of the info script, whatever its
+  // command (Description, Say, or a misspelled one as the "Desciption" of the data - Fix 1211). Only when that line
+  // has no text the port looks further as before (ours: the game would show an empty choice)
+  if(!in.lines.empty() && !in.lines[0].text.empty())
+    return in.lines[0].text;
   for(auto& l:in.lines)
     if((l.command=="Say" || l.command=="Description") && lower(l.entity1)=="player" && !l.text.empty())
       return l.text;

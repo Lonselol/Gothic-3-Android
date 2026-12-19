@@ -377,7 +377,13 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `AssessHit` z DLL (zatrzymanie w kodzie CRT 0x100bee3a).
 - **[brak]** Polecenia rozmów jeszcze bez wersji portu (odczytane, `docs/walka.md`): `Wear`,
   `FullStop`, `Humanize`, `Excuse` / `Bribe` / `SayGuardNews` / `SayBossNews` (polecenia SI `_AI_*`),
-  `DecreaseRevolCount` (`PoliticalCrimeCount`), `Spawn`, `MoveTo`, `Set*Point`. `ShowPicture` tylko z obrazów `g3.igl`
+  `DecreaseRevolCount` (`PoliticalCrimeCount`), `Spawn`, `MoveTo`, `Set*Point`.
+  **[brak, dane] Spawn** (56, w 125 osiągniętych rozmowach – Fix 1209): co robi gra – nieodczytane: dekompilacja
+  `IS_Running_ProcessInfo` (0x100b7f10) w tym scratchpadzie się nie udała („failed”), `gCInfo_PS::Validate` (Game 0x101bf3a0)
+  Spawn nie sprawdza. Port przy starcie czyta z DLL wywołania silnika w gałęzi 56 (log `scriptdll: IS_Running_ProcessInfo
+  case 56 Spawn: … engine calls: …`, to samo dla 37 MoveTo), a przy rozmowie pisze `dialog Spawn in <info>: Entity1 … Entity2 …
+  ID1 … ID2 … - NOT carried out`. Następny krok: z tych dwóch linii (albo ponownej dekompilacji z dłuższym limitem – potrzebny
+  surowy `Script_Game.dll`) wykonać Spawn jak gra. `ShowPicture` tylko z obrazów `g3.igl`
   (inne nazwy – log `not in g3.igl`). `Use` postaci i `SaySound` bez ruchu. `SetSlavery/Mob/PartyEnabled` i `SetClass`
   tylko zapamiętane (warunki rozmów, które je czytają, jeszcze nie).
 - **[częściowo] Fix 1002** `ZS_ObserveSuspect` (0x1001e570): siedząca/leżąca/klęcząca postać (AniState 6–9), która ma
@@ -493,11 +499,22 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 - **[brak, dane]** `gCQuest_PS::CheckDeliveryEntitiesStatus` (Game 0x10156bb0): z dekompilacji wynika tylko, że tablica
   skoków ma **dwa** adresy (0x10156c50, 0x10156c54; tuż za nimi bajty indeksów 0x10156c58 dla typów 0–13), czyli są
-  tylko dwie gałęzie (zapewne „sprawdź liczniki i zakończ” oraz „nic”). Który typ idzie do której – potrzebne surowe
-  bajty `Game.dll` (0x10156bb0–0x10156c70), których nie ma w scratchpadzie. **[zgad]** Port: liczniki pełne →
+  tylko dwie gałęzie („sprawdź liczniki i zakończ” oraz „nic”). Fix 1207: typy 0 HasItems i 1 Report **wywnioskowane** z
+  wywołujących (`OnDelivery` nie ustawia im stanu, a ich zadania kończą się w grze) – gałąź liczników. Pozostałe typy
+  nadal bez surowych bajtów `Game.dll` (0x10156bb0–0x10156c70). **[zgad]** Port dla typów 2–13: liczniki pełne →
   `G3A_Goal_<zadanie>` (otwiera rozmowę Delivery), a zadanie bez takiej rozmowy kończy `checkDeliveryStatus`.
-- **[brak]** Liczniki `OnNPCDefeated` (typ 3 poza areną) i `OnReceiveItem`. (`OnNPCKilled`: Fix 1136, `OnSpellCast`: Fix 1137,
-  `OnEnter`: Fix 851, `OnEnclaveStateChanged`: Fix 700.)
+- **[zgad]** Fix 1207: podniesienie ze świata liczy w `OnReceiveItem` ilość stosu (gra w `InsertStack` podaje 1 – dla
+  pojedynczych rzeczy świata to samo); czy podnoszenie idzie przez `InsertStack`, czy `TransferItemsTo` – nieodczytane.
+  Zużycie przedmiotu (jedzenie, użycie) nie zmniejsza liczników (to nie przeniesienie – `DeleteItems`/zużycie nie woła
+  `NotifyQuestManager` w odczytanym kodzie). Nazwy przedmiotów porównywane bez wielkości liter (gra: `bCString ==`).
+  Log: `quest: <zadanie> Delivery to PC_Hero fulfilled (N x przedmiot) - CheckDeliveryEntitiesStatus …` i
+  `quest: <zadanie> (HasItems to …) OnReceiveItem …: counters …`.
+- **[nasze]** Fix 1207: gra zapisana przed Fix 1207 nie ma liczników otrzymanych przedmiotów – raz, przy wczytaniu, zadania
+  HasItems do `PC_Hero` (Open/Running/Lost) biorą jako liczniki to, co bohater ma w torbie (log `quest: loaded game:
+  HasItems quests to PC_Hero counted from the bag`).
+- **[brak]** Liczniki `OnNPCDefeated` (typ 3 poza areną). (`OnNPCKilled`: Fix 1136, `OnSpellCast`: Fix 1137,
+  `OnEnter`: Fix 851, `OnEnclaveStateChanged`: Fix 700, `OnReceiveItem`: Fix 1207 – podniesienie, łup, handel, `Give` w rozmowie;
+  `DropStack` bohatera – port nie ma wyrzucania przedmiotów.)
 - **[dane]** Fix 1204–1205: przejście fabuły (`test story`, `story.txt`) czeka na pierwszy przebieg na danych gry – sprawdzić
   liczby rozmów osiągniętych, gałęzie `side:*` / `end:*` i listę „GDZIE FABUŁA UTYKA”; przyczyny [a] to rzeczy do zrobienia.
 - **[zgad]** Fix 1137: `OnSpellCast` porównuje `SpellName` z nazwą szablonu czaru bez wielkości liter (bCString::Compare
@@ -527,8 +544,15 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
     `SVM_<klucz>`, sam klucz (`gCSVMManager::GetStringID` nieodczytane do końca); długość z `.xlip` albo z tekstu.
   - **[zgad]** `FUN_1000ba50` (najwyższy poziom przestępstw strażnika) bez sprawdzenia bloku SVM `GuardAndBoss`.
 - **[zgad]** Fix 1204: przejście fabuły – przyczyny [b] „zdarzenie, którego nic nie ustawia” spoza listy z Fix 1138 mogą
-  być skryptami `Script_Game.dll`, których port nie zna (wtedy [a]). Zadanie „przynieś” bez rozmowy oddania liczone jako
-  [a] (gra może je kończyć `OnReceiveItem` / `CheckDeliveryEntitiesStatus` – nieodczytane).
+  być skryptami `Script_Game.dll`, których port nie zna (wtedy [a]). Fix 1208: zadanie „przynieś” do `PC_Hero` przejście
+  zamyka regułą `OnReceiveItem` (jak gra i port); „przynieś” do postaci bez rozmowy oddania – [c] (kończy je oddanie tej
+  postaci w handlu, którego przejście nie gra).
+- **[dane]** Fix 1210: zadania, do których odwołują się rozmowy, a pliku `.quest` nie ma (np. `Innos_Power`) – czytnik zadań
+  jest teraz jak `eCConfigFile` gry; po teście sprawdzić w logu `quests: referenced by infos, no quest file (…)` (z nazwami
+  plików o podobnej nazwie) i `quests: N files read … other .quest files in the folder`. Bez pliku gra też nie ma zadania
+  (`GetQuest` = null), więc przejście liczy je jako [b]. **[zgad]** wzorzec listy plików w `LoadQuestsFromInis` nieczytelny
+  (port: każdy `.quest` w folderze `g3_world_01/` i każdy `*_quest_g3_world_01.quest`); znak komentarza w `eCConfigFile::ReadFile`
+  (wskaźnik nieczytelny) przyjęty jako `;`.
 - **[nasze]** Fix 1204: założenia przejścia fabuły (nie z gry, to narzędzie testu): rozmowy osoba po osobie w kolejności
   `SortID`, zachłannie (pierwsza otwarta wygrywa – wybory poza stronami i zakończeniami rozstrzyga kolejność danych);
   `Permanent` mówione raz; bohater zawsze w mieście rozmowy (`Folder`); cele typów 2–13 osiągnięte, gdy zadanie biegnie,

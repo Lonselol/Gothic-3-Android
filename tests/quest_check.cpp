@@ -254,6 +254,52 @@ int main() {
   check(!dialogs.open(info,state,{}), "overtime opened for completed quest");
 
   {
+    // Fix 1207: gCQuest_PS::OnReceiveItem / CheckDeliveryEntitiesStatus - a HasItems quest to PC_Hero ends by having taken
+    // its items (in the wanted number), whoever gave them; what the hero gives away is taken off the counters
+    Dialogs qd;
+    qd.loadQuest("[Quest]\nName=FindKeys\nType=0\nDestinationEntity=PC_Hero\nDeliveryEntities=It_Key_A;It_Key_B\nDeliveryAmounts=1;2\n");
+    const auto* fk = qd.quest("FindKeys");
+    check(fk && fk->delivery.size()==2 && fk->amounts.size()==2,"HasItems quest to PC_Hero not loaded");
+    if(fk) {
+      Dialogs::State ds;
+      ds.nums["qstatus.findkeys"] = 1;     // Running
+      check(Dialogs::onReceiveItem(*fk,ds,"","PC_Hero","It_Key_A",1) && Dialogs::deliveryResult(*fk,ds)<0,
+            "one of three keys ended the quest");
+      check(!Dialogs::onReceiveItem(*fk,ds,"","Diego","It_Key_B",1) && ds.counter("FindKeys",1)==0,
+            "an item another person received counted for PC_Hero");
+      check(!Dialogs::onReceiveItem(*fk,ds,"","PC_Hero","It_Other",1),"an item not asked for counted");
+      check(Dialogs::onReceiveItem(*fk,ds,"Kalesch","pc_hero","it_key_b",1) && Dialogs::deliveryResult(*fk,ds)<0,
+            "two of three keys ended the quest");
+      check(!Dialogs::onReceiveItem(*fk,ds,"PC_Hero","Kalesch","It_Key_B",1) && ds.counter("FindKeys",1)==0,
+            "a key given away was not taken off the counter");
+      Dialogs::onReceiveItem(*fk,ds,"","PC_Hero","It_Key_B",2);
+      check(Dialogs::deliveryResult(*fk,ds)==2,"all keys taken: CheckDeliveryEntitiesStatus did not give Success");
+      ds.nums["qstatus.findkeys"] = 2;
+      check(Dialogs::deliveryResult(*fk,ds)<0,"a quest already over ended again");
+      Dialogs::State open;               // Open (not begun): the game counts and ends it as well (SetStatus Open -> Success)
+      Dialogs::onReceiveItem(*fk,open,"","PC_Hero","It_Key_A",1);
+      Dialogs::onReceiveItem(*fk,open,"","PC_Hero","It_Key_B",2);
+      check(Dialogs::deliveryResult(*fk,open)==2,"an Open HasItems quest to PC_Hero was not ended by its items");
+      }
+    // to a person: counted when that person receives the items (Give, trade), not when the hero does
+    qd.loadQuest("[Quest]\nName=BringMeat\nType=0\nDestinationEntity=Gorn\nDeliveryEntities=It_Meat\nDeliveryAmounts=3\n");
+    if(const auto* bm = qd.quest("BringMeat")) {
+      Dialogs::State ds;
+      ds.nums["qstatus.bringmeat"] = 1;
+      check(!Dialogs::onReceiveItem(*bm,ds,"","PC_Hero","It_Meat",3),"the hero's own meat counted for Gorn");
+      check(Dialogs::onReceiveItem(*bm,ds,"PC_Hero","Gorn","It_Meat",3) && Dialogs::deliveryResult(*bm,ds)==2,
+            "meat handed to Gorn did not end his quest");
+      }
+    // (Fix 1210) LoadQuestsFromInis: a name read twice keeps the first file; a file without Name in [Quest] is dropped
+    qd.loadQuest("[Quest]\nName=FindKeys\nType=2\n");
+    check(qd.quest("FindKeys") && qd.quest("FindKeys")->type==0 && qd.questDuplicates.size()==1,"a duplicated quest name replaced the first");
+    qd.loadQuest("[Other]\nName=Stray\n");
+    check(!qd.quest("Stray") && qd.questsUnnamed==1,"a Name outside [Quest] was read");
+    // (Fix 1211) GetDialogDescription: the first line's text, whatever its command (the misspelled "Desciption")
+    g3::Info typo; typo.lines.push_back({"Desciption","player","","","","label_key"}); typo.lines.push_back({"Say","player","","","","said_key"});
+    check(Dialogs::label(typo)=="label_key","the label was not the first line of the info");
+  }
+  {
     // Fix 1204: the walk through the story on a made-up graph - a chain of game events, a quest with a goal of the
     // world (assumed), two sides that shut each other out (walked as separate branches), an ending, and the places
     // where it gets stuck: an event nothing sets (b), a condition the port does not know (a), a quest of bringing
@@ -280,11 +326,15 @@ int main() {
     v.push_back(info("S1","Eve",6,"QS"));
     auto x1 = info("X1","Xardas",3); x1.knows = {"E2"}; x1.lines.push_back(line("EndGame")); v.push_back(x1);
     auto w1 = info("W1","Wim",3); w1.items = {"It_Ring"}; w1.itemAmounts = {1}; v.push_back(w1);
+    v.push_back(info("H1","Hal",6,"QH"));
+    v.push_back(info("H2","Hal",10,"QH"));     // (Success of QH)
     Dialogs d;
     d.loadQuest("[Quest]\nName=QA\nType=2\nDeliveryEntities=Orc_X\n");
     d.loadQuest("[Quest]\nName=QR\nType=1\nPoliticalSuccess=Reb\nPoliticalSuccessAmount=10\n");
     d.loadQuest("[Quest]\nName=QO\nType=1\nPoliticalSuccess=1\nPoliticalSuccessAmount=10\nPoliticalFailure=Reb\nPoliticalFailureAmount=10\n");
     d.loadQuest("[Quest]\nName=QS\nType=0\nDestinationEntity=Eve\nDeliveryEntities=It_Gem\nDeliveryAmounts=2\n");
+    // (Fix 1210: written as eCConfigFile reads it - keys without case, spaces round "=" and the words of the lists)
+    d.loadQuest("[Quest]\r\n  name = QH \r\nTYPE=0\r\nDestinationEntity = PC_Hero\r\nDeliveryEntities=It_Artefact_A ; It_Artefact_B\r\nDeliveryAmounts=1;2\r\n");
     d.load(v);
     StoryWalk walk(d);
     StoryWalk::Options opt;
@@ -302,8 +352,14 @@ int main() {
     check(!all.got[idx("D2")] && all.rootOf[idx("D2")].text.find("NeverSet")!=std::string::npos,
           "story walk: the block behind a parent was not followed back to its root");
     check(!all.got[idx("U1")] && all.rootOf[idx("U1")].cat=='a',"story walk: a condition unknown to the port was not an (a) block");
-    check(has(all.questsRunning,"QS") && all.stuckQuests.size()==1 && all.stuckQuests[0].rfind("QS [a]",0)==0,
-          "story walk: the quest of bringing items with no Delivery info was not reported stuck");
+    // (Fix 1208: was (a) - "OnReceiveItem not in the port"; now the port counts receipts, and a HasItems quest to a person
+    // (Eve) without a Delivery info ends when Eve receives the items - by trade, which the walk does not play: (c))
+    check(has(all.questsRunning,"QS") && all.stuckQuests.size()==1 && all.stuckQuests[0].rfind("QS [c]",0)==0,
+          "story walk: the quest of bringing items to a person with no Delivery info was not reported stuck (c)");
+    // Fix 1208: a HasItems quest to PC_Hero without a Delivery info (PC_Hero_FindArtefacts and 16 more in the data) ends by
+    // OnReceiveItem / CheckDeliveryEntitiesStatus once the hero took its items; its Success opens the info after it
+    check(has(all.questsDone,"QH") && all.got[idx("H2")] && all.receiptsDone>=1,
+          "story walk: the HasItems quest to PC_Hero did not end when the hero received its items");
     check(all.endings.size()==1 && all.endings[0]=="Xardas/X1","story walk: the ending was not reached");
     check(has(all.questsDone,"QR")!=has(all.questsDone,"QO"),"story walk: both exclusive sides done in one branch");
     const StoryWalk::Result* reb = nullptr; const StoryWalk::Result* orc = nullptr;

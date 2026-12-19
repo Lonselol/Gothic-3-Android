@@ -2349,6 +2349,7 @@ i many. `CanSleep` (0x1000e060): gatunki 0, 5, 6, 9–20, 22, 33, 34, 39, 41, 51
 | 51 | End | `PSInfoManager::End` |
 | 52 | BoostAttribs | STR: `AddStrength` 25, `AddSmithing` 25, `AddHitPointsMax` 50; DEX: `AddDexterity` 25, `AddTheft` 25, `AddStaminaPointsMax` 50; INT: `AddIntelligence` 25, `AddAlchemy` 25, `AddManaPointsMax` 50; XAR (tylko eSSetupEngine 0x1ea = 1): +5 STR/DEX/INT, +20 trzech maksimów |
 | 53 | SetChapter | `PSPlayerMemory::Chapter` = `GetInteger(ID1)` |
+| 56 | Spawn | **nieodczytane** (Fix 1209: dekompilacja funkcji się nie udała, `Validate` go nie sprawdza); port przy starcie wypisuje wywołania silnika gałęzi z DLL: log `scriptdll: IS_Running_ProcessInfo case 56 Spawn` |
 | 54 | Erase | `GetInteger(ID2)` ≥ 1 → `PurgeItems(ID1, ID2)` z `Entity1` |
 | 55 | StartRevolution | miasto `Entity1` (`GetEnclave`): `Raid` = true, `Status` = 1 |
 | 58 | AddQuestLog | domyślna gałąź – wpis robi `gCInfo_PS::OnEndInfo` (Game 0x101c1270) |
@@ -2367,6 +2368,9 @@ Set{Sleeping,Working,Relaxing}Point, 32 FullStop, 33 SetRoutine, 34 SetGuardStat
 45 ShowPicture, 46 ShowSubtitle, 47 PlayMusic, 48 InfoWait, 49 EndGame, 50 Back, 51 End, 52 BoostAttribs, 53 SetChapter,
 54 Erase, 55 StartRevolution, 56 Spawn, 57 ShowGameMessage, 58 AddQuestLog, 59 ModReputPol, 60 ModReputEnc, 61 Grant,
 62 Humanize, 63 JoinNPC, 64 GiveAll, 65 JoinPlayer, 66 FailQuest, 67 ResetCrime, 68 DecreaseRevolCount.
+Nazwa spoza tablicy (np. `Desciption` w danych – literówka) idzie do domyślnej gałęzi, jak linia bez polecenia (Fix 1134,
+1211) **[zgad: wynik nieudanego wyszukania w tablicy nieodczytany]**. Etykieta wyboru to tekst pierwszej linii skryptu, jakiekolwiek
+jej polecenie (`gCInfo_PS::GetDialogDescription`, Game 0x101c60b0).
 Argumenty `_AI_*` poleceń 4, 5, 8, 9: `Entity1` → +4, `Entity2` → +0xac. W `_AI_SaySVM` (argumenty z `FUN_1003e480`)
 mówi encja +4 do encji +0xac.
 

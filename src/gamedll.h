@@ -332,6 +332,11 @@ class ScriptDll {
     // one script function, dry, self / other as given: every engine function it called (how often, ours or missing)
     // and its result, written to the log (x86check --trace)
     void     traceFunction(const std::string& name, uint32_t self, uint32_t other, int param = 0);   // name: or 0xADDRESS
+    // (Fix 1209) one case of the switch of a script function, read from the code of the DLL (not run): the jump table
+    // (jmp [reg*4+table]) found in its first 0x6000 bytes, the bytes of the case up to the next case - the engine functions
+    // it calls (import address table slots and call targets), the calls inside the DLL and the strings it points at.
+    // For the cases the decompilation does not show (IS_Running_ProcessInfo 56 Spawn); empty when not found
+    std::string switchCaseCalls(const std::string& function, int caseNo) const;
 
     x86::Machine m;
 

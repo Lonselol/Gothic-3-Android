@@ -3349,12 +3349,16 @@ void Viewer::menuAction(int a) {
     if(a==2800 && world!=nullptr) {
       taken = int(lootList.size());
       std::string got;
+      // (Fix 1207) TransferAllTo from the body (its entity: the giver for OnReceiveItem - Plunder counts what is taken
+      // from its DestinationEntity) or from a chest (nobody named)
+      itemFrom = !lootChest && lootNpcI<world->npcCount() ? world->npcEntity(lootNpcI) : std::string();
       for(auto& [name,n]:lootList) {
         giveItem(name,n);
         const auto* t = world->itemByName(name);
         got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
                (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
         }
+      itemFrom.clear();
       if(lootChest) world->takeChestLoot(lootChestId,{});
       else          world->takeLoot(lootNpcI);
       if(!got.empty()) { toast = "Zabrano: " + got; toastUntil = Application::tickCount()+3000; }
@@ -3884,6 +3888,9 @@ void Viewer::addTaken(const g3::ItemTemplate& it, const char* by) {
   if(world->onLog)
     world->onLog(std::string(by) + " " + it.name + " x" + std::to_string(it.amount) + ", gold " + std::to_string(gold));
   itemReceived(it.name);
+  // (Fix 1207) picked up from the world: gCInventory_PS::InsertStack (Game 0x100b43c0) -> OnReceiveItem from nobody to the
+  // hero (the game passes the amount 1 for the stack; the port its amount - the same for the single things of the world)
+  if(!itemQuestQuiet) questsOnReceiveItem("","PC_Hero",it.name,std::max(1,it.amount));
   }
 
 // Fix 976: the wisp (ours, after Gothic 2 New Balance; an option, off by default). It flies after the hero at the height of
@@ -5641,6 +5648,9 @@ void Viewer::resetGame() {
     world->setHeroWeapon("");
     world->setHeroShield("");
     world->setHeroOffWeapon("");
+    // (Fix 1207) the start inventory is the hero's template, nothing received: the quests are not told
+    itemQuestQuiet = true;
+    talkState.nums["qreceipts"] = 1;       // a game of Fix 1207 on: the receipts are counted from the start
     for(const auto& [name,amount]:world->heroStartInventory)
       giveItem(name,amount);
     // the perks and spells he knows from the start (skill stacks of his inventory)
@@ -5664,6 +5674,7 @@ void Viewer::resetGame() {
 
     if(settings.test)
       testKit();
+    itemQuestQuiet = false;
     }
   }
 
@@ -6202,9 +6213,12 @@ bool Viewer::loadGame(int i, const std::string& path) {
     for(const auto& [k,v]:talkState.nums)
       if(k.rfind("immortal.",0)==0)
         if(const long n = world->npcByEntity(k.substr(9)); n>=0) world->setNpcImmortal(size_t(n),v!=0);
+  itemQuestQuiet = true;           // (Fix 1207) what loading adds is no receipt of the quests
   if(const std::string added = startupSkills(); !added.empty() && world!=nullptr && world->onLog)
     world->onLog("loaded game: the start skills (InventoryAssureStartupItems, SetLearned) were missing, added:" + added);
   syncSpellStacks("loaded game");
+  itemQuestQuiet = false;
+  questReceiptsFromBag("loaded game");
   // the hero's own protection is not saved (it does not change in the game): from his player memory again
   if(world!=nullptr) {
     static const char* protTag[6] = {"PROT_BLADE","PROT_IMPACT","PROT_MISSILE","PROT_FIRE","PROT_ICE","PROT_LIGHTNING"};
@@ -8760,6 +8774,9 @@ void Viewer::giveItem(const std::string& name, int n) {
   if(n==0 || world==nullptr)
     return;
   if(n>0) itemReceived(name);      // OnItemReceived (Fix 837)
+  // (Fix 1207) gCInventory_PS -> gCQuestManager_PS::OnReceiveItem: the hero receives (from itemFrom, or nobody). What he
+  // loses is told by its callers that move it to someone (trade, Give in a talk) - using or eating up an item is no move
+  if(n>0 && !itemQuestQuiet) questsOnReceiveItem(itemFrom,"PC_Hero",name,n);
   if(g3::lowerName(name)=="it_gold") {
     gold = std::max(0,gold+n);
     return;
@@ -11955,7 +11972,7 @@ void Viewer::storyUpdate() {
       std::string done;
       for(auto& l:in->lines) {
         const std::string c = g3::lowerName(l.command);
-        if(c=="say" || c=="saysvm" || c=="description" || c=="end" || c=="showsubtitle" || c=="saykeepitup") continue;
+        if(c=="say" || c=="saysvm" || c=="description" || c=="desciption" || c=="end" || c=="showsubtitle" || c=="saykeepitup") continue;
         if(c=="setroutine") {
           const int w = world->npcByEntity(l.entity1);
           if(w<0) { done += " " + l.entity1 + ": not in the world"; continue; }
@@ -12671,13 +12688,20 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
   if(c=="give" || c=="giveall") {
     // Entity1 gives ID1 (ID2 pieces) to Entity2
     const int n = std::max(1,std::atoi(l.id2.c_str()));
+    // (Fix 1207) PSInfoManager::Give -> gCInventory_PS::TransferItemsTo (Game 0x100b6e20) -> OnReceiveItem from the
+    // giver to the receiver ("npc" / "self" / nothing: the one talked to)
+    auto person = [&](const std::string& e) { return e.empty() || lowerEq(e,"npc") || lowerEq(e,"self") ? talk.owner : e; };
     if(lowerEq(l.entity2,"player") || lowerEq(l.entity2,"pc_hero")) {
+      itemFrom = person(l.entity1);
       giveItem(l.id1,n);
+      itemFrom.clear();
       infoGiveMessage(l.id1,n,true);      // (Fix 1154) PSInfoManager::Give: the game's message instead of our toast
       }
     else if(lowerEq(l.entity1,"player") || lowerEq(l.entity1,"pc_hero")) {
+      const int had = itemCount(l.id1);
       giveItem(l.id1,-n);
       infoGiveMessage(l.id1,n,false);
+      if(had>0) questsOnReceiveItem("PC_Hero",person(l.entity2),l.id1,std::min(n,had));
       }
     }
   else if(c=="givexp")
@@ -13408,6 +13432,20 @@ void Viewer::talkNext() {
       }
     else if(c=="end")
       talk.endAfter = true;
+    else if(c=="desciption") {
+      // (Fix 1211) "Desciption" (so in the data: a misspelled Description): not in the table of command names of
+      // IS_Running_ProcessInfo (0x10119a20), so the default branch of its switch - nothing, as a line without a command
+      // (Fix 1134); its text is the label of the choice when it is the first line (GetDialogDescription 0x101c60b0)
+      if(world->onLog) world->onLog("dialog Desciption [" + l.entity1 + "] in " + in.name + ": not a command of the game (the default branch: nothing)");
+      }
+    else if(c=="spawn") {
+      // (Fix 1209) Spawn (56 in the table of IS_Running_ProcessInfo): what the game does with it is not read - the
+      // decompilation of IS_Running_ProcessInfo (0x100b7f10) failed in this scratchpad, and Game.dll's
+      // gCInfo_PS::Validate checks no Spawn. The line goes to the log with its fields (and the engine calls of its
+      // case, read from the DLL at the start: "scriptdll: IS_Running_ProcessInfo case 56 Spawn ...") - not carried out
+      if(world->onLog) world->onLog("dialog Spawn in " + in.name + ": Entity1 '" + l.entity1 + "' Entity2 '" + l.entity2 + "' ID1 '" + l.id1 +
+                                    "' ID2 '" + l.id2 + "' - NOT carried out (IS_Running_ProcessInfo case 56 not read, DoIT)");
+      }
     else if(c!="description" && !c.empty()) {
       // the other commands (Attack, SetPartyEnabled, ShowGameMessage ...): by name in the game script; the ones not
       // done yet go to the log once
@@ -13670,7 +13708,7 @@ void Viewer::commentUpdate(float dt) {
       if(world->onLog) world->onLog("comment: " + world->npcEntity(c.npc) + " says " + l.text + (c.voice.isEmpty() ? " (no voice file)" : ""));
       return;
       }
-    if(cmd=="description" || cmd=="showsubtitle") continue;
+    if(cmd=="description" || cmd=="desciption" || cmd=="showsubtitle") continue;
     scriptCommand(l);
     }
   if(world->onLog) world->onLog("comment: " + in.name + (alive ? " told" : " broken off (the person is gone)"));
@@ -15500,18 +15538,87 @@ void Viewer::enclaveStateChanged(const std::string& enclave) {
 bool Viewer::checkDeliveryStatus(const std::string& q, const std::string& why) {
   const auto* d = world->dialogs().quest(q);
   if(d==nullptr) return false;
-  const int st = talkState.status(q);
-  if(!(st==0 || st==1 || st==6) || d->type>13 || (d->type==13 && st!=1) || d->type==9) return false;
-  for(size_t i=0; i<d->delivery.size(); ++i) {
-    // DeliveryAmounts of the .quest file (none given: 1 - the default of the file not read)
-    const int need = i<d->amounts.size() ? d->amounts[i] : 1;
-    if(talkState.counter(q,i)<need) {
-      if(world->onLog) world->onLog("quest " + q + ": CheckDeliveryEntitiesStatus " + d->delivery[i] + " " + std::to_string(talkState.counter(q,i)) +
-                                    " of " + std::to_string(need));
-      return false;
-      }
+  // (Fix 1207) the rule shared with the story walk: Dialogs::deliveryResult
+  const int to = Dialogs::deliveryResult(*d,talkState);
+  if(to<0) {
+    const int st = talkState.status(q);
+    if(world->onLog && (st==0 || st==1 || st==6))
+      for(size_t i=0; i<d->delivery.size(); ++i) {
+        // DeliveryAmounts of the .quest file (none given: 1 - the default of the file not read)
+        const int need = i<d->amounts.size() ? d->amounts[i] : 1;
+        if(talkState.counter(q,i)<need) {
+          world->onLog("quest " + q + ": CheckDeliveryEntitiesStatus " + d->delivery[i] + " " + std::to_string(talkState.counter(q,i)) +
+                       " of " + std::to_string(need));
+          break;
+          }
+        }
+    return false;
     }
-  return questStatus(q,d->type==12 ? 7 : 2,"CheckDeliveryEntitiesStatus 0x10156bb0, " + why);
+  return questStatus(q,to,"CheckDeliveryEntitiesStatus 0x10156bb0, " + why);
+  }
+
+void Viewer::questsOnReceiveItem(const std::string& giver, const std::string& receiver, const std::string& item, int n) {
+  // Fix 1207: gCQuestManager_PS::OnReceiveItem (Game.dll 0x1015eaf0) gives the move to every quest (its two lists);
+  // gCQuest_PS::OnReceiveItem (0x10158c70, Dialogs::onReceiveItem) counts it for HasItems / Plunder and asks
+  // CheckDeliveryEntitiesStatus (0x10156bb0) on a positive change
+  if(world==nullptr || n<=0 || item.empty()) return;
+  const auto& D = world->dialogs();
+  for(auto& q:D.questNames()) {
+    const auto* d = D.quest(q);
+    if(d==nullptr || (d->type!=0 && d->type!=11)) continue;
+    const std::string lq = g3::lowerName(q);
+    std::vector<int> before(d->delivery.size());
+    for(size_t i=0; i<d->delivery.size(); ++i) before[i] = talkState.counter(q,i);
+    const bool ask = Dialogs::onReceiveItem(*d,talkState,giver,receiver,item,n);
+    std::string counts;
+    bool changed = false;
+    for(size_t i=0; i<d->delivery.size(); ++i) {
+      const int now = talkState.counter(q,i);
+      if(now!=before[i]) changed = true;
+      counts += " " + d->delivery[i] + " " + std::to_string(now) + "/" + std::to_string(i<d->amounts.size() ? d->amounts[i] : 1);
+      }
+    if(!changed) continue;
+    const std::string to = d->destination.empty() ? std::string("?") : d->destination;
+    const std::string move = (giver.empty() ? std::string("nobody") : giver) + " => " + (receiver.empty() ? std::string("nobody") : receiver) +
+                             " " + std::to_string(n) + " x " + item;
+    if(!ask) {
+      if(world->onLog) world->onLog("quest: " + q + " (" + (d->type==0 ? "HasItems" : "Plunder") + " to " + to + ") OnReceiveItem " + move +
+                                    ": counters" + counts + " (gCQuest_PS::OnReceiveItem 0x10158c70)");
+      continue;
+      }
+    const int st0 = talkState.status(q);
+    const bool done = checkDeliveryStatus(q,"OnReceiveItem " + move);
+    if(world->onLog)
+      world->onLog("quest: " + q + " Delivery to " + to + (done ? " fulfilled" : " not yet") + " (" + std::to_string(n) + " x " + item + ") - " +
+                   "CheckDeliveryEntitiesStatus 0x10156bb0 after gCQuest_PS::OnReceiveItem 0x10158c70 (" + move + "): counters" + counts +
+                   ", status " + std::to_string(st0) + " -> " + std::to_string(talkState.status(q)));
+    }
+  }
+
+void Viewer::questReceiptsFromBag(const char* why) {
+  // (Fix 1207, ours) a game saved before the port counted the receipts: each HasItems quest to PC_Hero still Open,
+  // Running or Lost takes what the hero holds of its DeliveryEntities as its counters (never lower), once; then
+  // CheckDeliveryEntitiesStatus as after a receipt
+  if(world==nullptr || talkState.nums.count("qreceipts")) return;
+  talkState.nums["qreceipts"] = 1;
+  const auto& D = world->dialogs();
+  std::string done;
+  for(auto& q:D.questNames()) {
+    const auto* d = D.quest(q);
+    if(d==nullptr || d->type!=0 || g3::lowerName(d->destination)!="pc_hero") continue;
+    const int st = talkState.status(q);
+    if(st!=0 && st!=1 && st!=6) continue;
+    bool any = false;
+    for(size_t i=0; i<d->delivery.size(); ++i) {
+      int& c = talkState.nums["qcount."+g3::lowerName(q)+"."+std::to_string(i)];
+      const int have = itemCount(d->delivery[i]);
+      if(have>c) { c = have; any = true; }
+      }
+    if(!any) continue;
+    done += " " + q + (checkDeliveryStatus(q,std::string("the bag of a game saved before Fix 1207 (") + why + ")") ? " fulfilled" : " counted");
+    }
+  if(world->onLog) world->onLog(std::string("quest: ") + why + ": HasItems quests to PC_Hero counted from the bag (a game saved before Fix 1207):" +
+                                (done.empty() ? std::string(" none") : done));
   }
 
 bool Viewer::deliveryCountersFull(const std::string& q) const {
@@ -16132,8 +16239,12 @@ void Viewer::tradeAction(int a) {
     }
     const int pay = traderGold<0 ? rest : std::min(rest,traderGold);
     std::string got;
+    // (Fix 1207) TransferItemsTo between the trader and the hero: OnReceiveItem both ways
+    const std::string trader = tradeNpc<world->npcCount() ? world->npcEntity(tradeNpc) : std::string();
     for(auto& [n,c]:tradeOffer[0]) {
+      itemFrom = trader;
       giveItem(n,c);
+      itemFrom.clear();
       int left = c;
       for(size_t k=0; k<goods.size() && left>0; ) {
         if(goods[k].first!=n) { ++k; continue; }
@@ -16146,6 +16257,7 @@ void Viewer::tradeAction(int a) {
       }
     for(auto& [n,c]:tradeOffer[1]) {
       giveItem(n,-c);
+      questsOnReceiveItem("PC_Hero",trader,n,c);
       bool have = false;
       for(auto& g:goods) if(g.first==n) { g.second += c; have = true; }
       if(!have) goods.emplace_back(n,c);
@@ -16200,6 +16312,7 @@ void Viewer::tradeAction(int a) {
       return;
       }
     giveItem(tradeSelected,-quantity);
+    if(tradeNpc<world->npcCount()) questsOnReceiveItem("PC_Hero",world->npcEntity(tradeNpc),tradeSelected,quantity);   // (Fix 1207)
     if(existing!=goods.end()) existing->second += quantity;
     else goods.emplace_back(tradeSelected,quantity);
     if(traderGold>=0) {

@@ -126,7 +126,17 @@ Każde zdarzenie trafia do zadań w stanie Open, Running albo Lost (wyjątki opi
   Running), typy 0–13, skok przez tablicę `DAT_10156c50` z indeksami bajtowymi `DAT_10156c58`. Tablica adresów kończy
   się tam, gdzie zaczynają się indeksy, więc ma **dwa wpisy** – dwie gałęzie w ok. 0x64 bajtach kodu (0x10156bec–
   0x10156c4f): jedna porównuje liczniki z `DeliveryAmounts` i zmienia stan, druga wraca. Przydział typów do gałęzi
-  wymaga surowych bajtów `Game.dll` (Fix 1136 – nadal nieodczytany).
+  wymaga surowych bajtów `Game.dll` (Fix 1136 – nadal nieodczytany). **Wniosek z wywołujących (Fix 1207):** typ 0 HasItems
+  – `OnDelivery` tylko przekazuje przedmioty (`Give` → `TransferItemsTo` → `NotifyQuestManager` → `OnReceiveItem` →
+  licznik → `CheckDeliveryEntitiesStatus`) i nie ustawia stanu, a zadania HasItems kończą się w grze; tak samo typ 1 Report
+  (`OnDelivery`: licznik + 1 i to wywołanie). Oba muszą więc iść gałęzią liczników: wszystkie ≥ `DeliveryAmounts` → Success
+  (`SetStatus` dopuszcza też Open → Success).
+- Kto woła `gCQuestManager_PS::OnReceiveItem` (0x1015eaf0, przekazuje każdemu zadaniu z dwóch list +0x30 i +0xb4):
+  `gCInventory_PS::InsertStack` (0x100b43c0: do właściciela ekwipunku od nikogo, ilość **1**), `DropStack` (0x100b4460) i
+  `DropItemsFromStack` (0x100b4580: od właściciela do nikogo, ilość stosu / podana), `TransferItemsTo` (0x100b6e20) →
+  `NotifyQuestManager` (0x100b4880: od dającego do biorącego, ilość > 0). Dopasowanie przedmiotu: nazwa szablonu
+  (FUN_10155870 / FUN_101557e0: encja z `bCPropertyID`, w górę do korzenia / jedyne dziecko korzenia) == wpis
+  `DeliveryEntities`.
 - `gCInfo_PS::AreConditionsFulfilled`, warunek 8 Delivery: zadanie Running, potem tylko typy 0 (przedmioty u
   `DestinationEntity`), 3 (flaga pokonania `DestinationEntity`, +0xa4 `gCNPC_PS`), 6 (każda postać z listy w drużynie
   gracza i blisko celu) i 7 (każda postać z listy blisko `DestinationEntity`) mają dodatkowy warunek. Pozostałe typy
@@ -147,6 +157,11 @@ Każde zdarzenie trafia do zadań w stanie Open, Running albo Lost (wyjątki opi
   skryptów: `story: game events set outside the infos` (skrypty DLL i `UseFunc` wczytanych komórek).
 - `OpenDoor` (Fix 1132): `PSDoor::Open` drzwi o nazwie encji `Entity1` (`World::openDoorNamed`); drzwi spoza pamięci –
   `dooropen.<nazwa>` w zapisie, otwarte przy wczytaniu komórki.
+- `OnReceiveItem` (Fix 1207): `Viewer::questsOnReceiveItem(dający, biorący, przedmiot, n)` z regułą wspólną z przejściem
+  fabuły (`Dialogs::onReceiveItem`, `Dialogs::deliveryResult`): `giveItem` (bohater bierze; dający z `itemFrom` – kupiec,
+  postać w `Give`, zwłoki w łupie), `addTaken` (podniesienie ze świata), sprzedaż w handlu i `Give` od bohatera (bohater →
+  postać). `checkDeliveryStatus` korzysta z `Dialogs::deliveryResult`. Log `quest: <zadanie> Delivery to <cel> fulfilled
+  (N x przedmiot) - CheckDeliveryEntitiesStatus 0x10156bb0 after gCQuest_PS::OnReceiveItem 0x10158c70 (…): counters …`.
 
 ## 2. Wspólne mechaniki
 

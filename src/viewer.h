@@ -543,6 +543,18 @@ class Viewer final : public Tempest::Window {
     // the spell is the SpellName of a quest of type 13 SpellCast and its target one of the DeliveryEntities - its
     // counter + 1, CheckDeliveryEntitiesStatus
     void                     questsOnSpellCast(const std::string& target, const std::string& spell);
+    // Fix 1207: gCQuestManager_PS::OnReceiveItem (Game.dll 0x1015eaf0) -> gCQuest_PS::OnReceiveItem (0x10158c70) for every
+    // quest: an item moved from giver to receiver (entity names; PC_Hero the hero, empty: nobody - picked up, dropped)
+    // changes the DeliveryCounters of HasItems / Plunder quests (Dialogs::onReceiveItem); a positive change asks
+    // CheckDeliveryEntitiesStatus, which ends a quest whose counters are full (a HasItems quest to PC_Hero: on taking the items)
+    void                     questsOnReceiveItem(const std::string& giver, const std::string& receiver, const std::string& item, int n);
+    // (Fix 1207) the giver of the items giveItem adds now (a trader, the one who gives in a talk, a body looted); empty: nobody
+    std::string              itemFrom;
+    // (Fix 1207) giveItem does not tell the quests (the start inventory, the stacks of learned spells, loading)
+    bool                     itemQuestQuiet = false;
+    // (Fix 1207) a game saved before Fix 1207 kept no receipts: the HasItems quests to PC_Hero still open get the items
+    // the hero holds as their counters, once (ours, so that such a game can finish them)
+    void                     questReceiptsFromBag(const char* why);
     // all counters of a quest at least their DeliveryAmounts (the goal of the port: G3A_Goal_<quest>)
     bool                     deliveryCountersFull(const std::string& quest) const;
     // the census of the story (Dialogs::census) with what the port knows of the commands and of the game events set

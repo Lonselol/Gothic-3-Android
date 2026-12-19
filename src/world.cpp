@@ -12649,13 +12649,22 @@ void World::init() {
   // are shared (a lock per archive); the results are put in here, on this thread
   const auto t0 = std::chrono::steady_clock::now();
   auto ms = [&]() { return std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()); };
-  struct Talks { std::vector<g3::Info> infos; std::vector<std::string> quests; };
+  struct Talks { std::vector<g3::Info> infos; std::vector<std::string> quests, otherQuestFiles; };
   auto talksJob = std::async(std::launch::async,[this]() {
     Talks r;
     auto data = vfs.read("compiledinfos_g3_world_01.bin");
     if(!data.empty())
       r.infos = g3::loadInfos(data);
-    for(auto& f:vfs.find("_quest_g3_world_01.quest")) {
+    // gCQuestManager_PS::LoadQuestsFromInis (Game.dll 0x1015e610): every file the virtual file system lists in the folder
+    // of the quests of the world (GetQuestDir 0x1015e550: "Data/Quests/" + the world's name), each read by
+    // gCQuest_PS::Read. (Fix 1210) The port took only the names ending in "_quest_g3_world_01.quest"; now every
+    // ".quest" file in that folder too (the pattern of the listing is not readable - a ".quest" file of another name
+    // there is logged)
+    for(auto& f:vfs.find(".quest")) {
+      if(!f.ends_with(".quest")) continue;
+      const bool named = f.ends_with("_quest_g3_world_01.quest");
+      if(!named && vfs.path(f).find("g3_world_01/")==std::string::npos) continue;
+      if(!named) r.otherQuestFiles.push_back(f);
       auto q = vfs.read(f);
       r.quests.emplace_back(q.begin(),q.end());
       }
@@ -12713,8 +12722,33 @@ void World::init() {
       talks.load(std::move(t.infos));
     for(auto& q:t.quests)
       talks.loadQuest(q);
-    if(onLog)
+    if(onLog) {
       onLog("dialogues: " + std::to_string(talks.size()) + ", quests: " + std::to_string(talks.questCount()));
+      // (Fix 1210) what the reading of the quests left out, and the quests the infos name that have no file: in the game
+      // GetQuest finds nothing for them (the info's quest conditions never hold) - here the names of files like them
+      std::string other, dup;
+      for(auto& f:t.otherQuestFiles) other += " " + f;
+      for(auto& d:talks.questDuplicates) dup += " " + d;
+      std::map<std::string,std::pair<int,std::string>> missing;
+      for(auto& in:talks.all())
+        if(!in.quest.empty() && talks.quest(in.quest)==nullptr) {
+          auto& m = missing[in.quest];
+          if(m.first++==0) m.second = in.owner + "/" + in.name;
+          }
+      std::string miss;
+      for(auto& [q,m]:missing) {
+        std::string like;
+        for(auto& f:vfs.find(g3::lowerName(q))) like += (like.empty() ? "" : ",") + f;
+        miss += " " + q + " (" + std::to_string(m.first) + " infos, e.g. " + m.second + "; files with its name: " +
+                (like.empty() ? std::string("none") : like) + ")";
+        }
+      onLog("quests: " + std::to_string(t.quests.size()) + " files read (gCQuestManager_PS::LoadQuestsFromInis 0x1015e610), " +
+            std::to_string(talks.questCount()) + " quests; without Name " + std::to_string(talks.questsUnnamed) +
+            "; duplicated names (the first kept):" + (dup.empty() ? std::string(" none") : dup) +
+            "; other .quest files in the folder:" + (other.empty() ? std::string(" none") : other));
+      onLog("quests: referenced by infos, no quest file (" + std::to_string(missing.size()) + "):" +
+            (miss.empty() ? std::string(" none") : miss));
+      }
   }
   const std::string tTalks = ms();
   // static cells: the whole content of the file belongs to the cell (terrain pieces too, whose pivot is at 0,0,0)

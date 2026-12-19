@@ -78,6 +78,16 @@ class Dialogs {
                                enclaveFailureAmount = 0, attribSuccessAmount = 0;
       };
     void            loadQuest(const std::string& ini);
+    // (Fix 1210) what loadQuest dropped: files without a Name in [Quest], names already read (the first one kept)
+    size_t                   questsUnnamed = 0;
+    std::vector<std::string> questDuplicates;
+    // gCQuest_PS::OnReceiveItem (Game 0x10158c70) on one quest: its DeliveryCounters changed by an item moved from giver
+    // to receiver (entity names, empty: nobody); true when CheckDeliveryEntitiesStatus is to be asked (Fix 1207)
+    static bool     onReceiveItem(const QuestDef& d, State& st, const std::string& giver, const std::string& receiver,
+                                  const std::string& item, int amount);
+    // gCQuest_PS::CheckDeliveryEntitiesStatus (Game 0x10156bb0), its counting branch: the status the quest goes to
+    // (2 Success, 7 Won) when every DeliveryCounter is at its DeliveryAmount, else -1 (Fix 1207)
+    static int      deliveryResult(const QuestDef& d, const State& st);
     size_t          questCount() const { return quests.size(); }
     std::vector<std::string> questNames() const { std::vector<std::string> v; for(auto& [k,q]:quests) v.push_back(q.name); return v; }
     std::vector<std::string> infoNames() const  { std::vector<std::string> v; for(auto& i:infos) v.push_back(i.name); return v; }

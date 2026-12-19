@@ -255,6 +255,7 @@ struct StoryWalk::Sim {
   std::set<size_t>              prio;            // the closure of the goal: told first
   Dialogs::ItemCount            itemFn;
   bool                          ended = false;
+  std::vector<const Dialogs::QuestDef*> itemQuests;   // (Fix 1208) HasItems and Plunder: told of each item moved
 
   Sim(const StoryWalk& w, const Options& o, const Branch& b, Result& r)
     : W(w), D(w.D), O(o), B(b), R(r), st(o.start), items(o.items) {
@@ -264,6 +265,7 @@ struct StoryWalk::Sim {
     for(size_t k=0; k<W.owners.size(); ++k) queue.push_back(k);
     itemFn = [this](const std::string& n) { auto it = items.find(lower(n)); return it==items.end() ? 0 : it->second; };
     for(size_t g:B.goal) W.closure(g,prio);
+    for(auto& q:D.questNames()) if(const auto* d = D.quest(q); d!=nullptr && (d->type==0 || d->type==11)) itemQuests.push_back(d);
     }
 
   void mark(const std::string& key) {
@@ -277,6 +279,25 @@ struct StoryWalk::Sim {
     int& v = items[lower(n)];
     v = std::max(0,v+d);
     mark("i:"+lower(n));
+    }
+  // (Fix 1208) gCQuestManager_PS::OnReceiveItem as the port does it (Viewer::questsOnReceiveItem): an item moved from giver
+  // to receiver counts for the HasItems / Plunder quests (Dialogs::onReceiveItem) and CheckDeliveryEntitiesStatus
+  // (Dialogs::deliveryResult) ends a quest whose counters are full - a HasItems quest to PC_Hero once the hero has taken
+  // its items, as in the game
+  void receive(const std::string& giver, const std::string& receiver, const std::string& item, int n) {
+    if(n<=0) return;
+    for(const auto* d:itemQuests) {
+      const bool ask = Dialogs::onReceiveItem(*d,st,giver,receiver,item,n);
+      mark("q:"+lower(d->name));
+      if(!ask) continue;
+      const int to = Dialogs::deliveryResult(*d,st);
+      if(to>=0 && setStatus(d->name,to)) ++R.receiptsDone;
+      }
+    }
+  // the hero takes items (from giver, or nobody): his bag and the receipt
+  void heroGets(const std::string& item, int n, const std::string& giver = std::string()) {
+    addItem(item,n);
+    receive(giver,"PC_Hero",item,n);
     }
   void assume(const std::string& kind, const std::string& text) {
     ++R.assumedKinds[kind];
@@ -337,14 +358,16 @@ struct StoryWalk::Sim {
     const std::string w = lower(who(l,in));
     if(c=="give" || c=="giveall") {
       const int n = std::max(1,std::atoi(l.id2.c_str()));
-      if(isHero(l.entity2)) addItem(l.id1,n);
+      auto person = [&](const std::string& e) { const std::string x = lower(e); return x.empty() || x=="npc" || x=="self" ? in.owner : e; };
+      if(isHero(l.entity2)) heroGets(l.id1,n,person(l.entity1));
       else if(isHero(l.entity1)) {
-        if(itemFn(l.id1)<n) { assume("item",l.id1 + " x" + std::to_string(n-itemFn(l.id1)) + " for giving in " + in.name); addItem(l.id1,n-itemFn(l.id1)); }
+        if(itemFn(l.id1)<n) { assume("item",l.id1 + " x" + std::to_string(n-itemFn(l.id1)) + " for giving in " + in.name); heroGets(l.id1,n-itemFn(l.id1)); }
         addItem(l.id1,-n);
+        receive("PC_Hero",person(l.entity2),l.id1,n);
         }
       }
     else if(c=="erase") { const int n = std::atoi(l.id2.c_str()); if(n>=1 && (isHero(l.entity1) || l.entity1.empty())) addItem(l.id1,-n); }
-    else if((c=="wear" || c=="use") && isHero(l.entity1)) { if(itemFn(l.id1)<1) addItem(l.id1,1); }
+    else if((c=="wear" || c=="use") && isHero(l.entity1)) { if(itemFn(l.id1)<1) heroGets(l.id1,1); }
     else if(c=="setgameevent" && !l.id1.empty()) know(l.id1);
     else if(c=="cleargameevent") forget(l.id1);
     else if(c=="setteachenabled") { if(lower(l.id1)=="false") forget("G3A_Teach_"+w); else know("G3A_Teach_"+w); }
@@ -379,7 +402,7 @@ struct StoryWalk::Sim {
     // PoliticalFriend (75) is not known without the world: assumed
     if(in.gold>0) {
       const int have = itemFn("It_Gold");
-      if(have<in.gold) { assume("gold",std::to_string(in.gold-have) + " gold for " + in.owner + "/" + in.name); addItem("It_Gold",in.gold-have); }
+      if(have<in.gold) { assume("gold",std::to_string(in.gold-have) + " gold for " + in.owner + "/" + in.name); heroGets("It_Gold",in.gold-have); }
       addItem("It_Gold",-in.gold);
       }
     if(in.cond==24 || in.cond==25) assume("fame",std::string(in.cond==24 ? "town" : "side") + " fame 75 for " + in.owner + "/" + in.name);
@@ -456,12 +479,14 @@ struct StoryWalk::Sim {
       if(d==nullptr) continue;
       const std::string lq = lower(q);
       if(d->type==0) {
+        // (Fix 1208) to PC_Hero: his DeliveryCounters count what he received (OnReceiveItem), not what he holds
+        const bool toHero = isHero(d->destination);
         for(size_t k=0; k<d->delivery.size(); ++k) {
           const int want = k<d->amounts.size() ? std::max(1,d->amounts[k]) : 1;
-          const int need = want - st.counter(q,k) - itemFn(d->delivery[k]);
+          const int need = want - st.counter(q,k) - (toHero ? 0 : itemFn(d->delivery[k]));
           if(need<=0) continue;
           assume("item",d->delivery[k] + " x" + std::to_string(need) + " brought for quest " + q);
-          addItem(d->delivery[k],need);
+          heroGets(d->delivery[k],need);
           any = true;
           }
         }
@@ -512,7 +537,7 @@ struct StoryWalk::Sim {
         const int want = k<in.itemAmounts.size() ? int(in.itemAmounts[k]) : 1;
         if(want<=0 || itemFn(in.items[k])>=want) continue;
         assume("item",in.items[k] + " x" + std::to_string(want-itemFn(in.items[k])) + " found for " + in.owner + "/" + in.name);
-        addItem(in.items[k],want-itemFn(in.items[k]));
+        heroGets(in.items[k],want-itemFn(in.items[k]));
         any = true;
         }
       }
@@ -564,8 +589,10 @@ StoryWalk::Block StoryWalk::why(const Sim& s, size_t i, std::set<size_t>& seen, 
   std::function<Block(const std::string&)> questStart, questOver;
   questStart = [&](const std::string& q) -> Block {
     auto it = starters.find(lower(q));
-    if(it==starters.end()) return {D.quest(q) ? 'b' : 'a',"nothing begins quest " + q + " (no Activator info, no RunQuest)" +
-                                                          (D.quest(q) ? std::string() : ", no quest file read")};
+    // (Fix 1210) without a quest file nothing begins it in the game either (GetQuest finds none): (b); whether the port
+    // missed a file shows the log line "quests: referenced by infos, no quest file"
+    if(it==starters.end()) return {'b',"nothing begins quest " + q + " (no Activator info, no RunQuest)" +
+                                       (D.quest(q) ? std::string() : ", no quest file in the data (log: quests: referenced by infos)")};
     return follow(it->second,"quest " + q + " begins");
     };
   questOver = [&](const std::string& q) -> Block {
@@ -581,10 +608,12 @@ StoryWalk::Block StoryWalk::why(const Sim& s, size_t i, std::set<size_t>& seen, 
       if(!s.taken[size_t(j)]) return why(s,size_t(j),seen,depth+1);
       }
     if(d==nullptr) return {'a',"quest " + q + ": no quest file read, nothing ends it"};
-    // (HasItems without a Delivery info: the game may end it by its counters - OnReceiveItem and
-    // CheckDeliveryEntitiesStatus, which the port does not have, DoIT "Rozmowy i zadania" - so the port's part)
-    if(d->type==0) return {'a',"quest " + q + " (bring items" + (d->destination.empty() ? "" : " to " + d->destination) +
-                               "): no Delivery info, no SucceedQuest - the game may end it by OnReceiveItem / CheckDeliveryEntitiesStatus, not in the port"};
+    // (Fix 1208) HasItems without a Delivery info: OnReceiveItem / CheckDeliveryEntitiesStatus end it when its DestinationEntity
+    // has received the items - to PC_Hero the walk does that itself; to a person: given in a talk or sold to it in trade,
+    // which the walk does not play
+    if(d->type==0) return {isHero(d->destination) ? 'a' : 'c',"quest " + q + " (bring items" + (d->destination.empty() ? "" : " to " + d->destination) +
+                               "): no Delivery info - ends when " + (d->destination.empty() ? std::string("its destination") : d->destination) +
+                               " receives the items (OnReceiveItem 0x10158c70: Give, trade - trade not played)"};
     if(d->type==1) return {'b',"quest " + q + " (report): no Delivery info ends it"};
     if(!typeWatched(d->type) && d->type!=7)
       return {'a',"quest " + q + ": the goal of quest type " + std::to_string(d->type) + " is not watched by the port (Viewer::storyUpdate)"};
@@ -706,8 +735,8 @@ StoryWalk::Result StoryWalk::run(const Options& opt, const Branch& br) const {
     else {
       const auto* d = D.quest(q);
       if(d==nullptr)                  b = {'a',"no quest file read"};
-      else if(d->type==0)             b = {'a',"bring items" + (d->destination.empty() ? std::string() : " to " + d->destination) +
-                                               ": no Delivery info, no SucceedQuest (the game may end it by OnReceiveItem / CheckDeliveryEntitiesStatus - not in the port)"};
+      else if(d->type==0)             b = {isHero(d->destination) ? 'a' : 'c',"bring items" + (d->destination.empty() ? std::string() : " to " + d->destination) +
+                                               ": no Delivery info - ends when its destination receives them (OnReceiveItem 0x10158c70: Give, trade - trade not played)"};
       else if(d->type==1)             b = {'b',"report: no Delivery info"};
       else if(!typeWatched(d->type) && d->type!=7) b = {'a',"goal of quest type " + std::to_string(d->type) + " not watched by the port"};
       else                            b = {'b',"type " + std::to_string(d->type) + ": no info ends it after the goal"};
@@ -743,7 +772,8 @@ std::vector<std::string> StoryWalk::report(const Options& opt, const std::vector
                   std::to_string(r.situation) + "; zamknięte wyborem gałęzi " + std::to_string(r.choice) + ", po fakcie " +
                   std::to_string(r.done) + "), rundy " + std::to_string(r.rounds) + ", " + std::to_string(int(r.ms)) + " ms");
     out.push_back(h + "zadania ukończone " + std::to_string(r.questsDone.size()) + ", nieudane " + std::to_string(r.questsFailed.size()) +
-                  ", nadal aktywne " + std::to_string(r.questsRunning.size()));
+                  ", nadal aktywne " + std::to_string(r.questsRunning.size()) + "; zakończone przez otrzymanie przedmiotów (OnReceiveItem, Fix 1208): " +
+                  std::to_string(r.receiptsDone));
     out.push_back(h + "zakończenia (EndGame): " + list(r.endings,8,", ") + "; rozdziały (SetChapter): " + list(r.chapters,12," "));
     {
       std::string k;
