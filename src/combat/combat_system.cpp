@@ -36,8 +36,12 @@ const char* combat::outcomeName(Outcome o) {
   }
 
 namespace {
+bool sparesPlayerParty(const FighterData& a, const FighterData& b) {
+  return a.sparesPlayerParty && (b.hero || b.partyMember);
+  }
+
 bool protectedConflict(const FighterData& a, const FighterData& b) {
-  return (a.hero && protectedFromHero(b)) || (b.hero && protectedFromHero(a)) ||
+  return sparesPlayerParty(a,b) || (a.hero && protectedFromHero(b)) || (b.hero && protectedFromHero(a)) ||
          (!a.hero && !b.hero && ((a.protectedFromPlayer && b.team==kBystanders) ||
                                  (a.team==kBystanders && b.protectedFromPlayer)));
   }
@@ -1178,6 +1182,7 @@ Outcome CombatSystem::missileHit(FighterId shooter, FighterId victim, const Weap
   }
 
 Outcome CombatSystem::resolve(Fighter& att, Fighter& vic, const Vec3& point, bool bladeContact, const HitContactResult* contact) {
+  if(sparesPlayerParty(att.data,vic.data)) return Outcome::Dodged;
   HitEvent e;
   e.attacker = att.id; e.victim = vic.id; e.action = att.action; e.point = point;
   e.bladeContact = bladeContact;
