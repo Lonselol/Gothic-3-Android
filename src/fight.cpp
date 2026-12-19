@@ -1382,7 +1382,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         }
     // the hero struck someone who was not his enemy: it fights him now (AssessHit)
     if(e.attacker==hero)
-      if(auto* s = slotOf(e.victim)) {
+      if(auto* s = slotOf(e.victim); s && !w.npcs[s->npc].defender) {
         auto& n = w.npcs[s->npc];
         if(!n.hostile && !companion(n) && !protectedRaidDefender(n) && w.assessAgressor && w.assessAgressor(s->npc)) {
           // Fix 808: AssessAgressor - calm and friendly to him (or watching a fight): ZS_ReactToDamage, no fight yet
@@ -1705,6 +1705,7 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     d.partyMember = companion(n);
     d.protectedFromPlayer = companion(n);
     d.raidDefenderProtected = protectedRaidDefender(n);
+    d.sparesPlayerParty = n.defender;
     d.noKnockdown = n.raider && ardeaBattleAtHero;
     // AssessHit / IsDeadlyDamage (combat::FighterData): what decides whether its last life is taken for good
     d.humanoid = n.species>=0 ? (n.species==0 || n.species==5) : (n.e.kind.empty() || n.e.kind=="orc");
@@ -2960,6 +2961,10 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     float floorDifference = 0.f;
     auto consider = [&](combat::FighterId id, const combat::Vec3& p, float range) {
       if(id==s.guarded) return;
+      if(n.defender) {
+        const auto* slot = F.slotOf(id);
+        if(id==F.hero || (slot && F.companion(npcs[slot->npc]))) return;
+        }
       if(n.giveUpT>0.f && id==n.giveUpFoe) return;      // it ended that attack (WaitForFlee / WaitOnShore): not at once again
       const auto target = cs.view(id);
       if(target.hp<=0.f || target.state==combat::State::Dead || target.state==combat::State::KnockDown) return;

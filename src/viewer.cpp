@@ -10465,6 +10465,7 @@ void Viewer::scriptSelfTest() {
          world->npcSpecies(n)==5 && gateTown(n)==gateFightPerceptionTown && gateFightReinforcements.insert(n).second)
         log("guard: " + world->npcEntity(n) + " reinforces the gate fight in " + gateFightPerceptionTown);
       world->npcAttackHero(n);
+      if(!world->npcHostile(n)) return;
       log("scriptdll: " + world->npcEntity(n) + " ZS_Attack: attacks the hero");
       if(std::find(attackSays.begin(),attackSays.end(),n)==attackSays.end()) attackSays.push_back(n);
       }

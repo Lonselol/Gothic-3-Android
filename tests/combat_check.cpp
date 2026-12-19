@@ -309,6 +309,33 @@ int main() {
   }
   {
     Duel d(200,80.f,false);
+    FighterData hamlar; hamlar.name = "Hamlar"; hamlar.team = 1; hamlar.hpMax = 200; hamlar.spMax = 100;
+    hamlar.sparesPlayerParty = true;
+    d.cs.setData(d.orc,hamlar); // Even if a script or old state has made him hostile.
+    Body allyBody; allyBody.p = {0,0,105}; Anim allyAnim;
+    FighterData ally; ally.name = "Companion"; ally.team = 0; ally.partyMember = true; ally.hpMax = 200; ally.spMax = 100;
+    WeaponData weapon; weapon.fist = false; weapon.damage = 30;
+    const auto allyId = d.cs.add(ally,weapon,MoveSet{},&allyBody,&allyAnim);
+    d.cs.setTarget(d.orc,d.hero);
+    expect(d.cs.target(d.orc)==kNone,"Hamlar cannot target the hero after being provoked");
+    d.cs.setTarget(d.orc,allyId);
+    expect(d.cs.target(d.orc)==kNone,"Hamlar cannot switch to the hero's companion");
+    d.cs.setWeapon(d.orc,weapon);
+    d.cs.input(d.orc,Action::Attack);
+    d.run(1.f);
+    expect(d.cs.resources(d.hero)->hp()==200.f && d.cs.resources(allyId)->hp()==200.f,
+           "a forced swing by Hamlar cannot strike the hero or a companion");
+    expect(d.cs.missileHit(d.orc,allyId,weapon,1.f,false,{0,100,105},{0,0,1})==Outcome::Dodged &&
+           d.cs.resources(allyId)->hp()==200.f,"a projectile by Hamlar cannot strike a companion");
+    ally.name = "Raider"; ally.partyMember = false; ally.team = 1;
+    d.cs.setData(allyId,ally);
+    d.cs.setTarget(d.orc,allyId);
+    expect(d.cs.target(d.orc)==allyId,"Hamlar can still target a raider");
+    expect(d.cs.missileHit(d.orc,allyId,weapon,1.f,false,{0,100,105},{0,0,1})==Outcome::Hit &&
+           d.cs.resources(allyId)->hp()<200.f,"Hamlar can still damage a raider");
+    }
+  {
+    Duel d(200,80.f,false);
     FighterData hamlar; hamlar.name = "Hamlar"; hamlar.team = 0; hamlar.hpMax = 200; hamlar.spMax = 100;
     hamlar.raidDefenderProtected = true;
     d.cs.setData(d.orc,hamlar);

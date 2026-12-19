@@ -408,7 +408,7 @@ class World {
     bool           heroSprinting = false;  // the player sprints (the viewer sets it): FUN_10010240 gives a wolf 15 s of chase instead of 20
     bool           heroSwimming = false;   // IsSwimming / IsDiving of the player (the viewer sets it) - Fix 686
     void           npcAttackHero(size_t i) {
-      if(i<npcs.size() && !npcs[i].down()) {
+      if(i<npcs.size() && !npcs[i].down() && !npcs[i].defender) {
         auto& n = npcs[i];
         n.hostile = true; n.flee = 0; n.ally = false; n.militia = false; n.follow = 0; n.partyWaiting = false;
         }

@@ -65,6 +65,7 @@ struct FighterData {
   bool  partyMember = false;       // a companion of the hero: its kills give the hero experience
   bool  protectedFromPlayer = false;
   bool  raidDefenderProtected = false;
+  bool  sparesPlayerParty = false;  // Cannot attack the hero or a companion, even with a script target.
   bool  invulnerable = false;    // console god mode: hits still react, but do not reduce life
   bool  nonlethal  = false;    // a peaceful person: its attitude to the hero is not Hostile (IsDeadlyDamage)
   bool  noKnockdown = false;   // raid orcs of Ardea: the Knocked rule does not apply to them
