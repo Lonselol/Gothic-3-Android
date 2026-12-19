@@ -11,6 +11,10 @@
 
 namespace g3 {
 
+// ImageFilePath and actor picture names may include a directory and a file extension.
+std::string textureStem(const std::string& name);
+bool isAuxiliaryTexture(const std::string& name);
+
 // Material (.xshmat): the diffuse texture and alpha testing.
 struct MaterialInfo {
   std::string diffuse;          // texture name without extension, "" when none was found

@@ -25,8 +25,15 @@ std::string lower(std::string s) {
   return s;
   }
 
-bool isAuxTexture(const std::string& n) {
-  auto l = lower(n);
+} // namespace
+
+std::string g3::textureStem(const std::string& name) {
+  const auto slash = name.find_last_of("/\\");
+  return stem(slash==std::string::npos ? name : name.substr(slash+1));
+  }
+
+bool g3::isAuxiliaryTexture(const std::string& n) {
+  auto l = lower(textureStem(n));
   // (detail maps - G3_Misc_Detailmap, G3_Nature_Dunes_Detail, the DirtMaps - are the near-white second picture of
   // each layer of a terrain material, not a colour of its own)
   for(auto k:{"normal","specular","cubemap","_nm","_spec","detail","dirtmap"})
@@ -35,13 +42,15 @@ bool isAuxTexture(const std::string& n) {
   return false;
   }
 
+namespace {
+
 std::string pickDiffuse(const std::vector<std::string>& images) {
   for(auto& i:images)
-    if(lower(i).find("diffuse")!=std::string::npos)
-      return stem(i);
+    if(!isAuxiliaryTexture(i) && lower(textureStem(i)).find("diffuse")!=std::string::npos)
+      return textureStem(i);
   for(auto& i:images)
-    if(!isAuxTexture(i))
-      return stem(i);
+    if(!isAuxiliaryTexture(i))
+      return textureStem(i);
   return {};
   }
 
@@ -340,12 +349,12 @@ MaterialInfo g3::loadMaterial(const std::vector<uint8_t>& d) {
     // Stone_07, Misc_Detailmap) - so it is the next one that is no detail, normal or specular map. (Fix 260 took
     // the first named _Diffuse_, which the detail maps are too: white patches on the ground, in Myrtana as well)
     for(auto& i:images)
-      if(lower(i).find("diffuse")!=std::string::npos && !isAuxTexture(i) && stem(i)!=ret.diffuse) {
+      if(lower(i).find("diffuse")!=std::string::npos && !isAuxiliaryTexture(i) && stem(i)!=ret.diffuse) {
         ret.diffuse2 = stem(i);
         break;
         }
     for(auto& i:images)
-      if(ret.diffuse2.empty() && !isAuxTexture(i) && stem(i)!=ret.diffuse)
+      if(ret.diffuse2.empty() && !isAuxiliaryTexture(i) && stem(i)!=ret.diffuse)
         ret.diffuse2 = stem(i);
     }
   ret.images = images;
