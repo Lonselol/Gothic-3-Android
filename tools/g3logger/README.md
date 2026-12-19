@@ -34,6 +34,41 @@ Jeżeli brakuje `Script_Game_orig.dll`, w logu jest linia `ERROR`, a gra nie ma 
 logu widać, ile funkcji silnika i wywołań udało się podpiąć (`engine functions`, `engine calls watched`,
 `scripts watched`).
 
+## Gdzie uciekają orki (Watch)
+
+Obserwowane postacie są zapisywane **niezależnie od `Radius`**, także daleko od bohatera, poza jego otoczeniem
+(ROI). Dzięki temu widać, dokąd uciekają orki najazdu na Ardeę i gdzie potem stoją.
+
+1. Instalacja jak wyżej. Skopiuj też `g3logger.ini` do `G3Logger\` (domyślne ustawienia już obserwują orków i
+   przyjaciół):
+
+   ```
+   Watch=Milten,Diego,Gorn,Lester,Orc_GameStartRaider,Ardea_Orkboss
+   WatchEverySeconds=5
+   ```
+
+   `Watch` to fragmenty nazw po przecinku (np. `Orc_GameStartRaider` obejmuje `Orc_GameStartRaider_Scout_01` i
+   pozostałe), `WatchEverySeconds` – co ile sekund zapisać pozycję. `WatchJumpCm` (domyślnie 2000) – większy skok
+   między dwoma odczytami jest zapisany jako przeskok.
+2. W grze: **nowa gra**, walka z orkami w Ardei. Pozwól części orków uciec (nie goń ich). Poczekaj 2–3 minuty w
+   miejscu. Potem w konsoli `goto` do Miltena albo do orków i postój tam chwilę.
+3. Odeślij `G3Logger\g3dll-log.txt`.
+
+Linie w logu:
+
+```
+  65.000 watch Orc_GameStartRaider_Scout_03 pos 92097,5217,-9631 state ZS_Flee_GotoFleePoint routine ? dist-to-hero 1830
+  66.100 watch Orc_GameStartRaider_Scout_03 state ZS_Flee at 92097,5217,-9631 other=PC_Hero at 91000,5200,-9500 target=- at -
+  70.000 watch Orc_GameStartRaider_Scout_03 jumped from 92097,5217,-9631 to 40211,9010,2210 (52000 cm in 5 s)
+  75.000 watch Ardea_Orkboss gone from 89106,5145,-10916 (GetEntity finds no entity of this name)
+  66.200   * Orc_GameStartRaider_Scout_03: StartGoto NAZWA (x,y,z) walk mode 3 = 1 [watch at 92097,5217,-9631]
+```
+
+Na początku logu linia `watch: … GetEntity 1, bCString(char*) 1, UpdateEntityLists 1, ms_arrEntities 1` mówi, czy
+logger znalazł potrzebne funkcje silnika (0 = brak, wtedy postacie bez linii `watch … pos`). Postać spoza otoczenia
+bohatera jest znana po nazwie dopiero wtedy, gdy raz była blisko albo pojawiła się w wywołaniu skryptu – dlatego
+logger trzeba mieć włączony od początku najazdu.
+
 ## Co rysuje silnik (porównanie wydajności z portem)
 
 Co `RenderStatsEverySeconds` s (domyślnie 5) linia:

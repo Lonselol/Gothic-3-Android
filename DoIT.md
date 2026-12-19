@@ -372,6 +372,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[brak]** `FinishingAttack` (`Action` 15), `LastFightAgainstPlayer`, efekty stanu
   (`HasStatusEffects`) i jakość przedmiotu (`GetQuality`). `IsDropped` rozpoznaje przedmioty upuszczone przez NPC,
   także po wczytaniu zapisu; pozostałe źródła upuszczania nie są jeszcze obsługiwane.
+- **[do sprawdzenia na PC]** Dokąd uciekają orki najazdu na Ardeę i gdzie stoją potem (u użytkownika „w górach, obok Miltena”):
+  logger PC z `Watch` (Fix 1219) – czekamy na `G3Logger\g3dll-log.txt` (linie `watch … pos`, `watch … state ZS_Flee*`,
+  `StartGoto … [watch at …]`), potem porównać z punktami ucieczki `UseType` 115 portu.
 - **[zgad]** `ZS_Flee` (Fix 1215): punkty ucieczki `UseType` 115 czytane tylko z plików miast (`resolvePlaces`), nie z
   całego świata; ich strefa nawigacji z położenia punktu (`navGetZone`), nie z odwołania `+0xb8` interakcji. Zapas
   `GetEntities` to encje, które port zna: punkty interakcji, siedzenia i punkty ucieczki miast oraz skrzynie, drzwi,

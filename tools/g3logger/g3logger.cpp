@@ -15,6 +15,7 @@
 //    written when its name is asked for (ImportInclude; a property set with "=" with its value), and all of them
 //    (with the scripts) counted in the statistics every StatsEverySeconds;
 //  - the commands of the scripts of the talks (PSInfoScriptCommand::GetCommand with its two IDs).
+//  - watched characters (Watch=): their places every WatchEverySeconds, at any radius, their states, jumps, gone.
 // Only names and numbers are written (no texts of the game). Settings: <game>/G3Logger/g3logger.ini.
 //
 // Built with mingw (i686), see build.sh. Nothing of the game is in this file: the names of the exports are those any
@@ -58,6 +59,11 @@ struct Settings {
   int  infoCommands  = 1;        // the commands of the scripts of the talks (PSInfoScriptCommand: command, IDs)
   // what the engine draws (to compare with the port): the counters of eCDX9Device, per frame, every renderEvery s
   int  renderEvery   = 5;        // s (0: off)
+  // watched characters (parts of names, comma separated): where they are every watchEvery s, wherever they are (no
+  // radius), their states as they change, and a jump (> watchJump cm between two reads) or their disappearance
+  char watch[512]    = "Milten,Diego,Gorn,Lester,Orc_GameStartRaider,Ardea_Orkboss";
+  int  watchEvery    = 5;        // s (0: off)
+  int  watchJump     = 2000;     // cm between two reads: written as a jump (a teleport out of sight)
   };
 
 Settings    S;
@@ -160,9 +166,12 @@ bool posOf(void* ent, float p[3]) {
   return true;
   }
 
-// near the hero (or no hero/place known): written
+bool isWatched(void* ent);
+
+// near the hero (or no hero/place known), or a watched character: written
 bool nearHero(void* ent) {
   if(S.radius<=0 || ent==nullptr) return true;
+  if(isWatched(ent)) return true;
   void* h = hero();
   if(h==nullptr || ent==h) return true;
   float a[3], b[3];
@@ -219,6 +228,207 @@ bool fresh(uint32_t what, const void* a, const void* b, int& skipped) {
   }
 
 // ---------------------------------------------------------------------------------------------------------------
+// watched characters (Watch=): where they are, wherever they are.
+// Script.dll: Entity::GetEntity(bCString) (static, __stdcall, the Entity returned through a hidden pointer, the
+// bCString by value and destroyed by the callee) asks eCSceneAdmin::GetUniqueEntityByName - the whole scene, not
+// only the ROI - and gives the first entity of that name (or none). Names are known three ways: a part of Watch tried
+// as a whole name (Milten), every name with a part of Watch seen in a script call (self/other/target, so the
+// numbered Orc_GameStartRaider_Scout_01...), and the entities of the hero's ROI (Entity::UpdateEntityLists fills the
+// static Entity::ms_arrEntities from gCInteractionAdmin::GetInteractionsInROI; elements Entity of 0xa8 bytes, the
+// eCEntity* first). No pointer is kept between reads: each read asks for the name again.
+
+typedef void* (__stdcall *FnGetEntity)(void* ret, void* nameByValue);
+typedef void  (__stdcall *FnUpdateLists)();
+typedef void  (THISCALL *FnStrCtor)(void* self, const char* s);
+
+FnGetEntity   getEntity = nullptr;
+FnUpdateLists updateLists = nullptr;
+FnStrCtor     strCtor = nullptr;
+const uint32_t* arrEntities = nullptr;      // bTObjArray<Entity>: data, count, capacity
+
+struct Watched {
+  std::string name;
+  std::string state, routine;   // the last state entered (script entry or SetState) and SetRoutine
+  bool  found = false, everFound = false;
+  float pos[3] = {};
+  };
+std::vector<Watched> watched;
+std::unordered_map<std::string,size_t> watchedIdx;
+DWORD watchAt = 0;
+bool  inWatch = false;
+
+bool watchName(const char* n) { return S.watch[0] && n && n[0] && listHas(S.watch,n); }
+
+// the record of a watched name (added when new); nullptr: not watched
+Watched* watchRec(const char* n) {
+  if(!watchName(n)) return nullptr;
+  auto it = watchedIdx.find(n);
+  if(it!=watchedIdx.end()) return &watched[it->second];
+  if(watched.size()>=256) return nullptr;
+  watchedIdx[n] = watched.size();
+  Watched w; w.name = n;
+  watched.push_back(w);
+  return &watched.back();
+  }
+
+bool isWatched(void* ent) {
+  if(!S.watch[0] || ent==nullptr) return false;
+  char n[96];
+  nameOf(ent,n,sizeof(n));
+  return watchName(n);
+  }
+
+// a name seen in a script call: remembered when watched (under the lock)
+void watchSeen(void* ent) {
+  if(!S.watch[0] || ent==nullptr) return;
+  char n[96];
+  nameOf(ent,n,sizeof(n));
+  watchRec(n);
+  }
+
+// the entity of this name now (nullptr: none); nothing kept
+void* entityByName(const char* n) {
+  if(!getEntity || !strCtor || !entityDtor) return nullptr;
+  void* s = nullptr;
+  strCtor(&s,n);                                         // (freed by GetEntity, which takes it by value)
+  alignas(16) uint8_t buf[0x200] = {};
+  getEntity(buf,s);
+  void* e = *reinterpret_cast<void**>(buf);
+  entityDtor(buf);
+  return readable(e,0x140) ? e : nullptr;
+  }
+
+std::string posStr(void* ent) {
+  float p[3];
+  char b[64];
+  if(!posOf(ent,p)) return "?";
+  std::snprintf(b,sizeof(b),"%.0f,%.0f,%.0f",p[0],p[1],p[2]);
+  return b;
+  }
+
+float distToHero(const float p[3]) {
+  float h[3];
+  void* he = hero();
+  if(!he || !posOf(he,h)) return -1;
+  const float dx = p[0]-h[0], dy = p[1]-h[1], dz = p[2]-h[2];
+  return std::sqrt(dx*dx+dy*dy+dz*dz);
+  }
+
+// every watchEvery s (from a script call on the thread of the game, outside the lock)
+void watchTick() {
+  if(!S.watch[0] || S.watchEvery<=0 || inWatch) return;
+  const DWORD now = GetTickCount();
+  if(watchAt!=0 && now-watchAt<DWORD(S.watchEvery)*1000u) return;
+  watchAt = now;
+  inWatch = true;
+  // the names: the parts of Watch as whole names, and the ROI
+  std::vector<std::string> roi;
+  if(updateLists && arrEntities) {
+    updateLists();
+    const uint8_t* data = reinterpret_cast<const uint8_t*>(arrEntities[0]);
+    const uint32_t n = arrEntities[1];
+    for(uint32_t k=0; k<n && k<20000 && readable(data+k*0xa8,4); ++k) {
+      void* e = *reinterpret_cast<void* const*>(data+k*0xa8);
+      if(!readable(e,0x140)) continue;
+      char nm[96];
+      nameOf(e,nm,sizeof(nm));
+      if(watchName(nm)) roi.push_back(nm);
+      }
+    }
+  EnterCriticalSection(&lock);
+  for(auto& r:roi) watchRec(r.c_str());
+  {
+    const char* p = S.watch;
+    while(*p) {
+      while(*p==',' || *p==' ') ++p;
+      const char* e = p;
+      while(*e && *e!=',') ++e;
+      const char* t = e;
+      while(t>p && t[-1]==' ') --t;
+      if(t>p) watchRec(std::string(p,size_t(t-p)).c_str());
+      p = e;
+      }
+  }
+  std::vector<std::string> names;
+  for(auto& w:watched) names.push_back(w.name);
+  LeaveCriticalSection(&lock);
+  for(size_t i=0; i<names.size(); ++i) {
+    void* e = entityByName(names[i].c_str());
+    float p[3];
+    const bool has = e && posOf(e,p);
+    EnterCriticalSection(&lock);
+    Watched& w = watched[i];
+    char line[600];
+    if(has) {
+      if(w.found) {
+        const float dx = p[0]-w.pos[0], dy = p[1]-w.pos[1], dz = p[2]-w.pos[2];
+        const float d = std::sqrt(dx*dx+dy*dy+dz*dz);
+        if(S.watchJump>0 && d>float(S.watchJump)) {
+          std::snprintf(line,sizeof(line),"watch %s jumped from %.0f,%.0f,%.0f to %.0f,%.0f,%.0f (%.0f cm in %d s)",w.name.c_str(),
+                        w.pos[0],w.pos[1],w.pos[2],p[0],p[1],p[2],d,S.watchEvery);
+          writeLine(line);
+          }
+        }
+      else if(w.everFound) {
+        std::snprintf(line,sizeof(line),"watch %s back: gone from %.0f,%.0f,%.0f, now at %.0f,%.0f,%.0f",w.name.c_str(),
+                      w.pos[0],w.pos[1],w.pos[2],p[0],p[1],p[2]);
+        writeLine(line);
+        }
+      const float dh = distToHero(p);
+      std::snprintf(line,sizeof(line),"watch %s pos %.0f,%.0f,%.0f state %s routine %s dist-to-hero %.0f",w.name.c_str(),
+                    p[0],p[1],p[2],w.state.empty() ? "?" : w.state.c_str(),w.routine.empty() ? "?" : w.routine.c_str(),double(dh));
+      writeLine(line);
+      std::memcpy(w.pos,p,sizeof(p));
+      w.found = true; w.everFound = true;
+      }
+    else if(w.found) {
+      std::snprintf(line,sizeof(line),"watch %s gone from %.0f,%.0f,%.0f (GetEntity finds no entity of this name)",w.name.c_str(),
+                    w.pos[0],w.pos[1],w.pos[2]);
+      writeLine(line);
+      w.found = false;
+      }
+    LeaveCriticalSection(&lock);
+    }
+  inWatch = false;
+  }
+
+// a watched character enters a state: written when the state changes (any radius); ZS_Flee* always, with the
+// places of other and target (under the lock)
+void watchState(void* self, void* other, void* tgt, const char* state) {
+  if(!S.watch[0] || self==nullptr) return;
+  char n[96];
+  nameOf(self,n,sizeof(n));
+  Watched* w = watchRec(n);
+  if(!w) return;
+  const bool flee = std::strncmp(state,"ZS_Flee",7)==0;
+  if(w->state==state && !flee) return;
+  w->state = state;
+  char a[96], b[96], line[700];
+  std::snprintf(line,sizeof(line),"watch %s state %s at %s other=%s at %s target=%s at %s",n,state,posStr(self).c_str(),
+                nameOf(other,a,sizeof(a)),other ? posStr(other).c_str() : "-",nameOf(tgt,b,sizeof(b)),tgt ? posStr(tgt).c_str() : "-");
+  writeLine(line);
+  }
+
+// a function exported by a module, found by a part of its name (protected statics have names hard to spell)
+void* exportLike(const char* dll, const char* part) {
+  HMODULE m = GetModuleHandleA(dll);
+  if(!m) return nullptr;
+  auto* base = reinterpret_cast<uint8_t*>(m);
+  auto* nt   = reinterpret_cast<IMAGE_NT_HEADERS32*>(base+reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+  const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+  if(dir.VirtualAddress==0) return nullptr;
+  auto* ex = reinterpret_cast<IMAGE_EXPORT_DIRECTORY*>(base+dir.VirtualAddress);
+  auto* names = reinterpret_cast<DWORD*>(base+ex->AddressOfNames);
+  auto* ords  = reinterpret_cast<WORD*>(base+ex->AddressOfNameOrdinals);
+  auto* fns   = reinterpret_cast<DWORD*>(base+ex->AddressOfFunctions);
+  for(DWORD k=0; k<ex->NumberOfNames; ++k) {
+    const char* n = reinterpret_cast<const char*>(base+names[k]);
+    if(std::strstr(n,part)) return base+fns[ords[k]];
+    }
+  return nullptr;
+  }
+
+// ---------------------------------------------------------------------------------------------------------------
 // entries: the scripts called by the engine (through the arrays of _ScriptInit)
 
 enum Kind { State = 0, AiCommand, Callback, Routine, Function, Kinds };
@@ -269,6 +479,11 @@ extern "C" void* __cdecl g3_enter(uint32_t* frame) {
   bool write = sc.on && S.entries && (sc.kind!=Function || S.functions);
   EnterCriticalSection(&lock);
   ++sc.count;
+  if(S.watch[0]) {
+    void* tgt = readable(spu,0x40) && spuTarget ? spuTarget(spu) : nullptr;
+    watchSeen(self); watchSeen(other); watchSeen(tgt);
+    if(sc.kind==State) watchState(self,other,tgt,sc.name.c_str());
+    }
   int skipped = 0;
   if(write) write = nearHero(self) && fresh(i,self,other,skipped);
   if(write && sc.kind!=Function) {
@@ -285,6 +500,7 @@ extern "C" void* __cdecl g3_enter(uint32_t* frame) {
   heroLine();
   statsLine();
   LeaveCriticalSection(&lock);
+  watchTick();
   // (too deep: the call goes on unwatched, its end not seen)
   if(depth<0 || depth>=512) return sc.fn;
   Frame& f = frames[depth];
@@ -380,7 +596,9 @@ void exitLine(uint32_t what, void* ent, const void* key2, const char* fmt, ...) 
   if(nearHero(ent) && fresh(0xFF000000u|what,ent,key2,skipped)) {
     char body[600], line[700], n[64];
     va_list a; va_start(a,fmt); std::vsnprintf(body,sizeof(body),fmt,a); va_end(a);
-    std::snprintf(line,sizeof(line),"%*s* %s: %s%s",std::min(depth,20)*2,"",nameOf(ent,n,sizeof(n)),body,
+    // a watched character: its own place too (written at any radius, see nearHero)
+    const std::string at = isWatched(ent) ? " [watch at " + posStr(ent) + "]" : std::string();
+    std::snprintf(line,sizeof(line),"%*s* %s: %s%s%s",std::min(depth,20)*2,"",nameOf(ent,n,sizeof(n)),body,at.c_str(),
                   skipped>0 ? (" (+" + std::to_string(skipped) + " before)").c_str() : "");
     writeLine(line);
     }
@@ -389,7 +607,21 @@ void exitLine(uint32_t what, void* ent, const void* key2, const char* fmt, ...) 
 
 uint32_t hashStr(const char* s) { uint32_t h = 2166136261u; for(; readable(s,1) && *s; ++s) h = (h^uint8_t(*s))*16777619u; return h; }
 
+// the state / routine of a watched character, for the lines "watch ... state ... routine ..."
+void watchNote(void* ent, const char* state, const char* routine) {
+  if(!S.watch[0] || ent==nullptr) return;
+  char n[96];
+  nameOf(ent,n,sizeof(n));
+  EnterCriticalSection(&lock);
+  if(Watched* w = watchRec(n)) {
+    if(state)   w->state = state;
+    if(routine) w->routine = routine;
+    }
+  LeaveCriticalSection(&lock);
+  }
+
 void THISCALL hSetState(void* self, const char* s) {
+  watchNote(entOfPs(self),str(s),nullptr);
   exitLine(1,entOfPs(self),reinterpret_cast<void*>(uintptr_t(hashStr(s))),"SetState %s",str(s));
   oSetState(self,s);
   }
@@ -431,8 +663,10 @@ void THISCALL hContinue(void* self) {
   oContinue(self);
   }
 bool THISCALL hTeleport(void* self, const void* name) {
+  void* e = entOfEntity(self);
+  const std::string from = isWatched(e) ? " from " + posStr(e) : std::string();   // (the line has the place after)
   const bool r = oTeleport(self,name);
-  exitLine(9,entOfEntity(self),nullptr,"Teleport %s = %d",strRef(name),int(r));
+  exitLine(9,e,nullptr,"Teleport %s = %d%s",strRef(name),int(r),from.c_str());
   return r;
   }
 void THISCALL hSaySvm(void* self, void* listener, const char* svm, int flag) {
@@ -460,6 +694,7 @@ void* THISCALL hAttitude(void* self, const int* v) {
   }
 bool THISCALL hSetRoutine(void* self, const void* name) {
   const bool r = oSetRoutine(self,name);
+  if(r) watchNote(entOfPs(self),nullptr,strRef(name));
   exitLine(14,entOfPs(self),reinterpret_cast<void*>(uintptr_t(hashStr(strRef(name)))),"SetRoutine %s = %d",strRef(name),int(r));
   return r;
   }
@@ -693,7 +928,11 @@ void loadSettings() {
   S.statsEvery   = int(GetPrivateProfileIntA(sec,"StatsEverySeconds",S.statsEvery,ini.c_str()));
   S.infoCommands = int(GetPrivateProfileIntA(sec,"InfoCommands",S.infoCommands,ini.c_str()));
   S.renderEvery  = int(GetPrivateProfileIntA(sec,"RenderStatsEverySeconds",S.renderEvery,ini.c_str()));
+  S.watchEvery   = int(GetPrivateProfileIntA(sec,"WatchEverySeconds",S.watchEvery,ini.c_str()));
+  S.watchJump    = int(GetPrivateProfileIntA(sec,"WatchJumpCm",S.watchJump,ini.c_str()));
   char buf[1024];
+  GetPrivateProfileStringA(sec,"Watch","\x01",buf,sizeof(buf),ini.c_str());
+  if(buf[0]!=1) std::snprintf(S.watch,sizeof(S.watch),"%s",buf);       // (Watch= empty: nobody watched)
   GetPrivateProfileStringA(sec,"ImportInclude","\x01",buf,sizeof(buf),ini.c_str());
   if(buf[0]!=1 && buf[0]) std::snprintf(S.importInclude,sizeof(S.importInclude),"%s",buf);
   GetPrivateProfileStringA(sec,"ImportExclude","\x01",buf,sizeof(buf),ini.c_str());
@@ -800,6 +1039,14 @@ extern "C" void* __stdcall ScriptInit() {
     }
   logf("engine functions: GetSelfEntity %d, GetName %d, GetWorldPosition %d, PropertySet::GetEntity %d, GetPlayer %d",
        spuSelf!=nullptr,entName!=nullptr,entPos!=nullptr,psEntity!=nullptr,getPlayer!=nullptr);
+
+  getEntity   = reinterpret_cast<FnGetEntity>(proc("Script.dll","?GetEntity@Entity@@SG?AV1@VbCString@@@Z"));
+  strCtor     = reinterpret_cast<FnStrCtor>(proc("SharedBase.dll","??0bCString@@QAE@PBD@Z"));
+  updateLists = reinterpret_cast<FnUpdateLists>(exportLike("Script.dll","?UpdateEntityLists@Entity@@"));
+  arrEntities = static_cast<const uint32_t*>(exportLike("Script.dll","?ms_arrEntities@Entity@@"));
+  if(!readable(arrEntities,12)) arrEntities = nullptr;
+  logf("watch: %s every %d s, jump %d cm; GetEntity %d, bCString(char*) %d, UpdateEntityLists %d, ms_arrEntities %d",
+       S.watch[0] ? S.watch : "(nobody)",S.watchEvery,S.watchJump,getEntity!=nullptr,strCtor!=nullptr,updateLists!=nullptr,arrEntities!=nullptr);
 
   pGetID1 = reinterpret_cast<FnGetStr>(proc("Script.dll","?GetID1@PSInfoScriptCommand@@QBE?AVbCString@@XZ"));
   pGetID2 = reinterpret_cast<FnGetStr>(proc("Script.dll","?GetID2@PSInfoScriptCommand@@QBE?AVbCString@@XZ"));
