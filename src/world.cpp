@@ -5118,6 +5118,21 @@ const World::MotionSet* World::motionsOf(const std::string& kind) {
                                       pre+"sleepground_"});
       got += ", SleepGround " + lastFound;
       if(onLog) onLog("creature motions of " + k + ":" + got);
+      // (Fix 1226) the birds of the flocks: all their motions (flying, gliding, landing, perching...), the template
+      // names them (RoamAni, PerchAni ... of gCFlock_PS): World::flockMotion finds them in the list
+      if(k=="seagull" || k=="bird" || k=="crow" || k=="raven" || k=="vulture") {
+        for(auto& f:vfs.findPrefix(k+"_"))
+          if(f.starts_with(k+"_") && f.ends_with(".xmot")) {
+            bool have = false;
+            for(auto& m:set.list) if(m->name==g3::lowerName(f)) { have = true; break; }
+            if(!have) add(f);
+            }
+        if(onLog) {
+          std::string all;
+          for(auto& m:set.list) all += " " + m->name;
+          onLog("bird motions of " + k + " (Fix 1226):" + all);
+          }
+        }
       }
     set.run = role({pre+"move_run_n_fwd_"});
     if(set.run<0) set.run = set.walk>=0 ? set.walk : role({pre+"move_walk_n_fwd_"});
@@ -5672,6 +5687,40 @@ void World::armNpc(Npc& n) {
   g3::templateFloat(tdata,"ForwardSpeedMax",n.fwdSpeedMax);
   g3::templateFloat(tdata,"SlowModifier",n.slowMod);
   g3::templateFloat(tdata,"FastModifier",n.fastMod);
+  // (Fix 1226) a bird of a flock: the template has gCFlock_PS (IsGround is its property). Its values; where the
+  // template has none, those of gCFlock_PS::PostInitializeProperties (Game.dll 0x101ae990): SeekMemberDist 1000,
+  // NeighbourDist 200, POIVeloScale 1, NeighbourVeloScale 1, DistanceDampener 1
+  if(bool isGround = false; !n.e.kind.empty() && g3::templateBool(tdata,"IsGround",isGround)) {
+    n.flk.on = true;
+    const std::string key = g3::lowerName(n.e.name);
+    if(!flockProps.count(key)) {
+      FlockProps p;
+      p.ground = isGround;
+      g3::templateFloat(tdata,"SeekMemberDist",p.seek);
+      g3::templateFloat(tdata,"NeighbourDist",p.neigh);
+      g3::templateFloat(tdata,"POIVeloScale",p.poi);
+      g3::templateFloat(tdata,"NeighbourVeloScale",p.neighVelo);
+      g3::templateFloat(tdata,"DistanceDampener",p.damp);
+      // FreeWillPropabilitySecsMin / Max 0.5 / 2, RoamPropabilitySecsMin / Max 3.5 / 10 (PostInitializeProperties)
+      g3::templateFloat(tdata,"FreeWillPropabilitySecsMin",p.freeMin);
+      g3::templateFloat(tdata,"FreeWillPropabilitySecsMax",p.freeMax);
+      g3::templateFloat(tdata,"RoamPropabilitySecsMin",p.roamMin);
+      g3::templateFloat(tdata,"RoamPropabilitySecsMax",p.roamMax);
+      // the top speed: gCBoid::Process caps the velocity by a value of another property set of the bird (+0x20),
+      // 1000 cm/s when it has none - that set is not read: 1000 [zgad]
+      auto ani = [&](const char* prop, int& to) {
+        const std::string a = g3::templateText(tdata,prop);
+        to = a.empty() ? 0 : flockMotion(n.e.kind,a);
+        p.names += std::string(" ") + prop + " " + (a.empty() ? "-" : a) + "=" + std::to_string(to);
+        };
+      ani("RoamAni",p.roam); ani("Roam2Ani",p.roam2); ani("ScatterAni",p.scatter);
+      ani("StartAni",p.start); ani("LandAni",p.land); ani("PerchAni",p.perch);
+      flockProps[key] = p;
+      if(onLog) onLog("flock " + n.e.name + " (gCFlock_PS): IsGround " + std::to_string(int(isGround)) + ", SeekMemberDist " +
+                      std::to_string(int(p.seek)) + ", NeighbourDist " + std::to_string(int(p.neigh)) + ", POIVeloScale " +
+                      std::to_string(p.poi) + ", top speed " + std::to_string(int(p.speed)) + " cm/s, motions:" + p.names);
+      }
+    }
   // the minimal inventory of an NPC: the It_Potion_Health in its treasure sets (ZS_Attack_Loop 0x10014d70 asks
   // PSInventory::HasItems for it); the other items of the sets are not kept (the port has no NPC inventory)
   n.healthPotions = 0;
@@ -6371,6 +6420,299 @@ void World::creatureMove(Npc& n, const Float3& goal, float dt, bool run) {
   placeNpc(n);
   }
 
+// ---- (Fix 1226) the flocks of birds: gCBoidsAdmin / gCBoid / gCFlock_PS of Game.dll -----------------------------
+// A motion of a bird kind by the name its template gives (RoamAni, PerchAni ...): the file of that name, else the first
+// beginning with it, else the first with all its words; 0 (standing) when none
+int World::flockMotion(const std::string& kind, const std::string& ani) {
+  const MotionSet* set = motionsOf(kind);
+  if(set==nullptr) return 0;
+  std::string a = g3::lowerName(ani);
+  if(a.ends_with(".xmot")) a.resize(a.size()-5);
+  if(a.empty()) return 0;
+  auto stem = [](std::string nm) { if(nm.ends_with(".xmot")) nm.resize(nm.size()-5); return nm; };
+  for(size_t i=1; i<set->list.size(); ++i) if(stem(set->list[i]->name)==a) return int(i);
+  for(size_t i=1; i<set->list.size(); ++i) if(stem(set->list[i]->name).starts_with(a)) return int(i);
+  std::vector<std::string> words;
+  for(size_t b=0; b<a.size();) {
+    size_t e = a.find('_',b);
+    if(e==std::string::npos) e = a.size();
+    if(e>b && a.substr(b,e-b)!=kind) words.push_back(a.substr(b,e-b));
+    b = e+1;
+    }
+  for(size_t i=1; i<set->list.size() && !words.empty(); ++i) {
+    const std::string nm = stem(set->list[i]->name);
+    bool all = true;
+    for(auto& w:words) if(nm.find(w)==std::string::npos) { all = false; break; }
+    if(all) return int(i);
+    }
+  return 0;
+  }
+
+// gCBoid::SetState (0x101ad120) and gCFlock_PS::OnBoidStateChanged (0x101aeea0) of each bird: the state before is kept
+// (+0x2c, restored after a scattering); flying (1): FoundGround and AmbientAniPlaying off, RoamAni; on the ground (2):
+// PerchAni when landed, else RoamAni
+void World::flockState(FlockGroup& g, int st) {
+  if(g.state==st) return;
+  g.prev  = g.state==0 ? st : g.state;
+  g.state = st;
+  for(size_t i:g.birds) {
+    auto& b = npcs[i].flk;
+    b.ambT = 0; b.ambient = false;
+    if(st==1) b.foundGround = false;
+    }
+  if(st==1) g.hasTravel = false;
+  if(onLog && !g.birds.empty())
+    onLog("flock " + npcs[g.leader].e.name + " (" + std::to_string(g.birds.size()) + " birds): " +
+          (st==1 ? "flying" : st==2 ? "on the ground" : "scattering") + " (eEBoidState " + std::to_string(st) +
+          ", gCBoid::CheckStateChanges 0x101ad390)");
+  }
+
+// gCBoid::FindTravelPoint (0x101abe90): the leader's next point ahead of it. Its heading with a random turn: a flock
+// of the ground (IsGround) x -1..1, y -0.05..0.2, 300..500 cm away; one of the sky x, z -0.4..0.4, y -0.05..0.05,
+// 1000..2000 cm; taking off from the ground x, z -0.4..0.4, y 0.1..0.5. The rise of the heading held to -0.2..0.2
+// (0.1..0.5 taking off); a point through a wall, more than 80 m from where the flock began (the ground flock) or more
+// than 15 m above the hero (the ground flock) is not taken - up to 20 tries; a point less than 100 cm over the ground
+// is raised by 100 cm
+void World::flockTravelPoint(FlockGroup& g, const Float3& hero) {
+  static std::mt19937 rng(0x7a11u);
+  auto r = [&]() { return float(rng()%32768u)/32767.f; };
+  const auto& l = npcs[g.leader];
+  Float3 head = l.flk.vel;
+  if(head.length()<1.f) head = Float3{std::sin(l.yaw),0,std::cos(l.yaw)};
+  head = normalize(head);
+  const bool takeOff = g.prev==2 && g.state==1 && l.flk.vel.length()<1.f;
+  for(int tries=0; tries<20; ++tries) {
+    Float3 d = head;
+    if(takeOff) {
+      d = d + Float3{r()*0.8f-0.4f, r()*0.4f+0.1f, r()*0.8f-0.4f};
+      d.y = std::clamp(d.y,0.1f,0.5f);
+      }
+    else if(g.p.ground) {
+      d = d + Float3{r()*2.f-1.f, r()*0.25f-0.05f, 0.f};
+      d.y = std::clamp(d.y,-0.2f,0.2f);
+      }
+    else {
+      d = d + Float3{r()*0.8f-0.4f, r()*0.1f-0.05f, r()*0.8f-0.4f};
+      d.y = std::clamp(d.y,-0.2f,0.2f);
+      }
+    const float dist = g.p.ground ? 300.f+r()*200.f : 1000.f+r()*1000.f;
+    Float3 to = l.pos + normalize(d)*dist;
+    if(!clearLine(l.pos,to)) continue;
+    if(g.p.ground) {
+      if(std::hypot(to.x-g.home.x,to.z-g.home.z)>8000.f) continue;
+      if(to.y>hero.y+1500.f) continue;
+      }
+    float gy = 0;
+    if(groundHeight(to.x,to.z,to.y+100.f,gy) && to.y<gy+100.f) to.y = gy+100.f;
+    g.travel = to; g.hasTravel = true;
+    return;
+    }
+  g.hasTravel = false;
+  }
+
+// Each frame: the flocks near the hero (registered in the processing range, gCFlock_PS::OnEnterProcessingRange) are
+// moved as gCBoid::Process (0x101ab660) moves them:
+//  - CheckInterventions (0x101ad2a0): a flock gathered in a sphere of at most 5 m with one of another species in it
+//    (the hero too) scatters for 10 s, then goes back to its state before;
+//  - CheckStateChanges (0x101ad390): a flock of the ground sits 40..200 s (later 20..120 s), flies 5..120 s, lands
+//    again; a flock of the sky flies always;
+//  - the velocity of a bird flying: the leader towards its travel point (600 cm/s) and away from its neighbours,
+//    the others to the centre of the flock ((centre - me) / 100 x POIVeloScale), keeping their own velocity, away
+//    from the neighbours nearer than NeighbourDist ((me - it) / 30 each) and like the others ((their mean velocity -
+//    mine) / 8 x NeighbourVeloScale); scattering: centre + own velocity + evading, upwards (at least 300 cm/s) when
+//    it rose from the ground; at most the top speed;
+//  - gCFlock_PS::Process (0x101af1f0): each bird follows for RoamPropabilitySecs and goes its own way (keeps its
+//    velocity) for FreeWillPropabilitySecs; flying, now and then it glides (Roam2Ani, 2 s, falling by 9.81 t^2 and
+//    slowed by DistanceDampener) unless the ground is less than 150 cm below it.
+// The landing is ours [zgad]: the engine lets the physics drop the bird to the ground (FoundGround, LandAni, then
+// PerchAni); here it sinks at 300 cm/s keeping half of its speed, and a flying bird is held 30 cm over the ground (the
+// port has no physics of the birds)
+void World::flockUpdate(const Float3& hero, float dt) {
+  static std::mt19937 rng(0xb01du);
+  auto r = [&]() { return float(rng()%32768u)/32767.f; };
+  auto range = [&](float a, float b) { return a+(b-a)*r(); };
+  auto isBird = [](const std::string& k) { return k=="seagull" || k=="bird" || k=="crow" || k=="raven" || k=="vulture"; };
+  // the birds come into the flocks as they are built near the hero (gCBoidsAdmin::RegisterFlock / FindAssembly: one of
+  // the same template within SeekMemberDist joins its flock, else a new one; the first is the leader)
+  for(size_t i=0; i<npcs.size(); ++i) {
+    auto& n = npcs[i];
+    if(!n.ch || n.e.kind.empty() || !isBird(n.e.kind)) continue;
+    if(!n.armed) armNpc(n);           // its template: gCFlock_PS
+    if(!n.flk.on || n.flk.group>=0 || n.down()) continue;
+    const std::string key = g3::lowerName(n.e.name);
+    auto pit = flockProps.find(key);
+    if(pit==flockProps.end()) continue;
+    int gi = -1;
+    for(size_t k=0; k<flocks.size() && gi<0; ++k) {
+      const auto& g = flocks[k];
+      if(g.birds.empty() || g3::lowerName(npcs[g.leader].e.name)!=key) continue;
+      for(size_t o:g.birds)
+        if((npcs[o].pos-n.pos).length()<=pit->second.seek) { gi = int(k); break; }
+      }
+    if(gi<0) {
+      // gCBoid::AddFlock (0x101ac900): the first bird - a flock of the ground sits 40..200 s, one of the sky flies
+      FlockGroup g;
+      g.p = pit->second; g.leader = i; g.home = n.pos;
+      if(g.p.ground) { g.state = g.prev = 2; g.groundT = range(40.f,200.f); }
+      else           { g.state = g.prev = 1; g.flyT = range(20.f,120.f); }
+      flocks.push_back(std::move(g));
+      gi = int(flocks.size()-1);
+      if(onLog) onLog("flock " + n.e.name + ": formed at " + std::to_string(int(n.pos.x)) + "," + std::to_string(int(n.pos.z)) +
+                      (flocks.back().p.ground ? ", on the ground" : ", flying") + " (gCBoid::AddFlock 0x101ac900)");
+      }
+    auto& g = flocks[size_t(gi)];
+    g.birds.push_back(i);
+    n.flk.group = gi;
+    n.flk.vel = Float3{};
+    n.flk.foundGround = g.state==2;
+    }
+  for(auto& g:flocks) {
+    // the living birds; a dead leader gives way to the next (gCBoid::RemoveFlock / FindLeader)
+    std::vector<size_t> alive;
+    for(size_t i:g.birds) if(!npcs[i].down() && npcs[i].fight==0) alive.push_back(i);
+    if(alive.empty()) continue;
+    if(std::find(alive.begin(),alive.end(),g.leader)==alive.end()) { g.leader = alive.front(); g.hasTravel = false; }
+    bool active = false;
+    for(size_t i:alive) {
+      const auto& n = npcs[i];
+      if(n.ch && std::hypot(n.pos.x-hero.x,n.pos.z-hero.z)<=roi) { active = true; break; }
+      }
+    if(!active) continue;
+    // CheckInterventions: the sphere of the flock (its centre, its farthest bird)
+    Float3 centre{};
+    for(size_t i:alive) centre = centre + npcs[i].pos;
+    centre = centre*(1.f/float(alive.size()));
+    float radius = 0;
+    for(size_t i:alive) radius = std::max(radius,(npcs[i].pos-centre).length());
+    if(radius<=500.f) {
+      // the shapes in the sphere: the hero's (and others') body counted with 50 cm of its own [zgad]
+      const float reach = radius+50.f;
+      std::string who;
+      if((hero+Float3{0,90.f,0}-centre).length()<=reach+90.f) who = "the hero";
+      for(size_t k=0; k<npcs.size() && who.empty(); ++k) {
+        const auto& o = npcs[k];
+        if(!o.ch || o.down() || o.flk.on || o.species==npcs[g.leader].species) continue;
+        if((o.pos-centre).length()<=reach) who = o.e.name;
+        }
+      if(!who.empty()) {
+        g.scatterT = 10.f;
+        if(g.state!=3) {
+          if(onLog) onLog("flock " + npcs[g.leader].e.name + ": " + who + " in its sphere (" + std::to_string(int(radius)) +
+                          " cm) - scatters for 10 s (gCBoid::CheckInterventions 0x101ad2a0)");
+          flockState(g,3);
+          }
+        }
+      }
+    // CheckStateChanges
+    if(g.state==3) {
+      g.scatterT -= dt;
+      if(g.scatterT<0) { g.scatterT = 0; flockState(g,g.prev==3 ? 1 : g.prev); }
+      }
+    else if(g.state==2) {
+      g.groundT -= dt;
+      if(g.groundT<0) { g.groundT = 0; flockState(g,1); g.flyT = range(5.f,120.f); }
+      }
+    else if(g.state==1 && g.p.ground) {
+      g.flyT -= dt;
+      if(g.flyT<0) { g.flyT = 0; flockState(g,2); g.groundT = range(20.f,120.f); }
+      }
+    // gCBoid::Travel: the leader's point reached (20 cm) or none: the next
+    auto& lead = npcs[g.leader];
+    if(g.state==1 && (!g.hasTravel || (g.travel-lead.pos).length()<=20.f))
+      flockTravelPoint(g,hero);
+    const Float3 path = g.hasTravel ? normalize(g.travel-lead.pos)*600.f : lead.flk.vel;
+    // the velocities (all from the positions and velocities before this frame)
+    std::vector<Float3> vel(alive.size());
+    for(size_t a=0; a<alive.size(); ++a) {
+      auto& n = npcs[alive[a]];
+      auto& b = n.flk;
+      Float3 sum{}, mean{}; int cnt = 0;
+      Float3 evade{};
+      for(size_t o:alive) {
+        if(o==alive[a]) continue;
+        sum = sum + npcs[o].pos; mean = mean + npcs[o].flk.vel; ++cnt;
+        const Float3 to = npcs[o].pos-n.pos;
+        if(dot(to,to)<=g.p.neigh*g.p.neigh) evade = evade - to*(1.f/30.f);
+        }
+      evade = evade*g.p.poi;
+      Float3 cv{};
+      if(cnt>0) cv = (sum*(1.f/float(cnt))-n.pos)*(1.f/100.f);
+      if(g.state==3 && g.scatterT>2.f && g.prev==2 && cv.y<300.f) cv.y = cv.y<0 ? std::max(-cv.y,300.f) : 300.f;
+      cv = cv*g.p.poi;
+      Float3 nv{};
+      if(cnt>0) nv = (mean*(1.f/float(cnt))-b.vel)*(0.125f*g.p.neighVelo);
+      // follow / free will (gCFlock_PS::Process: FollowTimer runs out -> FreeWillTimer FreeWillPropabilitySecs; that
+      // runs out -> FollowTimer RoamPropabilitySecs); with a free will a bird keeps its velocity and only evades
+      if(b.freeT<=0) {
+        if(b.followT>0) { b.followT -= dt; if(b.followT<=0) { b.followT = 0; b.freeT = range(g.p.freeMin,g.p.freeMax); } }
+        }
+      else { b.freeT -= dt; if(b.freeT<=0) { b.freeT = 0; b.followT = range(g.p.roamMin,g.p.roamMax); } }
+      Float3 v{};
+      if(b.freeT>0 && g.state!=2) v = evade+b.vel;
+      else if(g.state==1) v = alive[a]==g.leader ? path+evade : cv+b.vel+evade+nv;
+      else if(g.state==3) v = cv+b.vel+evade;
+      if(g.state!=2) {
+        if(b.ambient) { v.y -= b.ambT*b.ambT*9.81f; v = v*g.p.damp; }
+        const float sp = v.length();
+        if(sp>g.p.speed) v = v*(g.p.speed/sp);
+        }
+      vel[a] = v;
+      }
+    for(size_t a=0; a<alive.size(); ++a) {
+      auto& n = npcs[alive[a]];
+      auto& b = n.flk;
+      float gy = 0;
+      const bool ground = groundHeight(n.pos.x,n.pos.z,n.pos.y+50.f,gy);
+      if(g.state==2) {
+        if(!b.foundGround) {
+          // [zgad] down to the ground at 300 cm/s, keeping half of its speed; landed within 30 cm
+          b.vel = Float3{b.vel.x*0.5f,-300.f,b.vel.z*0.5f};
+          n.pos = n.pos + b.vel*dt;
+          if(!ground || n.pos.y<=gy+30.f) {
+            if(ground) n.pos.y = gy;
+            b.foundGround = true; b.vel = Float3{};
+            const auto* set = motionsOf(n.e.kind);
+            b.landT = g.p.land>0 && set && size_t(g.p.land)<set->list.size() ? set->list[size_t(g.p.land)]->duration : 0.f;
+            }
+          }
+        else b.vel = Float3{};
+        }
+      else {
+        b.vel = vel[a];
+        n.pos = n.pos + b.vel*dt;
+        if(ground && n.pos.y<gy+30.f) { n.pos.y = gy+30.f; if(b.vel.y<0) b.vel.y = 0; }
+        // the gliding (AmbientTimer / AmbientDuration of gCFlock_PS::Process, flying only)
+        if(g.state==1) {
+          b.ambT += dt;
+          if(b.ambT>b.ambDur) {
+            if(!b.ambient) {
+              float below = 0;
+              const bool low = groundHeight(n.pos.x,n.pos.z,n.pos.y,below) && n.pos.y-below<150.f;
+              if(!low) { b.ambient = true; b.ambT = 0; b.ambDur = 2.f; }
+              }
+            else { b.ambient = false; b.ambT = 0; b.ambDur = range(2.f,10.f); }
+            }
+          }
+        }
+      // its turn: towards where it goes (gCBoid::Process: slerp to LookAt of the velocity)
+      if(std::hypot(b.vel.x,b.vel.z)>10.f) {
+        const float want = std::atan2(b.vel.x,b.vel.z);
+        float diff = std::remainder(want-n.yaw,6.2831853f);
+        n.yaw += diff*std::min(1.f,dt*5.f);
+        }
+      if(b.landT>0) b.landT -= dt;
+      int m = 0;
+      if(g.state==2) m = b.foundGround ? (b.landT>0 && g.p.land>0 ? g.p.land : g.p.perch) : g.p.roam;
+      else if(g.state==3) m = g.p.scatter>0 ? g.p.scatter : g.p.roam;
+      else m = b.ambient && g.p.roam2>0 ? g.p.roam2 : g.p.roam;
+      n.walk = 2; n.action = m; n.task = "Flock"; n.taskSub.clear();
+      n.moveSpd = b.vel.length();
+      n.path.clear();
+      placeNpc(n);
+      }
+    }
+  }
+
 void World::npcEatBody(size_t i, size_t body) {
   if(i>=npcs.size() || body>=npcs.size()) return;
   auto& n = npcs[i];
@@ -6607,6 +6949,7 @@ int World::creatureGoto(Npc& n, const Float3& goal, float dt, bool run) {
 // interpreter (Viewer::zonesUpdate). Far from the hero (not near): it stays as it is
 void World::creatureStep(Npc& n, float dt, const Float3& hero, bool near) {
   if(!near) return;
+  if(n.flk.on) return;          // (Fix 1226) a bird of a flock: World::flockUpdate
   if(partyStep(n,dt,near)) return;
   static std::mt19937 rng(0x6733u);
   auto random = [&](int m) { return m>0 ? int(rng()%uint32_t(m)) : 0; };     // Entity::GetRandomNumber(m)
@@ -10476,6 +10819,7 @@ void World::updateNpcs(const Float3& hero, float dt, uint8_t frame) {
   // (the same for the battle of a town held by the orcs: its orcs, the friends, its risen people)
   pathsThisFrame = 0;
   heroAt = hero;
+  if(dt>0) flockUpdate(hero,dt);     // (Fix 1226) the birds of the flocks
   for(auto& n:npcs) if(n.pathT>0) n.pathT -= dt;
   const bool ardeaRaid = !ardeaFreed() && !raiders.empty();
   const int  townBattle = battleGoingOn(hero);

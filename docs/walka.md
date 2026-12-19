@@ -5367,3 +5367,33 @@ prostopadle do odcinka od środka koła, promień × `DAT_10308048` (nieodczytan
 (`src/magic.cpp`), stan 4 rutyny (`src/routine.cpp`). Zgadywane: tolerancje wysokości bez wartości w pliku (400 cm),
 próg 150 cm statusu 11, zakres rzutu na brzegi 0,1–0,9, mnożnik ominięcia 1,1, suma promieni obu kół, wybór PrefPath
 (pierwsza trafiona), wejście w PrefPath próbkowane co 1/16 odcinka.
+
+
+## Ptaki – stada (`gCFlock_PS`, `gCBoidsAdmin`, `gCBoid` w `Game.dll`, Fix 1226)
+
+Mewy (`Seagull_GroundFlock`, `Seagull_SkyFlock`) nie mają stanów `ZS_*` ze skryptów: porusza nimi silnik jako stado
+(„boidy”). Szablon ptaka ma `gCFlock_PS` z właściwościami (domyślne z `PostInitializeProperties` 0x101ae990):
+`IsGround` (stado naziemne), `SeekMemberDist` 1000, `NeighbourDist` 200, `POIVeloScale` 1, `NeighbourVeloScale` 1,
+`FreeWillPropabilitySecsMin/Max` 0,5 / 2, `RoamPropabilitySecsMin/Max` 3,5 / 10, `DistanceDampener` 1, ruchy
+`RoamAni`, `Roam2Ani`, `ScatterAni`, `StartAni`, `LandAni`, `PerchAni`, `FallAni`, `MoveAni`.
+
+- `gCBoidsAdmin::RegisterFlock` (w zasięgu przetwarzania) / `FindAssembly`: ptak dołącza do stada tego samego gatunku
+  w pobliżu, pierwszy jest przywódcą (`IsLeader`).
+- `gCBoid::AddFlock` 0x101ac900: stado naziemne zaczyna na ziemi (stan 2) na 40–200 s, stado powietrzne lata (stan 1).
+- `gCBoid::CheckStateChanges` 0x101ad390: naziemne siedzi (później 20–120 s), lata 5–120 s, ląduje znów; powietrzne lata
+  zawsze. Stan 3 (rozproszenie) trwa 10 s, potem wraca stan poprzedni.
+- `gCBoid::CheckInterventions` 0x101ad2a0: sfera stada (środek, najdalszy ptak) do 500 cm – gdy jest w niej istota innego
+  gatunku (także bohater), stado się rozprasza.
+- `gCBoid::FindTravelPoint` 0x101abe90: punkt przed przywódcą z losowym skrętem (naziemne 300–500 cm, powietrzne
+  1000–2000 cm, start z ziemi w górę), wznoszenie kierunku –0,2..0,2; naziemne najwyżej 80 m od miejsca startu i 15 m
+  nad bohaterem; punkt 100 cm nad ziemią; do 20 prób.
+- `gCBoid::Process` 0x101ab660: prędkość przywódcy – do punktu 600 cm/s plus unik; pozostałych – do środka stada
+  ((środek − ja) / 100 × `POIVeloScale`), własna prędkość, unik od sąsiadów bliżej niż `NeighbourDist` ((ja − on) / 30),
+  wyrównanie prędkości ((średnia − moja) / 8 × `NeighbourVeloScale`); rozproszenie z ziemi – w górę co najmniej
+  300 cm/s; ograniczenie prędkości (wartość innego zestawu właściwości, bez niego 1000 cm/s).
+- `gCFlock_PS::Process` 0x101af1f0: na zmianę podąża (`RoamPropabilitySecs`) i leci po swojemu
+  (`FreeWillPropabilitySecs`); w locie co jakiś czas szybuje (`Roam2Ani` 2 s, opadanie 9,81·t², `DistanceDampener`),
+  chyba że ziemia jest bliżej niż 150 cm.
+
+Zgadywane w porcie: lądowanie (silnik spuszcza ptaka fizyką; port: opadanie 300 cm/s), wysokość lotu nad ziemią
+(port trzyma 30 cm), ograniczenie prędkości 1000 cm/s, ciało bohatera w sferze stada liczone z 50 cm.

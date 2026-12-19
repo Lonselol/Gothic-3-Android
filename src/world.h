@@ -1693,6 +1693,18 @@ class World {
       int                                   alignment = -1;     // gEPoliticalAlignment of its template: 1 orc,
                                                                 // 3 rebel, 8 slave (see docs/formats.md)
       int                                   species = -1;       // gESpecies of its template (0 human, 5 orc ...)
+      // (Fix 1226) a bird of a flock (gCFlock_PS of its template, Game.dll): moved by World::flockUpdate as the
+      // engine's boids (gCBoidsAdmin / gCBoid), not by the creature states
+      struct {
+        bool   on = false;
+        int    group = -1;
+        Float3 vel{};
+        bool   foundGround = false;     // FoundGround: landed (PerchAni)
+        bool   ambient = false;         // AmbientAniPlaying: gliding (Roam2Ani)
+        float  ambT = 0, ambDur = 0;    // AmbientTimer, AmbientDuration
+        float  landT = -1;              // the landing motion playing (s left)
+        float  freeT = 0, followT = 0.05f;   // FreeWillTimer, FollowTimer (PostInitializeProperties: 0, 0.05)
+      } flk;
       int                                   gender = -1;        // gEGender of its template (0 Male, 1 Female)
       int                                   tradeCategory = -1; // gETradeCategory of its template (gCDialog_PS)
       int                                   npcType = -1;       // gENPCType of its template (Game.dll: 0 Personal,
@@ -2625,6 +2637,31 @@ class World {
       combat::MoveSet moves;                 // its motions of the fight (src/combat)
       };
     std::map<std::string,MotionSet>   kindMotions;
+    // (Fix 1226) the flocks of birds (gCBoid of Game.dll): their members, the leader, the state (eEBoidState 1 flying,
+    // 2 on the ground, 3 scattering), the timers and the leader's travel point
+    struct FlockProps {
+      bool  ground = false;                     // IsGround
+      float seek = 1000, neigh = 200, poi = 1, neighVelo = 1, damp = 1, speed = 1000;
+      float freeMin = 0.5f, freeMax = 2.f, roamMin = 3.5f, roamMax = 10.f;
+      int   roam = 0, roam2 = 0, scatter = 0, start = 0, land = 0, perch = 0;   // motions of the kind (0: standing)
+      std::string names;                        // (the log)
+      };
+    struct FlockGroup {
+      std::vector<size_t> birds;
+      size_t     leader = 0;
+      int        state = 0, prev = 0;
+      float      scatterT = 0, groundT = 0, flyT = 0;   // gCBoid +0x40 / +0x44 / +0x48
+      Float3     travel{}, home{};
+      bool       hasTravel = false;
+      FlockProps p;
+      };
+    std::vector<FlockGroup>           flocks;
+    bool                              flocksBuilt = false;
+    std::unordered_map<std::string,FlockProps> flockProps;   // by the template name
+    void                              flockUpdate(const Float3& hero, float dt);
+    void                              flockState(FlockGroup& g, int st);
+    void                              flockTravelPoint(FlockGroup& g, const Float3& hero);
+    int                               flockMotion(const std::string& kind, const std::string& ani);
     std::set<std::string>             kindByName;         // creatures known by the name of their entity (logged once)
     std::set<std::string>             creatureAttitudeLogged, creatureLifeLogged;   // (logged once per kind)
     MotionSet                         personFight;        // indices into npcMotions
