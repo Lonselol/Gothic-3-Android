@@ -13263,7 +13263,9 @@ const std::vector<World::MapIcon>& World::uiMapIcons(const std::string& name, in
   std::memcpy(img.fourcc,data.data()+84,4);
   img.dds = data;
   if(uint32_t(x0+w)>img.width || uint32_t(y0+h)>img.height) return out;
-  std::vector<uint8_t> on(size_t(w)*size_t(h),0);
+  // (Fix 1232) two kinds of signs: the coloured ones (blue, red, purple, a white picture in them) and the dark ones (the grey
+  // square with the skull of Gotha) - a dark one must be a filled square, the brown ink of the mountains is lines
+  std::vector<uint8_t> colour(size_t(w)*size_t(h),0), dark(size_t(w)*size_t(h),0);
   for(int y=0; y<h; ++y)
     for(int x=0; x<w; ++x) {
       float c[3];
@@ -13272,31 +13274,37 @@ const std::vector<World::MapIcon>& World::uiMapIcons(const std::string& name, in
       const bool blue   = c[2]>c[0]+0.12f && c[2]>c[1]-0.05f;                 // the paper is never bluer than red
       const bool red    = c[0]>0.45f && c[0]>c[1]+0.30f && c[0]>c[2]+0.25f;   // a red deeper than the brown ink
       const bool purple = c[0]>c[1]+0.15f && c[2]>c[1]+0.15f;
-      on[size_t(y)*size_t(w)+size_t(x)] = (mx-mn>0.15f && (blue || red || purple)) ? 1 : 0;
+      const size_t k = size_t(y)*size_t(w)+size_t(x);
+      colour[k] = (mx-mn>0.15f && (blue || red || purple)) ? 1 : 0;
+      dark[k]   = (mx<0.30f && mx-mn<0.10f) ? 1 : 0;                         // near black, without the brown of ink
       }
-  // the clusters (the white picture inside joined: neighbours up to 2 texels away)
-  std::vector<uint8_t> seen(on.size(),0);
-  for(int y=0; y<h; ++y)
-    for(int x=0; x<w; ++x) {
-      if(!on[size_t(y)*size_t(w)+size_t(x)] || seen[size_t(y)*size_t(w)+size_t(x)]) continue;
-      int bx0 = x, bx1 = x, by0 = y, by1 = y, n = 0;
-      std::vector<std::pair<int,int>> st{{x,y}};
-      seen[size_t(y)*size_t(w)+size_t(x)] = 1;
-      while(!st.empty()) {
-        auto [cx,cy] = st.back(); st.pop_back(); ++n;
-        bx0 = std::min(bx0,cx); bx1 = std::max(bx1,cx); by0 = std::min(by0,cy); by1 = std::max(by1,cy);
-        for(int dy=-2; dy<=2; ++dy)
-          for(int dx=-2; dx<=2; ++dx) {
-            const int nx = cx+dx, ny = cy+dy;
-            if(nx<0 || ny<0 || nx>=w || ny>=h) continue;
-            const size_t k = size_t(ny)*size_t(w)+size_t(nx);
-            if(on[k] && !seen[k]) { seen[k] = 1; st.push_back({nx,ny}); }
-            }
+  auto clusters = [&](const std::vector<uint8_t>& on, int gap, float minFill) {
+    std::vector<uint8_t> seen(on.size(),0);
+    for(int y=0; y<h; ++y)
+      for(int x=0; x<w; ++x) {
+        if(!on[size_t(y)*size_t(w)+size_t(x)] || seen[size_t(y)*size_t(w)+size_t(x)]) continue;
+        int bx0 = x, bx1 = x, by0 = y, by1 = y, n = 0;
+        std::vector<std::pair<int,int>> st{{x,y}};
+        seen[size_t(y)*size_t(w)+size_t(x)] = 1;
+        while(!st.empty()) {
+          auto [cx,cy] = st.back(); st.pop_back(); ++n;
+          bx0 = std::min(bx0,cx); bx1 = std::max(bx1,cx); by0 = std::min(by0,cy); by1 = std::max(by1,cy);
+          for(int dy=-gap; dy<=gap; ++dy)
+            for(int dx=-gap; dx<=gap; ++dx) {
+              const int nx = cx+dx, ny = cy+dy;
+              if(nx<0 || ny<0 || nx>=w || ny>=h) continue;
+              const size_t k = size_t(ny)*size_t(w)+size_t(nx);
+              if(on[k] && !seen[k]) { seen[k] = 1; st.push_back({nx,ny}); }
+              }
+          }
+        const int bw = bx1-bx0+1, bh = by1-by0+1;
+        if(bw<8 || bh<8 || bw>40 || bh>40 || n<24 || bw>2*bh || bh>2*bw) continue;
+        if(float(n)<minFill*float(bw*bh)) continue;
+        out.push_back({(float(bx0+bx1)*0.5f+0.5f)/float(w),(float(by0+by1)*0.5f+0.5f)/float(h),float(std::max(bw,bh))/float(w)});
         }
-      const int bw = bx1-bx0+1, bh = by1-by0+1;
-      if(bw<8 || bh<8 || bw>40 || bh>40 || n<24 || bw>2*bh || bh>2*bw) continue;
-      out.push_back({(float(bx0+bx1)*0.5f+0.5f)/float(w),(float(by0+by1)*0.5f+0.5f)/float(h),float(std::max(bw,bh))/float(w)});
-      }
+    };
+  clusters(colour,2,0.f);
+  clusters(dark,1,0.40f);
   if(onLog) {
     std::string s;
     for(auto& m:out) s += " " + std::to_string(int(m.u*float(w))) + "," + std::to_string(int(m.v*float(h)));
