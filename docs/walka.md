@@ -636,6 +636,17 @@ Port: `World::npcFlee` / `fleePick` / `fleeStep`; zgadywane rzeczy w `DoIT.md`. 
 `flee: … StartSaySVM runaway (…)`, `flee: … ZS_Flee_GotoFleePoint to … at N cm`, `… ZS_Flee_GoBack …`,
 `… ZS_Flee_ObserveFollower …`, `flee: … ends ZS_Flee (…)`.
 
+
+**Ucieczka orków z Ardei na PC (log loggera, Fix 1221).** Logger PC (Fix 1219) na początku gry: po śmierci bossa
+(`ZS_RevolutionAttack` → `SetTask ZS_Flee`) ocalali orkowie (`Orc_GameStartRaider_Warrior_01`, `_Scout_07`) wchodzą
+w `ZS_Flee_GotoFleePoint` → `_AI_Goto_Ext` → `PSNavigation::SetCurrentDestinationPoint(Entity)` (encja punktu, bez
+nazwy w logu) i biegną za wioskę na północny wschód. Pierwszy cel ok. (94260, 5160, −9360), potem na zmianę dwa
+punkty: ok. (96430, 5075, −7620) i (92720, 5110, −5920). Gdy dobiegną, a bohater jest blisko, wchodzą znowu w
+`ZS_Flee` i biorą drugi punkt – **bieganie w kółko za wioską to zachowanie oryginału**, gdy bohater goni. Nikt nie
+jest teleportowany (skoki ok. 2300–2550 cm w 5 s to bieg, nie przeskok), Milten zostaje w Ardei (`ZS_HangAround`).
+Prędkość biegu ucieczki z tych pozycji: co najmniej ok. 510 cm/s (port: 400 cm/s, [zgad]; prawdziwą wartość wziąć
+z ruchu sprintu w plikach animacji). Punkty to współrzędne z ruchu, nie z danych – port ma je znaleźć jako encje
+`UseType` 115; linia `seats of ardea: … flee points N` w logu portu pokaże, czy je czyta.
 **Okrzyki z walki portu (Fix 581):** gdy walka portu (`fight.cpp`) daje postaci cel, `World::attackStarted` →
 `Viewer::sayAttackReasons` z `AttackReason` 9 (cel naciera na nią albo bohater ją uderzył) lub 12; tylko postacie
 z `Voice`. Log: `scriptdll: <postać> StartSayAttackReason, AttackReason N (Script_Game.dll): [StartSaySVM …]`.

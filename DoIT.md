@@ -375,6 +375,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[do sprawdzenia na PC]** Dokąd uciekają orki najazdu na Ardeę i gdzie stoją potem (u użytkownika „w górach, obok Miltena”):
   logger PC z `Watch` (Fix 1219) – czekamy na `G3Logger\g3dll-log.txt` (linie `watch … pos`, `watch … state ZS_Flee*`,
   `StartGoto … [watch at …]`), potem porównać z punktami ucieczki `UseType` 115 portu.
+- **[do sprawdzenia]** Ucieczka orków z Ardei (Fix 1221): na PC biegną za wioskę na NE między punktami ok. (96430, −7620) i
+  (92720, −5920) (`docs/walka.md`); w porcie sprawdzić `flee points N` i cele `ZS_Flee_GotoFleePoint`. Prędkość sprintu ucieczki
+  na PC ≥ ok. 510 cm/s (port 400 [zgad]).
 - **[zgad]** `ZS_Flee` (Fix 1215): punkty ucieczki `UseType` 115 czytane tylko z plików miast (`resolvePlaces`), nie z
   całego świata; ich strefa nawigacji z położenia punktu (`navGetZone`), nie z odwołania `+0xb8` interakcji. Zapas
   `GetEntities` to encje, które port zna: punkty interakcji, siedzenia i punkty ucieczki miast oraz skrzynie, drzwi,
