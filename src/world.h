@@ -844,6 +844,7 @@ class World {
     struct WaterSoundZone { Float3 center; float radius = 0; bool ocean = false, river = false; };
     std::vector<WaterSoundZone> loadedWaterSoundZones() const;
     // with a flame of a fire or torch (minFlame 85: only campfires and fireplaces)
+    bool nearestCampfire(const Float3& from, float radius, Float3& pos) const;
     bool nearestFire(const Float3& p, Float3& at, float& dist, float minFlame = 30.f, bool noTorch = false) const;
     // the flames of the fires near the camera (additive, after the solid world)
     void drawFires(Tempest::Encoder<Tempest::CommandBuffer>& enc, const Tempest::RenderPipeline& pso,
@@ -1259,7 +1260,7 @@ class World {
       Set                                   singleSet, dualSet;
       float                                 rateReach = 1, rateOut = 1, rateIn = 1, rateDown = 1;
       bool                                  takeMirror = false;  // taking with the left hand (the right holds the weapon)
-      bool                                  useLeft = false;
+      bool                                  useLeft = false, useLeftPotion = false;
       float                                 useLeftTime = 0.f;
       std::vector<std::pair<int,int>>         useLeftBones;   // matching left/right nodes of the arm
       int                                   useLeftParent = -1, useRightParent = -1;
@@ -1896,6 +1897,7 @@ class World {
     void setNpcHitPoints(size_t i, int hp);                            // PSDamageReceiver HitPoints set (fight.cpp)
     // ZS_Attack towards a person: MagicBloodlust (hostile: also against the hero's side), or (Fix 1160) AssessTarget run
     // by a perception of a fight (SendPerceptionFightSound / Defeat / Murder) with an NPC as the target
+    bool ignoresArdeaRetreat(size_t i, size_t foe) const;
     void npcForceFoe(size_t i, size_t foe, int reason = 0x11, bool hostile = true, const std::string& why = std::string());
     std::vector<std::pair<Float3,int>> areaSpellList() const;           // (place, DamageType) of the area spells standing
     void decayAreaSpell(size_t i);                                      // Entity::Decay of one (MagicDispel)
@@ -2444,7 +2446,7 @@ class World {
       struct Chunk { Float3 c; float rc = 0, rMax = 0, maxDist = 0; bool veg = false, allSmallCull = true; std::vector<uint32_t> idx; };
       std::vector<Chunk>               chunks;
       // flame: height (cm), 0 none; intensity, read: Intensity / Range of its eCPointLight_PS (else guessed)
-      struct Fire { Float3 pos; float color[3]; float radius; float flame; float intensity = 1.f; bool read = false, hasIntensity = false; };
+      struct Fire { Float3 pos; float color[3]; float radius; float flame; float intensity = 1.f; bool read = false, hasIntensity = false, campfire = false; };
       std::vector<Fire>                fires;      // fires, torches, candles and other lights
       // its weather zones (eCWeatherZone_PS): registered with the weather while the cell is in the processing range
       // (OnEnterProcessingRange / OnExitProcessingRange -> eCWeatherAdmin::RegisterWeatherZone 0x1028cf00)

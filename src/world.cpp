@@ -1554,6 +1554,11 @@ bool World::startHeroUse(bool drink, const std::string& item, bool leftHand) {
   a.takeEnd     = e;
   a.takeMirror  = false;
   a.useLeft     = leftHand;
+  a.useLeftPotion = false;
+  if(leftHand && drink) {
+    const auto* tpl = findItemTemplate(item);
+    a.useLeftPotion = (tpl && tpl->useType==16) || g3::lowerName(item).starts_with("it_potion_");
+    }
   a.useLeftTime = 0.f;
   a.taking      = 1;
   ++a.uses;
@@ -2104,6 +2109,13 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
         for(int c=0; c<3; ++c)
           m.m[r*4+c] = g.r[c][r];
       m.m[12] = g.t[0]; m.m[13] = g.t[1]; m.m[14] = g.t[2];
+      if(a.useLeftPotion && heroConsuming()) {
+        // Half turn in the bottle's local XY plane. Keep the grip position and the animated wrist unchanged.
+        for(int i=0; i<3; ++i) {
+          m.m[i] = -m.m[i];
+          m.m[4+i] = -m.m[4+i];
+          }
+        }
       a.heldLLocal = m;
       }
     // (Fix 1165) the second 1H changes over with the first: in the left hand while the weapon is in the hand
@@ -2203,6 +2215,24 @@ void World::nearLights(const Float3& p, float night, SceneUbo& ubo) const {
   ubo.lightInfo[1] = farMode>0 ? farDist : 0.f;
   ubo.lightInfo[2] = farFade;
   ubo.lightInfo[3] = farMode==2 ? -farBias : farBias;
+  }
+
+bool World::nearestCampfire(const Float3& from, float radius, Float3& pos) const {
+  bool found = nearestUse(88,from,radius,pos);
+  float nearest = found ? (pos-from).length() : radius;
+  // Some campfires are represented by their effect rather than an interactive world object.
+  for(const auto& [key,cell]:cells) {
+    if(!cell.loaded) continue;
+    for(const auto& fire:cell.fires) {
+      if(!fire.campfire) continue;
+      const float distance = (fire.pos-from).length();
+      if(distance>=nearest) continue;
+      nearest = distance;
+      pos = fire.pos;
+      found = true;
+      }
+    }
+  return found;
   }
 
 bool World::nearestFire(const Float3& p, Float3& at, float& dist, float minFlame, bool noTorch) const {
@@ -8047,6 +8077,12 @@ bool World::ransackStep(Npc& n, float dt, bool near) {
 // ZS_Flee (Script_Game.dll 0x1001da80): not in AIMode 4 yet, it says RunAway (RunRevolution when its town rises:
 // PSEnclave Status 2) through 0x1000baf0, AIMode 4, stops what it does (0x100247f0, _AI_StandUp), then looks for a
 // flee point (0x100086e0): with one ZS_Flee_GotoFleePoint, without ZS_Flee_GoBack
+bool World::ignoresArdeaRetreat(size_t i, size_t foe) const {
+  if(i>=npcs.size() || foe>=npcs.size() || !npcs[foe].ardeaRetreat || npcs[foe].flee==0)
+    return false;
+  return npcs[i].defender || npcCompanion(i);
+  }
+
 void World::npcFlee(size_t i, int from, bool revolution) {
   if(i>=npcs.size()) return;
   auto& n = npcs[i];
@@ -14203,8 +14239,9 @@ void World::addLocationObject(Cell& c, const g3::PlacedObject& o) {
   // middle of a fireplace
   const std::string e = g3::lowerName(o.effect);
   Cell::Fire f;
+  f.campfire = e.find("campfire")!=std::string::npos;
   float flame = 0, radius = 0;
-  if(e.find("campfire")!=std::string::npos || e.find("fireplace")!=std::string::npos) { radius = 1100; flame = 85; }
+  if(f.campfire || e.find("fireplace")!=std::string::npos) { radius = 1100; flame = 85; }
   else if(e.find("torch")!=std::string::npos)      { radius = 750;  flame = 38; }
   else if(e.find("candle")!=std::string::npos)     { radius = 300;  flame = 9;  }
   else if(e.find("fire")!=std::string::npos)       { radius = 700;  flame = 30; }

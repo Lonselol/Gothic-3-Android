@@ -2672,6 +2672,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   for(size_t i=0; i<npcs.size(); ++i) {
     auto& n = npcs[i];
     if(n.spellFoe<0) continue;
+    if(ignoresArdeaRetreat(i,size_t(n.spellFoe))) {
+      n.spellFoe = -1;
+      n.foeReason = 0x11;
+      }
+    if(n.spellFoe<0) continue;
     if(size_t(n.spellFoe)<npcs.size()) foeOfSomeone[size_t(n.spellFoe)] = true;
     // dead, not loaded or too far from the hero to be in the fight of the port (the engine runs the fights in its region of interest)
     const float dx = n.pos.x-heroPos.x, dz = n.pos.z-heroPos.z;
@@ -2743,7 +2748,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const bool party = F.companion(n);
     std::vector<std::pair<float,const std::remove_reference_t<decltype(F.slots[0])>*>> near;
     for(auto& o:F.slots) {
-      if(o.id==n.fid) continue;
+      if(o.id==n.fid || ignoresArdeaRetreat(self,o.npc)) continue;
       const auto v = cs.view(o.id);
       const auto& c = npcs[o.npc];
       if(v.team==myTeam || v.team==combat::kBystanders || v.hp<=0.f || v.state==combat::State::Dead ||
@@ -2783,6 +2788,11 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     return o.raider && o.hostile && !o.flee && !o.down() && !o.off &&
            v.hp>0.f && v.state!=combat::State::Dead && v.state!=combat::State::KnockDown;
     };
+  auto blockedPursuit = [&](size_t npc, combat::FighterId target) {
+    if(target==combat::kNone || target==F.hero) return false;
+    const auto* slot = F.slotOf(target);
+    return slot && ignoresArdeaRetreat(npc,slot->npc);
+    };
   if(raid && F.ardeaBattleAtHero) {
     for(const auto& slot:F.slots) {
       const auto v = cs.view(slot.id);
@@ -2797,6 +2807,13 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     }
   for(auto& s:F.slots) {
     auto& n = npcs[s.npc];
+    if(blockedPursuit(s.npc,cs.target(s.id))) {
+      cs.setTarget(s.id,combat::kNone);
+      cs.clearInput(s.id);
+      s.brain->active = s.brain->fireNow = s.brain->castNow = false;
+      n.path.clear();
+      n.pathT = n.detourT = n.fStuckT = 0.f;
+      }
     auto d = F.dataOf(s.npc);
     s.brain->extended = aiModeCP;
     s.brain->heroParty = npcCompanion(s.npc);
@@ -2904,6 +2921,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         const combat::FighterId att = b.hitBy; b.hitBy = combat::kNone;
         const combat::FighterId cur = cs.target(s.id);
         if(b.active && b.extended && cur!=combat::kNone && att!=cur && cs.has(att) && att!=s.id && cs.view(att).hp>0.f &&
+           !blockedPursuit(s.npc,att) &&
            combat::length(combat::flat(cs.view(att).pos-cs.view(s.id).pos))<=combat::length(combat::flat(cs.view(cur).pos-cs.view(s.id).pos))) {
           cs.setTarget(s.id,att);
           b.go(g3::rules::AttackMove::ChangePosition,"struck by " + F.nameOf(att) + " while fighting " + F.nameOf(cur) + " (OnTouchDamage 0x100b47b0)");
@@ -2927,7 +2945,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     cs.setData(s.id,d);
     cs.setWeapon(s.id,F.weaponOf(n));
     if(s.guarded!=combat::kNone &&
-       (!cs.has(s.guarded) || cs.view(s.guarded).state!=combat::State::KnockDown)) {
+       (!cs.has(s.guarded) || blockedPursuit(s.npc,s.guarded) || cs.view(s.guarded).state!=combat::State::KnockDown)) {
       s.guarded = combat::kNone;
       s.guardSeeking = false;
       }
@@ -2940,7 +2958,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         };
       candidate(heroV,d.team==1 || (d.team==combat::kBystanders && heroV.target==s.id));
       for(auto& o:F.slots) {
-        if(&o==&s) continue;
+        if(&o==&s || ignoresArdeaRetreat(s.npc,o.npc)) continue;
         const auto v = cs.view(o.id);
         const bool enemy = (d.team==1 && v.team==0) || (d.team==0 && v.team==1) ||
                            (d.team!=v.team && v.target==s.id);
@@ -2985,7 +3003,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     int otherFloor = 0;
     float floorDifference = 0.f;
     auto consider = [&](combat::FighterId id, const combat::Vec3& p, float range) {
-      if(id==s.guarded) return;
+      if(id==s.guarded || blockedPursuit(s.npc,id)) return;
       if(n.defender) {
         const auto* slot = F.slotOf(id);
         if(id==F.hero || (slot && F.companion(npcs[slot->npc]))) return;
@@ -3156,7 +3174,8 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
       n.fight = 0; n.fClip = -1; if(n.ch) { n.ch->cur = 0; n.ch->t = 0; }
       // Fix 909: its foe is down, dead or gone: ZS_Attack_End, ContinueRoutine (back to its place; not the ones that
       // follow the hero or fight in his battle, and not one that is still hostile to him)
-      if(!n.hostile && !n.ally && !n.militia) routineAfterFight(s.npc,"ZS_Attack_End (its foe is down, dead or gone)");
+      if(!n.hostile && (n.defender || (!n.ally && !n.militia)))
+        routineAfterFight(s.npc,"ZS_Attack_End (no opponent to fight)");
       }
 
     // to the foe: running while far, then turned to it (only free: not in a blow, a parade or reeling)
