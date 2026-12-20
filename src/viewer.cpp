@@ -11549,7 +11549,9 @@ void Viewer::scriptSelfTest() {
     // (Fix 1251-1252) the hero is never spared by a creature: the player knows no rule in any difficulty or level by
     // which a monster only knocks him out. The script answered 0 here (its CanBeKilled branch for the player below
     // level 3 on Easy/Medium), ours (the hero always killable) 1 - ours. A person still knocks him out (both 0)
-    if(used && r==0 && ours && v<0) {
+    // (Fix 1286) only a creature: an orc is a person here (an orc's attitude made ours 1 and the orcs killed the hero
+    // the script only knocks out) - the script's answer stands for orcs and people
+    if(used && r==0 && ours && v<0 && a>=0 && world->npcCreature(size_t(a))) {
       if(lastLife && world->onLog && deadlyLogged.insert("hero-killable:" + (a<0 ? std::string("PC_Hero") : world->npcEntity(size_t(a)))).second)
         world->onLog("fight: IsDeadlyDamage -> PC_Hero: the script 0, ours 1 (a creature always kills the hero) - deadly (Fix 1252)");
       return 1;
