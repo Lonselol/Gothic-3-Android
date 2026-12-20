@@ -799,7 +799,7 @@ class Viewer final : public Tempest::Window {
       int renderScale = 3; // (Fix 1047) the resolution of the 3D picture: 0 100%, 1 85%, 2 70%, 3 55% (Fix 1257: 55% by default)
       int gpuSkin  = 1;    // (Fix 1063) the people skinned on the graphics card (1) or on the processor (0)
       int threads  = 1;    // (Fix 1041) the worker threads for posing and skinning the people: 0 off, 1 on (auto count)
-      int occlusion = 1;   // (Fix 1262) the occlusion test of the world (Hi-Z) on/off - for the comparison
+      int occlusion = 0;   // (Fix 1262) the occlusion test of the world (Hi-Z) on/off; (Fix 1263) off by default: no gain measured (the world pass is not bound by its triangles)
       int sunLight = 1;    // (ours - the player's wish) the most of the sun's LightIntensity: 0 x1, 1 x2, 2 x2.5, 3 x3 (the game's)
       int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off
