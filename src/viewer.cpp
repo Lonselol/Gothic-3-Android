@@ -4203,7 +4203,16 @@ void Viewer::menuAction(int a) {
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
     case ActConsole:  openConsole(); conBack = Screen::Game; break;
-    case ActBench:    screen = Screen::Game; benchStart(); break;
+    case ActBench:
+      // (Fix 1265) from the options (Testy i logi): back in the game, the test where the hero stands
+      if(!started || world==nullptr) {
+        toast = "Test wydajności: najpierw rozpocznij albo wczytaj grę";
+        toastUntil = Application::tickCount()+3000;
+        break;
+        }
+      screen = Screen::Game;
+      benchStart();
+      break;
     case ActHints:    settings.hints   = 1-settings.hints; saveSettings(); break;
     case ActTest:     settings.test    = 1-settings.test; saveSettings(); if(settings.test && started) testKit(); break;
     }
@@ -15038,7 +15047,7 @@ void Viewer::paintMenu(Painter& p) {
   // with the game's picture the items stand on its banner, below the title
   float y = menuArt[0]!=nullptr ? H*0.55f : H*0.40f, dy = H*0.082f;
   if(uk>1.f && (screen==Screen::Main || screen==Screen::Pause)) {
-    const int n = screen==Screen::Main ? (started ? 1 : 0)+5 : 7+(settings.test ? 1 : 0);
+    const int n = screen==Screen::Main ? (started ? 1 : 0)+5 : 6+(settings.test ? 1 : 0);
     y  = std::max(H*0.30f,y-(uk-1.f)*H*0.12f);
     dy = std::min(H*0.082f*uk,(H*0.96f-y)/float(n-1));
     itemPx = std::min(H*0.062f*uk,dy*0.756f);
@@ -15061,7 +15070,6 @@ void Viewer::paintMenu(Painter& p) {
       item("Wczytaj grę",y,ActLoadMenu); y += dy;
       item("Opcje",y,ActOptions); y += dy;
       if(settings.test) { item("Konsola",y,ActConsole); y += dy; }
-      item("Test wydajności",y,ActBench); y += dy;    // (Fix 1264) for a while: which options cost what
       item("Menu główne",y,ActMainMenu);
       break;
     case Screen::About:
@@ -15269,6 +15277,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)
       add("Przejście fabuły",{"uruchom"},nullptr,ActStory,true);
+      // (Fix 1264/1265) a button: the performance test where the hero stands (the profiles and each option of the picture)
+      add("Test wydajności",{"uruchom"},nullptr,ActBench,true);
       break;
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf

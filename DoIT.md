@@ -1043,7 +1043,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `g3.ams` zawsze działa.
 
 ## Wydajność i grzanie
-- **[nasze]** (Fix 1264) Test wydajności w menu pauzy – narzędzie tymczasowe, do usunięcia po wybraniu opcji, które zostają w menu.
+- **[nasze]** (Fix 1264/1265) Test wydajności: Opcje → Testy i logi → „Test wydajności” (na stałe, na prośbę gracza).
 - **[nasze]** (Fix 1261) Cienie jak w OpenGothic-Android (daleka kaskada na telefonach): rzeczy o promieniu < 50 cm dalej niż 15 m od bohatera i postacie dalej niż 30 m nie rzucają cienia. Progi nasze (OpenGothic: 1 m / 30 m w swojej kaskadzie 51 m); gra PC rzuca cienie wszystkich. Do oceny na oko, czy nie widać znikania cieni.
 - **[nasze]** (Fix 1262) Pomijanie zasłoniętych (Hi-Z, wzór: OpenGothic `hiz_pot.comp` + `visibility_pass.comp`): głębia świata zmniejszana na GPU do siatki 8×8 pikseli (`shader/hiz.comp`), odczytywana przez procesor po 2 klatkach (bufor Readback, bez czekania); komórki, kwadraty, obiekty i postacie całkiem za nią nie są rysowane. Test w starym widoku; gdy kamera przesunęła się > 150 cm albo obróciła > ~4° – bez testu w tej klatce. Do sprawdzenia: wyskakiwanie obiektów zza rogów, czy zysk w miastach/górach. Dalej możliwe: obcinanie po klastrach na GPU (drawIndirect), też dla cieni.
 
