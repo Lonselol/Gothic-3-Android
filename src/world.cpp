@@ -14307,6 +14307,18 @@ void World::init() {
     onLog("init times (ms from its beginning): items " + tItems + ", people " + tNpcs + ", dialogues " + tTalks +
           ", locations " + tLoc + ", all " + ms());
     }
+  // (Fix 1276) the one-time readers of the world files that ran in single frames of the first loading screen (a tester's
+  // phone: the loading screen 28 s, frames of 3.5 s (creature places, 236 files) and 1.2 s (flee points) - Android's "the
+  // app does not respond" when no touch is taken for 5 s): here, on the thread of World::init behind the menu (Fix 1258).
+  // They depend on nothing of the game (the files of the world; the creatures' points by their first routine, as at the
+  // loading screen before); later calls return at once
+  const std::string tBefore = ms();
+  loadRoads();
+  readEnclaveGuids();
+  readCreaturePlaces();
+  fleePointsWorld();
+  if(onLog) onLog("init: the roads, the enclaves, the creature places and the flee points read behind the menu (Fix 1276), all " +
+                  ms() + " (before them " + tBefore + ")");
   }
 
 bool World::locationCenter(const std::string& name, Float3& out) const {
