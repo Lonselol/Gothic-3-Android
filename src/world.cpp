@@ -13148,8 +13148,10 @@ const Texture2d* World::texture(const std::string& name) {
             const char* pm  = std::getenv("TEMPEST_PRESENT_MODE");
             const char* drv = std::getenv("TEMPEST_VK_DRIVER_NAME");
             const char* dir = std::getenv("TEMPEST_VK_DRIVER_DIR");
+            const char* ldr = std::getenv("TEMPEST_VK_LOADER");   // (Fix 1237) what the loader of Tempest did
             onLog(std::string("vulkan: present mode ") + (pm ? pm : "fifo (not set)") + ", driver " +
-                  (drv ? std::string(drv) + " from " + (dir ? dir : "?") : std::string("of the system")) + " - " + std::string(pr.name) +
+                  (drv ? std::string(drv) + " from " + (dir ? dir : "?") : std::string("of the system")) +
+                  ", loader: " + (ldr ? ldr : "no report (an older Tempest)") + " - device " + std::string(pr.name) +
                   " (launcher, graphics drawer; Fix 1236)");
           }
           }
