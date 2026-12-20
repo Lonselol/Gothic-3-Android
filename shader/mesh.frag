@@ -116,6 +116,9 @@ void main() {
     // FadeOutStart) and ext = d x AlphaReference / 255 hands the shader END = ViewRange + ext and 1 / (d + ext); the alpha
     // x saturate((END - distance) x 1/(d + ext)) then goes through the alpha test [zgad: that formula of
     // ge_vegetation.fx and the distance to the camera - the text of the shader not read]
+    // (Fix 1268) the thinning with the distance: the plant that goes fades by its alpha (inVeg 1 + the part gone)
+    if(inVeg > 1.0)
+      tex.a *= clamp(2.0 - inVeg, 0.0, 1.0);
     if(inVeg > 0.5 && scene.fog.w > 0.0) {
       float vd  = max(scene.fog.w - scene.fog.z, 1.0);
       float ext = vd * clamp(cutoff0, 0.0, 1.0);

@@ -1043,6 +1043,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `g3.ams` zawsze działa.
 
 ## Wydajność i grzanie
+- **[nasze]** (Fix 1268) Przerzedzanie roślin z odległością (1/3 i 2/3 zasięgu, zanikanie 5 m) – gra tego nie robi: eCVegetation_GridNode::CacheInGeometry (0x1027d830) bierze co N-tą wg VegetationQuality i piecze cały węzeł siatki w jeden bufor (jedno rysowanie na teksturę), bez zależności od odległości. Na prośbę gracza.
 - **[nasze]** (Fix 1267) Rośliny w dwóch przebiegach (głębia, potem kolor Equal) i bez reliefu/połysku – do sprawdzenia testem wydajności (Trawa: pełna vs brak) i na oko (dziury lub migotanie trawy = różna głębia w przebiegach).
 - **[nasze]** (Fix 1266) Połysk zawsze wł., strefa daleka wył., Hi-Z wył. (opcje zdjęte po teście Fix 1264).
 - **[nasze]** (Fix 1264/1265) Test wydajności: Opcje → Testy i logi → „Test wydajności” (na stałe, na prośbę gracza).

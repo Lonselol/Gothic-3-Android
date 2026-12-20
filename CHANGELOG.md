@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1268: rośliny (eCVegetation_PS) przerzedzane z odległością: do 1/3 zasięgu wszystkie, dalej co druga, za 2/3 co czwarta (przy pełnej trawie 75 m: 25 i 50 m). Odchodzące rośliny znikają płynnie przez ostatnie 5 m (alfa × extra.z instancji, jak rozpuszczanie na końcu zasięgu), bez wyskakiwania. Około 58 % mniej roślin przy pełnej trawie. Kompiluje się, shadery przechodzą glslangValidator, w grze nie sprawdzone.
 - Fix 1267: trawa i małe rośliny (eCVegetation_PS) rysowane w dwóch przebiegach, jak przebieg wstępny głębi na telefonach: najpierw sama głębia z testem przezroczystości (tani shader mesh_grass_depth, kolor bez zmian), potem kolor na tej głębi (test Equal, bez discard: każdy piksel trawy cieniowany raz, ukryte warstwy wcale; mesh_grass). Dla roślin bez reliefu i połysku. mesh_inst.vert: invariant gl_Position. W teście Fix 1264 trawa pełna kosztowała ~6 ms z ~10 ms GPU. Kompiluje się, shadery przechodzą glslangValidator, w grze nie sprawdzone.
 - Fix 1266: z opcji grafiki zdjęte Połysk powierzchni (zawsze wł.), Strefa daleka (wył.) i Hi-Z (wył.) – bez zysku w teście Fix 1264. Cienie: wył./wł. (wł. = mapa 2048; średnie i wysokie kosztowały tyle samo); zapisane 1/2 czytane jako wł. Test wydajności bez tych kroków.
 - Fix 1265: test wydajności na stałe w Opcje → Testy i logi → „Test wydajności” (uruchom); z menu pauzy zdjęty. Wymaga rozpoczętej lub wczytanej gry. Kompiluje się, w grze nie sprawdzone.

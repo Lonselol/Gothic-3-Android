@@ -432,6 +432,10 @@ class World {
     float          hizPad = 0.f;           // cm added to the spheres (the camera moved since the grid)
     bool           hizOn = false;
     bool           hizHidden(const Float3& c, float r) const;
+    // (Fix 1268) the plants thinned with the distance (every 2nd beyond 1/3 of the range, every 4th beyond 2/3)
+    bool           vegThinOn = true;
+    float          vegThinA = 2500.f, vegThinB = 5000.f;
+    Float3         viewCam;
     bool           heroFriendSpares(size_t i, int reason) const { return heroFriend(i) && reason!=9 && reason!=17 && reason!=18; }
     void           npcAttackHero(size_t i) {
       if(i<npcs.size() && heroFriendSpares(i,npcAttackReason ? npcAttackReason(i) : 0)) {
@@ -2455,6 +2459,7 @@ class World {
     const Tempest::RenderPipeline*  instPso = nullptr;
     const Tempest::RenderPipeline*  instBlendPso = nullptr;
     const Tempest::RenderPipeline*  instAddPso = nullptr;
+    float vegThin(const Instance& in) const;   // (Fix 1268)
     struct InstData { float model[16]; float extra[4]; };     // (mesh_inst.vert InstData, std430: 80 bytes)
     struct InstGroup { const GpuMesh* mesh; bool noRelief; uint8_t lod; uint32_t first, n; bool veg = false; };   // veg: (Fix 1267) a plant of eCVegetation_PS
     std::vector<uint8_t>            visLod;          // (Fix 1055) the level of detail of each of visCache

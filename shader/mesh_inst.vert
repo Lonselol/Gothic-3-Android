@@ -98,6 +98,9 @@ void main() {
   // eCIlluminationAdmin::GetEffectedDynamicLights gives each object the lights whose range takes it in)
   uint bits   = uint(max(M[1][3], 0.0) + 0.5);
   outVeg      = float(bits & 1u);
+  // (Fix 1268) a plant the thinning drops a little farther: 1 + how much of it is gone (extra.z 1 whole .. 0 gone)
+  if(outVeg > 0.5)
+    outVeg = 1.0 + clamp(1.0 - inst[gl_InstanceIndex].extra.z, 0.0, 1.0);
   outLights   = bits >> 1;
   // (Fix 1253) [0][3]: the colour of the plant's entry (eCVegetation_GridNode::CacheInGeometry, Engine.dll 0x1027d830,
   // writes it into each vertex) as R x 65536 + G x 256 + B, + 1; 0: none

@@ -11030,6 +11030,19 @@ void World::setFollow(size_t i, int mode, const Float3& to) {
   else        { leaveSeat(n); n.chatWith = -1; n.action = 0; n.dayStuckN = 0; }   // up from its seat, the chat over
   }
 
+// (Fix 1268, ours - the player's choice) the plants thinned with the distance: 1 = whole, down to 0 over the 5 m before the
+// distance where the thinning drops it (the ones every second: at a third of the range; the others but every fourth: at
+// two thirds); the ones every fourth stay to the end of the range (its own dissolve, Fix 1168)
+float World::vegThin(const Instance& in) const {
+  if(!vegThinOn || vegStride==0) return 1.f;
+  const uint32_t k = in.vegIndex/vegStride;
+  if(k%4==0) return 1.f;
+  const float limit = (k%2==0) ? vegThinB : vegThinA;
+  const Float3 d = in.center-viewCam;
+  const float dist = std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);
+  return std::clamp((limit-dist)/500.f,0.f,1.f);
+  }
+
 bool World::hizHidden(const Float3& c, float rIn) const {
   if(!hizOn || hizW==0 || hizH==0 || hiz.size()<size_t(hizW)*hizH) return false;
   const float r = rIn+hizPad;
@@ -15258,6 +15271,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     return solidStep==1 ? !alpha : alpha;
     };
   if(sceneDepth==nullptr) {
+    viewCam = camPos;     // (Fix 1268) for vegThin
+    vegThinA = vegRange/3.f; vegThinB = vegRange*2.f/3.f;
     std::memcpy(viewPlanes,planes,sizeof(viewPlanes));
     viewPlanesSet = true;
     }
@@ -15297,6 +15312,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(vegRange>0.f) {
         if(vegStride==0 || in.vegIndex%vegStride!=0) return true;
         if(dist2>vegRange*vegRange) return true;
+        // (Fix 1268) thinner with the distance: beyond a third of the range every second of them, beyond two thirds every
+        // fourth (the ones that go fade out over the last 5 m before, vegThin)
+        if(vegThinOn && dist2>vegThinA*vegThinA) {
+          const uint32_t k = (in.vegIndex/vegStride);
+          if(dist2>vegThinB*vegThinB ? (k%4)!=0 : (k%2)!=0) return true;
+          }
         }
       else if(dist2>(in.maxDist*vegScale)*(in.maxDist*vegScale))
         return true;
@@ -15578,6 +15599,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
             if(lod==0) d.extra[0] = std::clamp((dist-(gm->lodNear-band))/band,0.f,1.f);
             else if(lod==1) { d.extra[0] = 1.f; d.extra[1] = std::clamp((dist-(gm->lodFar-band))/band,0.f,1.f); }
             }
+          // (Fix 1268) a plant that the thinning drops a little farther: its alpha x extra.z (mesh_inst.vert -> mesh.frag)
+          if(in->maxDist>0.f && vegRange>0.f) d.extra[2] = vegThin(*in);
           instData.push_back(d);
           ++instGroups.back().n;
           }
