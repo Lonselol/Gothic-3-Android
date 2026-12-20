@@ -17,24 +17,24 @@ import g3pak
 import probki
 
 
+REC = re.compile(rb"\x00(?=\x00.{41}\xff)", re.S)
+
+
 def plants(blob):
-    """The plant records after the last MeshFilePath of the file (as g3::loadSectorObjects)."""
-    start = blob.rfind(b"MeshFilePath")
-    if start < 0:
-        return []
-    out = []
-    q, end = start, len(blob)
-    while q + 44 <= end:
-        if blob[q] == 0 and blob[q + 1] == 0 and blob[q + 43] == 0xff:
-            mi = struct.unpack_from("<H", blob, q + 2)[0]
-            f = struct.unpack_from("<9f", blob, q + 4)
-            ql = f[3] * f[3] + f[4] * f[4] + f[5] * f[5] + f[6] * f[6]
-            if (mi < 4096 and abs(ql - 1) < 1e-3 and 0.05 < f[7] < 20 and 0.05 < f[8] < 20
-                    and abs(f[0]) < 5e5 and abs(f[2]) < 5e5 and f[1] == f[1]):
-                out.append((mi, struct.unpack_from("<I", blob, q + 40)[0]))
-                q += 44
-                continue
-        q += 1
+    """The plant records of the file (as g3::loadSectorObjects): the whole file searched - the names of the
+    properties stand in its string table at the end, not before the records."""
+    out, skip_to = [], 0
+    for m in REC.finditer(blob):
+        q = m.start()
+        if q < skip_to or q + 44 > len(blob):
+            continue
+        mi = struct.unpack_from("<H", blob, q + 2)[0]
+        f = struct.unpack_from("<9f", blob, q + 4)
+        ql = f[3] * f[3] + f[4] * f[4] + f[5] * f[5] + f[6] * f[6]
+        if (mi < 4096 and abs(ql - 1) < 1e-3 and 0.05 < f[7] < 20 and 0.05 < f[8] < 20
+                and abs(f[0]) < 5e5 and abs(f[2]) < 5e5 and f[1] == f[1]):
+            out.append((mi, struct.unpack_from("<I", blob, q + 40)[0]))
+            skip_to = q + 44
     return out
 
 
@@ -46,7 +46,7 @@ def main():
         data_dir = args[i + 1]
     data_dir = probki.find_data(data_dir)
     archives = sorted(f for f in os.listdir(data_dir) if re.search(r"\.(pak|p\d\d)$", f, re.I))
-    lines, total = [], Counter()
+    lines, total, with_class = [], Counter(), 0
     for a in archives:
         try:
             pak, files = g3pak.open_pak(os.path.join(data_dir, a))
@@ -63,6 +63,7 @@ def main():
                 continue
             if b"eCVegetation_PS" not in blob:
                 continue
+            with_class += 1
             p = plants(blob)
             if not p:
                 continue
@@ -78,6 +79,7 @@ def main():
     out = os.path.join(out_dir, "kolory_roslin.txt")
     n = sum(total.values())
     with open(out, "w", encoding="utf-8") as f:
+        f.write(f"files with eCVegetation_PS: {with_class}, with plant records: {len(lines)}\n")
         f.write("\n".join(lines) + "\n\n")
         if n:
             r = sum(((c >> 16) & 255) * k for c, k in total.items()) / n

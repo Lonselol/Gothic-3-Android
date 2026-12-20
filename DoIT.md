@@ -1043,6 +1043,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[nasze]** (Fix 1254) Krawędzie wycinanych tekstur: dzielenie koloru przez alfę (usuwa czarną obwódkę przy
+  filtrowaniu) tylko dla tekstur z czarnymi przezroczystymi tekselami. Tekstury z kolorowymi (np.
+  `G3_Nature_Plant_Grass_06`, jasnozielone) – bez dzielenia; próg jasności 0,06 [zgad]. Gra tego dzielenia nie robi
+  (to nasz dodatek z Fix „no dark fringes”).
+
 - **[zgad]** (Fix 1253) Kolor roślin: kolor wpisu `eCVegetation_PS` (ostatnie `u32` rekordu) jest kolorem wierzchołków
   geometrii roślin (`CacheInGeometry` 0x1027d830). Port mnoży nim teksturę; jak dokładnie `ge_vegetation.fx` go używa
   (np. × 2, tylko RGB), nie odczytano.

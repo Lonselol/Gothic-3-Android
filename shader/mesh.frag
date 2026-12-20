@@ -53,7 +53,7 @@ void main() {
   float farBias = farK * abs(scene.lightInfo.w);
   // the eyes (cutoff -1): three mip levels sharper. The iris is a few dozen texels of a large picture; from a few
   // metres on the smaller levels melt it into the white of the eye and the picture around it
-  float diffuseBias = inCutoff < 0.0 ? -3.0 : inCutoff > 2.0 ? -0.75 : farBias;
+  float diffuseBias = inCutoff < 0.0 ? -3.0 : (inCutoff > 2.0 && inCutoff <= 3.0) ? -0.75 : farBias;
   vec4 tex = texture(diffuse, inUV, diffuseBias);
   if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
     tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
@@ -66,7 +66,7 @@ void main() {
     return;
     }
 #ifndef G3_OPAQUE
-  if(inCutoff > 2.0) {
+  if(inCutoff > 2.0 && inCutoff <= 3.0) {
     // the eye openings of a face (cutoff + 2): the alpha of the full picture (at most one mip level down). Smaller
     // levels average the light, transparent texels of the openings into the skin around them, and the lift of the
     // leaves closed the openings with light patches: white eyes from a few metres on
@@ -74,13 +74,16 @@ void main() {
     if(textureLod(diffuse, inUV, min(lod, 1.0)).a < inCutoff - 2.0)
       discard;
     }
-  else if(inCutoff > 1.0) {
+  else if(inCutoff > 1.0 && inCutoff <= 2.0) {
     // hair, beards, lashes (cutoff + 1): the transparent texels are light, not black, so no lift of the alpha in
     // the distance and no undoing of a black fringe (both turned the lashes into white patches over the eyes)
     if(tex.a < inCutoff - 1.0)
       discard;
     }
-  else if(inCutoff > 0.0) {
+  else if(inCutoff > 0.0 && (inCutoff <= 1.0 || inCutoff > 3.0)) {
+    // (Fix 1254) cutoff + 3: the transparent texels of the picture are coloured, not black - no division by the alpha
+    const bool  colouredFringe = inCutoff > 3.0;
+    const float cutoff0 = colouredFringe ? inCutoff - 3.0 : inCutoff;
     // leaves, fences and other cut-out cards right before the camera (it has no collision with them: plants are
     // not solid) thin out in a pattern of the screen and are gone under 60 cm, so a bush between the camera and the
     // hero does not fill the picture - ours, how the game handles it is not read
@@ -95,7 +98,7 @@ void main() {
     // (a mild lift only: too much turns the dark fringes of grass blades into black strokes)
     // (Fix 1113) the leaves of a tree fading out before the next level of detail drops them: the alpha test rises with
     // the weight (as RenderLeafs of the engine: each level with its own alpha test)
-    float cut = inCutoff;
+    float cut = cutoff0;
     // (Fix 1168) the plants fade out as XFX_VEGETATION_ALPHADISOLVE of the game: eCShaderVegetation::
     // OnNotifyPropertyValueChangedExitEx (Engine.dll 0x10249c70) with d = AlphaDisolveEnd - AlphaDisolveStart (ViewRange -
     // FadeOutStart) and ext = d x AlphaReference / 255 hands the shader END = ViewRange + ext and 1 / (d + ext); the alpha
@@ -103,18 +106,19 @@ void main() {
     // ge_vegetation.fx and the distance to the camera - the text of the shader not read]
     if(inVeg > 0.5 && scene.fog.w > 0.0) {
       float vd  = max(scene.fog.w - scene.fog.z, 1.0);
-      float ext = vd * clamp(inCutoff, 0.0, 1.0);
+      float ext = vd * clamp(cutoff0, 0.0, 1.0);
       tex.a *= clamp((scene.fog.w + ext - camDist) / (vd + ext), 0.0, 1.0);
       }
     if(inWater > 3.5 && inWater < 4.5 && inBlend > 0.0) {
       if(inBlend >= 0.999) discard;
-      cut = mix(inCutoff, 1.0, inBlend);
+      cut = mix(cutoff0, 1.0, inBlend);
       }
     if(tex.a * (1.0 + clamp(lod + farBias, 0.0, 4.0) * 0.12) < cut)
       discard;
     // the transparent texels of these textures are black: at the edges filtering mixes black into the colour,
     // which gave dark strokes along grass blades; undo that mix
-    tex.rgb = clamp(tex.rgb / max(tex.a, 0.3), 0.0, 1.0);
+    if(!colouredFringe)
+      tex.rgb = clamp(tex.rgb / max(tex.a, 0.3), 0.0, 1.0);
     }
 #endif
   // (Fix 1253) the plants of eCVegetation_PS: the picture x the colour of their entry (the vertex colour of the game's

@@ -2414,6 +2414,8 @@ class World {
     std::unordered_map<std::string, MaterialRef> materials;
     std::unordered_set<std::string> cutoutTextures;
     std::unordered_set<std::string> alphaTextures;
+    std::unordered_set<const Tempest::Texture2d*> fringeColoured;   // (Fix 1254) cut-out pictures whose transparent texels are not black
+    int                             fringeLogged = 0;
     std::map<uint32_t,size_t>       blendParts;    // parts of the world by the BlendMode of their material (log)
     bool                            blendLogged = false;
     std::set<std::string>           blendNoAlpha;  // blended pictures without alpha (log)

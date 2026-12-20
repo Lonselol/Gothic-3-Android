@@ -13323,6 +13323,23 @@ const Texture2d* World::texture(const std::string& name) {
         cutoutTextures.insert(key);
       if(img.alphaHint)
         alphaTextures.insert(key);
+      // (Fix 1254) the colour of the transparent texels: black in most cut-out pictures (filtering mixes black into the
+      // edges, undone in mesh.frag by dividing by the alpha), but green in some (G3_Nature_Plant_Grass_06: about
+      // twice as light as the blades) - there the division lifted the mix of the lower mip levels to a pale
+      // yellow-green: the grass of the port lighter than on the PC. Measured on a grid of the top level
+      if(img.cutout || img.alphaHint) {
+        float sum = 0.f; int n = 0;
+        const uint32_t step = std::max(1u,std::min(img.width,img.height)/64);
+        for(uint32_t y=0; y<img.height; y+=step)
+          for(uint32_t x=0; x<img.width; x+=step)
+            if(dxtAlpha(img,x,y)<0.1f) { sum += dxtLuma(img,x,y); ++n; }
+        if(n>0 && sum/float(n)>0.06f) {
+          fringeColoured.insert(tex.get());
+          if(onLog && fringeLogged++<20)
+            onLog("texture " + key + ": transparent texels coloured (luma " + std::to_string(sum/float(n)).substr(0,4) +
+                  "), its edges not divided by the alpha (Fix 1254)");
+          }
+        }
       ++st.textures;
       }
     }
@@ -15275,7 +15292,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         continue;
       if(!partInStep(part,in.ghost>=0.f))
         continue;
-      push.model[3]  = part.cutoff;
+      push.model[3]  = part.cutoff + (part.cutoff>0.f && part.cutoff<=1.f && fringeColoured.count(part.tex) ? 3.f : 0.f);   // (Fix 1254)
       partLook(part);
       const Texture2d* normal = in.noRelief ? &flatNormal : part.drawNormal;
       push.model[15] = in.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
@@ -15332,7 +15349,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         if(!partInStep(part,false))
           continue;
         partLook(part);
-        push.model[3]  = part.cutoff;
+        push.model[3]  = part.cutoff + (part.cutoff>0.f && part.cutoff<=1.f && fringeColoured.count(part.tex) ? 3.f : 0.f);   // (Fix 1254)
         push.model[11] = part.uvScale;
         push.model[15] = g.noRelief && part.drawMode<0.f ? 0.f : part.drawMode;
         const Texture2d* normal = g.noRelief ? &flatNormal : part.drawNormal;
