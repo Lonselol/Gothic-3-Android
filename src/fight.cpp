@@ -1835,7 +1835,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
     }
   };
 
-World::~World() = default;
+World::~World() {
+  // (Fix 1239) the collision built on its thread reads the meshes of the world: it ends before they are freed
+  if(colJob.valid()) colJob.wait();
+  }
 void World::FightDel::operator()(FightImpl* p) const { delete p; }
 
 void World::fightReset() {

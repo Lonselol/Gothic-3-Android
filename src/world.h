@@ -2199,6 +2199,35 @@ class World {
       };
     Collision                 col;
     bool                      collisionDirty = false;
+    // (Fix 1239) the collision built on a thread of its own while the hero walks: the main thread takes a list of the
+    // objects (their matrices, the meshes that never change; a copy of the ones that may be freed - the baked doors) and
+    // goes on with the old square, which is swapped for the new one when it is ready (the builds of 20-30 ms were frames
+    // of 86-161 ms on entering Ardea). Built at once as before: the first, after a teleport / loading, out of the square
+    struct ColSource {
+      const std::vector<Float3>*   pos = nullptr;
+      const std::vector<uint32_t>* solid = nullptr;
+      const std::vector<uint32_t>* masked = nullptr;
+      const std::vector<uint32_t>* water = nullptr;
+      Mat4                         model;
+      uint8_t                      material = 0;
+      bool                         useMasked = false;
+      const void*                  meshId = nullptr;   // for the names in the log
+      };
+    struct ColMeshCopy { std::vector<Float3> pos; std::vector<uint32_t> solid, masked, water; };
+    struct ColBuild {
+      Collision                                 col;
+      std::vector<ColSource>                    src;
+      std::vector<std::unique_ptr<ColMeshCopy>> copies;
+      uint64_t                                  seq = 0;
+      size_t                                    maskedTris = 0;
+      std::unordered_set<const void*>           maskedMeshes;
+      long long                                 snapshotUs = 0, buildUs = 0;
+      };
+    std::future<std::unique_ptr<ColBuild>> colJob;
+    uint64_t                  colSeq = 0;           // counted up by every build done at once: an older one from the thread is dropped
+    std::unique_ptr<ColBuild> collisionSnapshot(const Float3& p);
+    static void               collisionFill(ColBuild& b);
+    void                      collisionApply(ColBuild& b, bool async);
     static constexpr float    kColHalf   = 3500.f;    // half size of the square around the hero
     static constexpr float    kColBucket = 100.f;
     void                      buildCollision(const Float3& p);

@@ -12106,64 +12106,129 @@ size_t World::warmUp(const Float3& at) {
   }
 
 void World::prepareCollision(const Float3& p) {
+  // (Fix 1239) a square built on the thread: taken when ready (unless one was built at once after it was begun)
+  if(colJob.valid() && colJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+    auto b = colJob.get();
+    if(b && b->seq==colSeq && col.valid)
+      collisionApply(*b,true);
+    else if(onLog && b)
+      onLog("collision: the square built on the thread dropped (a newer one was built at once meanwhile, Fix 1239)");
+    }
   const float dx = p.x-col.center.x, dz = p.z-col.center.z;
-  if(!col.valid || collisionDirty || std::fabs(dx)>kColHalf*0.5f || std::fabs(dz)>kColHalf*0.5f)
+  const bool need = !col.valid || collisionDirty || std::fabs(dx)>kColHalf*0.5f || std::fabs(dz)>kColHalf*0.5f;
+  if(!need)
+    return;
+  // the hero near the edge of the old square (or none): built at once, as before - he would walk off the ground
+  const bool atOnce = !col.valid || std::fabs(dx)>kColHalf*0.85f || std::fabs(dz)>kColHalf*0.85f;
+  if(atOnce) {
     buildCollision(p);
+    return;
+    }
+  if(colJob.valid())
+    return;                                   // one at a time; the next after this one is taken
+  auto b = collisionSnapshot(p);
+  b->seq = colSeq;
+  collisionDirty = false;
+  colJob = std::async(std::launch::async,[job = std::move(b)]() mutable {
+    const auto t = std::chrono::steady_clock::now();
+    collisionFill(*job);
+    job->buildUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t).count();
+    return std::move(job);
+    });
   }
 
 void World::buildCollision(const Float3& p) {
-  const auto buildStart = std::chrono::steady_clock::now();
+  ++colSeq;                                   // a square still on the thread is older than this one
   collisionDirty = false;
-  col.center  = p;
-  col.n       = int(2*kColHalf/kColBucket);
-  col.x0      = p.x-kColHalf;
-  col.z0      = p.z-kColHalf;
-  col.tris.clear();
-  col.surf.clear();
-  col.triBox.clear();
-  ++col.gen;
-  col.buckets.assign(size_t(col.n*col.n),{});
-  col.waterTris.clear();
-  col.waterBuckets.assign(size_t(col.n*col.n),{});
-  std::vector<Float3> world;
-  size_t maskedTris = 0;
-  std::unordered_set<const GpuMesh*> maskedMeshes;
+  auto b = collisionSnapshot(p);
+  const auto t = std::chrono::steady_clock::now();
+  collisionFill(*b);
+  b->buildUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t).count();
+  collisionApply(*b,false);
+  }
+
+// the objects of the loaded cells in the square around p, on the main thread: the meshes kept by the world for good are
+// read on the thread in place, the others (baked poses of doors, which a door may free) are copied
+std::unique_ptr<World::ColBuild> World::collisionSnapshot(const Float3& p) {
+  const auto t0 = std::chrono::steady_clock::now();
+  auto b = std::make_unique<ColBuild>();
+  auto& c0 = b->col;
+  c0.center = p;
+  c0.n      = int(2*kColHalf/kColBucket);
+  c0.x0     = p.x-kColHalf;
+  c0.z0     = p.z-kColHalf;
+  std::unordered_set<const GpuMesh*> kept;
+  kept.reserve(meshes.size());
+  for(auto& [name,gm]:meshes) if(gm) kept.insert(gm.get());
+  std::unordered_map<const GpuMesh*,const ColMeshCopy*> copied;
   for(auto& [k,c]:cells) {
     if(!c.loaded)
       continue;
     for(auto& in:c.instances) {
+      if(in.mesh==nullptr) continue;
       const bool masked = in.shaped && !in.mesh->maskedIdx.empty();
       if(in.maxDist>0 || (in.mesh->solidIdx.empty() && !masked && in.mesh->waterIdx.empty()))
         continue;
-      if(in.center.x+in.radius<col.x0 || in.center.x-in.radius>col.x0+2*kColHalf ||
-         in.center.z+in.radius<col.z0 || in.center.z-in.radius>col.z0+2*kColHalf)
+      if(in.center.x+in.radius<c0.x0 || in.center.x-in.radius>c0.x0+2*kColHalf ||
+         in.center.z+in.radius<c0.z0 || in.center.z-in.radius>c0.z0+2*kColHalf)
         continue;
-      auto& pos = in.mesh->cpuPos;
-      world.resize(pos.size());
-      for(size_t i=0; i<pos.size(); ++i)
-        world[i] = in.model.transformPoint(pos[i]);
-      for(int list=0; list<3; ++list) {
-      if(list==1 && !masked) continue;
-      auto& idx = list==0 ? in.mesh->solidIdx : list==1 ? in.mesh->maskedIdx : in.mesh->waterIdx;
+      ColSource s;
+      s.model = in.model; s.material = uint8_t(in.material); s.useMasked = masked; s.meshId = in.mesh;
+      if(kept.count(in.mesh)) {
+        s.pos = &in.mesh->cpuPos; s.solid = &in.mesh->solidIdx; s.masked = &in.mesh->maskedIdx; s.water = &in.mesh->waterIdx;
+        } else {
+        const ColMeshCopy* cp = nullptr;
+        if(auto it = copied.find(in.mesh); it!=copied.end()) cp = it->second;
+        else {
+          auto m = std::make_unique<ColMeshCopy>();
+          m->pos = in.mesh->cpuPos; m->solid = in.mesh->solidIdx; m->masked = in.mesh->maskedIdx; m->water = in.mesh->waterIdx;
+          cp = m.get();
+          copied[in.mesh] = cp;
+          b->copies.push_back(std::move(m));
+          }
+        s.pos = &cp->pos; s.solid = &cp->solid; s.masked = &cp->masked; s.water = &cp->water;
+        }
+      b->src.push_back(s);
+      }
+    }
+  b->snapshotUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();
+  return b;
+  }
+
+// the triangles of the square in its buckets: no member of the world is touched (it runs on the thread too)
+void World::collisionFill(ColBuild& b) {
+  auto& col = b.col;
+  col.buckets.assign(size_t(col.n*col.n),{});
+  col.waterBuckets.assign(size_t(col.n*col.n),{});
+  std::vector<Float3> world;
+  for(auto& s:b.src) {
+    const auto& pos = *s.pos;
+    world.resize(pos.size());
+    for(size_t i=0; i<pos.size(); ++i)
+      world[i] = s.model.transformPoint(pos[i]);
+    for(int list=0; list<3; ++list) {
+      if(list==1 && !s.useMasked) continue;
+      const auto& idx = list==0 ? *s.solid : list==1 ? *s.masked : *s.water;
       if(list==1 && !idx.empty()) {
-        maskedTris += idx.size()/3;
-        maskedMeshes.insert(in.mesh);
+        b.maskedTris += idx.size()/3;
+        b.maskedMeshes.insert(s.meshId);
         }
       auto& tris    = list==2 ? col.waterTris : col.tris;
       auto& buckets = list==2 ? col.waterBuckets : col.buckets;
       for(size_t i=0; i+2<idx.size(); i+=3) {
-        const Float3& a = world[idx[i]]; const Float3& b = world[idx[i+1]]; const Float3& cc = world[idx[i+2]];
-        const float mnx = std::min({a.x,b.x,cc.x}), mxx = std::max({a.x,b.x,cc.x});
-        const float mnz = std::min({a.z,b.z,cc.z}), mxz = std::max({a.z,b.z,cc.z});
+        if(idx[i]>=world.size() || idx[i+1]>=world.size() || idx[i+2]>=world.size()) continue;
+        const Float3& a = world[idx[i]]; const Float3& bb = world[idx[i+1]]; const Float3& cc = world[idx[i+2]];
+        const float mnx = std::min({a.x,bb.x,cc.x}), mxx = std::max({a.x,bb.x,cc.x});
+        const float mnz = std::min({a.z,bb.z,cc.z}), mxz = std::max({a.z,bb.z,cc.z});
         int bx0 = int(std::floor((mnx-col.x0)/kColBucket)), bx1 = int(std::floor((mxx-col.x0)/kColBucket));
         int bz0 = int(std::floor((mnz-col.z0)/kColBucket)), bz1 = int(std::floor((mxz-col.z0)/kColBucket));
         if(bx1<0 || bz1<0 || bx0>=col.n || bz0>=col.n)
           continue;
         bx0 = std::max(bx0,0); bz0 = std::max(bz0,0); bx1 = std::min(bx1,col.n-1); bz1 = std::min(bz1,col.n-1);
         const uint32_t t = uint32_t(tris.size()/3);
-        tris.push_back(a); tris.push_back(b); tris.push_back(cc);
+        tris.push_back(a); tris.push_back(bb); tris.push_back(cc);
         if(list!=2) {
-          col.surf.push_back(uint8_t(in.material));
+          col.surf.push_back(s.material);
           col.triBox.push_back({mnx,mxx,mnz,mxz});
           }
         for(int z=bz0; z<=bz1; ++z)
@@ -12171,28 +12236,34 @@ void World::buildCollision(const Float3& p) {
             buckets[size_t(z*col.n+x)].push_back(t);
         }
       }
-      }
     }
   col.valid = true;
+  }
+
+// the new square in use (main thread): its number for the ground cache, the log, the placement check
+void World::collisionApply(ColBuild& b, bool async) {
+  const uint32_t gen = col.gen+1;
+  col = std::move(b.col);
+  col.gen = gen;
   if(onLog) {
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-buildStart).count();
     std::string l = "collision: " + std::to_string(col.tris.size()/3) + " triangles around " +
-                    std::to_string(int(p.x)) + "," + std::to_string(int(p.z)) + " build_ms=" + std::to_string(ms) +
+                    std::to_string(int(col.center.x)) + "," + std::to_string(int(col.center.z)) +
+                    " build_ms=" + std::to_string(b.buildUs/1000) + (async ? " on its thread" : " at once") +
+                    " (the list " + std::to_string(b.snapshotUs/1000) + " ms on the main thread, Fix 1239)" +
                     ", water " + std::to_string(col.waterTris.size()/3);
-    if(maskedTris>0) {
-      // which models: a few names (only for the log, a pass over the loaded models)
-      l += ", " + std::to_string(maskedTris) + " of them alpha-tested parts of " + std::to_string(maskedMeshes.size()) +
+    if(b.maskedTris>0) {
+      l += ", " + std::to_string(b.maskedTris) + " of them alpha-tested parts of " + std::to_string(b.maskedMeshes.size()) +
            " models with a collision shape:";
       int named = 0;
       for(auto& [name,gm]:meshes)
-        if(gm!=nullptr && maskedMeshes.count(gm.get()) && named<10) {
+        if(gm!=nullptr && b.maskedMeshes.count(gm.get()) && named<10) {
           l += " " + name;
           ++named;
           }
       }
     onLog(l);
     }
-  placementCheck(p);
+  placementCheck(col.center);
   }
 
 // Placement check (the log only): are the things around the hero where the game has them? For each item lying in
