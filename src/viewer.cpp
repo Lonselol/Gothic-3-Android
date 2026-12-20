@@ -1631,8 +1631,11 @@ void Viewer::render() {
       }
     if(world!=nullptr && world->onLog && now-lastFpsLog>10000) {
       lastFpsLog = now;
-      char buf[96];
-      std::snprintf(buf,sizeof(buf),"fps %.0f, hour %.1f, drawn %zu",fps,hour,world->stats().drawn);
+      char buf[256];
+      // (Fix 1288) the state of the hero with it: a game that "stands" shows here which of these holds him
+      std::snprintf(buf,sizeof(buf),"fps %.0f, hour %.1f, drawn %zu; screen %d walk %d placed %d busy %d/%d/%d time %.2f/%.2f hero %d,%d,%d",
+                    fps,hour,world->stats().drawn,int(screen),int(walk),int(placed),int(world->heroBusy()),int(world->heroFightBusy()),
+                    int(world->heroFightDead()),double(engineTimeScale),double(world->heroTimeScale),int(heroPos.x),int(heroPos.y),int(heroPos.z));
       world->onLog(buf);
       // the loading of the world again every two minutes (cells come and go as he walks)
       if(settings.scriptReport && (fpsLogs+1)%12==0 && dbg::scriptSeq()!=scriptReportSeq)
