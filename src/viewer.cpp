@@ -42,6 +42,23 @@
 
 #include "shader.h"
 
+
+// (Fix 1240) GPU timestamps through the Tempest of OpenGothic-Android (Encoder::gpuTimestamp, Device::gpuTimestamps):
+// compiled to nothing with a Tempest without them
+namespace {
+template<class E> auto gpuMarkImpl(E& e, uint32_t slot, uint32_t i, int) -> decltype(e.gpuTimestamp(slot,i), void()) { e.gpuTimestamp(slot,i); }
+template<class E> void gpuMarkImpl(E&, uint32_t, uint32_t, long) {}
+struct GpuPassTime { uint64_t beginNs = 0, endNs = 0; uint32_t w = 0, h = 0; };
+template<class D> auto gpuPassesImpl(D& d, uint32_t slot, std::vector<GpuPassTime>& out, int) -> decltype(d.gpuPasses(slot,std::declval<std::vector<typename D::GpuPass>&>())) {
+  std::vector<typename D::GpuPass> v;
+  const bool ok = d.gpuPasses(slot,v);
+  out.clear();
+  for(auto& p:v) out.push_back({p.beginNs,p.endNs,p.w,p.h});
+  return ok;
+  }
+template<class D> bool gpuPassesImpl(D&, uint32_t, std::vector<GpuPassTime>& out, long) { out.clear(); return false; }
+}
+
 using namespace Tempest;
 
 namespace {
@@ -1433,6 +1450,24 @@ void Viewer::render() {
         world->onLog("profile: split_ms gpu_wait=" + ms(profSplit.wait) + " logic=" + ms(profSplit.logic) +
                      " draw=" + ms(profSplit.draw) + " present=" + ms(profSplit.present) + " limit_sleep=" + ms(profSplit.pace) +
                      " collision_tris=" + std::to_string(world->collisionTriangles()));
+        // (Fix 1240) the GPU time of the render passes and the present split (submit / present with the acquire)
+        {
+          char b[96];
+          std::string l = "profile: gpu_ms";
+          if(gpuFrames>0) {
+            std::snprintf(b,sizeof(b)," frame=%.2f",double(gpuFrameUs)/1000.0/double(gpuFrames)); l += b;
+            for(auto& [key,a]:gpuPassSum) {
+              std::snprintf(b,sizeof(b)," | %s busy=%.2f gap=%.2f in %.0f%%",key.c_str(),double(a[0])/1000.0/double(std::max<uint64_t>(a[2],1)),
+                            double(a[1])/1000.0/double(std::max<uint64_t>(a[2],1)),100.0*double(a[2])/double(gpuFrames));
+              l += b;
+              }
+            l += " (" + std::to_string(gpuFrames) + " frames)";
+            } else {
+            l += " none (no GPU timestamps: an older Tempest or the device has none)";
+            }
+          l += " | cpu submit=" + ms(profSplit.submit) + " present=" + ms(profSplit.swap) + " (Fix 1240)";
+          world->onLog(l);
+        }
         // [nasze] where the frame time goes (our own diagnostics, not a game value): the CPU works on logic + draw +
         // present, "gpu_wait" is the time spent waiting for the GPU to finish the previous frame, "limit_sleep" is idle time
         // the frame limiter adds. Without the limiter the frame would take about cpu + wait.
@@ -1495,6 +1530,7 @@ void Viewer::render() {
         world->animPosed = world->animSkipped = world->lodSkipped = world->waterPassesLeftOut = 0;
         }
       profSplit = {};
+      gpuPassSum.clear(); gpuFrameUs = 0; gpuFrames = 0;   // (Fix 1240)
       {
         const auto tR = std::chrono::steady_clock::now();
         const std::string rep = performance::deviceReport();
@@ -1658,6 +1694,27 @@ void Viewer::render() {
     auto tPhase = pclk::now();
     fence.wait();
     const auto workStart = pclk::now();   // (Fix 1048) the work of this frame, for the performance hint
+    // (Fix 1240) the GPU times of the render passes of the frame this slot drew before (its fence was just waited for)
+    {
+      static std::vector<GpuPassTime> passes;
+      if(gpuPassesImpl(device,uint32_t(frame),passes,0) && !passes.empty() && passes.back().endNs>0) {
+        std::map<std::string,int> seen;
+        uint64_t prev = 0;
+        for(auto& p:passes) {
+          if(p.endNs==0 || p.endNs<p.beginNs) continue;
+          std::string key = std::to_string(p.w) + "x" + std::to_string(p.h);
+          const int k = seen[key]++;
+          if(k>0) key += "#" + std::to_string(k+1);
+          auto& a = gpuPassSum[key];
+          a[0] += (p.endNs-p.beginNs)/1000;
+          a[1] += (p.beginNs>prev ? p.beginNs-prev : 0)/1000;
+          a[2] += 1;
+          prev = p.endNs;
+          }
+        gpuFrameUs += passes.back().endNs/1000;
+        ++gpuFrames;
+        }
+    }
     profSplit.wait += usSince(tPhase); tPhase = pclk::now();
     // the people near the hero (or the camera): built, standing, breathing
     if(world!=nullptr && screen!=Screen::Loading) {
@@ -1862,6 +1919,8 @@ void Viewer::render() {
 
     {
     auto enc = cmd.startEncoding(device);
+    const uint32_t gslot = uint32_t(frame);
+    gpuMarkImpl(enc,gslot,0,0);                 // (Fix 1240) before any render pass: resets the slot
     SceneUbo scene = {};
     shadowUbo = &sceneUbo[frame];
     if(world!=nullptr) world->instSlot = uint8_t(frame);   // (Fix 1053/1054) the instance buffers of this frame, shadows too
@@ -1940,8 +1999,13 @@ void Viewer::render() {
     paceFrame();
     profSplit.pace += usSince(tPhase); tPhase = pclk::now();
     dbg::step("submit and present");
-    fence = device.submit(cmd);
-    device.present(swapchain);
+    {
+      auto tS = pclk::now();
+      fence = device.submit(cmd);
+      profSplit.submit += usSince(tS); tS = pclk::now();
+      device.present(swapchain);
+      profSplit.swap += usSince(tS);     // (Fix 1240) vkQueuePresentKHR + the acquire of the next picture
+    }
     dbg::step("between frames");
     performanceHint(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(pclk::now()-workStart).count()));
     profSplit.present += usSince(tPhase);

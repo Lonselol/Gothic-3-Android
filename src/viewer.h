@@ -111,7 +111,12 @@ class Viewer final : public Tempest::Window {
     // for the GPU (fence: the GPU is behind), the people and the game (updateNpcs, fight...), the recording of the
     // draws, the submit and present (vsync waits there), the sleep of the frame limit
     struct { uint64_t wait = 0, logic = 0, draw = 0, present = 0, pace = 0, n = 0, npcs = 0, scripts = 0, fight = 0, pose = 0,
-                      hero = 0, shadows = 0, world = 0, effects = 0, ui = 0; } profSplit;   // (Fix 1049) hero .. ui: parts of logic / draw
+                      hero = 0, shadows = 0, world = 0, effects = 0, ui = 0, submit = 0, swap = 0; } profSplit;   // (Fix 1049) hero .. ui: parts of logic / draw
+    // (Fix 1240) the GPU time of each render pass (GPU timestamps of the Tempest of OpenGothic-Android at the begin and
+    // the end of every pass), by its size and order in the frame: busy (begin to end) and the gap before it, in us; the
+    // whole frame on the GPU
+    std::map<std::string,std::array<uint64_t,3>> gpuPassSum;   // busy, gap, count
+    uint64_t                 gpuFrameUs = 0, gpuFrames = 0;
     std::unordered_set<int>  gateLogged;   // IsGateGuard of the DLL: the people and results already in the log
     std::chrono::steady_clock::time_point frameDeadline{};  // the frame limit: when the next frame may be shown
     float                    fps = 0, fpsTime = 0;
