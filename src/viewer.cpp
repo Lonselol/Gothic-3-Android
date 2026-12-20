@@ -7689,6 +7689,17 @@ void Viewer::useQuick(int i) {
       }
     // a weapon (1H, 2H, Staff, Halberd, Axe, Bow, CrossBow)
     if(world==nullptr) return;
+    // (Fix 1255) a rune / scroll in the hand (PS_Magic): the weapon of the quick slot takes its place - FUN_10002550 puts
+    // the hands' item away before the weapon goes into them. Before, the weapon was drawn beside the scroll, the scroll
+    // stayed in the left hand, and once the weapon was put away the chosen scroll came back into the hand (magicSel)
+    if(world->heroCasting()) { log("- nothing during a cast (PS_Magic_Cast)"); return; }
+    if(world->heroRuneInHand() || !magicSel.empty()) {
+      const std::string was = magicSel;
+      magicSel.clear();
+      runePutAwayPending = false;
+      world->heroMagicLeave("a weapon from the quick slot",false);
+      log("- the rune / scroll " + (was.empty() ? std::string("in the hand") : was) + " out of the hand first (Fix 1255)");
+      }
     if((weapon==name || (offWeapon==name && dualWield())) && world->heroArmed()) {
       world->heroToggleWeapon();
       log("-> PS_Normal (in the hand already: put away)");
