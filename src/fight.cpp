@@ -1320,10 +1320,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         const auto v = cs->view(e.victim);
         if(g3::rules::missileBurns(missile.quality,missile.mult,n.species,w.rangedConst)) {
           const bool fresh = n.burnLeft<=0.f;
-          n.burnLeft = g3::rules::gameSecondsToReal(float(g3::rules::kBurnGameSeconds));
+          n.burnLeft = g3::rules::kStatusSecondsOurs;
           if(fresh) {
             n.burnTick = 0;
-            w.startEffect("eff_magic_firespell_target_01",fv(v.pos),"burning " + n.e.name,true,&n.burnFx);
+            w.startBodyEffect("eff_magic_firespell_target_01",s->npc,fv(v.pos),"burning " + n.e.name,n.burnFx,n.burnFxCap);
             }
           if(w.onLog) w.onLog("fight: " + n.e.name + (fresh ? " set burning" : " burning again") + " by " + missile.name + " for " +
                               std::to_string(int(n.burnLeft)) + " s (CanBurn 0x1002d530: projectile of quality 0x8, HitMultiplier " +
@@ -1343,10 +1343,10 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
         if(w.heroHandQuality&0x8) {
           if(g3::rules::meleeBurns(w.heroHandQuality,n.species,lifeLeft)) {
             const bool fresh = n.burnLeft<=0.f;
-            n.burnLeft = g3::rules::gameSecondsToReal(float(g3::rules::kBurnGameSeconds));
+            n.burnLeft = g3::rules::kStatusSecondsOurs;
             if(fresh) {
               n.burnTick = 0;
-              w.startEffect("eff_magic_firespell_target_01",fv(v.pos),"burning " + n.e.name,true,&n.burnFx);
+              w.startBodyEffect("eff_magic_firespell_target_01",s->npc,fv(v.pos),"burning " + n.e.name,n.burnFx,n.burnFxCap);
               }
             if(w.onLog) w.onLog("fight: " + who + (fresh ? " set burning" : " burning again") + " by the hero's weapon for " +
                                 std::to_string(int(n.burnLeft)) + " s (CanBurn 0x1002d530: quality 0x8, life left < 100; 121 game s, clock x" +
@@ -1365,12 +1365,12 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
             }
           else if(g3::rules::meleeFreezes(w.heroHandQuality,n.species,lifeLeft)) {
             const int game = g3::rules::freezeGameSeconds(int(e.damage));
-            n.freezeLeft = g3::rules::gameSecondsToReal(float(game));
+            n.freezeLeft = g3::rules::kStatusSecondsOurs; (void)game;
             n.freezeKind = g3::rules::freezeEffectKind(n.species);
             cs->freezeFor(e.victim,n.freezeLeft);
             for(uint32_t id:n.freezeFx) w.particles.stop(id);
             n.freezeFx.clear();
-            w.startEffect("eff_magic_icespell_target_0" + std::to_string(n.freezeKind),fv(v.pos),"frozen " + n.e.name,true,&n.freezeFx);
+            w.startBodyEffect("eff_magic_icespell_target_0" + std::to_string(n.freezeKind),s->npc,fv(v.pos),"frozen " + n.e.name,n.freezeFx,n.freezeFxCap);
             if(w.onLog) w.onLog("fight: " + who + " frozen (CanFreeze 0x1002d7b0: quality 0x10, life left < 50) - ZS_Freeze 0x10058fd0 for " +
                                 std::to_string(game) + " game s = max(5, blow " + std::to_string(int(e.damage)) + "/20) x 12 -> " +
                                 std::to_string(n.freezeLeft) + " s (clock x" + std::to_string(int(g3::rules::kClockFactor)) + ", Game.dll)");
@@ -1841,6 +1841,48 @@ World::~World() {
   }
 void World::FightDel::operator()(FightImpl* p) const { delete p; }
 
+// (Fix 1273) up to 6 of the bone capsules of the person, spread over its body (the capsules come head, spine, arms, legs)
+static std::vector<int16_t> bodyCapsPicked(size_t count) {
+  std::vector<int16_t> r;
+  const size_t k = std::min<size_t>(6,count);
+  for(size_t j=0; j<k; ++j) r.push_back(int16_t(j*count/k));
+  return r;
+  }
+
+void World::startBodyEffect(const std::string& name, size_t npc, const Float3& at, const std::string& why,
+                            std::vector<uint32_t>& fx, std::vector<int16_t>& caps) {
+  if(fx.empty()) caps.clear();
+  caps.resize(fx.size(),-1);
+  const auto* hc = npc<npcs.size() ? &npcs[npc].hitCaps : nullptr;
+  const auto picked = hc ? bodyCapsPicked(hc->size()) : std::vector<int16_t>();
+  if(picked.empty()) {
+    startEffect(name,at,why,true,&fx);
+    caps.resize(fx.size(),-1);
+    return;
+    }
+  bool first = true;
+  for(int16_t c:picked) {
+    const auto& cap = (*hc)[size_t(c)];
+    const Float3 p{(cap.a.x+cap.b.x)*0.5f,(cap.a.y+cap.b.y)*0.5f,(cap.a.z+cap.b.z)*0.5f};
+    startEffect(name,p,first ? why + " (on " + std::to_string(picked.size()) + " bones, Fix 1273)" : why,first,&fx);
+    first = false;
+    caps.resize(fx.size(),c);
+    }
+  }
+
+void World::moveBodyEffect(size_t npc, const Float3& at, const std::vector<uint32_t>& fx, const std::vector<int16_t>& caps) {
+  const auto* hc = npc<npcs.size() ? &npcs[npc].hitCaps : nullptr;
+  for(size_t k=0; k<fx.size(); ++k) {
+    const int c = k<caps.size() ? caps[k] : -1;
+    if(hc && c>=0 && size_t(c)<hc->size()) {
+      const auto& cap = (*hc)[size_t(c)];
+      particles.moveTo(fx[k],fx::V3{(cap.a.x+cap.b.x)*0.5f,(cap.a.y+cap.b.y)*0.5f,(cap.a.z+cap.b.z)*0.5f});
+      }
+    else
+      particles.moveTo(fx[k],fx::V3{at.x,at.y,at.z});
+    }
+  }
+
 void World::fightReset() {
   heroKillPending = heroKnockPending = false;
   rangedReset();
@@ -1860,6 +1902,14 @@ void World::fightReset() {
   for(uint32_t id:heroFreezeFx) particles.stop(id);
   heroBurnFx.clear(); heroFreezeFx.clear();
   heroBurnLeft = heroBurnTick = heroFreezeLeft = 0;
+  // (Fix 1273) every running effect of fire and ice of the game (spells, burning, frost - not the fires of the world, which
+  // are its own entities): gone with the load
+  const size_t gone = particles.stopIf([](const g3::ParticleTemplate& t) {
+    const std::string l = g3::lowerName(t.name);
+    return l.find("magic_fire")!=std::string::npos || l.find("magic_ice")!=std::string::npos || l.find("freeze")!=std::string::npos ||
+           l.find("frost")!=std::string::npos || l.find("magic_cold")!=std::string::npos;
+    });
+  if(onLog && gone>0) onLog("load: " + std::to_string(gone) + " running effects of fire and ice stopped (Fix 1273)");
   if(!fightImpl) return;
   for(auto& s:fightImpl->slots) {
     auto& n = npcs[s.npc];
@@ -2181,7 +2231,7 @@ void World::heroSetStatus(const std::string& what, bool on, const std::string& w
       }
     if(on) {
       const bool fresh = heroBurnLeft<=0.f;
-      heroBurnLeft = g3::rules::gameSecondsToReal(float(g3::rules::kBurnGameSeconds));
+      heroBurnLeft = g3::rules::kStatusSecondsOurs;
       if(fresh) { heroBurnTick = 0; startEffect("eff_magic_firespell_target_01",at,"burning hero",true,&heroBurnFx); }
       if(onLog) onLog("magic: hero set burning by " + why + " for " + std::to_string(int(heroBurnLeft)) + " s (EnableStatusEffects 1)");
       }
@@ -2194,7 +2244,7 @@ void World::heroSetStatus(const std::string& what, bool on, const std::string& w
       }
     if(on) {
       const int game = dmgForFreeze>0 ? g3::rules::freezeGameSeconds(dmgForFreeze) : g3::rules::freezeGameSeconds(0);
-      heroFreezeLeft = g3::rules::gameSecondsToReal(float(game));
+      heroFreezeLeft = g3::rules::kStatusSecondsOurs; (void)game;
       F.cs->freezeFor(F.hero,heroFreezeLeft);
       for(uint32_t id:heroFreezeFx) particles.stop(id);
       heroFreezeFx.clear();
@@ -2244,20 +2294,20 @@ bool World::missileStrike(size_t i, const Projectile& p, const Float3& at, bool 
     const auto v = F.cs->view(n.fid);
     if(p.damageType==4) {
       const bool fresh = n.burnLeft<=0.f;
-      n.burnLeft = g3::rules::gameSecondsToReal(float(g3::rules::kBurnGameSeconds));
-      if(fresh) { n.burnTick = 0; startEffect("eff_magic_firespell_target_01",fv(v.pos),"burning " + n.e.name,true,&n.burnFx); }
+      n.burnLeft = g3::rules::kStatusSecondsOurs;
+      if(fresh) { n.burnTick = 0; startBodyEffect("eff_magic_firespell_target_01",i,fv(v.pos),"burning " + n.e.name,n.burnFx,n.burnFxCap); }
       if(onLog) onLog("magic: " + n.e.name + " set burning by " + p.name + (p.area ? " (CanBurn 0x1002d530: Fire, not a projectile) for " : " (CanBurn 0x1002d530: Fire, PathStyle 3) for ") +
                       std::to_string(int(n.burnLeft)) + " s");
       }
     else if(p.damageType==5 && o==combat::Outcome::Hit && v.hp>0.f && !g3::rules::isBig(n.species)) {
       const int dmg = int(std::max(0.f,hpBefore-v.hp));
       const int game = g3::rules::freezeGameSeconds(dmg);
-      n.freezeLeft = g3::rules::gameSecondsToReal(float(game));
+      n.freezeLeft = g3::rules::kStatusSecondsOurs; (void)game;
       n.freezeKind = g3::rules::freezeEffectKind(n.species);
       F.cs->freezeFor(n.fid,n.freezeLeft);
       for(uint32_t id:n.freezeFx) particles.stop(id);
       n.freezeFx.clear();
-      startEffect("eff_magic_icespell_target_0" + std::to_string(n.freezeKind),fv(v.pos),"frozen " + n.e.name,true,&n.freezeFx);
+      startBodyEffect("eff_magic_icespell_target_0" + std::to_string(n.freezeKind),i,fv(v.pos),"frozen " + n.e.name,n.freezeFx,n.freezeFxCap);
       if(onLog) onLog("magic: " + n.e.name + " frozen by " + p.name + (p.area ? " (CanFreeze 0x1002d7b0: Ice, not a projectile) - ZS_Freeze " : " (CanFreeze 0x1002d7b0: Ice, PathStyle 3) - ZS_Freeze ") +
                       std::to_string(game) + " game s = " + std::to_string(n.freezeLeft).substr(0,5) + " s");
       }
@@ -3480,7 +3530,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
     const auto v = cs.view(s.id);
     const fx::V3 at{v.pos.x,v.pos.y,v.pos.z};
     if(n.burnLeft>0.f) {
-      for(uint32_t id:n.burnFx) particles.moveTo(id,at);
+      moveBodyEffect(s.npc,Float3{at.x,at.y,at.z},n.burnFx,n.burnFxCap);   // (Fix 1273) on its bones
       n.burnLeft -= dt; n.burnTick += dt;
       std::string end;
       float wy = 0;
@@ -3501,7 +3551,7 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
         }
       }
     if(n.freezeLeft>0.f) {
-      for(uint32_t id:n.freezeFx) particles.moveTo(id,at);
+      moveBodyEffect(s.npc,Float3{at.x,at.y,at.z},n.freezeFx,n.freezeFxCap);   // (Fix 1273) on its bones
       n.freezeLeft -= dt;
       if(n.freezeLeft<=0.f || v.state==combat::State::Dead) {
         n.freezeLeft = 0;
@@ -3728,8 +3778,8 @@ void World::setNpcStatus(size_t i, const std::string& what, bool on) {
   if(what=="burning") {
     if(on) {
       const bool fresh = n.burnLeft<=0.f;
-      n.burnLeft = g3::rules::gameSecondsToReal(float(g3::rules::kBurnGameSeconds));
-      if(fresh) { n.burnTick = 0; startEffect("eff_magic_firespell_target_01",n.pos,"burning " + n.e.name,true,&n.burnFx); }
+      n.burnLeft = g3::rules::kStatusSecondsOurs;
+      if(fresh) { n.burnTick = 0; startBodyEffect("eff_magic_firespell_target_01",i,n.pos,"burning " + n.e.name,n.burnFx,n.burnFxCap); }
       }
     else { n.burnLeft = 0; for(uint32_t id:n.burnFx) particles.stop(id); n.burnFx.clear(); }
     }

@@ -545,6 +545,11 @@ class World {
       return dx*dx+dz*dz<=roi*roi;
       }
     bool           npcCompanion(size_t i) const;
+    // (Fix 1273, ours - the player's wish) the burning and the frost on the victim's skeleton: the effect started at up to 6
+    // of its bone capsules (head, chest, arms, legs), each emitter following its bone; without capsules at the point given
+    void           startBodyEffect(const std::string& name, size_t npc, const Float3& at, const std::string& why,
+                                   std::vector<uint32_t>& fx, std::vector<int16_t>& caps);
+    void           moveBodyEffect(size_t npc, const Float3& at, const std::vector<uint32_t>& fx, const std::vector<int16_t>& caps);
     void           heroFriendSpared(size_t i);   // (Fix 1260) the log of it, once a person
     // (Fix 1203) for the scenario tests in the running game (src/scenario.cpp): the roles of the raid on Ardea (the
     // raiders, the militia and the defenders the roster keeps), the state of the hero in the fight, his motions of a
@@ -1519,6 +1524,7 @@ class World {
       float                                 timeScale = 1.f;
       bool                                  frozenStatus = false, diseasedStatus = false;   // PSNpc status effects set by scripts                   // eff_magic_icespell_*_0N of its size (ZS_Freeze)
       std::vector<uint32_t>                 burnFx, freezeFx;                 // emitters of its runtime effects (stopped at the end)
+      std::vector<int16_t>                  burnFxCap, freezeFxCap;           // (Fix 1273) the bone capsule (hitCaps) each emitter follows, -1 the body's point
       int                                   fight = 0;          // 1: fighting (src/combat)
       bool                                  down() const { return fight==5 || fight==6; }
       bool                                  weaponInHand() const { return hostile || fight==1 || !e.kind.empty(); }

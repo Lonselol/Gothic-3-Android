@@ -179,6 +179,7 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 - **[zgad]** Karta postaci pokazuje liczbę z `GetProtectionForHUD` bez „%” – wygląd na PC do porównania.
 
 ## Magia, przemiany, przywołania
+- **[nasze]** (Fix 1273) Podpalenie i zamrożenie 5 s (gra: 121 s gry podpalenie, max(5, cios/20)×12 s gry zamrożenie), efekt na do 6 kapsułach kości ofiary (gra: jeden spawn na kości z g3.efm, np. Hero_Right_Leg_Leg_2), wczytanie gasi efekty ognia i lodu. Na prośbę gracza.
 
 - **[nasze]** Fix 1188: runa / zwój / kamień teleportu z paska rzuca się od razu (z bronią w ręce – po schowaniu broni,
   do 3 s); na PC `OnPlayerUseQuickSlot` tylko bierze runę do ręki, a rzuca klawisz akcji. Po `MagicTeleport` port urywa

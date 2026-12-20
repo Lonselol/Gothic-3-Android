@@ -75,7 +75,9 @@ class Particles {
     uint32_t start(const g3::ParticleTemplate& t, int texture, const V3& p, uint32_t seed, float delay = 0.f,
                    bool persistent = false);
     void finish(uint32_t id);          // stop emitting; let the live particles fade
-    void stop(uint32_t id);            // gone with its particles (OnExitProcessingRange: the entity's effect killed)
+    void stop(uint32_t id);
+    // (Fix 1273) the emitters started at run time (not the world's) whose template says yes: gone; how many
+    size_t stopIf(const std::function<bool(const g3::ParticleTemplate&)>& pred);            // gone with its particles (OnExitProcessingRange: the entity's effect killed)
     // an emitter carried along (a runtime effect of an entity that walks: its new particles start at p)
     void moveTo(uint32_t id, const V3& p, bool continuous = false);
 

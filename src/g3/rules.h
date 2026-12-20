@@ -173,6 +173,9 @@ inline constexpr float kClockFactorGuess = kClockFactor;   // (the name of Fix 6
 inline float gameSecondsToReal(float gameSeconds) { return gameSeconds/kClockFactor; }
 inline int   freezeGameSeconds(int blow) { return std::max(5,blow/20)*12; }
 inline constexpr int kBurnGameSeconds = 0x79;
+// (Fix 1273, ours - the player's wish) the burning and the frost last 5 s (real) on everyone: the game's 121 game s (~10 s
+// at the clock x12) and max(5, blow/20) x 12 game s not used
+inline constexpr float kStatusSecondsOurs = 5.f;
 
 // The fallback theft witness is used when an owned AI zone was not read. The original theft perception uses
 // 10 m horizontally and a 3 m height window (DAT_10107588 / 300 cm in the port). The line of sight is checked

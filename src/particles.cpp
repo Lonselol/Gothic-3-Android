@@ -81,6 +81,12 @@ void Particles::finish(uint32_t id) {
     }
   }
 
+size_t Particles::stopIf(const std::function<bool(const g3::ParticleTemplate&)>& pred) {
+  const size_t before = list.size();
+  list.erase(std::remove_if(list.begin(),list.end(),[&](const Emitter& e) { return !e.persistent && e.t!=nullptr && pred(*e.t); }),list.end());
+  return before-list.size();
+  }
+
 void Particles::stop(uint32_t id) {
   list.erase(std::remove_if(list.begin(),list.end(),[id](const Emitter& e) { return e.id==id; }),list.end());
   }
