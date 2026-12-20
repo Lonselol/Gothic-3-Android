@@ -1,3 +1,4 @@
+#include <limits>
 // The fight module against stand-in bodies on a flat floor: two fighters a step apart, the outcomes of a blow
 // (parry, block, broken parade, jump back, hit with a reel, kill with XP). Prints what happened; exit 1 on failure.
 #include "combat/combat_system.h"
@@ -1115,18 +1116,19 @@ int main() {
     // attack is shorter than those 3 s now (before Fix 1112 he sat till his command: the test waited 3 s)
     d.run(0.5f);
     const bool still = d.cs.view(d.hero).state==State::KnockDown;
+    d.cs.freezeFor(d.hero,0.55f); // the normal attack buffer expires after 0.35 s
     d.cs.input(d.hero,Action::Attack);
     d.run(1.5f);
     std::printf("  down %d, still after 0.5 s %d, state now %s\n",down,still,stateName(d.cs.view(d.hero).state));
-    expect(down && still && d.cs.view(d.hero).state!=State::KnockDown,"the player sits till his attack, then gets up");
+    expect(down && still && d.cs.view(d.hero).state==State::Idle,"a tap while sitting survives hitstop and stands the hero up");
   }
-  {
-    // Fix 1112: without a command the hero knocked to sitting gets up by himself after 3 s
+  for(bool invalidGetUp : {false,true}) {
+    // Fix 1112: automatic get-up, including a broken duration from an animation.
     MoveSet moves;
     moves.sitDown.valid = moves.sitHold.valid = moves.sitUp.valid = true;
     moves.sitDown.clip = 30; moves.sitDown.duration = 0.6f;
     moves.sitHold.clip = 31; moves.sitHold.duration = 1.0f;
-    moves.sitUp.clip = 32; moves.sitUp.duration = 0.5f;
+    moves.sitUp.clip = 32; moves.sitUp.duration = invalidGetUp ? std::numeric_limits<float>::infinity() : 0.5f;
     Duel d(1000,80.f,false,{},false,moves);
     FighterData orc; orc.name = "Orc"; orc.kind = "orc"; orc.species = 5; orc.level = 10; orc.strength = 200;
     orc.hpMax = 1000; orc.spMax = 100; orc.team = 1; orc.fightLevel = 2; orc.attitudeToHero = 4;
@@ -1138,7 +1140,7 @@ int main() {
     d.cs.setTarget(d.orc,kNone);
     d.run(4.5f);
     expect(down && d.cs.view(d.hero).state!=State::KnockDown &&
-           std::find(d.ha.clips.begin(),d.ha.clips.end(),32)!=d.ha.clips.end(),
+           (invalidGetUp || std::find(d.ha.clips.begin(),d.ha.clips.end(),32)!=d.ha.clips.end()),
            "Fix 1112: the player knocked to sitting gets up by himself after 3 s");
   }
   std::printf("-- peaceful NPCs are knocked down, not killed by the hero\n");
