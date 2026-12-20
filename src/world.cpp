@@ -15409,8 +15409,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setBinding(3,shadowMap,shadowSampler);
     enc.setBinding(5,instBuf[instSlot]);
     push.model[7] = 0.f;   // (Fix 1168) not read by mesh_inst.vert: the plant mark is in each instance
-    for(const auto& g:instGroups) {
-      if(!(passMaskOf(*g.mesh) & want)) continue;
+    // (Fix 1267) the plants apart in two passes (their depth, then their colour on it) where the alpha-tested parts are
+    // drawn: the solid pass without steps (0) or its second step (2)
+    const bool grassApart = blendPass==0 && !waterPass && solidStep!=1 && grassDepthPso!=nullptr && grassColorPso!=nullptr;
+    auto drawGroup = [&](const InstGroup& g, bool count) {
       for(auto& part:g.mesh->parts) {
         if(part.water || (part.blend==3 ? 1 : part.blend)!=blendPass)
           continue;
@@ -15430,10 +15432,29 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         const uint32_t cnt = part.countAt(g.lod);      // (Fix 1055) a prefix at a lower detail
         if(cnt==0) continue;
         enc.draw(g.mesh->vbo,g.mesh->ibo,part.first,cnt,g.first,g.n);
-        ++st.calls; ++st.instCalls; st.tris += size_t(cnt/3)*g.n;
+        ++st.calls; ++st.instCalls;
+        if(count) st.tris += size_t(cnt/3)*g.n;
         }
+      if(!count) return;
       if(solidStep!=2) { st.drawn += g.n; st.instances += g.n; }
       if(blendPass==0 && solidStep!=2) ++st.instGroups;
+      };
+    bool anyGrass = false;
+    for(const auto& g:instGroups) {
+      if(!(passMaskOf(*g.mesh) & want)) continue;
+      if(grassApart && g.veg) { anyGrass = true; continue; }
+      drawGroup(g,true);
+      }
+    if(anyGrass) {
+      for(int pass=0; pass<2; ++pass) {
+        enc.setPipeline(pass==0 ? *grassDepthPso : *grassColorPso);
+        bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
+        enc.setBinding(2,scene);
+        enc.setBinding(3,shadowMap,shadowSampler);
+        enc.setBinding(5,instBuf[instSlot]);
+        for(const auto& g:instGroups)
+          if(g.veg && (passMaskOf(*g.mesh) & want)) drawGroup(g,pass==1);
+        }
       }
     enc.setPipeline(restore);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
@@ -15529,8 +15550,10 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           const uint8_t lod = visLod[vk];
           const GpuMesh* gm = vk<visMesh.size() ? visMesh[vk] : in->mesh;
           if(in->ghost>=0.f) { instOneByOne.push_back(in); continue; }
-          if(instGroups.empty() || instGroups.back().mesh!=gm || instGroups.back().noRelief!=in->noRelief || instGroups.back().lod!=lod)
-            instGroups.push_back(InstGroup{gm,in->noRelief,lod,uint32_t(instData.size()),0});
+          const bool veg = in->maxDist>0.f;
+          if(instGroups.empty() || instGroups.back().mesh!=gm || instGroups.back().noRelief!=in->noRelief || instGroups.back().lod!=lod ||
+             instGroups.back().veg!=veg)
+            instGroups.push_back(InstGroup{gm,in->noRelief,lod,uint32_t(instData.size()),0,veg});
           InstData d;
           std::memcpy(d.model,in->model.m,sizeof(d.model));
           d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;

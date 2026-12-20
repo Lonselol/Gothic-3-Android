@@ -159,6 +159,20 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
     psoAddInst   = device.pipeline(Topology::Triangles,sad,ivs,fs);
     if(world!=nullptr)
       world->setInstPipelines(&psoInst,&psoBlendInst,&psoAddInst);
+    // (Fix 1267) the plants: the depth pre-pass (the alpha test only, the colour kept: blended Zero / One) and the colour
+    // pass on its depth (Equal, not written, no discard: each pixel shaded once)
+    RenderState sgd = st;
+    sgd.setBlendSource(RenderState::BlendMode::Zero);
+    sgd.setBlendDest(RenderState::BlendMode::One);
+    RenderState sgc = st;
+    sgc.setZTestMode(RenderState::ZTestMode::Equal);
+    sgc.setZWriteEnabled(false);
+    auto gdfs = device.shader(AppShader::mesh_grass_depth_frag_sprv.data,AppShader::mesh_grass_depth_frag_sprv.len);
+    auto gcfs = device.shader(AppShader::mesh_grass_frag_sprv.data,AppShader::mesh_grass_frag_sprv.len);
+    psoGrassDepth = device.pipeline(Topology::Triangles,sgd,ivs,gdfs);
+    psoGrassColor = device.pipeline(Topology::Triangles,sgc,ivs,gcfs);
+    if(world!=nullptr)
+      world->setGrassPipelines(&psoGrassDepth,&psoGrassColor);
   }
   // Fix 832: the doors the player opened (or unlocked) are kept in the saved game: door.<id> = flags (1 open,
   // 2 closed, 4 unlocked)
@@ -3183,15 +3197,13 @@ void Viewer::setSettingsFile(const std::string& file) {
     // (Fix 1056) the four levels of the game's options; the three of before (0 near, 1 as the game, 2 far) as 1, 2, 3
     if(k=="grass")   settings.grass   = std::clamp(v,0,2)+1;
     if(k=="vegetation") settings.grass = std::clamp(v,0,3);
-    if(k=="shadows") settings.shadows = std::clamp(v,0,2);
+    if(k=="shadows") settings.shadows = v>0 ? 1 : 0;     // (Fix 1266) on/off; the old 1 medium / 2 high: on
     if(k=="distance") settings.distance = std::clamp(v,0,4);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
-    if(k=="specular") settings.specular = std::clamp(v,0,1);
+    // (Fix 1266) the gloss, the far zone and the occlusion test no more options (no gain measured, Fix 1264): fixed, the saved values not read
     if(k=="rain") settings.rain = std::clamp(v,0,1);
     if(k=="fog") settings.fog = std::clamp(v,0,1);
-    if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     if(k=="sunlight") settings.sunLight = std::clamp(v,0,3);
-    if(k=="occlusion") settings.occlusion = std::clamp(v,0,1);
     // (Fix 1084) the worker threads and the skinning on the graphics card always on (the options taken away); the values
     // saved before are not read
     if(k=="renderscale") settings.renderScale = std::clamp(v,0,3);
@@ -3282,10 +3294,7 @@ void Viewer::saveSettings() const {
       << "shadows=" << settings.shadows << "\n"
       << "distance=" << settings.distance << "\n"
       << "relief="  << settings.relief  << "\n"
-      << "specular=" << settings.specular << "\n"
-      << "farzone=" << settings.farZone << "\n"
       << "sunlight=" << settings.sunLight << "\n"
-      << "occlusion=" << settings.occlusion << "\n"
       << "rain=" << settings.rain << "\n"
       << "fog=" << settings.fog << "\n"
       << "threads=" << settings.threads << "\n"
@@ -3393,7 +3402,7 @@ void Viewer::applySettings() {
                                   " (border 4000 cm = 40 m, band +-400 cm, +3 mip levels; no relief / shadow lookups / point lights beyond it)");
     }
   device.waitIdle();
-  const uint32_t res = settings.shadows==2 ? 2048 : (settings.shadows==1 ? 1024 : 16);
+  const uint32_t res = settings.shadows>0 ? 2048 : 16;   // (Fix 1266) on: the map 2048 (1024 cost the same, Fix 1264)
   shadowMap = device.zbuffer(TextureFormat::Depth32F,res,res);
   shadowClearedOff = false;
   shadowValid = false;
@@ -4048,7 +4057,7 @@ void Viewer::menuAction(int a) {
     case ActExit:     SystemApi::exit(); break;
     case ActGrass:    settings.grass   = (settings.grass+1)%4; settings.quality = -1;   applySettings(); saveSettings(); break;
     case ActTexFilter: settings.texFilter = 1-settings.texFilter; settings.quality = -1; applySettings(); saveSettings(); break;
-    case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
+    case ActShadows:  settings.shadows = 1-settings.shadows; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActDistance: settings.distance = (settings.distance+1)%5; applySettings(); saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
     case ActSpecular: settings.specular = 1-settings.specular; settings.quality = -1; applySettings(); saveSettings(); break;
@@ -4076,10 +4085,9 @@ void Viewer::menuAction(int a) {
       // (2, 2, 1, 1), High (3, 2, 3, 3), VeryHigh (3, 3, 3, 4) - on ours: distance, textures, grass, shadows, relief
       settings.quality = (settings.quality+1)%4;
       // (Fix 1111) VeryHigh: the view distance 3 (the low detail world to 1 km, Fix 1110)
-      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1};
+      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,1,1}, rel[] = {0,1,1,1};
       settings.distance = dist[settings.quality]; settings.textures = tex[settings.quality];
       settings.grass = grass[settings.quality]; settings.shadows = shad[settings.quality]; settings.relief = rel[settings.quality];
-      settings.specular = rel[settings.quality];   // (Fix 1159, ours) the gloss with the relief: off only on Low
       // (Fix 1057) and as the profiles of ge3.ini: Bloom 0 / 1 / 1 / 2 (off, Bloom, HDR), TextureFilter 0 / 1 / 2 / 4 (Linear,
       // anisotropic): ours off / on
       static const int fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
@@ -15227,11 +15235,9 @@ void Viewer::paintOptions(Painter& p) {
       add("Deszcz",onoff,&st.rain,ActRain);
       add("Mgła",onoff,&st.fog,ActFog);
       add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
-      add(text("HUD_Performance_ShadowQuality","Cienie"),{"wyłączone","średnie","wysokie"},&st.shadows,ActShadows);
+      add(text("HUD_Performance_ShadowQuality","Cienie"),{"wyłączone","włączone"},&st.shadows,ActShadows);
       add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
       add("Relief tekstur",onoff,&st.relief,ActRelief,true);
-      add("Połysk powierzchni",onoff,&st.specular,ActSpecular);
-      add("Strefa daleka",{off,on+" (40 m)","podgląd (kolor)"},&st.farZone,ActFarZone);
       add(text("HUD_Performance_TextureQuality","Jakość tekstur"),{"niska (po restarcie)","średnia (po restarcie)","wysoka (po restarcie)"},
           &st.textures,ActTextures,true);
       add(text("HUD_Performance_TextureFiltering","Filtrowanie tekstur"),{"liniowe","anizotropowe"},&st.texFilter,ActTexFilter);
@@ -15247,7 +15253,6 @@ void Viewer::paintOptions(Painter& p) {
       add("Licznik klatek",onoff,&st.fps,ActFps);
       add("Limit klatek",{"bez limitu","30","45","60"},&st.fpsLimit,ActFpsLimit);
       add("Rozdzielczość 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
-      add("Pomijanie zasłoniętych (Hi-Z)",onoff,&st.occlusion,ActOcclusion);
       break;
     case 4:
       add("Czułość kamery",{"niska","średnia","wysoka","bardzo wysoka"},&st.look,ActLook);
@@ -16782,14 +16787,14 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
   static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka"};
   for(int q=0; q<4; ++q)
     v.push_back({prof[q],[q](Opts& o) {
-      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1}, fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
-      o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q]; o.specular = rel[q];
+      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,1,1}, rel[] = {0,1,1,1}, fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
+      o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q];
       o.effects = fx[q]; o.texFilter = tf[q];
       }});
   static const char* gr[] = {"brak","rzadka 50 m","pełna 65 m","pełna 75 m"};
   for(int i=0; i<4; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
-  static const char* sh[] = {"wyłączone","średnie","wysokie"};
-  for(int i=0; i<3; ++i) v.push_back({std::string("Cienie: ")+sh[i],[i](Opts& o){ o.shadows = i; }});
+  static const char* sh[] = {"wyłączone","włączone"};
+  for(int i=0; i<2; ++i) v.push_back({std::string("Cienie: ")+sh[i],[i](Opts& o){ o.shadows = i; }});
   static const char* di[] = {"mała","średnia","duża","1 km","2 km"};
   for(int i=0; i<5; ++i) v.push_back({std::string("Odległość: ")+di[i],[i](Opts& o){ o.distance = i; }});
   static const char* rs[] = {"100%","85%","70%","55%"};
@@ -16797,11 +16802,7 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
   static const char* ef[] = {"wyłączone","Bloom","HDR"};
   for(int i=0; i<3; ++i) v.push_back({std::string("Efekty: ")+ef[i],[i](Opts& o){ o.effects = i; }});
   for(int i=0; i<2; ++i) v.push_back({std::string("Relief tekstur: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.relief = i; }});
-  for(int i=0; i<2; ++i) v.push_back({std::string("Połysk: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.specular = i; }});
-  static const char* fz[] = {"wyłączona","włączona"};
-  for(int i=0; i<2; ++i) v.push_back({std::string("Strefa daleka: ")+fz[i],[i](Opts& o){ o.farZone = i; }});
   for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "anizotropowe" : "liniowe"),[i](Opts& o){ o.texFilter = i; }});
-  for(int i=0; i<2; ++i) v.push_back({std::string("Hi-Z: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.occlusion = i; }});
   return v;
   }
 

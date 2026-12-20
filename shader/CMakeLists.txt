@@ -25,6 +25,17 @@ add_custom_command(
   COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/sprv/"
   COMMAND ${GLSLANGVALIDATOR} -V -DG3_OPAQUE "${CMAKE_CURRENT_SOURCE_DIR}/mesh.frag" -o ${OUT})
 list(APPEND SPRV ${OUT})
+# (Fix 1267) the plants: the depth pre-pass (G3_GRASS_DEPTH) and the colour pass tested Equal (G3_GRASS)
+foreach(VAR GRASS GRASS_DEPTH)
+  string(TOLOWER ${VAR} LVAR)
+  set(OUT "${CMAKE_CURRENT_BINARY_DIR}/sprv/mesh_${LVAR}.frag.sprv")
+  add_custom_command(
+    OUTPUT  ${OUT}
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mesh.frag" "${CMAKE_CURRENT_SOURCE_DIR}/common.glsl"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/sprv/"
+    COMMAND ${GLSLANGVALIDATOR} -V -DG3_${VAR} "${CMAKE_CURRENT_SOURCE_DIR}/mesh.frag" -o ${OUT})
+  list(APPEND SPRV ${OUT})
+endforeach()
 
 add_custom_command(
   OUTPUT  ${HEADER} ${CPP}

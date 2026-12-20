@@ -57,6 +57,9 @@ layout(location = 9) out float outVeg;    // (Fix 1168) 1: a plant of eCVegetati
 layout(location = 10) flat out uint outLights;   // (Fix 1245) the point lights of this instance (a bit each)
 layout(location = 11) out vec3 outTint;   // (Fix 1253) the vertex colour of a plant (1: none)
 
+// (Fix 1267) the same position in every pipeline (the grass: its depth pre-pass and its colour pass tested Equal)
+invariant gl_Position;
+
 void main() {
   mat4  M    = inst[gl_InstanceIndex].model;
   vec3  p    = inPos;

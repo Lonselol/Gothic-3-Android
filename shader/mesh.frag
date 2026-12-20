@@ -34,6 +34,18 @@ layout(location = 0) out vec4 outColor;
 layout(early_fragment_tests) in;
 #endif
 
+// (Fix 1267) the plants of eCVegetation_PS (grass, small plants) in two passes, as the depth pre-pass of the engines on the
+// phones (the grass was ~6 ms of ~10 ms of the GPU, the test of Fix 1264):
+//   G3_GRASS_DEPTH: only the alpha test, the depth written, no colour (the pipeline blends Zero/One) - cheap, every layer;
+//   G3_GRASS:       the colour, depth test Equal, no discard - each pixel of the grass shaded once, the hidden layers not
+//                   at all (early depth test). No relief and no gloss for the plants (not seen on a blade of grass)
+#ifdef G3_GRASS
+layout(early_fragment_tests) in;
+#define DISCARD {}
+#else
+#define DISCARD discard
+#endif
+
 #include "common.glsl"
 
 void main() {
@@ -41,7 +53,7 @@ void main() {
   if(inGhost >= 0.0) {
     float gd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     if(gd > inGhost)
-      discard;
+      DISCARD;
     }
 #endif
   // Distance zones of the picture (ours): up to the near distance (scene.lightInfo.y, world units = cm, 40 m = 4000) the pictures as
@@ -72,13 +84,13 @@ void main() {
     // leaves closed the openings with light patches: white eyes from a few metres on
     float lod = textureQueryLod(diffuse, inUV).x;
     if(textureLod(diffuse, inUV, min(lod, 1.0)).a < inCutoff - 2.0)
-      discard;
+      DISCARD;
     }
   else if(inCutoff > 1.0 && inCutoff <= 2.0) {
     // hair, beards, lashes (cutoff + 1): the transparent texels are light, not black, so no lift of the alpha in
     // the distance and no undoing of a black fringe (both turned the lashes into white patches over the eyes)
     if(tex.a < inCutoff - 1.0)
-      discard;
+      DISCARD;
     }
   else if(inCutoff > 0.0 && (inCutoff <= 1.0 || inCutoff > 3.0)) {
     // (Fix 1254) cutoff + 3: the transparent texels of the picture are coloured, not black - no division by the alpha
@@ -91,7 +103,7 @@ void main() {
       float fade = 1.0 - smoothstep(60.0, 170.0, camDist);
       float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       if(dither < fade)
-        discard;
+        DISCARD;
       }
     // smaller mip levels average the alpha away: leaves and fences would thin out in the distance
     float lod = textureQueryLod(diffuse, inUV).x;
@@ -110,16 +122,20 @@ void main() {
       tex.a *= clamp((scene.fog.w + ext - camDist) / (vd + ext), 0.0, 1.0);
       }
     if(inWater > 3.5 && inWater < 4.5 && inBlend > 0.0) {
-      if(inBlend >= 0.999) discard;
+      if(inBlend >= 0.999) DISCARD;
       cut = mix(cutoff0, 1.0, inBlend);
       }
     if(tex.a * (1.0 + clamp(lod + farBias, 0.0, 4.0) * 0.12) < cut)
-      discard;
+      DISCARD;
     // the transparent texels of these textures are black: at the edges filtering mixes black into the colour,
     // which gave dark strokes along grass blades; undo that mix
     if(!colouredFringe)
       tex.rgb = clamp(tex.rgb / max(tex.a, 0.3), 0.0, 1.0);
     }
+#endif
+#ifdef G3_GRASS_DEPTH
+  outColor = vec4(0.0);   // the depth only (blended Zero / One: the colour stays)
+  return;
 #endif
   // (Fix 1253) the plants of eCVegetation_PS: the picture x the colour of their entry (the vertex colour of the game's
   // vegetation geometry) [zgad: diffuse x vertex colour - the text of ge_vegetation.fx not read]
@@ -130,6 +146,7 @@ void main() {
   float cavity = 1.0;     // the relief also in the shade: where the normal map leans away, darker
   // the normal map of the game (no tangents in our vertices: the frame comes from the derivatives of the position
   // and of the texture coordinates). DXT5 normal maps keep x in the alpha; DirectX y points down the picture
+#ifndef G3_GRASS
   if(inCutoff >= 0.0 && inWater < 2.5) {
     // the derivatives before the branch on farK (they are not defined in a branch the quad does not take together),
     // the normal map by textureGrad for the same reason
@@ -155,6 +172,7 @@ void main() {
         }
       }
     }
+#endif
   // ge_default.fx PS: the hemisphere (SH) x the vertex AO x VDAScale(N.E) = 0.75 + 0.25 N.E; the sun x N.L x the
   // shadow scaled by vecShadowDensity (x density, y 1 - density); the point lights; texture x the sum; fog; then the
   // HDR picture of IP_HDRI.fx
@@ -173,6 +191,7 @@ void main() {
   // a constant) x the specular colour of the sun (eCDirectionalLight_PS SpecularColor = LightSpecularColor of the
   // weather, scene.sunSpec) x (R.E)^exponent, R the light mirrored on the normal, in the light and the shadow of the
   // sun. Phong by the name of the function; the shader text was not at hand - see DoIT.md. Not in the far zone.
+#ifndef G3_GRASS
   if(spec.color.w > 0.5 && farK < 1.0 && nl > 0.0) {
     vec3  sc  = spec.color.rgb;
     float pw  = spec.power.x;
@@ -188,6 +207,7 @@ void main() {
     float ph = pow(max(dot(r, e), 0.0), pw);
     color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
     }
+#endif
   color = mix(color, fogTint, fogAt(inFog));   // (Fix 1168) FogColor of the weather, FogStart..FogEnd
   color = toneMapFrag(color);
   color = gammaRamp(color);   // the options Jasność / Kontrast

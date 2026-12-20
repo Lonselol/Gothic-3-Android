@@ -2456,7 +2456,7 @@ class World {
     const Tempest::RenderPipeline*  instBlendPso = nullptr;
     const Tempest::RenderPipeline*  instAddPso = nullptr;
     struct InstData { float model[16]; float extra[4]; };     // (mesh_inst.vert InstData, std430: 80 bytes)
-    struct InstGroup { const GpuMesh* mesh; bool noRelief; uint8_t lod; uint32_t first, n; };
+    struct InstGroup { const GpuMesh* mesh; bool noRelief; uint8_t lod; uint32_t first, n; bool veg = false; };   // veg: (Fix 1267) a plant of eCVegetation_PS
     std::vector<uint8_t>            visLod;          // (Fix 1055) the level of detail of each of visCache
     std::vector<const GpuMesh*>     visMesh;         // (Fix 1071) the mesh of the stage drawn of each of visCache
     // (Fix 1054) the shadow map instanced: its pipeline, buffers, groups
@@ -2485,6 +2485,10 @@ class World {
     // and waited for at once (a screenshot, the picture of a saved game) - not the buffer a frame may still read
     static constexpr uint8_t kInstSlotOffline = 2;
     void setShadowInstPipeline(const Tempest::RenderPipeline* p) { shadowInstPso = p; }
+    // (Fix 1267) the plants (eCVegetation_PS) instanced in two passes: the depth with the alpha test, then the colour on it
+    void setGrassPipelines(const Tempest::RenderPipeline* depth, const Tempest::RenderPipeline* color) { grassDepthPso = depth; grassColorPso = color; }
+    const Tempest::RenderPipeline*  grassDepthPso = nullptr;
+    const Tempest::RenderPipeline*  grassColorPso = nullptr;
     // (Fix 1063) the people skinned on the graphics card (shader/mesh_skin.vert): the pipelines of the view and of the
     // shadow map; gpuSkin: the people built from now on are skinned there (else on the processor, g3::skin)
     const Tempest::RenderPipeline*  skinPso = nullptr;

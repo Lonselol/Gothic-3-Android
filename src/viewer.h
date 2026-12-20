@@ -124,6 +124,7 @@ class Viewer final : public Tempest::Window {
     Tempest::RenderPipeline  psoSky;
     Tempest::RenderPipeline  psoUi;
     Tempest::RenderPipeline  psoShadow;
+    Tempest::RenderPipeline  psoGrassDepth, psoGrassColor;   // (Fix 1267) the plants in two passes
     Tempest::ZBuffer         shadowMap;
     std::array<Tempest::UniformBuffer<SceneUbo>,MaxFramesInFlight> sceneUbo;
     float                    clock = 0;   // seconds, for the waves
@@ -771,7 +772,7 @@ class Viewer final : public Tempest::Window {
     float    startYaw0 = 0;
     struct Settings {
       int grass   = 2;   // (Fix 1056) the profile of ge3.ini: 0 Low (no plants), 1 Medium, 2 High, 3 VeryHigh
-      int shadows = 2;   // 0 off, 1 medium, 2 high
+      int shadows = 1;   // 0 off, 1 on (the map 2048); (Fix 1266) before 0 off, 1 medium, 2 high
       int rain = 1;
       int fog = 1;
       int day     = 0;   // 0: an hour per minute, 1: an hour per 2 minutes, 2: the time stands
@@ -801,9 +802,9 @@ class Viewer final : public Tempest::Window {
       int threads  = 1;    // (Fix 1041) the worker threads for posing and skinning the people: 0 off, 1 on (auto count)
       int occlusion = 0;   // (Fix 1262) the occlusion test of the world (Hi-Z) on/off; (Fix 1263) off by default: no gain measured (the world pass is not bound by its triangles)
       int sunLight = 1;    // (ours - the player's wish) the most of the sun's LightIntensity: 0 x1, 1 x2, 2 x2.5, 3 x3 (the game's)
-      int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
+      int farZone  = 0;    // (Fix 1266) no more an option, off (no gain measured, Fix 1264); 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off
-      int specular = 1;    // (Fix 1159, ours: the game has no such option) the gloss of the materials on/off
+      int specular = 1;    // (Fix 1159, ours) the gloss of the materials; (Fix 1266) no more an option: always on
       int textures = 2;    // texture quality 0 low, 1 medium, 2 high: imagequality.ini of the game, from the next start
       int texFilter = 1;   // (Fix 1057) TextureFilter of the game's options: 0 Linear (Low), 1 anisotropic (Medium and up)
       int hints    = 1;    // the hints of the game (its tutorial windows, TUT_*); off with "Nie pokazuj wskazówek"
