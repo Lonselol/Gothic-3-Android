@@ -825,6 +825,27 @@ class Viewer final : public Tempest::Window {
       // A bit for each, in that order; all on but TakeRooms (what belongs to someone)
       int wispTake = 0x2FF;
       } settings;
+    using Opts = decltype(settings);
+    // (Fix 1264, ours - the player's wish) the quick performance test: the profiles Low..VeryHigh and each option of the
+    // picture alone (from the player's own settings), each a few seconds standing; the GPU and the fps of each into the log
+    // and Gothic3Android/test-wydajnosci.txt, the player's settings back at the end
+    struct Bench {
+      bool                     on = false;
+      size_t                   step = 0;
+      uint64_t                 stepAt = 0;
+      bool                     measuring = false;
+      uint64_t                 frames = 0, gpuUs = 0, worldUs = 0, shadowUs = 0, gpuFrames = 0, measureAt = 0;
+      std::vector<std::string> lines;
+      uint64_t                 showUntil = 0;
+      Opts                     base;
+      Float3                   heroAt;
+      float                    yawAt = 0, pitchAt = 0;
+      } bench;
+    void                     benchStart();
+    std::vector<std::pair<std::string,std::function<void(Opts&)>>> benchSteps() const;
+    void                     benchTick();
+    void                     benchApply(const Opts& o);
+    void                     benchPaint(Tempest::Painter& p);
     struct Wisp {
       bool                  shown = false;
       Float3                pos;

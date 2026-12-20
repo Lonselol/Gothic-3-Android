@@ -1636,6 +1636,7 @@ void Viewer::render() {
     if(screen==Screen::Game || screen==Screen::Dialog) {
       script.tick(now,screen==Screen::Dialog);
       }
+    if(bench.on) benchTick();       // (Fix 1264) the performance test: its steps
     if(world!=nullptr && screen==Screen::Loading) {
       // the loading screen: cells as many as fit in ~60 ms, then the frame
       const uint64_t t0 = Application::tickCount();
@@ -1744,6 +1745,17 @@ void Viewer::render() {
           }
         gpuFrameUs += passes.back().endNs/1000;
         ++gpuFrames;
+        if(bench.on && bench.measuring) {        // (Fix 1264) the GPU of the step of the performance test
+          bool worldSeen = false;
+          for(auto& p:passes) {
+            if(p.endNs==0 || p.endNs<p.beginNs) continue;
+            const uint64_t us = (p.endNs-p.beginNs)/1000;
+            if(!worldSeen && p.w==sceneW && p.h==sceneH) { bench.worldUs += us; worldSeen = true; }
+            else if(p.w==p.h && (p.w==2048 || p.w==1024 || p.w==16)) bench.shadowUs += us;
+            }
+          bench.gpuUs += passes.back().endNs/1000;
+          ++bench.gpuFrames;
+          }
         lastGpuFrameNs = passes.back().endNs;     // (Fix 1243) for the performance hint
         }
     }
@@ -2037,6 +2049,7 @@ void Viewer::render() {
       PaintEvent ev(surface,atlas,w(),h());
       Painter    p(ev);
       paintMenu(p);
+      benchPaint(p);
     }
     surfaceMesh[frame].update(device,surface);
     surfaceMesh[frame].draw(enc);
@@ -3547,7 +3560,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4190,6 +4203,7 @@ void Viewer::menuAction(int a) {
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
     case ActConsole:  openConsole(); conBack = Screen::Game; break;
+    case ActBench:    screen = Screen::Game; benchStart(); break;
     case ActHints:    settings.hints   = 1-settings.hints; saveSettings(); break;
     case ActTest:     settings.test    = 1-settings.test; saveSettings(); if(settings.test && started) testKit(); break;
     }
@@ -15024,7 +15038,7 @@ void Viewer::paintMenu(Painter& p) {
   // with the game's picture the items stand on its banner, below the title
   float y = menuArt[0]!=nullptr ? H*0.55f : H*0.40f, dy = H*0.082f;
   if(uk>1.f && (screen==Screen::Main || screen==Screen::Pause)) {
-    const int n = screen==Screen::Main ? (started ? 1 : 0)+5 : 6+(settings.test ? 1 : 0);
+    const int n = screen==Screen::Main ? (started ? 1 : 0)+5 : 7+(settings.test ? 1 : 0);
     y  = std::max(H*0.30f,y-(uk-1.f)*H*0.12f);
     dy = std::min(H*0.082f*uk,(H*0.96f-y)/float(n-1));
     itemPx = std::min(H*0.062f*uk,dy*0.756f);
@@ -15047,6 +15061,7 @@ void Viewer::paintMenu(Painter& p) {
       item("Wczytaj grę",y,ActLoadMenu); y += dy;
       item("Opcje",y,ActOptions); y += dy;
       if(settings.test) { item("Konsola",y,ActConsole); y += dy; }
+      item("Test wydajności",y,ActBench); y += dy;    // (Fix 1264) for a while: which options cost what
       item("Menu główne",y,ActMainMenu);
       break;
     case Screen::About:
@@ -16746,6 +16761,133 @@ void Viewer::startNewGame() {
   onInitPending = true;           // OnInit, OnPlayerChanged, OnPlayerScriptFinished (Fix 847)
   hintPending = true;     // TUT_Start once the loading screen is over (as on the PC: first the window)
   startLoading(Vec3(startPos.x,startPos.y,startPos.z),Screen::Game);
+  }
+
+// (Fix 1264) the performance test (ours, the player's wish: which options of the picture really cost something). The steps:
+// the player's settings, the four profiles (as ActQuality, but at the player's 3D resolution - it is tested apart), then each
+// option of the picture alone from the player's settings. The frame limit off for the test; the hero stands, the camera too
+std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::benchSteps() const {
+  std::vector<std::pair<std::string,std::function<void(Opts&)>>> v;
+  v.push_back({"Twoje ustawienia",[](Opts&){}});
+  static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka"};
+  for(int q=0; q<4; ++q)
+    v.push_back({prof[q],[q](Opts& o) {
+      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,2,2}, rel[] = {0,1,1,1}, fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
+      o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q]; o.specular = rel[q];
+      o.effects = fx[q]; o.texFilter = tf[q];
+      }});
+  static const char* gr[] = {"brak","rzadka 50 m","pełna 65 m","pełna 75 m"};
+  for(int i=0; i<4; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
+  static const char* sh[] = {"wyłączone","średnie","wysokie"};
+  for(int i=0; i<3; ++i) v.push_back({std::string("Cienie: ")+sh[i],[i](Opts& o){ o.shadows = i; }});
+  static const char* di[] = {"mała","średnia","duża","1 km","2 km"};
+  for(int i=0; i<5; ++i) v.push_back({std::string("Odległość: ")+di[i],[i](Opts& o){ o.distance = i; }});
+  static const char* rs[] = {"100%","85%","70%","55%"};
+  for(int i=0; i<4; ++i) v.push_back({std::string("Rozdzielczość 3D: ")+rs[i],[i](Opts& o){ o.renderScale = i; }});
+  static const char* ef[] = {"wyłączone","Bloom","HDR"};
+  for(int i=0; i<3; ++i) v.push_back({std::string("Efekty: ")+ef[i],[i](Opts& o){ o.effects = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string("Relief tekstur: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.relief = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string("Połysk: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.specular = i; }});
+  static const char* fz[] = {"wyłączona","włączona"};
+  for(int i=0; i<2; ++i) v.push_back({std::string("Strefa daleka: ")+fz[i],[i](Opts& o){ o.farZone = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "anizotropowe" : "liniowe"),[i](Opts& o){ o.texFilter = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string("Hi-Z: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.occlusion = i; }});
+  return v;
+  }
+
+void Viewer::benchApply(const Opts& o) {
+  const bool resize = o.renderScale!=settings.renderScale;
+  settings = o;
+  settings.fpsLimit = 0;
+  if(resize) { device.waitIdle(); resizeBuffers(); }
+  for(auto& h:hizSlot) h.valid = false;
+  applySettings();
+  }
+
+void Viewer::benchStart() {
+  if(world==nullptr || bench.on) return;
+  bench = Bench{};
+  bench.on = true;
+  bench.base = settings;
+  bench.heroAt = heroPos; bench.yawAt = yaw; bench.pitchAt = pitch;
+  bench.step = 0;
+  bench.stepAt = Application::tickCount();
+  benchApply(bench.base);
+  if(world->onLog) world->onLog("performance test (Fix 1264): " + std::to_string(benchSteps().size()) + " steps, 1.5 s settling + 4 s measured each");
+  }
+
+void Viewer::benchTick() {
+  const auto steps = benchSteps();
+  const uint64_t now = Application::tickCount();
+  // the hero and the camera stand where the test began (a touch must not spoil it)
+  heroPos = bench.heroAt; yaw = bench.yawAt; pitch = bench.pitchAt;
+  if(screen!=Screen::Game) return;        // the pause menu opened: the step waits
+  if(!bench.measuring && now-bench.stepAt>=1500) {
+    bench.measuring = true; bench.measureAt = now;
+    bench.frames = bench.gpuUs = bench.worldUs = bench.shadowUs = bench.gpuFrames = 0;
+    }
+  if(bench.measuring) ++bench.frames;
+  if(!bench.measuring || now-bench.measureAt<4000) return;
+  // the step measured
+  const double secs = double(now-bench.measureAt)/1000.0;
+  const double fps  = double(bench.frames)/secs;
+  const double gf   = double(std::max<uint64_t>(1,bench.gpuFrames));
+  char buf[200];
+  std::snprintf(buf,sizeof(buf),"%s: %.0f fps, GPU %.1f ms (świat %.1f, cień %.1f)",steps[bench.step].first.c_str(),fps,
+                double(bench.gpuUs)/gf/1000.0,double(bench.worldUs)/gf/1000.0,double(bench.shadowUs)/gf/1000.0);
+  bench.lines.push_back(buf);
+  if(world->onLog) world->onLog(std::string("performance test: ") + buf);
+  if(++bench.step<steps.size()) {
+    Opts o = bench.base;
+    steps[bench.step].second(o);
+    benchApply(o);
+    bench.stepAt = Application::tickCount();
+    bench.measuring = false;
+    return;
+    }
+  // the end: the player's settings back, the table into a file
+  bench.on = false;
+  benchApply(bench.base);
+  bench.showUntil = Application::tickCount()+60000;
+  if(!saveDir.empty()) {
+    if(FILE* f = std::fopen((saveDir+"/test-wydajnosci.txt").c_str(),"w")) {
+      std::fprintf(f,"Test wydajnosci Gothic 3 (Fix 1264): %s\n\n",world->heroZoneText().c_str());
+      for(auto& l:bench.lines) std::fprintf(f,"%s\n",l.c_str());
+      std::fclose(f);
+      }
+    }
+  if(world->onLog) world->onLog("performance test: done, the settings back (Gothic3Android/test-wydajnosci.txt)");
+  }
+
+void Viewer::benchPaint(Painter& p) {
+  const bool show = bench.on || (!bench.lines.empty() && Application::tickCount()<bench.showUntil && screen==Screen::Game);
+  if(!show) return;
+  const float W = float(w()), H = float(h());
+  const auto steps = bench.on ? benchSteps().size() : size_t(0);
+  p.setFont(fontSmall);
+  const float lh = H*0.034f;
+  // the running test: a line at the top; the end: the table (the last lines that fit)
+  if(bench.on) {
+    p.setBrush(Brush(Color(0,0,0,0.6f)));
+    p.drawRect(int(W*0.2f),int(H*0.02f),int(W*0.6f),int(lh*2.4f));
+    p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
+    const std::string t = "Test wydajności " + std::to_string(bench.step+1) + "/" + std::to_string(steps) + ": " + benchSteps()[bench.step].first +
+                          " - nie ruszaj się";
+    p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),t);
+    return;
+    }
+  // two columns over the whole screen
+  const size_t perCol = (bench.lines.size()+1)/2;
+  const float  top = H*0.03f, lh2 = std::min(lh,(H*0.94f-lh*1.6f)/float(std::max<size_t>(1,perCol)));
+  p.setBrush(Brush(Color(0,0,0,0.8f)));
+  p.drawRect(int(W*0.01f),int(top),int(W*0.98f),int(lh*1.6f+lh2*float(perCol)+lh*0.4f));
+  p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
+  p.drawText(int(W*0.02f),int(top+lh*1.1f),"Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):");
+  p.setBrush(Brush(Color(1,1,1,1)));
+  for(size_t i=0; i<bench.lines.size(); ++i) {
+    const size_t col = i/std::max<size_t>(1,perCol), row = i%std::max<size_t>(1,perCol);
+    p.drawText(int(W*(col==0 ? 0.02f : 0.51f)),int(top+lh*1.6f+lh2*float(row+1)),bench.lines[i]);
+    }
   }
 
 void Viewer::holdWorld() {
