@@ -199,19 +199,11 @@ bool CombatSystem::playerSpecial(FighterId id) {
   if(!f || id!=player_) return false;
   if(f->state!=State::Idle && f->state!=State::Block && f->state!=State::Recover) return false;
   const bool oneHand = !f->weapon.fist && f->weapon.useType==2;
-  // (Fix 1289) as the attack key held with the parade: a foe lying down in reach makes it the FinishingAttack
-  // (OnPlayerAction 0x10062480) - with two 1H the thrust button was the way and it only thrust
-  const bool finish = downedFoe(*f,true)!=nullptr;
-  const Action sp = finish ? Action::FinishingAttack : oneHand ? Action::PierceAttack : Action::HackAttack;
+  const Action sp = oneHand ? Action::PierceAttack : Action::HackAttack;
   f->pendingSpecialT = -1.f; f->pressT = -1.f; f->comboInput.clear();
-  log("fight: " + f->data.name + " the button of the thrust -> " + (finish ? "FinishingAttack (a foe lying in reach, Fix 1289)" : oneHand ? "PierceAttack" : "HackAttack") +
+  log("fight: " + f->data.name + " the button of the thrust -> " + (oneHand ? "PierceAttack" : "HackAttack") +
       " (as the attack key held with the parade, OnPlayerAction 0x10062480; the button is ours)");
   return startAction(*f,sp);
-  }
-
-bool CombatSystem::canFinishNow(FighterId id) {
-  auto* f = find(id);
-  return f && f->state!=State::Dead && f->state!=State::KnockDown && downedFoe(*f,true)!=nullptr;
   }
 
 CombatSystem::Fighter* CombatSystem::downedFoe(const Fighter& f, bool fallback) {
@@ -369,7 +361,7 @@ bool CombatSystem::startAction(Fighter& f, Action a) {
           ", rate " + std::to_string(f.rate));
     f.action = a;
     f.struck.clear();
-    f.bladePrev = false;
+    f.bladePrev = false; f.offPrev = false;
     ++f.attackInstance;            // a new swing: its blade is not swept from the last one
     f.missGap = -1.f; f.missDist = 0.f; f.missTrigger = 0.f;
     f.poseWaitLogged = false;
@@ -1012,8 +1004,16 @@ void CombatSystem::strikes(Fighter& f) {
   Vec3 a, b;
   const bool blade = f.anim && f.weapon.bladeKnown && !f.weapon.fist &&
                      f.anim->weaponSegment(f.weapon.bladeFrom,f.weapon.bladeTo,a,b);
+  // (Fix 1292) two 1H: the left blade strikes too - the pair's blows (the thrust of PierceAttack above all) go with
+  // either hand or both; the right blade alone went into the air past the foe. The left weapon's blade taken as long
+  // as the right one's [zgad: its own eCStrip_PS not read]
+  Vec3 la, lb;
+  const bool offBlade = blade && f.data.dualWield && f.anim->offWeaponSegment(f.weapon.bladeFrom,f.weapon.bladeTo,la,lb);
+  auto offMeets = [&](const Capsule& cap, Vec3& met) {
+    return offBlade && bladeMeets(f.offPrev ? f.offA : la,f.offPrev ? f.offB : lb,la,lb,f.weapon.bladeRadius,cap,met);
+    };
   if(blade && f.move && !f.anim->poseCurrent()) {
-    f.bladePrev = false;
+    f.bladePrev = false; f.offPrev = false;
     if(!f.poseWaitLogged) {
       log("fight: " + f.data.name + " waits for strike pose before blade contact");
       f.poseWaitLogged = true;
@@ -1067,7 +1067,8 @@ void CombatSystem::strikes(Fighter& f) {
         HitContactResult c;
         if(targetInReach && blade)
           targetInReach = (boneContact(f,*t,c) && c.hit) ||
-                          bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,met);
+                          bladeMeets(f.bladePrev ? f.bladeA : a,f.bladePrev ? f.bladeB : b,a,b,f.weapon.bladeRadius,cap,met) ||
+                          offMeets(cap,met);
         }
     // (Fix 1172) for the log of a blow that meets nothing: how near the blade came to the WeaponTrigger of the target
     if(blade && f.data.hero)
@@ -1122,6 +1123,15 @@ void CombatSystem::strikes(Fighter& f) {
           log("fight: " + f.data.name + " -> " + v.data.name + ": the blade touches the WeaponTrigger, not a bone (OnTouchDamage 0x100b47b0), " +
               std::to_string(int(length(flat(v.body->position()-pos)))) + " cm apart");
           }
+        else if(offMeets(cap,point)) {
+          met = true;
+          Vec3 onBlade, onAxis;
+          segmentDistance(point,point,body.a(),body.b(),&onBlade,&onAxis);
+          const Vec3 out = flat(point-onAxis);
+          point = onAxis + (length(out)>1.f ? normalize(out)*body.radius : Vec3{});
+          log("fight: " + f.data.name + " -> " + v.data.name + ": the left blade of two 1H touches the WeaponTrigger (OnTouchDamage 0x100b47b0, Fix 1292), " +
+              std::to_string(int(length(flat(v.body->position()-pos)))) + " cm apart");
+          }
         }
       if(!met) continue;
       f.struck.insert(v.id);
@@ -1133,6 +1143,8 @@ void CombatSystem::strikes(Fighter& f) {
     }
   f.bladePrev = blade;
   if(blade) { f.bladeA = a; f.bladeB = b; }
+  f.offPrev = offBlade;
+  if(offBlade) { f.offA = la; f.offB = lb; }
   }
 
 // The blow of ZS_SitKnockDown_GetUpAttack (_AI_GetUpAttack 0x10041bd0, action 0x1e): the second motion of the get-up (the Hit)

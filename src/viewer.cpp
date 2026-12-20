@@ -16230,7 +16230,7 @@ void Viewer::engineEventsTick() {
   for(size_t k=wakeCalm.size(); k-->0;) {
     const size_t n = wakeCalm[k];
     if(n<world->npcCount() && world->npcKnocked(n)) continue;      // the get-up motion still plays
-    // (Fix 1289) ZS_FetchWeapon first (out of the fight already, so that it walks to its weapon), then ContinueRoutine
+    // (Fix 1290) ZS_FetchWeapon first (out of the fight already, so that it walks to its weapon), then ContinueRoutine
     if(n<world->npcCount() && world->npcFetchingWeapon(n)) {
       if(world->npcPartyType(n)==0 && wakeCalmed.insert(n).second) world->npcCalm(n);
       continue;
@@ -16240,7 +16240,7 @@ void Viewer::engineEventsTick() {
     if(n>=world->npcCount() || !world->npcAlive(n)) continue;
     const bool was = world->npcHostile(n);
     // (a party member's routine is to follow the hero: its following goes on as it was)
-    // (Fix 1289) ContinueRoutine: back to its place of the day - npcCalm alone left it hanging around where it got up
+    // (Fix 1290) ContinueRoutine: back to its place of the day - npcCalm alone left it hanging around where it got up
     if(world->npcPartyType(n)==0) { world->npcCalm(n); world->npcContinueRoutine(n,"ZS_FetchWeapon done (after ZS_Unconscious_End)"); }
     attackReasons[n] = 0;
     if(world->onLog) world->onLog("ZS_Unconscious_End (0x10027360): " + world->npcEntity(n) + " AIMode 1, target None" +

@@ -520,6 +520,20 @@ struct World::FightImpl : combat::ICombatWorldQuery, combat::ICombatEvents {
       b = cv(weapon.transformPoint(fv(localB)));
       return true;
       }
+    // (Fix 1292) the second 1H in the left hand (offLocal: Slot_LeftHand_Weapon while the weapons are drawn)
+    bool offWeaponSegment(const combat::Vec3& localA, const combat::Vec3& localB,
+                          combat::Vec3& a, combat::Vec3& b) const override {
+      if(!w.heroAnim || !w.heroAnim->inHand || !w.heroAnim->offOk || !w.heroAnim->offWorn || w.heroAnim->drawFrame<0)
+        return false;
+      const float c = std::cos(body.ang), s = std::sin(body.ang);
+      Mat4 model;
+      model.m[0] = c; model.m[2] = -s; model.m[8] = s; model.m[10] = c;
+      model.m[12] = body.pos.x; model.m[13] = body.pos.y; model.m[14] = body.pos.z;
+      const Mat4 weapon = w.heroAnim->offLocal*model;
+      a = cv(weapon.transformPoint(fv(localA)));
+      b = cv(weapon.transformPoint(fv(localB)));
+      return true;
+      }
     };
   struct NpcBody : combat::IPhysicsBody {
     World& w;
@@ -2365,14 +2379,11 @@ bool World::heroFightCanFinish() const {
   const combat::FighterId self = fightImpl->control();
   if(self==combat::kNone) return false;
   const combat::FighterId target = fightImpl->cs->target(self);
-  if(target!=combat::kNone && target!=fightImpl->hero) {
-    const auto me = fightImpl->cs->view(self), foe = fightImpl->cs->view(target);
-    if(foe.unconscious && foe.state==combat::State::KnockDown &&
-       combat::length(combat::flat(foe.pos-me.pos))<=fightImpl->cs->tuning().finishReach+50.f) return true;
-    }
-  // (Fix 1289) the target moved on to a foe standing (the soft lock of a fight with several; with two 1H the blows
-  // are many): the one lying in reach is still finished off - the FinishingAttack takes the nearest one lying
-  return fightImpl->cs->canFinishNow(self);
+  if(target==combat::kNone || target==fightImpl->hero) return false;
+  const auto me = fightImpl->cs->view(self), foe = fightImpl->cs->view(target);
+  if(!foe.unconscious || foe.state!=combat::State::KnockDown) return false;
+  const auto d = combat::flat(foe.pos-me.pos);
+  return combat::length(d)<=fightImpl->cs->tuning().finishReach+50.f;
   }
 
 // Fix 809: the hero lies knocked out (the unconscious time of the fight): gEAIMode 8 Down for the scripts and the

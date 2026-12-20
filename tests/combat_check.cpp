@@ -73,6 +73,13 @@ struct Anim : IAnimationDriver {
     a = bladeA; b = bladeB;
     return true;
     }
+  bool offBlade = false;
+  Vec3 offA, offB;
+  bool offWeaponSegment(const Vec3&, const Vec3&, Vec3& a, Vec3& b) const override {
+    if(!offBlade) return false;
+    a = offA; b = offB;
+    return true;
+    }
   // the bones (Fix 491): empty -> the one capsule of the body, as before
   std::vector<BoneHitCapsule> caps;
   std::vector<int> bent;
@@ -288,6 +295,23 @@ int main() {
     d.run(1.f);
     expect(d.ev.outcomes.empty() && d.cs.resources(d.orc)->hp()==200.f,
            "aiming at an ally does not bypass blade contact");
+  }
+  {
+    // Fix 1292: two 1H - the right blade thrusts into the air beside the foe, the left one into it: the blow strikes
+    Duel d(200,80.f,false);
+    FighterData h; h.name = "PC_Hero"; h.hero = true; h.level = 5; h.strength = 40; h.hpMax = 200; h.spMax = 100;
+    h.dualWield = true;
+    d.cs.setData(d.hero,h);
+    WeaponData sword; sword.fist = false; sword.damage = 30; sword.bladeKnown = true;
+    d.cs.setWeapon(d.hero,sword);
+    d.ha.blade = true;
+    d.ha.bladeA = {1000,100,90}; d.ha.bladeB = {1000,100,140};
+    d.ha.offBlade = true;
+    d.ha.offA = {0,100,90}; d.ha.offB = {0,100,140};
+    d.cs.input(d.hero,Action::Attack);
+    d.run(1.f);
+    expect(d.saw(Outcome::Hit) && d.cs.resources(d.orc)->hp()<200.f,
+           "Fix 1292: the left blade of two 1H strikes when the right one misses");
   }
   std::printf("-- player focus follows aim and excludes companions\n");
   std::printf("-- Ardea defenders are protected during the raid\n");
@@ -647,18 +671,6 @@ int main() {
     expect(d->cs.view(d->orc).state==State::KnockDown,"an NPC lies unconscious 30 s");
     d->run(11.f);
     expect(d->cs.view(d->orc).state!=State::KnockDown,"and then gets up");
-  }
-  {
-    // Fix 1289: the thrust button (playerSpecial) with a foe lying in reach is the FinishingAttack, as the attack key
-    // held with the parade (OnPlayerAction 0x10062480) - with two 1H it only thrust and the one lying was not finished
-    FighterData npc; npc.name = "Townsman"; npc.team = kBystanders; npc.hpMax = 200; npc.spMax = 100;
-    npc.attitudeToHero = 2; npc.nonlethal = true;
-    auto d = lastBlow(true,npc,5.f);
-    d->run(1.f);
-    expect(d->cs.view(d->orc).state==State::KnockDown && d->cs.canFinishNow(d->hero),"Fix 1289: one lying in reach can be finished");
-    expect(d->cs.playerSpecial(d->hero),"Fix 1289: the thrust button starts a blow");
-    d->run(3.f);
-    expect(d->cs.view(d->orc).state==State::Dead,"Fix 1289: the thrust button over one lying is the FinishingAttack (it dies)");
   }
   {
     FighterData npc; npc.name = "Boss"; npc.team = kBystanders; npc.hpMax = 200; npc.spMax = 100;

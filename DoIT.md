@@ -1169,3 +1169,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - [nasze] Fix 1284: cache enklaw (`cache-enklawy.txt`) – nasz skrót czasu startu, nie ma go w oryginale. Jeśli mod zmieni pliki encji bez zmiany liczby plików, trzeba usunąć plik ręcznie.
 - [nasze] Fix 1285: cache miejsc kreatur i punktów ucieczki (`cache-miejsca.txt`, `cache-ucieczka.txt`) – jak cache enklaw z Fix 1284; po zmianie plików encji przez mod bez zmiany liczby plików usunąć pliki ręcznie.
 - [nasze] Fix 1287: skala obrazu 3D zmniejszana na ekranach większych niż 2608x1200 (ta sama liczba pikseli co na telefonie, na którym mierzono profile).
+- [zgad] Fix 1292: ostrze drugiej broni jednoręcznej ma długość ostrza pierwszej (eCStrip_PS lewej broni nieczytany).

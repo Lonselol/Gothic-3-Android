@@ -47,6 +47,8 @@ class IAnimationDriver {
     // .xact, posed by the motion) along the blade of the weapon (WeaponData::bladeFrom/To). False: not known (then
     // the fight goes by the reach and the arc in front only)
     virtual bool weaponSegment(const Vec3& localA, const Vec3& localB, Vec3& a, Vec3& b) const = 0;
+    // (Fix 1292) the second 1H in the left hand (Slot_LeftHand_Weapon), the same way; false: none drawn
+    virtual bool offWeaponSegment(const Vec3& /*localA*/, const Vec3& /*localB*/, Vec3& /*a*/, Vec3& /*b*/) const { return false; }
     // hitstop: the motion stands still this long (s), then goes on where it was (default: ignored)
     virtual void hold(float /*seconds*/) {}
     // Whether the pose used by weaponSegment has caught up with the most recently requested motion.

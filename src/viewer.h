@@ -630,7 +630,7 @@ class Viewer final : public Tempest::Window {
     // ZS_Unconscious_End (0x10027360) of these: no target, AIMode 1, ZS_FetchWeapon -> ContinueRoutine, carried out once
     // the fight's get-up motion is over (Fix 863)
     std::vector<size_t>      wakeCalm;
-    std::set<size_t>         wakeCalmed;   // (Fix 1289) calmed once while ZS_FetchWeapon runs
+    std::set<size_t>         wakeCalmed;   // (Fix 1290) calmed once while ZS_FetchWeapon runs
     std::set<std::string>    crimeLogged;        // GetPlayerCrime of the script: the answers already in the log
     bool                     scriptActs = false;
     // Fix 1160: which perception of a fight runs now ("" none): its SetTask towards an NPC (ZS_Attack, ZS_Flee) is carried out
