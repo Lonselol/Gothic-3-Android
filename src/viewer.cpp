@@ -3284,9 +3284,10 @@ void Viewer::applySettings() {
                                   (vq[g]==0 ? std::string("none") : std::to_string(vq[g]==1 ? 4 : vq[g]==2 ? 2 : 1)) + "), view range " +
                                   std::to_string(int(vr[g])) + " cm");
     }
-  if(world!=nullptr)
+  if(world!=nullptr) {     // (Fix 1259) both under the check: setSpecular was outside it (a crash without the world)
     world->setRelief(settings.relief!=0);
     world->setSpecular(settings.specular!=0);
+    }
   if(world!=nullptr) {
     // (Fix 1041, ours) the worker threads: the cores but two (this thread draws and runs the game, the system keeps
     // one), at most 3 - the people are posed and skinned side by side. Not pinned to cores: Android puts busy
