@@ -129,6 +129,8 @@ class World {
       size_t instGroups = 0, instCalls = 0;    // (Fix 1053) meshes drawn instanced, their draws
       size_t shadowCalls = 0, shadowTris = 0;  // (Fix 1054) the last shadow map drawn
       size_t shadowOut = 0;                    // (Fix 1247) of it left out: beside the square of the map
+      size_t occluded = 0;                     // (Fix 1262) objects behind the depth of the world (Hi-Z), not drawn
+      size_t occludedPeople = 0;               // (Fix 1262) people (with their weapons) behind it
       size_t shadowSmall = 0;                  // (Fix 1261) small things far from the hero: no shadow
       size_t shadowPeopleFar = 0;              // (Fix 1261) people farther than 30 m: no shadow
       size_t treeLod[3] = {0,0,0};             // (Fix 1055) trees drawn at each level of detail
@@ -421,6 +423,15 @@ class World {
     // - Gorn, Milten, Lester, Lares, Lee, Diego - hold him neutral: no attack on him for a crime (theft, a chest, murder,
     // a knockdown, the zone...); only when he strikes them (9 ReactToDamage), a duel (17) or the arena (18)
     bool           heroFriend(size_t i) const;
+    // (Fix 1262) the occlusion test (as the Hi-Z of OpenGothic, on the processor): the grid of the farthest depths of the
+    // solid world (shader/hiz.comp) of a frame drawn before, its view; an object whose nearest point is behind all the
+    // texels it covers is not drawn. Set by the viewer each frame (hizOn false: no test)
+    std::vector<float> hiz;
+    uint32_t       hizW = 0, hizH = 0;
+    Mat4           hizVp;
+    float          hizPad = 0.f;           // cm added to the spheres (the camera moved since the grid)
+    bool           hizOn = false;
+    bool           hizHidden(const Float3& c, float r) const;
     bool           heroFriendSpares(size_t i, int reason) const { return heroFriend(i) && reason!=9 && reason!=17 && reason!=18; }
     void           npcAttackHero(size_t i) {
       if(i<npcs.size() && heroFriendSpares(i,npcAttackReason ? npcAttackReason(i) : 0)) {

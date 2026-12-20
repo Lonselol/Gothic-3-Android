@@ -6,6 +6,8 @@
 #include <Tempest/Event>
 #include <Tempest/Fence>
 #include <Tempest/RenderPipeline>
+#include <Tempest/ComputePipeline>
+#include <Tempest/StorageBuffer>
 #include <Tempest/Swapchain>
 #include <Tempest/Window>
 #include <Tempest/ZBuffer>
@@ -92,6 +94,15 @@ class Viewer final : public Tempest::Window {
     Tempest::Swapchain       swapchain;
     Tempest::ZBuffer         zbuffer;
     Tempest::ZBuffer         zbufferWater;   // depth of the water surfaces only (the solid depth is read)
+    // (Fix 1262) the occlusion test (as the Hi-Z of OpenGothic): the depth of the solid world reduced to a grid (shader/hiz.comp)
+    // into a buffer the processor reads once the fence of its frame is passed; the objects behind it are not drawn
+    Tempest::ComputePipeline psoHiz;
+    std::array<Tempest::StorageBuffer,MaxFramesInFlight> hizBuf;
+    struct HizSlot { bool valid = false; Mat4 vp; Float3 cam; Float3 fwd; };
+    std::array<HizSlot,MaxFramesInFlight> hizSlot;
+    uint32_t                 hizW = 0, hizH = 0;
+    uint64_t                 hizOnFrames = 0, hizOffFrames = 0;
+    void                     hizTake();   // for the log: frames with the test, frames the camera moved too much
     // (Fix 1047) the 3D picture at a lower resolution (the option "Rozdzielczość 3D"): drawn into sceneRT, then
     // stretched over the screen under the HUD (as Winlator renders the game at its own, lower resolution)
     Tempest::Attachment      sceneRT;
@@ -788,6 +799,7 @@ class Viewer final : public Tempest::Window {
       int renderScale = 3; // (Fix 1047) the resolution of the 3D picture: 0 100%, 1 85%, 2 70%, 3 55% (Fix 1257: 55% by default)
       int gpuSkin  = 1;    // (Fix 1063) the people skinned on the graphics card (1) or on the processor (0)
       int threads  = 1;    // (Fix 1041) the worker threads for posing and skinning the people: 0 off, 1 on (auto count)
+      int occlusion = 1;   // (Fix 1262) the occlusion test of the world (Hi-Z) on/off - for the comparison
       int sunLight = 1;    // (ours - the player's wish) the most of the sun's LightIntensity: 0 x1, 1 x2, 2 x2.5, 3 x3 (the game's)
       int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off

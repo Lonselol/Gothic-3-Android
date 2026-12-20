@@ -1,0 +1,27 @@
+#version 450
+// (Fix 1262) the depth of the solid world reduced to a small grid for the occlusion test of the next frames (as the Hi-Z of
+// OpenGothic, shader/hiz/hiz_pot.comp; ours: read back by the processor, the objects tested there). Each texel of the grid:
+// the FARTHEST depth of the pixels it covers (reversed depth: near 1, far 0 - so the smallest value). Its pixels taken
+// rounded outwards, so that a texel never says "nearer" than any pixel under it
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D depth;
+layout(binding = 1, std430) writeonly buffer Grid { float hiz[]; };
+
+layout(push_constant, std430) uniform Push {
+  ivec2 src;
+  ivec2 dst;
+  } push;
+
+void main() {
+  const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if(p.x>=push.dst.x || p.y>=push.dst.y)
+    return;
+  const ivec2 a = (p*push.src)/push.dst;
+  const ivec2 b = min(((p+1)*push.src + push.dst - 1)/push.dst, push.src);
+  float z = 1.0;
+  for(int y=a.y; y<b.y; ++y)
+    for(int x=a.x; x<b.x; ++x)
+      z = min(z, texelFetch(depth, ivec2(x,y), 0).r);
+  hiz[p.y*push.dst.x + p.x] = z;
+  }

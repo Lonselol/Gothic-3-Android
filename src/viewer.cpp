@@ -256,6 +256,15 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
     psoOpaqueSkin = device.pipeline(Topology::Triangles,st,kvs,ofs);
     if(world!=nullptr) world->setOpaquePipelines(&psoOpaque,&psoOpaqueInst,&psoOpaqueSkin);
   }
+  // (Fix 1262) the occlusion grid (shader/hiz.comp); without it (a driver refusing the compute shader) no occlusion test
+  try {
+    auto hcs = device.shader(AppShader::hiz_comp_sprv.data,AppShader::hiz_comp_sprv.len);
+    psoHiz = device.pipeline(hcs);
+    }
+  catch(const std::exception& e) {
+    psoHiz = Tempest::ComputePipeline();
+    if(world!=nullptr && world->onLog) world->onLog(std::string("occlusion: the compute shader refused (") + e.what() + ") - no occlusion test (Fix 1262)");
+    }
   shadowMap = device.zbuffer(TextureFormat::Depth32F,kShadowRes,kShadowRes);
   for(auto& u:sceneUbo)
     u = device.ubo(SceneUbo{});
@@ -1531,6 +1540,8 @@ void Viewer::render() {
                      " inst_meshes=" + std::to_string(world->stats().instGroups) + " inst_calls=" + std::to_string(world->stats().instCalls) +
                      " shadow_calls=" + std::to_string(world->stats().shadowCalls) + " shadow_tris=" + std::to_string(world->stats().shadowTris/1000) + "k" +
                      " shadow_out=" + std::to_string(world->stats().shadowOut) +
+                     " occluded=" + std::to_string(world->stats().occluded) + " occluded_people=" + std::to_string(world->stats().occludedPeople) +
+                     " hiz_frames=" + std::to_string(hizOnFrames) + "/" + std::to_string(hizOffFrames) + " (Fix 1262: tested / camera moved)" +
                      " shadow_small=" + std::to_string(world->stats().shadowSmall) +
                      " shadow_people_far=" + std::to_string(world->stats().shadowPeopleFar) +
                      " mesh_lod=" + std::to_string(world->stats().meshLod[0]) + "/" + std::to_string(world->stats().meshLod[1]) + "/" +
@@ -1713,6 +1724,7 @@ void Viewer::render() {
     auto tPhase = pclk::now();
     fence.wait();
     const auto workStart = pclk::now();   // (Fix 1048) the work of this frame, for the performance hint
+    hizTake();                            // (Fix 1262) the occlusion grid this slot drew two frames ago
     // (Fix 1240) the GPU times of the render passes of the frame this slot drew before (its fence was just waited for)
     {
       static std::vector<GpuPassTime> passes;
@@ -1977,6 +1989,21 @@ void Viewer::render() {
       world->drawParticles(enc,psoParticle,vp,camPos,frame);
       }
     profSplit.effects += usSince(tD); tD = pclk::now();
+    // (Fix 1262) the occlusion grid of this frame from the depth of the solid world (before the water: its own depth)
+    if(world!=nullptr && !film && !psoHiz.isEmpty() && settings.occlusion!=0 && hizW>0) {
+      struct { int32_t sw, sh, dw, dh; } hp = {int32_t(sceneW),int32_t(sceneH),int32_t(hizW),int32_t(hizH)};
+      enc.setFramebuffer({});
+      enc.setPipeline(psoHiz);
+      enc.setBinding(0,zbuffer,Sampler::nearest(ClampMode::ClampToEdge));
+      enc.setBinding(1,hizBuf[frame]);
+      enc.setPushData(&hp,sizeof(hp));
+      enc.dispatch((hizW+7)/8,(hizH+7)/8);
+      auto& hs = hizSlot[frame];
+      hs.valid = true; hs.vp = vp; hs.cam = camPos; hs.fwd = forward();
+      // (the water pass and the picture after it set their own framebuffers, Preserve: nothing lost)
+      }
+    else
+      hizSlot[frame].valid = false;
     // the water reads the depth of the solid world: how deep it is, where the shore is (Fix 999: only with water in
     // sight - its own render pass stores and loads the whole picture)
     if(world!=nullptr && !film && world->waterSeen) {
@@ -2099,10 +2126,43 @@ void Viewer::resizeBuffers() {
   sceneScaled = s<0.999f;
   zbuffer      = device.zbuffer(TextureFormat::Depth32F,sceneW,sceneH);
   zbufferWater = device.zbuffer(TextureFormat::Depth32F,sceneW,sceneH);
+  // (Fix 1262) the occlusion grid: a texel for 8 x 8 pixels of the 3D picture (1434 x 660 -> 180 x 83), read back by the
+  // processor (BufferHeap::Readback: mapped, no wait)
+  hizW = (sceneW+7)/8;
+  hizH = (sceneH+7)/8;
+  for(size_t i=0; i<hizBuf.size(); ++i) {
+    hizBuf[i]  = device.ssbo(Tempest::BufferHeap::Readback,Tempest::Uninitialized,size_t(hizW)*hizH*sizeof(float));
+    hizSlot[i].valid = false;
+    }
   sceneRT      = sceneScaled ? device.attachment(TextureFormat::RGBA8,sceneW,sceneH) : Tempest::Attachment();
   if(world!=nullptr && world->onLog)
     world->onLog("render: 3D picture " + std::to_string(sceneW) + "x" + std::to_string(sceneH) + " of the screen " +
                  std::to_string(w()) + "x" + std::to_string(h()) + " (" + std::to_string(int(s*100.f+0.5f)) + "%, Fix 1047)");
+  }
+
+// (Fix 1262) the occlusion test: the grid of this slot (drawn MaxFramesInFlight frames ago, its fence passed) to the world,
+// with the view it was drawn from. The world tests the objects against it in that old view (World::hizHidden); a camera that
+// moved or turned much since then: no test this frame (what came into sight would show a frame or two late)
+void Viewer::hizTake() {
+  if(world==nullptr) return;
+  auto& hs = hizSlot[frame];
+  world->hizOn = false;
+  if(!hs.valid || settings.occlusion==0 || screen!=Screen::Game || hizW==0) return;
+  const Float3 d = camPos-hs.cam;
+  const float moved = std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);
+  const float turn  = dot(normalize(forward()),normalize(hs.fwd));
+  if(moved>150.f || turn<0.9976f) {     // 150 cm, ~4 degrees
+    ++hizOffFrames;
+    return;
+    }
+  world->hiz.resize(size_t(hizW)*hizH);
+  device.readBytes(hizBuf[frame],world->hiz.data(),world->hiz.size()*sizeof(float));   // mapped (Readback): no wait
+  world->hizW   = hizW;
+  world->hizH   = hizH;
+  world->hizVp  = hs.vp;
+  world->hizPad = moved+10.f;
+  world->hizOn  = true;
+  ++hizOnFrames;
   }
 
 void Viewer::resizeEvent(SizeEvent& e) {
@@ -3118,6 +3178,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="fog") settings.fog = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
     if(k=="sunlight") settings.sunLight = std::clamp(v,0,3);
+    if(k=="occlusion") settings.occlusion = std::clamp(v,0,1);
     // (Fix 1084) the worker threads and the skinning on the graphics card always on (the options taken away); the values
     // saved before are not read
     if(k=="renderscale") settings.renderScale = std::clamp(v,0,3);
@@ -3211,6 +3272,7 @@ void Viewer::saveSettings() const {
       << "specular=" << settings.specular << "\n"
       << "farzone=" << settings.farZone << "\n"
       << "sunlight=" << settings.sunLight << "\n"
+      << "occlusion=" << settings.occlusion << "\n"
       << "rain=" << settings.rain << "\n"
       << "fog=" << settings.fog << "\n"
       << "threads=" << settings.threads << "\n"
@@ -3485,7 +3547,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3987,6 +4049,10 @@ void Viewer::menuAction(int a) {
       if(world && world->onLog) world->onLog(std::string("test: the world alone ") + (settings.worldOnly ? "on (no people drawn, no logic of people, scripts, fight)" : "off") + " (Fix 1051)");
       break;
     case ActRenderScale: settings.renderScale = (settings.renderScale+1)%4; device.waitIdle(); resizeBuffers(); saveSettings(); break;
+    case ActOcclusion: settings.occlusion = 1-settings.occlusion; saveSettings();
+      for(auto& h:hizSlot) h.valid = false;
+      if(world) { world->hizOn = false; if(world->onLog) world->onLog(std::string("occlusion test (Hi-Z): ") + (settings.occlusion ? "on" : "off") + " (Fix 1262)"); }
+      break;
     case ActSunLight: settings.sunLight = (settings.sunLight+1)%4; saveSettings();
       if(world && world->onLog) world->onLog("world light: the sun at most x" + std::string(sunCapName()) + " (Fix 1258)");
       break;
@@ -15158,6 +15224,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Licznik klatek",onoff,&st.fps,ActFps);
       add("Limit klatek",{"bez limitu","30","45","60"},&st.fpsLimit,ActFpsLimit);
       add("Rozdzielczość 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
+      add("Pomijanie zasłoniętych (Hi-Z)",onoff,&st.occlusion,ActOcclusion);
       break;
     case 4:
       add("Czułość kamery",{"niska","średnia","wysoka","bardzo wysoka"},&st.look,ActLook);

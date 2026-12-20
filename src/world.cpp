@@ -11030,6 +11030,38 @@ void World::setFollow(size_t i, int mode, const Float3& to) {
   else        { leaveSeat(n); n.chatWith = -1; n.action = 0; n.dayStuckN = 0; }   // up from its seat, the chat over
   }
 
+bool World::hizHidden(const Float3& c, float rIn) const {
+  if(!hizOn || hizW==0 || hizH==0 || hiz.size()<size_t(hizW)*hizH) return false;
+  const float r = rIn+hizPad;
+  const float* m = hizVp.m;
+  float x0 = 2.f, y0 = 2.f, x1 = -2.f, y1 = -2.f, zNear = 0.f;
+  for(int i=0; i<8; ++i) {
+    // the corners of the box round the sphere (row vectors: clip = p * vp)
+    const float px = c.x+((i&1) ? r : -r), py = c.y+((i&2) ? r : -r), pz = c.z+((i&4) ? r : -r);
+    const float cw = px*m[3]+py*m[7]+pz*m[11]+m[15];
+    if(cw<=20.f) return false;         // at or behind the near plane (20 cm): drawn
+    const float iw = 1.f/cw;
+    const float nx = (px*m[0]+py*m[4]+pz*m[8]+m[12])*iw;
+    const float ny = (px*m[1]+py*m[5]+pz*m[9]+m[13])*iw;
+    const float nz = (px*m[2]+py*m[6]+pz*m[10]+m[14])*iw;
+    x0 = std::min(x0,nx); x1 = std::max(x1,nx);
+    y0 = std::min(y0,ny); y1 = std::max(y1,ny);
+    zNear = std::max(zNear,nz);        // reversed depth: the nearest point has the largest value
+    }
+  // partly beside the old picture: what is there is not known - drawn
+  if(x0<-1.f || y0<-1.f || x1>1.f || y1>1.f) return false;
+  const int W = int(hizW), H = int(hizH);
+  const int tx0 = std::clamp(int((x0*0.5f+0.5f)*float(W)),0,W-1), tx1 = std::clamp(int((x1*0.5f+0.5f)*float(W)),0,W-1);
+  const int ty0 = std::clamp(int((y0*0.5f+0.5f)*float(H)),0,H-1), ty1 = std::clamp(int((y1*0.5f+0.5f)*float(H)),0,H-1);
+  if((tx1-tx0+1)*(ty1-ty0+1)>1500) return false;   // most of the screen: drawn (not worth the reading)
+  for(int y=ty0; y<=ty1; ++y) {
+    const float* row = hiz.data()+size_t(y)*hizW;
+    for(int x=tx0; x<=tx1; ++x)
+      if(row[x]<=zNear) return false;   // a texel whose farthest depth is not in front of the object: it may be seen
+    }
+  return true;
+  }
+
 bool World::heroFriend(size_t i) const {
   if(i>=npcs.size()) return false;
   const std::string l = g3::lowerName(npcs[i].e.name);
@@ -15213,6 +15245,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     st.treeLod[0] = st.treeLod[1] = st.treeLod[2] = 0;
     for(auto& v:st.meshLod) v = 0;
     st.chunks = st.chunksSeen = 0;
+    st.occluded = st.occludedPeople = 0;
     }   // (Fix 1052) from the solid pass on
   bool    waterPass = false;
   uint8_t blendPass = 0;      // 0 solid, 1 alpha blended, 2 added light
@@ -15421,6 +15454,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         const Float3 d = c.boundC-camPos;
         const float reach = drawDistance+c.boundR;
         if(d.x*d.x+d.y*d.y+d.z*d.z>reach*reach || !seen(c.boundC,c.boundR)) continue;
+        if(hizOn && hizHidden(c.boundC,c.boundR)) { st.occluded += c.instances.size(); continue; }   // (Fix 1262) the whole cell
         // (Fix 1058) square by square: out of reach (the nearest centre farther than the view + the largest radius;
         // plants beyond their range), too small all of them, out of sight - passed over whole
         for(auto& ch:c.chunks) {
@@ -15438,11 +15472,14 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
             }
           else if(sizeCull>0.f && ch.rMax<sizeCull*near) { st.sizeCulled += ch.idx.size(); continue; }
           if(!seen(ch.c,ch.rc+ch.rMax)) continue;
+          // (Fix 1262) the whole square behind the depth of the world (its sphere: the centres + the largest radius)
+          if(hizOn && hizHidden(ch.c,ch.rc+ch.rMax)) { st.occluded += ch.idx.size(); continue; }
           ++st.chunksSeen;
           for(uint32_t i:ch.idx) {
             const auto& in = c.instances[i];
-            if(!culled(in,false))
-              visCache.push_back(&in);
+            if(culled(in,false)) continue;
+            if(hizOn && hizHidden(in.center,in.radius)) { ++st.occluded; continue; }   // (Fix 1262)
+            visCache.push_back(&in);
             }
           }
         }
@@ -15657,6 +15694,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           in.center = n.model.transformPoint(in.mesh->center);
           in.radius = in.mesh->radius;
           in.noRelief = true;
+          // (Fix 1262) behind the depth of the world: not drawn, nor its weapon and tools
+          if(hizOn && hizHidden(in.center,in.radius*1.2f)) { if(solidStep!=2) ++st.occludedPeople; continue; }
           people.push_back(in);
           if(n.weapon && (n.weaponInHand() ? n.ch->handSlot : n.ch->backSlot)>=0) {
             Instance w;
