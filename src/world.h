@@ -963,6 +963,11 @@ class World {
     // LOD-Quality.<x> of imagequality.ini for the textures loaded from now on. Logs what it read.
     void readGameIni(const std::string& iniDir, int textureQuality);
     void setCacheDir(const std::string& d) { cacheDir = d; }   // (Fix 1284) Gothic3Android: what init reads once, kept between starts
+    // (Fix 1285) a cache file of init in cacheDir: its first line the key (the archives, the files, the people and what), its
+    // last line "end"; read gives the lines between (false: no file, another key or cut short)
+    std::string cacheKey(const char* what) const;
+    bool        cacheRead(const char* file, const std::string& key, std::vector<std::string>& lines) const;
+    void        cacheWrite(const char* file, const std::string& key, const std::vector<std::string>& lines) const;
     void setTextureQuality(int quality);
     // ge3.ini [Engine.Setup] Entity.ROI: the dynamic entities (people, animals) are processed within it (cm)
     float roi = 4000.f;

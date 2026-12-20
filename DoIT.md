@@ -1167,3 +1167,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
 - Licencja GPL-3.0: kodu nie kopiujemy (port musiałby przejść na GPL), bierzemy tylko fakty (nazwy, układy pól,
   formaty) i sprawdzamy je w DLL i `.pak`.
 - [nasze] Fix 1284: cache enklaw (`cache-enklawy.txt`) – nasz skrót czasu startu, nie ma go w oryginale. Jeśli mod zmieni pliki encji bez zmiany liczby plików, trzeba usunąć plik ręcznie.
+- [nasze] Fix 1285: cache miejsc kreatur i punktów ucieczki (`cache-miejsca.txt`, `cache-ucieczka.txt`) – jak cache enklaw z Fix 1284; po zmianie plików encji przez mod bez zmiany liczby plików usunąć pliki ręcznie.

@@ -7180,6 +7180,47 @@ void World::controlledReturnHome(Npc& n, const char* where) {
 // (setRoutine). The towns' resolvePlaces looked up only the people of the towns, so every creature went through
 // ZS_Ambient (DoIT: "Stworzenia - punkty"). A creature whose points are in no file stays with ZS_Ambient (the log
 // says how many)
+// (Fix 1285) the cache files of init (Gothic3Android/cache-*.txt): what is read once from every file of the world comes
+// out the same at every start of the same files of the game
+std::string World::cacheKey(const char* what) const {
+  return std::string("g3 ") + what + " v1 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
+         " people " + std::to_string(npcs.size());
+  }
+
+bool World::cacheRead(const char* file, const std::string& key, std::vector<std::string>& lines) const {
+  lines.clear();
+  if(cacheDir.empty()) return false;
+  FILE* f = std::fopen((cacheDir + "/" + file).c_str(),"rb");
+  if(f==nullptr) return false;
+  std::string all;
+  char buf[65536];
+  for(size_t n; (n = std::fread(buf,1,sizeof(buf),f))>0; ) all.append(buf,n);
+  std::fclose(f);
+  bool first = true, end = false;
+  for(size_t a = 0; a<all.size(); ) {
+    size_t b = all.find('\n',a);
+    if(b==std::string::npos) b = all.size();
+    std::string l = all.substr(a,b-a);
+    if(!l.empty() && l.back()=='\r') l.pop_back();
+    a = b+1;
+    if(first) { if(l!=key) return false; first = false; continue; }
+    if(l=="end") { end = true; break; }
+    lines.push_back(std::move(l));
+    }
+  if(!end) lines.clear();
+  return end;
+  }
+
+void World::cacheWrite(const char* file, const std::string& key, const std::vector<std::string>& lines) const {
+  if(cacheDir.empty()) return;
+  FILE* f = std::fopen((cacheDir + "/" + file).c_str(),"wb");
+  if(f==nullptr) return;
+  std::fprintf(f,"%s\n",key.c_str());
+  for(auto& l:lines) std::fprintf(f,"%s\n",l.c_str());
+  std::fprintf(f,"end\n");
+  std::fclose(f);
+  }
+
 void World::readCreaturePlaces() {
   creaturePlacesRead_ = true;
   const auto t0 = std::chrono::steady_clock::now();
@@ -7196,6 +7237,30 @@ void World::readCreaturePlaces() {
     }
   std::sort(guids.begin(),guids.end());
   guids.erase(std::unique(guids.begin(),guids.end()),guids.end());
+  // (Fix 1285) the places found at an earlier start (cache-miejsca.txt): a GUID kept there is not looked for again;
+  // one not in it (another routine, other files) is still looked for in the files as before
+  const std::string ck = cacheKey("creature places");
+  bool fromCache = false;
+  {
+    std::vector<std::string> lines;
+    if(cacheRead("cache-miejsca.txt",ck,lines)) {
+      fromCache = true;
+      for(auto& l:lines) {
+        std::vector<std::string> c;
+        for(size_t a = 0; ; ) { const size_t b = l.find('\t',a); c.push_back(l.substr(a,b==std::string::npos ? b : b-a)); if(b==std::string::npos) break; a = b+1; }
+        if(c.size()==2 && c[0]=="n") { pointsNowhere.insert(c[1]); continue; }
+        if(c.size()!=6 || c[0]!="k") continue;
+        g3::GuidEntity e;
+        e.use = std::atoi(c[2].c_str());
+        const char* q = c[3].c_str();
+        char* qe = nullptr;
+        for(float& v:e.m) { v = std::strtof(q,&qe); q = qe; }
+        e.name = c[4];
+        e.anchorPoint = c[5];
+        pointsKnown.emplace(c[1],e);
+        }
+      }
+  }
   std::unordered_map<std::string,g3::GuidEntity> found;
   std::vector<std::string> rest;
   for(auto& g:guids) {
@@ -7220,6 +7285,18 @@ void World::readCreaturePlaces() {
     for(auto& g:rest) if(!found.count(g)) pointsNowhere.insert(g);
     }
   for(auto& [g,e]:found) pointsKnown.emplace(g,e);
+  if(!fromCache || files>0) {
+    std::vector<std::string> lines;
+    for(auto& [g,e]:pointsKnown) {
+      if(g.find('\t')!=std::string::npos || e.name.find_first_of("\t\n")!=std::string::npos || e.anchorPoint.find_first_of("\t\n")!=std::string::npos) continue;
+      std::string m;
+      char b[32];
+      for(float v:e.m) { std::snprintf(b,sizeof(b),"%s%.9g",m.empty() ? "" : " ",double(v)); m += b; }
+      lines.push_back("k\t" + g + "\t" + std::to_string(e.use) + "\t" + m + "\t" + e.name + "\t" + e.anchorPoint);
+      }
+    for(auto& g:pointsNowhere) if(g.find_first_of("\t\n")==std::string::npos) lines.push_back("n\t" + g);
+    cacheWrite("cache-miejsca.txt",ck,lines);
+    }
   size_t two = 0;
   std::map<int,int> uses;
   for(auto& n:npcs) {
@@ -7248,8 +7325,8 @@ void World::readCreaturePlaces() {
     const long ms = long(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count());
     onLog("creature places: " + std::to_string(creatures) + " creatures, " + std::to_string(with) + " with points in the world file, " +
           std::to_string(found.size()) + " of " + std::to_string(guids.size()) + " points found (" + std::to_string(files) + " files, " +
-          std::to_string(ms) + " ms), " + std::to_string(two) + " with two or more (OnProcessRoutine); UseType of the points:" +
-          (u.empty() ? std::string(" none") : u));
+          std::to_string(ms) + " ms" + (fromCache ? std::string(", the rest from cache-miejsca.txt, Fix 1285") : std::string()) + "), " +
+          std::to_string(two) + " with two or more (OnProcessRoutine); UseType of the points:" + (u.empty() ? std::string(" none") : u));
     }
   }
 
@@ -8880,13 +8957,39 @@ void World::fleePointsWorld() {
   for(auto& f:vfs.find(".node")) if(g3::lowerName(f).ends_with(".node")) files.insert(f);
   std::map<std::string,int> perFile;
   size_t withUse = 0;
-  for(auto& f:files) {
-    const auto data = vfs.read(f);
-    static const std::string useType = "UseType";
-    if(std::search(data.begin(),data.end(),useType.begin(),useType.end())==data.end()) continue;
-    ++withUse;
-    for(auto& e:g3::findUsables(data,{115}))
-      if(fleeAddPoint(Float3{e.m[12],e.m[13],e.m[14]},e.name,f)) ++perFile[f];
+  // (Fix 1285) the UseType 115 entities of every file found at an earlier start (cache-ucieczka.txt), each given to
+  // fleeAddPoint again as read from its file; without the file (or another key) every file is read as before
+  const std::string ck = cacheKey("flee points");
+  std::vector<std::string> lines;
+  const bool fromCache = cacheRead("cache-ucieczka.txt",ck,lines);
+  if(fromCache) {
+    for(auto& l:lines) {
+      std::vector<std::string> c;
+      for(size_t a = 0; ; ) { const size_t b = l.find('\t',a); c.push_back(l.substr(a,b==std::string::npos ? b : b-a)); if(b==std::string::npos) break; a = b+1; }
+      if(c.size()==2 && c[0]=="w") { withUse = size_t(std::atol(c[1].c_str())); continue; }
+      if(c.size()!=4 || c[0]!="u") continue;
+      Float3 p;
+      if(std::sscanf(c[1].c_str(),"%f %f %f",&p.x,&p.y,&p.z)!=3) continue;
+      if(fleeAddPoint(p,c[2],c[3])) ++perFile[c[3]];
+      }
+    }
+  else {
+    lines.clear();
+    for(auto& f:files) {
+      const auto data = vfs.read(f);
+      static const std::string useType = "UseType";
+      if(std::search(data.begin(),data.end(),useType.begin(),useType.end())==data.end()) continue;
+      ++withUse;
+      for(auto& e:g3::findUsables(data,{115})) {
+        if(fleeAddPoint(Float3{e.m[12],e.m[13],e.m[14]},e.name,f)) ++perFile[f];
+        if(e.name.find_first_of("\t\n")!=std::string::npos || f.find_first_of("\t\n")!=std::string::npos) continue;
+        char b[96];
+        std::snprintf(b,sizeof(b),"%.9g %.9g %.9g",double(e.m[12]),double(e.m[13]),double(e.m[14]));
+        lines.push_back(std::string("u\t") + b + "\t" + e.name + "\t" + f);
+        }
+      }
+    lines.push_back("w\t" + std::to_string(withUse));
+    cacheWrite("cache-ucieczka.txt",ck,lines);
     }
   std::set<std::string> allFiles;
   for(auto& fp:fleePoints) allFiles.insert(fp.file);
@@ -8914,7 +9017,8 @@ void World::fleePointsWorld() {
   for(auto& [f,n]:perFile) pf += " " + f + ":" + std::to_string(n);
   onLog("flee points: " + std::to_string(fleePoints.size()) + " in the world (" + std::to_string(allFiles.size()) + " files; " +
         std::to_string(fleePoints.size()-before) + " new of " + std::to_string(files.size()) + " entity files read, " + std::to_string(withUse) +
-        " with UseType; gCInteraction_PS UseType 115, RegisterInteractionPS / CompileStaticNavigationScene, Fix 1222, " +
+        " with UseType; gCInteraction_PS UseType 115, RegisterInteractionPS / CompileStaticNavigationScene, Fix 1222" +
+        (fromCache ? ", from cache-ucieczka.txt Fix 1285, " : ", ") +
         std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()) + " ms)" + near +
         "; new by file:" + (pf.empty() ? std::string(" none") : pf));
   }
