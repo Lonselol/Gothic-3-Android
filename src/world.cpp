@@ -11030,6 +11030,23 @@ void World::setFollow(size_t i, int mode, const Float3& to) {
   else        { leaveSeat(n); n.chatWith = -1; n.action = 0; n.dayStuckN = 0; }   // up from its seat, the chat over
   }
 
+bool World::heroFriend(size_t i) const {
+  if(i>=npcs.size()) return false;
+  const std::string l = g3::lowerName(npcs[i].e.name);
+  for(const char* f:{"gorn","milten","lester","lares","lee","diego"}) {
+    const size_t k = std::strlen(f);
+    if(l==f || (l.size()>k && l.compare(0,k,f)==0 && l[k]=='_')) return true;
+    }
+  return false;
+  }
+
+void World::heroFriendSpared(size_t i) {
+  static std::unordered_set<size_t> said;
+  if(i>=npcs.size() || !onLog || !said.insert(i).second) return;
+  onLog("friend: " + npcs[i].e.name + " does not attack the hero for a crime (reason " + std::to_string(npcAttackReason ? npcAttackReason(i) : 0) +
+        "; Gorn, Milten, Lester, Lares, Lee, Diego hold him neutral - Fix 1260)");
+  }
+
 bool World::npcCompanion(size_t i) const {
   if(i>=npcs.size()) return false;
   if(npcPartyMember(i)) return true;

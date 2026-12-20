@@ -9174,6 +9174,10 @@ std::vector<std::pair<std::string,int>> Viewer::fryList() const {
 // scripts of the DLL set it themselves. "Fighting the hero" = hostile in the port (as GetCurrentTarget answers it)
 bool Viewer::setAttackReason(size_t npc, int reason, const char* why) {
   if(world==nullptr || npc>=world->npcCount()) return false;
+  if(world->heroFriendSpares(npc,reason)) {    // (Fix 1260) the hero's friends: no crime reason against him
+    world->heroFriendSpared(npc);
+    return false;
+    }
   auto it = attackReasons.find(npc);
   if(world->npcHostile(npc) && it!=attackReasons.end() && reason<it->second) {
     if(world->onLog) world->onLog("SetAttackReason " + world->npcEntity(npc) + " " + std::to_string(reason) + " (" + why +
@@ -10128,7 +10132,7 @@ bool Viewer::lockpickPerception(const std::string& chest, const Float3& at) {
     int fallback = 0;
     for(size_t i=0; i<world->npcCount(); ++i) {
       if(!world->npcAlive(i) || !world->npcPerson(i) || world->npcPartyMember(i) ||
-         world->npcHostile(i) || world->npcFleeing(i)) continue;
+         world->npcHostile(i) || world->npcFleeing(i) || world->heroFriend(i)) continue;   // (Fix 1260) not the friends
       const Float3 p = world->npcPos(i);
       const float dx = p.x-at.x, dz = p.z-at.z;
       if(!g3::rules::theftWitnessRange(dx,p.y-at.y,dz)) continue;
@@ -10166,6 +10170,7 @@ void Viewer::sayAttackReasons(uint32_t target) {
     if(n>=world->npcCount()) continue;
     const auto reason = attackReasons.find(n);
     const int attackReason = reason==attackReasons.end() ? 0 : reason->second;
+    if(world->heroFriendSpares(n,attackReason)) { attackReasons[n] = 0; world->heroFriendSpared(n); continue; }   // (Fix 1260)
     const char* theftShout = attackReason==4 ? "DirtyThief" : attackReason==5 ? "HandsOff" : nullptr;
     const uint64_t now = Application::tickCount();
     if(theftShout) {
@@ -11223,6 +11228,7 @@ void Viewer::scriptSelfTest() {
   // the fight of the port turns a person against someone: ZS_Attack's StartSayAttackReason with the reason the
   // scripts would have set (once per start: a crime judged just before said it already)
   world->attackStarted = [this](size_t n, int target, int reason) {
+    if(n<world->npcCount() && target<0 && world->heroFriendSpares(n,reason)) { world->heroFriendSpared(n); return true; }   // (Fix 1260)
     if(!scriptDll || n>=world->npcCount()) return false;
     const uint64_t now = Application::tickCount();
     auto it = attackSaidAt.find(n);

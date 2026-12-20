@@ -415,7 +415,16 @@ class World {
     bool           heroStill = true;       // the player stands (OnSleep: footsteps only of one walking)
     bool           heroSprinting = false;  // the player sprints (the viewer sets it): FUN_10010240 gives a wolf 15 s of chase instead of 20
     bool           heroSwimming = false;   // IsSwimming / IsDiving of the player (the viewer sets it) - Fix 686
+    // (Fix 1260, ours - the player: in no mode of the game did they turn on him) the friends of the hero from Gothic 1/2
+    // - Gorn, Milten, Lester, Lares, Lee, Diego - hold him neutral: no attack on him for a crime (theft, a chest, murder,
+    // a knockdown, the zone...); only when he strikes them (9 ReactToDamage), a duel (17) or the arena (18)
+    bool           heroFriend(size_t i) const;
+    bool           heroFriendSpares(size_t i, int reason) const { return heroFriend(i) && reason!=9 && reason!=17 && reason!=18; }
     void           npcAttackHero(size_t i) {
+      if(i<npcs.size() && heroFriendSpares(i,npcAttackReason ? npcAttackReason(i) : 0)) {
+        heroFriendSpared(i);
+        return;
+        }
       if(i<npcs.size() && !npcs[i].down() && !npcs[i].defender) {
         auto& n = npcs[i];
         n.hostile = true; n.flee = 0; n.ally = false; n.militia = false; n.follow = 0; n.partyWaiting = false;
@@ -519,6 +528,7 @@ class World {
       return dx*dx+dz*dz<=roi*roi;
       }
     bool           npcCompanion(size_t i) const;
+    void           heroFriendSpared(size_t i);   // (Fix 1260) the log of it, once a person
     // (Fix 1203) for the scenario tests in the running game (src/scenario.cpp): the roles of the raid on Ardea (the
     // raiders, the militia and the defenders the roster keeps), the state of the hero in the fight, his motions of a
     // role, the nearest thing of a gEUseType (the campfire); read only, nothing changed by them
