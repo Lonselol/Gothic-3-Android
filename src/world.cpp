@@ -15052,6 +15052,14 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     }   // (Fix 1052) from the solid pass on
   bool    waterPass = false;
   uint8_t blendPass = 0;      // 0 solid, 1 alpha blended, 2 added light
+  // (Fix 1241) the step of the solid pass: 0 all its parts, 1 those without an alpha test (opaque pipelines), 2 the
+  // alpha-tested ones and the ghosts (the usual pipelines)
+  uint8_t solidStep = 0;
+  auto partInStep = [&](const Part& part, bool ghost) {
+    if(solidStep==0 || blendPass!=0 || waterPass) return true;
+    const bool alpha = part.cutoff>0.f || ghost;
+    return solidStep==1 ? !alpha : alpha;
+    };
   if(sceneDepth==nullptr) {
     std::memcpy(viewPlanes,planes,sizeof(viewPlanes));
     viewPlanesSet = true;
@@ -15060,7 +15068,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     if(m.passMask==0xff) {
       uint8_t k = 0;
       for(auto& p:m.parts)
-        k |= p.water ? 8 : p.blend==0 ? 1 : (p.blend==2 ? 4 : 2);
+        k |= p.water ? 8 : p.blend==0 ? uint8_t(1 | (p.cutoff>0.f ? 16 : 32)) : (p.blend==2 ? 4 : 2);   // (Fix 1241) 16 alpha-tested, 32 not
       m.passMask = k;
       }
     return m.passMask;
@@ -15148,6 +15156,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     for(auto& part:in.mesh->parts) {
       if(part.water!=waterPass || (part.blend==3 ? 1 : part.blend)!=blendPass || part.count==0)
         continue;
+      if(!partInStep(part,in.ghost>=0.f))
+        continue;
       push.model[3]  = part.cutoff;
       partLook(part);
       const Texture2d* normal = in.noRelief ? &flatNormal : part.drawNormal;
@@ -15165,7 +15175,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       enc.draw(in.mesh->vbo,in.mesh->ibo,part.first,part.count);
       ++st.calls; st.tris += part.count/3;
       }
-    ++st.drawn; ++st.instances;
+    if(solidStep!=2) { ++st.drawn; ++st.instances; }
     };
   auto drawList = [&](const std::vector<Instance>& list, bool isHorizon) {
     for(auto& in:list)
@@ -15176,7 +15186,7 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
   // (Fix 1053) the cells instanced: every mesh in sight once per part, all its instances at once (their models in
   // instBuf[instSlot], filled in the solid pass); then back to the pipeline of the pass (restore) for what follows
   auto drawInstanced = [&](uint8_t want, const RenderPipeline& restore) {
-    const RenderPipeline* ip = blendPass==0 ? instPso : blendPass==1 ? instBlendPso : instAddPso;
+    const RenderPipeline* ip = blendPass==0 ? (solidStep==1 && opaqueInstPso ? opaqueInstPso : instPso) : blendPass==1 ? instBlendPso : instAddPso;
     enc.setPipeline(*ip);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
@@ -15187,6 +15197,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(!(passMaskOf(*g.mesh) & want)) continue;
       for(auto& part:g.mesh->parts) {
         if(part.water || (part.blend==3 ? 1 : part.blend)!=blendPass)
+          continue;
+        if(!partInStep(part,false))
           continue;
         partLook(part);
         push.model[3]  = part.cutoff;
@@ -15204,20 +15216,20 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         enc.draw(g.mesh->vbo,g.mesh->ibo,part.first,cnt,g.first,g.n);
         ++st.calls; ++st.instCalls; st.tris += size_t(cnt/3)*g.n;
         }
-      st.drawn += g.n; st.instances += g.n;
-      if(blendPass==0) ++st.instGroups;
+      if(solidStep!=2) { st.drawn += g.n; st.instances += g.n; }
+      if(blendPass==0 && solidStep!=2) ++st.instGroups;
       }
     enc.setPipeline(restore);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     for(const Instance* in:instOneByOne)
-      if(passMaskOf(*in->mesh) & want)
+      if((passMaskOf(*in->mesh) & want) || (solidStep==2 && in->ghost>=0.f))
         drawOne(*in,false);
     };
   auto drawCells = [&](const RenderPipeline& restore) {
-    const uint8_t want = waterPass ? 8 : blendPass==0 ? 1 : blendPass==1 ? 2 : 4;
-    if(!waterPass && blendPass==0) {
+    const uint8_t want = waterPass ? 8 : blendPass==0 ? (solidStep==1 ? 32 : solidStep==2 ? 16 : 1) : blendPass==1 ? 2 : 4;
+    if(!waterPass && blendPass==0 && solidStep!=2) {     // (Fix 1241) the second step uses what the first one found
       visCache.clear();
       for(auto& [k,c]:cells) {
         if(!c.loaded) continue;
@@ -15346,19 +15358,29 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       return;
       }
     for(const Instance* in:visCache)
-      if(passMaskOf(*in->mesh) & want)
+      if((passMaskOf(*in->mesh) & want) || (solidStep==2 && in->ghost>=0.f))
         drawOne(*in,false);
     };
   // one pass per call: the solid world, or (with the depth of the solid world) the water
   for(int pass=(sceneDepth!=nullptr ? 1 : 0); pass<(sceneDepth!=nullptr ? 2 : 1); ++pass) {
     waterPass = pass==1;
-    enc.setPipeline(waterPass ? waterPso : pso);
+    // (Fix 1241) the solid world in two steps: the parts without an alpha test first (opaque pipelines: the depth tested
+    // before the shader, a hidden pixel not shaded), then the alpha-tested ones (leaves, grass, fences, hair) over them
+    const bool steps = !waterPass && opaquePso!=nullptr && opaqueInstPso!=nullptr;
+    if(steps && onLog && !opaqueLogged) {
+      opaqueLogged = true;
+      onLog("draw: the solid world in two steps - the parts without an alpha test with mesh_opaque.frag (no discard, early depth test), then the alpha-tested ones (Fix 1241)");
+      }
+    for(uint8_t step = steps ? 1 : 0; step<=(steps ? 2 : 0); ++step) {
+    solidStep = step;
+    const RenderPipeline& basePso = step==1 ? *opaquePso : pso;
+    enc.setPipeline(waterPass ? waterPso : basePso);
     bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;    // (a new pipeline: its bindings are set anew)
     enc.setBinding(2,scene);
     enc.setBinding(3,shadowMap,shadowSampler);
     if(waterPass)
       enc.setBinding(4,*sceneDepth,shadowSampler);
-    drawCells(waterPass ? waterPso : pso);
+    drawCells(waterPass ? waterPso : basePso);
     drawList(horizon,true);
     if(!waterPass) {
       // (Fix 999) is there water to draw this frame: else the viewer leaves out the water pass (a render pass of its
@@ -15440,16 +15462,20 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         drawList(people,false);
       if(!skinned.empty() && skinPso!=nullptr) {
         dbg::step("draw: people skinned on the graphics card (Fix 1063)");
-        enc.setPipeline(*skinPso);
+        enc.setPipeline(step==1 && opaqueSkinPso!=nullptr ? *opaqueSkinPso : *skinPso);
         bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
         drawList(skinned,false);
-        enc.setPipeline(pso);
+        enc.setPipeline(basePso);
         bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
         enc.setBinding(2,scene);
         enc.setBinding(3,shadowMap,shadowSampler);
         }
+      }
+    }                    // (Fix 1241) the steps of the solid world
+    solidStep = 0;
+    if(!waterPass) {
       // the parts blended by their material (cobwebs, flags; waterfalls, crystals adding light): after the solid
       // world, tested against its depth, not written
       for(uint8_t b=1; b<=2; ++b) {

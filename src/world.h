@@ -2453,6 +2453,15 @@ class World {
     bool                            headSwap = true;   // (Fix 1066) the two heads of Fix 1062 (off after a crash with the people)
     size_t                          gpuSkinned = 0, cpuSkinned = 0;   // people built each way (log)
     void setSkinPipelines(const Tempest::RenderPipeline* p, const Tempest::RenderPipeline* sh) { skinPso = p; shadowSkinPso = sh; }
+    // (Fix 1241) the solid pass in two steps: first the parts without an alpha test with these pipelines (mesh.frag built
+    // with G3_OPAQUE: no discard, the depth tested before the shader), then the alpha-tested parts with the usual ones
+    const Tempest::RenderPipeline*  opaquePso = nullptr;
+    const Tempest::RenderPipeline*  opaqueInstPso = nullptr;
+    const Tempest::RenderPipeline*  opaqueSkinPso = nullptr;
+    void setOpaquePipelines(const Tempest::RenderPipeline* p, const Tempest::RenderPipeline* inst, const Tempest::RenderPipeline* skin) {
+      opaquePso = p; opaqueInstPso = inst; opaqueSkinPso = skin;
+      }
+    bool opaqueLogged = false;
     uint8_t instSlot = 0;
   private:
     // the world is a grid of 10000 x 10000 cells, named by their centre (G3_World_01_x-55000y0z45000_CStat.node)

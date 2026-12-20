@@ -95,6 +95,7 @@ class Viewer final : public Tempest::Window {
     Tempest::RenderPipeline  psoInst, psoBlendInst, psoAddInst;
     Tempest::RenderPipeline  psoShadowInst;   // (Fix 1054)
     Tempest::RenderPipeline  psoSkin, psoShadowSkin;   // (Fix 1063) the people skinned on the graphics card
+    Tempest::RenderPipeline  psoOpaque, psoOpaqueInst, psoOpaqueSkin;   // (Fix 1241) mesh.frag without discard
     Tempest::RenderPipeline  psoFire;
     Tempest::RenderPipeline  psoParticle[2][2];     // the particles of the effects: [blended, added][depth test, none]
     Tempest::RenderPipeline  psoSky;
@@ -1050,6 +1051,10 @@ class Viewer final : public Tempest::Window {
     float                    invCellPx = 1;
     // saved games: the selected slot, small pictures of the moment saved (slot<N>.png next to the save)
     int                      filesSel = -1;
+    // (Fix 1242) the list of the saves: five rows in sight, the rest by dragging (ours: the PC list has its own scroll bar)
+    float                    filesScroll = 0, filesScroll0 = 0, filesDragY0 = 0, filesRowPx = 1;
+    bool                     filesTouch = false, filesDrag = false;
+    std::array<float,4>      filesListRect{};
     std::array<std::unique_ptr<Tempest::Texture2d>,10> slotThumb;   // (Fix 1190) 5 saves, then the 5 quick saves
     std::array<bool,10>      slotThumbLooked = {};
     void                     saveThumbnail(int i);

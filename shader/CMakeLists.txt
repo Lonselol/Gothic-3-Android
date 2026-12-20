@@ -17,6 +17,14 @@ foreach(SRC mesh.vert mesh_inst.vert mesh_skin.vert shadow_inst.vert mesh.frag s
     COMMAND ${GLSLANGVALIDATOR} -V "${CMAKE_CURRENT_SOURCE_DIR}/${SRC}" -o ${OUT})
   list(APPEND SPRV ${OUT})
 endforeach()
+# (Fix 1241) mesh.frag without the alpha test (G3_OPAQUE): the parts without a cutoff, the depth tested before the shader
+set(OUT "${CMAKE_CURRENT_BINARY_DIR}/sprv/mesh_opaque.frag.sprv")
+add_custom_command(
+  OUTPUT  ${OUT}
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mesh.frag" "${CMAKE_CURRENT_SOURCE_DIR}/common.glsl"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/sprv/"
+  COMMAND ${GLSLANGVALIDATOR} -V -DG3_OPAQUE "${CMAKE_CURRENT_SOURCE_DIR}/mesh.frag" -o ${OUT})
+list(APPEND SPRV ${OUT})
 
 add_custom_command(
   OUTPUT  ${HEADER} ${CPP}

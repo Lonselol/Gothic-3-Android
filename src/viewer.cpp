@@ -247,6 +247,14 @@ Viewer::Viewer(Device& device, World* world, const Float3& start, float startYaw
     psoSkin       = device.pipeline(Topology::Triangles,st,kvs,fs);
     psoShadowSkin = device.pipeline(Topology::Triangles,sd,kvs,shfs);
     if(world!=nullptr) world->setSkinPipelines(&psoSkin,&psoShadowSkin);
+    // (Fix 1241) the parts without an alpha test: mesh.frag built without discard (early depth test), drawn first
+    auto ofs = device.shader(AppShader::mesh_opaque_frag_sprv.data,AppShader::mesh_opaque_frag_sprv.len);
+    auto ovs = device.shader(AppShader::mesh_vert_sprv.data,AppShader::mesh_vert_sprv.len);
+    auto oivs = device.shader(AppShader::mesh_inst_vert_sprv.data,AppShader::mesh_inst_vert_sprv.len);
+    psoOpaque     = device.pipeline(Topology::Triangles,st,ovs,ofs);
+    psoOpaqueInst = device.pipeline(Topology::Triangles,st,oivs,ofs);
+    psoOpaqueSkin = device.pipeline(Topology::Triangles,st,kvs,ofs);
+    if(world!=nullptr) world->setOpaquePipelines(&psoOpaque,&psoOpaqueInst,&psoOpaqueSkin);
   }
   shadowMap = device.zbuffer(TextureFormat::Depth32F,kShadowRes,kShadowRes);
   for(auto& u:sceneUbo)
@@ -2345,6 +2353,34 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     if(up)
       invTouch = false;
     }
+  if(screen==Screen::Load || screen==Screen::Save) {
+    // (Fix 1242) the list of the saves follows the finger, a row at a time; a drag is no tap on a save
+    const auto& r = filesListRect;
+    const bool  inList = float(e.x)>=r[0] && float(e.x)<=r[0]+r[2] && float(e.y)>=r[1] && float(e.y)<=r[1]+r[3];
+    if(down) {
+      filesTouch   = inList;
+      filesDrag    = false;
+      filesDragY0  = float(e.y);
+      filesScroll0 = filesScroll;
+      }
+    else if(filesTouch && !up) {
+      const float dy = float(e.y)-filesDragY0;
+      if(filesDrag || std::fabs(dy)>filesRowPx*0.25f) {
+        filesDrag   = true;
+        menuPressed = -1;
+        filesScroll = std::max(0.f,filesScroll0-dy/std::max(1.f,filesRowPx));
+        }
+      return;
+      }
+    else if(up && filesDrag) {
+      filesTouch = filesDrag = false;
+      filesScroll = std::round(filesScroll);
+      menuPressed = -1;
+      return;
+      }
+    if(up)
+      filesTouch = false;
+    }
   if(screen==Screen::Trade) {
     // (Fix 984, ours) the goods of the trader and of the hero follow the finger, a row at a time; a drag is no tap
     if(down) {
@@ -3806,8 +3842,8 @@ void Viewer::menuAction(int a) {
     return;
     }
   switch(a) {
-    case ActSaveMenu: saveBack = screen; screen = Screen::Save; filesSel = -1; slotInfoStale = true; break;
-    case ActLoadMenu: saveBack = screen; screen = Screen::Load; filesSel = -1; slotInfoStale = true; break;
+    case ActSaveMenu: saveBack = screen; screen = Screen::Save; filesSel = -1; filesScroll = 0; slotInfoStale = true; break;
+    case ActLoadMenu: saveBack = screen; screen = Screen::Load; filesSel = -1; filesScroll = 0; slotInfoStale = true; break;
     case ActNew:
       // the intro of the game (the orcs), then the new game; without videos: at once
       if(settings.videos)
@@ -12296,7 +12332,7 @@ void Viewer::fightTick(float dt) {
       }
     else if(heroDiedAt!=1 && Application::tickCount()-heroDiedAt>6000 && screen==Screen::Game) {
       heroDiedAt = 1;              // offered once
-      saveBack = Screen::Main; screen = Screen::Load; filesSel = -1; slotInfoStale = true;
+      saveBack = Screen::Main; screen = Screen::Load; filesSel = -1; filesScroll = 0; slotInfoStale = true;
       }
     }
   else heroDiedAt = 0;
@@ -14514,15 +14550,22 @@ void Viewer::paintFiles(Painter& p) {
   // (Fix 1190) loading: the five saves, then the five quick saves (as the PC game lists its QuickSave only when loading,
   // gCHUDFileManager mode 1 leaves it out of the save list)
   const int  rows   = saving ? kSlots : kSlots+kQuickSlots;
-  const bool compact = rows>kSlots;
+  const bool compact = false;     // (Fix 1242) the rows keep their full height: the list scrolls
   const bool sel    = filesSel>=0 && filesSel<rows;
   const bool used   = sel && slotInfo[size_t(filesSel)].used;
 
-  // the list (337,89 - 889,641): a row for each slot
-  const float lx = 337, ly = 89, lw = 552, rh = 552.f/float(rows);
-  for(int i=0; i<rows; ++i) {
+  // the list (337,89 - 889,641): (Fix 1242) five rows in sight, each as tall as the five saves had them; the others by
+  // dragging the list (the quick saves below the saves)
+  constexpr int kVisible = 5;
+  const float lx = 337, ly = 89, lw = 552, rh = 552.f/float(kVisible);
+  const int   maxFirst = std::max(0,rows-kVisible);
+  filesScroll = std::clamp(filesScroll,0.f,float(maxFirst));
+  const int   first = std::clamp(int(std::lround(filesScroll)),0,maxFirst);
+  filesListRect = {X(lx),Y(ly),lw*S,552.f*S};
+  filesRowPx    = rh*S;
+  for(int i=first; i<std::min(rows,first+kVisible); ++i) {
     const auto& si = slotInfo[size_t(i)];
-    const float y  = ly+rh*float(i);
+    const float y  = ly+rh*float(i-first);
     const bool  on = i==filesSel;
     // the picture of the moment saved
     const float tx = lx, ty = y+(compact ? 3 : 5), th = rh-(compact ? 6 : 10), tw = compact ? th*4.f/3.f : 100;
@@ -14576,6 +14619,23 @@ void Viewer::paintFiles(Painter& p) {
       menuItems.push_back({X(lx),Y(y),lw*S,rh*S,2300+i});
     }
 
+  // (Fix 1242) more above / below: a small mark at the edge of the list
+  if(first>0 || first+kVisible<rows) {
+    fontItem.setPixelSize(16*S);
+    const std::string more = std::to_string(first+1) + "-" + std::to_string(std::min(rows,first+kVisible)) + " / " + std::to_string(rows);
+    // the marks drawn as triangles (the font of the game may not have the arrow letters)
+    const float ax = X(lx+lw+14), aw = 9*S;
+    p.setBrush(Brush(goldC));
+    if(first>0) {
+      const float ay = Y(ly+10);
+      p.drawTriangle(ax-aw,ay+aw*1.4f,0,0, ax+aw,ay+aw*1.4f,0,0, ax,ay,0,0);
+      }
+    if(first+kVisible<rows) {
+      const float ay = Y(ly+552-10);
+      p.drawTriangle(ax-aw,ay-aw*1.4f,0,0, ax+aw,ay-aw*1.4f,0,0, ax,ay,0,0);
+      }
+    put(14,more,X(lx+lw+4),Y(ly+552*0.5f),dim);
+    }
   // the buttons: save or load (93,271 - 265,303), delete (93,319 - 265,351), back (462,682 - 562,714)
   auto button = [&](float x0, float y0, float x1, float y1, const std::string& s, int action, bool enabled, bool centre) {
     const bool down = menuPressed==action;

@@ -25,14 +25,23 @@ layout(location = 9) in float inVeg;     // (Fix 1168) 1: a plant of eCVegetatio
 
 layout(location = 0) out vec4 outColor;
 
+// (Fix 1241) G3_OPAQUE: the variant for the parts without an alpha test (mesh_opaque.frag.sprv). No discard in it, so the
+// GPU tests the depth before the shader runs (on Adreno also the coarse LRZ): a pixel hidden by something nearer is not
+// shaded. With a discard anywhere in the shader the driver tests late - every layer of the world was shaded in full
+#ifdef G3_OPAQUE
+layout(early_fragment_tests) in;
+#endif
+
 #include "common.glsl"
 
 void main() {
+#ifndef G3_OPAQUE
   if(inGhost >= 0.0) {
     float gd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     if(gd > inGhost)
       discard;
     }
+#endif
   // Distance zones of the picture (ours): up to the near distance (scene.lightInfo.y, world units = cm, 40 m = 4000) the pictures as
   // set by the options; beyond it a coarser mip level (the bias lightInfo.w) and no relief / shadow / point lights. farK
   // rises 0 -> 1 over +-lightInfo.z around the distance (smoothstep), so nothing jumps at the border. lightInfo.y = 0: off
@@ -54,6 +63,7 @@ void main() {
     outColor = vec4(tex.rgb * tex.a * (1.0 - fogAt(inFog)), 1.0);
     return;
     }
+#ifndef G3_OPAQUE
   if(inCutoff > 2.0) {
     // the eye openings of a face (cutoff + 2): the alpha of the full picture (at most one mip level down). Smaller
     // levels average the light, transparent texels of the openings into the skin around them, and the lift of the
@@ -104,6 +114,7 @@ void main() {
     // which gave dark strokes along grass blades; undo that mix
     tex.rgb = clamp(tex.rgb / max(tex.a, 0.3), 0.0, 1.0);
     }
+#endif
   vec3  n     = normalize(inNormal);
   vec3  nGeo  = n;        // the normal of the surface (before the relief)
   bool  relief = false;   // a real normal map was applied (the flat one is 1 x 1)
