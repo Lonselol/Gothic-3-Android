@@ -1043,6 +1043,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
   `g3.ams` zawsze działa.
 
 ## Wydajność i grzanie
+- **[nasze]** (Fix 1261) Cienie jak w OpenGothic-Android (daleka kaskada na telefonach): rzeczy o promieniu < 50 cm dalej niż 15 m od bohatera i postacie dalej niż 30 m nie rzucają cienia. Progi nasze (OpenGothic: 1 m / 30 m w swojej kaskadzie 51 m); gra PC rzuca cienie wszystkich. Do oceny na oko, czy nie widać znikania cieni.
+- **[nasze]** Do rozważenia z OpenGothic: obcinanie na GPU po klastrach (meshlety, compute `visibility_pass.comp`, drawIndirect) i Hi-Z (zasłanianie przez bliskie bryły) – największy zysk w miastach i górach, duża przebudowa.
 
 - **[nasze]** (Fix 1258) Opcja „Oświetlenie świata”: najwyższe `LightIntensity` słońca z pogody x1 / x2 / x2,5 / x3 (x3 = wartość gry bez przycinania); domyślnie x2 jak w Fix 1256. Na prośbę gracza – gra PC nie ma takiej opcji.
 - **[nasze]** (Fix 1258) Świat (`World::init`: postacie, dialogi, miejsca, ~5 s) wczytywany na osobnym wątku za filmami i menu, jak OpenGothic (`Gothic::implStartLoadSave`, wątek „Loading thread”); menu od razu. Nowa gra / wczytanie przed końcem: ekran wczytywania, aż świat będzie gotowy. Do sprawdzenia: menu Wczytaj (opisy zapisów) zanim świat jest gotowy.

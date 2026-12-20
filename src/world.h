@@ -129,6 +129,8 @@ class World {
       size_t instGroups = 0, instCalls = 0;    // (Fix 1053) meshes drawn instanced, their draws
       size_t shadowCalls = 0, shadowTris = 0;  // (Fix 1054) the last shadow map drawn
       size_t shadowOut = 0;                    // (Fix 1247) of it left out: beside the square of the map
+      size_t shadowSmall = 0;                  // (Fix 1261) small things far from the hero: no shadow
+      size_t shadowPeopleFar = 0;              // (Fix 1261) people farther than 30 m: no shadow
       size_t treeLod[3] = {0,0,0};             // (Fix 1055) trees drawn at each level of detail
       size_t meshLod[5] = {0,0,0,0,0};         // (Fix 1071) objects with levels (.xlmsh) drawn at each stage
       size_t chunks = 0, chunksSeen = 0;       // (Fix 1058) squares of the cells looked at / gone into

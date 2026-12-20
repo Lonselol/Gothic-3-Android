@@ -1531,6 +1531,8 @@ void Viewer::render() {
                      " inst_meshes=" + std::to_string(world->stats().instGroups) + " inst_calls=" + std::to_string(world->stats().instCalls) +
                      " shadow_calls=" + std::to_string(world->stats().shadowCalls) + " shadow_tris=" + std::to_string(world->stats().shadowTris/1000) + "k" +
                      " shadow_out=" + std::to_string(world->stats().shadowOut) +
+                     " shadow_small=" + std::to_string(world->stats().shadowSmall) +
+                     " shadow_people_far=" + std::to_string(world->stats().shadowPeopleFar) +
                      " mesh_lod=" + std::to_string(world->stats().meshLod[0]) + "/" + std::to_string(world->stats().meshLod[1]) + "/" +
                      std::to_string(world->stats().meshLod[2]) + "/" + std::to_string(world->stats().meshLod[3]) + "/" +
                      std::to_string(world->stats().meshLod[4]) +

@@ -14978,7 +14978,8 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
   const float sx = std::sqrt(lvp.m[0]*lvp.m[0]+lvp.m[4]*lvp.m[4]+lvp.m[8]*lvp.m[8]);
   const float sy = std::sqrt(lvp.m[1]*lvp.m[1]+lvp.m[5]*lvp.m[5]+lvp.m[9]*lvp.m[9]);
   const bool ortho = lvp.m[3]==0.f && lvp.m[7]==0.f && lvp.m[11]==0.f && sx>0.f && sy>0.f;
-  size_t outOfMapN = 0;
+  size_t outOfMapN = 0, smallN = 0, peopleFarN = 0;
+  constexpr float kShadowSmallR = 50.f, kShadowSmallFar = 1500.f, kShadowPeopleFar = 3000.f;   // (Fix 1261) [ours: the values]
   auto outOfMap = [&](const Float3& c, float r) {
     if(!ortho) return false;
     const Float3 q = lvp.transformPoint(c);
@@ -15035,6 +15036,9 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       if(!inst) { one(in); continue; }
       const float ix = in.center.x-center.x, iz = in.center.z-center.z, id = std::sqrt(ix*ix+iz*iz);
       if(id-in.radius>radius || outOfMap(in.center,in.radius)) continue;
+      // (Fix 1261, as OpenGothic-Android on the phones: minObjectPixels of its far cascade, "static objects under 1 m cast
+      // no shadow there") things under ~1 m (radius 50 cm) farther than 15 m from the hero: their shadow is a few texels
+      if(in.radius<kShadowSmallR && id>kShadowSmallFar) { ++smallN; continue; }
       shadowList.emplace_back(&in,in.mesh->lodFar>0.f ? in.mesh->lodAt(id) : uint8_t(0));
       }
      }
@@ -15144,6 +15148,12 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
       in.model  = n.model;
       in.center = n.model.transformPoint(in.mesh->center);
       in.radius = in.mesh->radius;
+      {
+        // (Fix 1261, as OpenGothic-Android: skinShadowDistance 30 m of its far cascade) the people farther than 30 m from
+        // the hero cast no shadow (each is skinned again for the map) - nor their weapons and tools
+        const float px = in.center.x-center.x, pz = in.center.z-center.z;
+        if(px*px+pz*pz>kShadowPeopleFar*kShadowPeopleFar) { ++peopleFarN; continue; }
+      }
       if(in.mesh->skinBones!=nullptr && shadowSkinPso!=nullptr) skinnedShadows.push_back(in);
       else one(in);
       if(n.weapon && (n.weaponInHand() ? n.ch->handSlot : n.ch->backSlot)>=0) {
@@ -15172,6 +15182,8 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     bound = nullptr;
     }
   st.shadowOut = outOfMapN;
+  st.shadowSmall = smallN;
+  st.shadowPeopleFar = peopleFarN;
   }
 
 void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const RenderPipeline& waterPso,
