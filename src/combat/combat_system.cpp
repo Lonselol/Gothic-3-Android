@@ -199,11 +199,19 @@ bool CombatSystem::playerSpecial(FighterId id) {
   if(!f || id!=player_) return false;
   if(f->state!=State::Idle && f->state!=State::Block && f->state!=State::Recover) return false;
   const bool oneHand = !f->weapon.fist && f->weapon.useType==2;
-  const Action sp = oneHand ? Action::PierceAttack : Action::HackAttack;
+  // (Fix 1289) as the attack key held with the parade: a foe lying down in reach makes it the FinishingAttack
+  // (OnPlayerAction 0x10062480) - with two 1H the thrust button was the way and it only thrust
+  const bool finish = downedFoe(*f,true)!=nullptr;
+  const Action sp = finish ? Action::FinishingAttack : oneHand ? Action::PierceAttack : Action::HackAttack;
   f->pendingSpecialT = -1.f; f->pressT = -1.f; f->comboInput.clear();
-  log("fight: " + f->data.name + " the button of the thrust -> " + (oneHand ? "PierceAttack" : "HackAttack") +
+  log("fight: " + f->data.name + " the button of the thrust -> " + (finish ? "FinishingAttack (a foe lying in reach, Fix 1289)" : oneHand ? "PierceAttack" : "HackAttack") +
       " (as the attack key held with the parade, OnPlayerAction 0x10062480; the button is ours)");
   return startAction(*f,sp);
+  }
+
+bool CombatSystem::canFinishNow(FighterId id) {
+  auto* f = find(id);
+  return f && f->state!=State::Dead && f->state!=State::KnockDown && downedFoe(*f,true)!=nullptr;
   }
 
 CombatSystem::Fighter* CombatSystem::downedFoe(const Fighter& f, bool fallback) {

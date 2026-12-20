@@ -99,6 +99,8 @@ class CombatSystem {
     // (Fix 1032) the player's special blow at once: what OnPlayerAction (0x10062480) gives for the attack key held with
     // the parade - PierceAttack with a one-hander (FUN_10004260: UseType 2), HackAttack with others
     bool      playerSpecial(FighterId id);
+    // (Fix 1289) an unconscious foe lying in the finishing reach of this fighter (its target first, else the nearest)
+    bool      canFinishNow(FighterId id);
     void      clearInput(FighterId id);
     // killed by a script (Kill): it falls where it stands, no XP
     void      kill(FighterId id);

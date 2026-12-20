@@ -597,6 +597,9 @@ class World {
     void           setNpcAlignment(size_t i, int a) { if(i<npcs.size()) npcs[i].alignment = a; }   // SetPAL of a talk
     // ResetCrime of a talk (its town was attacking): the person forgets the hero - no more hostile, out of its fight,
     // its day again (AIMode 1, ContinueRoutine)
+    // (Fix 1289) ContinueRoutine (0x1001fe70) at the end of ZS_FetchWeapon: back to its place of the day (as after a fight)
+    void           npcContinueRoutine(size_t i, const char* why) { if(i<npcs.size()) controlledReturnHome(npcs[i],why); }
+    bool           npcFetchingWeapon(size_t i) const { return i<npcs.size() && npcs[i].fetchId!=0; }
     void           npcCalm(size_t i) {
       if(i>=npcs.size() || npcs[i].down()) return;
       auto& n = npcs[i];

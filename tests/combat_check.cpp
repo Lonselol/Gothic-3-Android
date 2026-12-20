@@ -649,6 +649,18 @@ int main() {
     expect(d->cs.view(d->orc).state!=State::KnockDown,"and then gets up");
   }
   {
+    // Fix 1289: the thrust button (playerSpecial) with a foe lying in reach is the FinishingAttack, as the attack key
+    // held with the parade (OnPlayerAction 0x10062480) - with two 1H it only thrust and the one lying was not finished
+    FighterData npc; npc.name = "Townsman"; npc.team = kBystanders; npc.hpMax = 200; npc.spMax = 100;
+    npc.attitudeToHero = 2; npc.nonlethal = true;
+    auto d = lastBlow(true,npc,5.f);
+    d->run(1.f);
+    expect(d->cs.view(d->orc).state==State::KnockDown && d->cs.canFinishNow(d->hero),"Fix 1289: one lying in reach can be finished");
+    expect(d->cs.playerSpecial(d->hero),"Fix 1289: the thrust button starts a blow");
+    d->run(3.f);
+    expect(d->cs.view(d->orc).state==State::Dead,"Fix 1289: the thrust button over one lying is the FinishingAttack (it dies)");
+  }
+  {
     FighterData npc; npc.name = "Boss"; npc.team = kBystanders; npc.hpMax = 200; npc.spMax = 100;
     npc.attitudeToHero = 2; npc.boss = true;
     auto d = lastBlow(true,npc,5.f);

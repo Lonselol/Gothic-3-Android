@@ -2365,11 +2365,14 @@ bool World::heroFightCanFinish() const {
   const combat::FighterId self = fightImpl->control();
   if(self==combat::kNone) return false;
   const combat::FighterId target = fightImpl->cs->target(self);
-  if(target==combat::kNone || target==fightImpl->hero) return false;
-  const auto me = fightImpl->cs->view(self), foe = fightImpl->cs->view(target);
-  if(!foe.unconscious || foe.state!=combat::State::KnockDown) return false;
-  const auto d = combat::flat(foe.pos-me.pos);
-  return combat::length(d)<=fightImpl->cs->tuning().finishReach+50.f;
+  if(target!=combat::kNone && target!=fightImpl->hero) {
+    const auto me = fightImpl->cs->view(self), foe = fightImpl->cs->view(target);
+    if(foe.unconscious && foe.state==combat::State::KnockDown &&
+       combat::length(combat::flat(foe.pos-me.pos))<=fightImpl->cs->tuning().finishReach+50.f) return true;
+    }
+  // (Fix 1289) the target moved on to a foe standing (the soft lock of a fight with several; with two 1H the blows
+  // are many): the one lying in reach is still finished off - the FinishingAttack takes the nearest one lying
+  return fightImpl->cs->canFinishNow(self);
   }
 
 // Fix 809: the hero lies knocked out (the unconscious time of the fight): gEAIMode 8 Down for the scripts and the
