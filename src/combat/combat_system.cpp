@@ -136,6 +136,12 @@ FighterId CombatSystem::target(FighterId id) const { const auto* f = find(id); r
 void CombatSystem::input(FighterId id, Action a) {
   auto* f = find(id);
   if(!f || f->state==State::Dead) return;
+  if(id==player_ && f->state==State::KnockDown && f->knockDownPhase==1 &&
+     (a==Action::Attack || a==Action::BlockPress)) {
+    // A tap to get up is a one-shot request, even during hitstop or if the finger is released between updates.
+    f->playerGetUp = a==Action::BlockPress ? 2 : 1;
+    return;
+    }
   // the player's next command while a blow plays: the game keeps one, the newest (FUN_10007940 clears the list of
   // the player's commands and puts the new one in); PS_Melee_Loop takes it when the blow's Hit is over
   if(id==player_ && (isAttack(a) || a==Action::Dodge) &&
@@ -315,6 +321,11 @@ void CombatSystem::enter(Fighter& f, State s, const MoveData* m, bool loop) {
     }
   const float rate = f.rate;
   f.dur   = (f.move ? f.move->time() : defaultTime(s))/std::max(0.1f,rate);
+  if(s==State::KnockDown && !loop && (!std::isfinite(f.dur) || f.dur<=0.f)) {
+    log("fight: " + f.data.name + " invalid knockdown motion duration; using a timed fallback");
+    f.move = nullptr;
+    f.dur = defaultTime(s);
+    }
   f.carryTotal = f.carryDone = 0;
   f.carryEase  = false;
   if(f.anim) f.anim->play(f.move ? f.move->clip : -1,(f.move ? f.move->rate : 1.f)*rate,loop);
@@ -578,9 +589,9 @@ void CombatSystem::advance(Fighter& f, float dt) {
         // (Fix 1031) the player down - sitting after a blow, lying, or out cold (the user, PC: he gets up by himself
         // after a while, and the attack key makes him get up with a blow at once; the orcs the same): his attack key
         // gets him up with GetUpAttack (its motions, the blow), the parade with GetUpParade
-        if(f.id==player_ && f.playerGetUp==0 &&
-           (!f.comboInput.empty() || f.in.blockHeld() || f.in.peekAttack(now(),tuning_.inputBuffer))) {
-          const bool parade = f.in.blockHeld();
+        if(f.id==player_ && (f.playerGetUp!=0 || !f.comboInput.empty() || f.in.blockHeld() ||
+                             f.in.peekAttack(now(),tuning_.inputBuffer))) {
+          const bool parade = f.playerGetUp!=0 ? f.playerGetUp==2 : f.in.blockHeld();
           f.comboInput.clear(); f.in.clear();
           f.knockDownTimer = 0.f;
           f.playerGetUp = parade ? 2 : 1;
@@ -631,10 +642,13 @@ void CombatSystem::advance(Fighter& f, float dt) {
           }
         if(f.knockDownTimer<=0.f && f.moves.sitUp.valid) {
           f.knockDownPhase = 2;
+          f.playerGetUp = 0;
+          if(f.id==player_) log("fight: " + f.data.name + " starts standing up");
           enter(f,State::KnockDown,&f.moves.sitUp);
           }
         else if(f.knockDownTimer<=0.f) {
           f.knockDownPhase = 0;
+          f.playerGetUp = 0;
           f.sitByBlow = false;
           enter(f,State::Idle,nullptr);
           }
@@ -1527,7 +1541,7 @@ void CombatSystem::stagger(Fighter& f, Reel r, const Vec3& dir, char side, bool 
     case Reel::SitDown:
       if((f.moves.sitDown.valid && f.moves.sitUp.valid) || requiredKnockdown) {
         m = f.moves.sitDown.valid ? &f.moves.sitDown : f.moves.fall.valid ? &f.moves.fall : nullptr;
-        s = State::KnockDown; f.knockDownPhase = 0; f.knockDownTimer = 0.f;
+        s = State::KnockDown; f.knockDownPhase = 0; f.knockDownTimer = 0.f; f.playerGetUp = 0;
         if(!f.moves.sitDown.valid || !f.moves.sitUp.valid)
           log("fight: " + f.data.name + " missing paired knockdown motions; keeping knockdown state" +
               (m ? " with available fall motion" : " without a fall motion"));
