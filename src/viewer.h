@@ -1111,6 +1111,12 @@ class Viewer final : public Tempest::Window {
     std::string              text(const std::string& key, const char* fallback) const;   // stringtable.ini
     bool                     invDrag = false, invTouch = false;   // the grid follows the finger
     float                    invDragY0 = 0, invScroll0 = 0;
+    // (Fix 1293) the quests page: the list of the quests and the lines of the selected one follow the finger
+    std::array<float,4>      questListRect{0,0,0,0}, questLogRect{0,0,0,0};
+    float                    questListRowPx = 1, questLogRowPx = 1;
+    int                      questDragWhich = 0;      // 0 none, 1 the list, 2 the lines
+    bool                     questDrag = false;
+    float                    questDragY0 = 0, questDrag0 = 0;
     // the choices of a talk follow the finger too (rows of the list, in pixels; the drag from where it began)
     std::array<float,4>      talkListRect = {0,0,0,0};
     float                    talkRowPx = 1, talkDragY0 = 0;

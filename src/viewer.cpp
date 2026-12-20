@@ -2501,6 +2501,36 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
     if(up)
       invTouch = false;
     }
+  if(screen==Screen::Inventory && invPage==4) {
+    // (Fix 1293) the list of the quests and the lines of the selected one follow the finger, a row at a time; a drag is
+    // no tap on a quest
+    auto in = [&](const std::array<float,4>& r) {
+      return r[2]>0 && float(e.x)>=r[0] && float(e.x)<=r[0]+r[2] && float(e.y)>=r[1] && float(e.y)<=r[1]+r[3];
+      };
+    if(down) {
+      questDragWhich = in(questLogRect) ? 2 : in(questListRect) ? 1 : 0;
+      questDrag   = false;
+      questDragY0 = float(e.y);
+      questDrag0  = questDragWhich==2 ? questLogScroll : questScroll;
+      }
+    else if(questDragWhich!=0 && !up) {
+      const float dy = float(e.y)-questDragY0;
+      const float rowPx = std::max(1.f,questDragWhich==2 ? questLogRowPx : questListRowPx);
+      if(questDrag || std::fabs(dy)>rowPx*0.4f) {
+        questDrag   = true;
+        menuPressed = -1;
+        (questDragWhich==2 ? questLogScroll : questScroll) = std::max(0.f,questDrag0-dy/rowPx);
+        }
+      return;
+      }
+    else if(up && questDrag) {
+      questDragWhich = 0; questDrag = false;
+      questScroll = std::round(questScroll); questLogScroll = std::round(questLogScroll);
+      menuPressed = -1;
+      return;
+      }
+    if(up) questDragWhich = 0;
+    }
   if(screen==Screen::Load || screen==Screen::Save) {
     // (Fix 1242) the list of the saves follows the finger, a row at a time; a drag is no tap on a save
     const auto& r = filesListRect;
@@ -3715,8 +3745,25 @@ const JournalPlace& journalPlace(int l) {
 
 bool Viewer::journalShows(const std::string& q) const {
   if(journalLoc==24 || world==nullptr) return true;
+  const auto& jp = journalPlace(journalLoc);
   const auto* d = world->dialogs().quest(q);
-  return d!=nullptr && g3::lowerName(d->folder).find(journalPlace(journalLoc).filter)!=std::string::npos;
+  if(d!=nullptr && g3::lowerName(d->folder).find(jp.filter)!=std::string::npos) return true;
+  if(journalLoc==23) return false;          // Main: the folder of the main story only
+  // (Fix 1293) [zgad] a quest of a town whose Folder names no town (Marik's of Montera): the town of the people who
+  // speak of it in the log - their Enclave (gCNPC_PS), else the town of their sector. How gCHUDViewLocation2 sorts the
+  // quests of a place is not read (Game.dll); the folder alone left the page of Montera empty
+  auto lg = talkState.log.find(q);
+  if(lg==talkState.log.end()) return false;
+  const std::string enc = g3::lowerName(jp.enclave);
+  std::set<std::string> seen;
+  for(auto& [who,key]:lg->second) {
+    if(who=="player" || !seen.insert(who).second) continue;
+    const int i = world->npcByEntity(who);
+    if(i<0) continue;
+    for(const std::string& t:{g3::lowerName(world->npcEnclave(size_t(i))),g3::lowerName(world->npcTown(size_t(i)))})
+      if(!t.empty() && (t==enc || t.find(jp.filter)!=std::string::npos)) return true;
+    }
+  return false;
   }
 
 void Viewer::menuAction(int a) {
@@ -3851,6 +3898,7 @@ void Viewer::menuAction(int a) {
     return;
     }
   if(a==3699) { if(journalLoc!=24) { journalLoc = 24; questSel = -1; questScroll = 0; } return; }
+  if(a==3698) { if(journalLoc!=23) { journalLoc = 23; questSel = -1; questScroll = 0; questLogScroll = 0; } return; }   // (Fix 1293)
   if(a>=3100 && a<3600) { questSel = a-3100; questLogScroll = 0; return; }
   if(a==3050) { questScroll = std::max(0.f,questScroll-3.f); return; }
   if(a==3051) { questScroll += 3.f; return; }
@@ -4730,6 +4778,7 @@ std::string thousands(int64_t v) {
 void Viewer::paintQuests(Painter& p, const PageXf& pg) {
   const float S = pg.s;
   invListRect = {0,0,0,0};    // no dragging of the bag here
+  questListRect = questLogRect = {0,0,0,0};
   auto X = [&](float v) { return pg.x(14+v); };
   auto Y = [&](float v) { return pg.y(16+v); };
   auto textW = [&](const Font& f, const std::string& s) {
@@ -4937,6 +4986,20 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
         journalLocs.push_back(l);
         }
     }
+    // (Fix 1293) [nasze] the buttons of the main quests and of all of them, in the lower right corner of the map (the signs
+    // Main and World of the game's map were not found on this map): the same as those signs (3698 Main, 3699 World)
+    {
+      const float bw = 104, bh = 26, by = 404;
+      const struct { float x; int loc; const char* key; const char* fb; int act; } bt[2] = {
+        {262,23,"HUD_Main","Główne",3698},{370,24,"HUD_All","Wszystkie",3699}};
+      for(auto& b:bt) {
+        const bool sel = journalLoc==b.loc;
+        sprite(p,hud::stoneDark,X(b.x),Y(by),bw*S,bh*S,sel ? Color(0.20f,0.50f,0.26f,1.f) : Color(0.10f,0.30f,0.15f,1.f));
+        sprite(p,hud::frameThin,X(b.x),Y(by),bw*S,bh*S,sel ? Color(1.f,0.95f,0.75f,1.f) : Color(0.75f,0.65f,0.48f,1.f));
+        centred(fontItem,14,text(b.key,b.fb),X(b.x),X(b.x+bw),Y(by+18),sel ? goldC : light);
+        menuItems.push_back({X(b.x),Y(by),bw*S,bh*S,b.act});
+        }
+    }
     menuItems.push_back({X(40),Y(48),438*S,388*S,3699});
   }
 
@@ -4959,6 +5022,8 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
       shown.push_back(*it);
   const float rowH = 22, lx = 512, ly = 100, lw = 380;
   const int   rows = int(170/rowH);
+  questListRect = {X(508),Y(96),410*S,176*S};       // (Fix 1293) dragged with the finger
+  questListRowPx = rowH*S;
   const int   maxScroll = std::max(0,int(shown.size())-rows);
   questScroll = std::clamp(questScroll,0.f,float(maxScroll));
   if(questSel>=int(shown.size())) questSel = -1;
@@ -5015,6 +5080,8 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
   }
   const float tRow = 19;
   const int   tRows = int(292/tRow);
+  questLogRect = {X(508),Y(300),410*S,302*S};       // (Fix 1293) dragged with the finger
+  questLogRowPx = tRow*S;
   const int   tMax = std::max(0,int(rowsOut.size())-tRows);
   questLogScroll = std::clamp(questLogScroll,0.f,float(tMax));
   for(int r=0; r<tRows; ++r) {
