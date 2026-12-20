@@ -66,7 +66,7 @@ void main() {
   // the eyes (cutoff -1): three mip levels sharper. The iris is a few dozen texels of a large picture; from a few
   // metres on the smaller levels melt it into the white of the eye and the picture around it
   float diffuseBias = inCutoff < 0.0 ? -3.0 : (inCutoff > 2.0 && inCutoff <= 3.0) ? -0.75 : farBias;
-  vec4 tex = texture(diffuse, inUV, diffuseBias);
+  mediump vec4 tex = texture(diffuse, inUV, diffuseBias);   // (Fix 1281) the colours in half precision (mediump)
   if(inWater > 1.5 && inWater < 2.5)   // terrain transition: the second texture by the weight of the vertex
     tex.rgb = mix(tex.rgb, texture(diffuse2, inUV, farBias).rgb, clamp(inBlend, 0.0, 1.0));
   if(inWater > 6.5)
@@ -143,10 +143,10 @@ void main() {
   // (Fix 1253) the plants of eCVegetation_PS: the picture x the colour of their entry (the vertex colour of the game's
   // vegetation geometry) [zgad: diffuse x vertex colour - the text of ge_vegetation.fx not read]
   tex.rgb *= inTint;
-  vec3  n     = normalize(inNormal);
-  vec3  nGeo  = n;        // the normal of the surface (before the relief)
+  mediump vec3  n     = normalize(inNormal);
+  mediump vec3  nGeo  = n;        // the normal of the surface (before the relief)
   bool  relief = false;   // a real normal map was applied (the flat one is 1 x 1)
-  float cavity = 1.0;     // the relief also in the shade: where the normal map leans away, darker
+  mediump float cavity = 1.0;     // the relief also in the shade: where the normal map leans away, darker
   // the normal map of the game (no tangents in our vertices: the frame comes from the derivatives of the position
   // and of the texture coordinates). DXT5 normal maps keep x in the alpha; DirectX y points down the picture
 #ifndef G3_GRASS
@@ -156,21 +156,21 @@ void main() {
     vec3  dp1 = dFdx(inWorld), dp2 = dFdy(inWorld);
     vec2  du1 = dFdx(inUV),    du2 = dFdy(inUV);
     if(farK < 1.0) {       // the far zone: no relief (neither the fetch nor the frame of the surface)
-      vec4  nm = textureGrad(normalMap, inUV, du1, du2);
+      mediump vec4  nm = textureGrad(normalMap, inUV, du1, du2);
       // Explicit DXT5 actor maps carry X in alpha even where that channel is close to 1.
-      vec2  xy = (inWater < -0.5 || nm.a < 0.98 ? vec2(nm.a, nm.g) : nm.rg) * 2.0 - 1.0;
+      mediump vec2  xy = (inWater < -0.5 || nm.a < 0.98 ? vec2(nm.a, nm.g) : nm.rg) * 2.0 - 1.0;
       xy.y = -xy.y;
-      vec3  tn = vec3(xy * 1.6, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+      mediump vec3  tn = vec3(xy * 1.6, sqrt(max(0.0, 1.0 - dot(xy, xy))));
       vec3  p2  = cross(dp2, n), p1 = cross(n, dp1);
       vec3  T   = p2 * du1.x + p1 * du2.x;
       vec3  B   = p2 * du1.y + p1 * du2.y;
       float m   = max(dot(T, T), dot(B, B));
       if(m > 1e-12) {
-        vec3 ng = n;
-        vec3 nr = normalize(mat3(T * inversesqrt(m), B * inversesqrt(m), n) * tn);
+        mediump vec3 ng = n;
+        mediump vec3 nr = normalize(mat3(T * inversesqrt(m), B * inversesqrt(m), n) * tn);
         n = normalize(mix(nr, ng, farK));
         relief = textureSize(normalMap, 0).x > 1;
-        float c = clamp(dot(nr, ng), 0.0, 1.0);
+        mediump float c = clamp(dot(nr, ng), 0.0, 1.0);
         cavity = mix(1.0, mix(1.0, c * c, 0.7), 1.0 - farK);
         }
       }
@@ -179,24 +179,24 @@ void main() {
   // ge_default.fx PS: the hemisphere (SH) x the vertex AO x VDAScale(N.E) = 0.75 + 0.25 N.E; the sun x N.L x the
   // shadow scaled by vecShadowDensity (x density, y 1 - density); the point lights; texture x the sum; fog; then the
   // HDR picture of IP_HDRI.fx
-  float nl     = max(dot(n, sunDir), 0.0);
-  float ne     = max(dot(n, normalize(scene.camera.xyz - inWorld)), 0.0);
-  float shadow = farK < 1.0 ? mix(sunShadow(inWorld, n), 1.0, farK) : 1.0;   // beyond the zone: no shadow lookups
-  float dens   = clamp(scene.backLight.w, 0.0, 1.0);
-  float lit    = max(0.0, shadow * dens + (1.0 - dens));
+  mediump float nl     = max(dot(n, sunDir), 0.0);
+  mediump float ne     = max(dot(n, normalize(scene.camera.xyz - inWorld)), 0.0);
+  mediump float shadow = farK < 1.0 ? mix(sunShadow(inWorld, n), 1.0, farK) : 1.0;   // beyond the zone: no shadow lookups
+  mediump float dens   = clamp(scene.backLight.w, 0.0, 1.0);
+  mediump float lit    = max(0.0, shadow * dens + (1.0 - dens));
   // (Fix 1159) ge_default.fx: with a normal map the shadow x saturate(4 N.L) of the surface itself, so the relief does
   // not light the side turned away from the sun
   if(relief)
     lit *= clamp(4.0 * dot(nGeo, sunDir), 0.0, 1.0);
-  vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights) * (1.0 - farK) : vec3(0.0));
-  vec3  color  = tex.rgb * light;
+  mediump vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights) * (1.0 - farK) : vec3(0.0));
+  mediump vec3  color  = tex.rgb * light;
   // (Fix 1159) the gloss (XFX_SPECULAR, CalcPhongSpecular of the game's shader): the colour of the material (its map or
   // a constant) x the specular colour of the sun (eCDirectionalLight_PS SpecularColor = LightSpecularColor of the
   // weather, scene.sunSpec) x (R.E)^exponent, R the light mirrored on the normal, in the light and the shadow of the
   // sun. Phong by the name of the function; the shader text was not at hand - see DoIT.md. Not in the far zone.
 #ifndef G3_GRASS
   if(spec.color.w > 0.5 && farK < 1.0 && nl > 0.0) {
-    vec3  sc  = spec.color.rgb;
+    mediump vec3  sc  = spec.color.rgb;
     float pw  = spec.power.x;
     if(spec.power.y > -1.5 || spec.power.z > -0.5) {
       vec4 sm = texture(specMap, inUV, farBias);
@@ -205,9 +205,9 @@ void main() {
       if(spec.power.z > -0.5)
         pw = max(1.0, sm[int(spec.power.z)] * spec.power.w);
       }
-    vec3  e  = normalize(scene.camera.xyz - inWorld);
-    vec3  r  = reflect(-sunDir, n);
-    float ph = pow(max(dot(r, e), 0.0), pw);
+    mediump vec3  e  = normalize(scene.camera.xyz - inWorld);
+    mediump vec3  r  = reflect(-sunDir, n);
+    mediump float ph = pow(max(dot(r, e), 0.0), pw);
     color += sc * scene.sunSpec.rgb * (ph * lit * (1.0 - farK));
     }
 #endif

@@ -30,7 +30,8 @@ layout(binding = 3) uniform sampler2D shadowMap;
 // out = ((t^g x 255 - 127) x exp(3 x contrast) + 127 + 255 x brightness) / 255, g = exp(-3 x gamma); the port has
 // no gamma option (g = 1). w of ambient: brightness, w of the sun: exp(3 x contrast) (src/viewer.cpp). Declared
 // before the macros below: those replace every token 'ambient' / 'sunColor', also after 'scene.'
-vec3 gammaRamp(vec3 c) {
+// (Fix 1281) the colour functions in half precision (mediump): twice the rate on the phones' GPUs
+mediump vec3 gammaRamp(mediump vec3 c) {
   return clamp((c - 127.0 / 255.0) * scene.sunColor.w + 127.0 / 255.0 + scene.ambient.w, 0.0, 1.0);
   }
 
@@ -55,20 +56,20 @@ float fogAt(float depth) {
 // their axis into c1..c3. 'ambient', backLight and sunLight hold the colour x Intensity x 0.282095 (src/viewer.cpp);
 // 0.488603 / 0.282095 = 1.7320508. BackLight along the light's travel (from the side away from the sun), SunLight
 // towards it (its axis bCVector::Invert).
-vec3 hemisphere(vec3 n) {
-  float c = dot(n, sunDir) * 1.7320508;
+mediump vec3 hemisphere(mediump vec3 n) {
+  mediump float c = dot(n, sunDir) * 1.7320508;
   return ambient + scene.backLight.rgb * (1.0 - c) + scene.sunLight.rgb * (1.0 + c);
   }
 
 // IP_HDRI.fx PS_HDRIBloom (the picture of the game): 1 - exp(-fExposure x c); the blue shift of the dark
 // (lum x fBSThreshold squared: below it towards (1, 1, 1.6) x lum x fBSIntensity); the vignette
 // (1 - |uv - 0.5|^2)^fVignette; then ^fGamma. The bloom (BloomImage of IP_MaskHighLights) is not drawn by the port.
-vec3 toneMap(vec3 c, vec2 uv) {
+mediump vec3 toneMap(mediump vec3 c, vec2 uv) {
   if(scene.hdr2.w < 0.5)
     return c;
   c = 1.0 - exp(-scene.hdr.x * max(c, vec3(0.0)));
-  float lum    = dot(c, vec3(0.212, 0.715, 0.072));
-  float amount = clamp(lum * scene.hdr.w, 0.0, 1.0);
+  mediump float lum    = dot(c, vec3(0.212, 0.715, 0.072));
+  mediump float amount = clamp(lum * scene.hdr.w, 0.0, 1.0);
   amount = clamp(amount * amount, 0.0, 1.0);
   c = mix(vec3(1.0, 1.0, 1.6) * (lum * scene.hdr2.x), c, amount);
   vec2 cc = uv - 0.5;
@@ -76,7 +77,7 @@ vec3 toneMap(vec3 c, vec2 uv) {
   c = pow(max(c, vec3(0.00001)), vec3(scene.hdr.y));
   return clamp(c, 0.0, 1.0);
   }
-vec3 toneMapFrag(vec3 c) { return toneMap(c, gl_FragCoord.xy * scene.hdr2.yz); }
+mediump vec3 toneMapFrag(mediump vec3 c) { return toneMap(c, gl_FragCoord.xy * scene.hdr2.yz); }
 
 // 1 = in the sun, 0 = in the shadow (2x2 samples, faded out at the border of the shadow map)
 float sunShadow(vec3 world, vec3 n) {
