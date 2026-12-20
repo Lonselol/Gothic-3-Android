@@ -62,6 +62,7 @@ class Viewer final : public Tempest::Window {
     void holdWorld();
     // (Fix 1274) after a crash while drawing: no GPU timestamps (Fix 1240), the grass in one pass (Fix 1267), no Hi-Z
     void setSafeRender(int level);
+    void rtestAfterCrash();   // (Fix 1279) the step of the drawing test the last start crashed in: into the results
     void loadWorldBehind(std::future<void>&& job);
     bool attachWorld(bool wait);
 
@@ -852,6 +853,34 @@ class Viewer final : public Tempest::Window {
     void                     benchApply(const Opts& o);
     static void              applyQualityProfile(Opts& o, int q);
     void                     benchPaint(Tempest::Painter& p);
+    std::string              benchTitle = "Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):";
+    // (Fix 1279, the player's wish) the test of the drawing: each risky part of the drawing alone for a few seconds where the
+    // hero stands (GPU timestamps, the scaled 3D picture, the shadows, the effects, the relief, the grass in two passes, the
+    // compute shader, a Bink film, all together), its errors counted and checked; a step that crashes the app is noted in
+    // <settings.ini>.rtest before it starts - the next start reports it and the test skips it
+    struct RTest {
+      bool                     on = false;
+      size_t                   step = 0;
+      uint64_t                 stepAt = 0, measureAt = 0;
+      bool                     measuring = false;
+      uint64_t                 frames = 0;
+      float                    worstMs = 0.f;
+      uint64_t                 lastT = 0;
+      int                      errors = 0, checks = 0, fails = 0;
+      std::string              note;
+      std::vector<std::string> lines;
+      std::vector<int>         crashed;
+      Opts                     base;
+      bool                     baseSafe = false;
+      Float3                   heroAt;
+      float                    yawAt = 0, pitchAt = 0;
+      } rtest;
+    static const std::vector<std::string>& rtestNames();
+    void                     rtestStart();
+    void                     rtestTick();
+    void                     rtestApply(size_t step);
+    void                     rtestCheck(size_t step);
+
     struct Wisp {
       bool                  shown = false;
       Float3                pos;

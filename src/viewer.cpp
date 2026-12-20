@@ -1651,6 +1651,7 @@ void Viewer::render() {
       script.tick(now,screen==Screen::Dialog);
       }
     if(bench.on) benchTick();       // (Fix 1264) the performance test: its steps
+    if(rtest.on) rtestTick();       // (Fix 1279) the drawing test
     if(world!=nullptr && screen==Screen::Loading) {
       // the loading screen: cells as many as fit in ~60 ms, then the frame
       const uint64_t t0 = Application::tickCount();
@@ -1771,6 +1772,13 @@ void Viewer::render() {
           ++bench.gpuFrames;
           }
         lastGpuFrameNs = passes.back().endNs;     // (Fix 1243) for the performance hint
+        if(rtest.on && rtest.measuring && (rtest.step==1 || rtest.step==10)) {
+          // (Fix 1279) the GPU timestamps: each pass begins after the one before and ends after it begins
+          ++rtest.checks;
+          uint64_t prevEnd = 0; bool ok = true;
+          for(auto& p:passes) { if(p.endNs<p.beginNs || p.beginNs<prevEnd) ok = false; prevEnd = p.endNs; }
+          if(!ok) ++rtest.fails;
+          }
         }
     }
     profSplit.wait += usSince(tPhase); tPhase = pclk::now();
@@ -2020,7 +2028,7 @@ void Viewer::render() {
       }
     profSplit.effects += usSince(tD); tD = pclk::now();
     // (Fix 1262) the occlusion grid of this frame from the depth of the solid world (before the water: its own depth)
-    if(world!=nullptr && !film && !psoHiz.isEmpty() && settings.occlusion!=0 && hizW>0) {
+    if(world!=nullptr && !film && !psoHiz.isEmpty() && settings.occlusion!=0 && hizW>0 && (!safeRender || rtest.on)) {
       struct { int32_t sw, sh, dw, dh; } hp = {int32_t(sceneW),int32_t(sceneH),int32_t(hizW),int32_t(hizH)};
       enc.setFramebuffer({});
       enc.setPipeline(psoHiz);
@@ -2115,6 +2123,13 @@ void Viewer::render() {
     device.waitIdle();
     swapchain.reset();
     resizeBuffers();
+    }
+  catch(const std::exception& e) {
+    // (Fix 1279) the drawing test counts the errors of its step and goes on; otherwise as before
+    if(!rtest.on) throw;
+    ++rtest.errors;
+    if(rtest.note.empty()) rtest.note = e.what();
+    dbg::log(std::string("drawing test: error ") + e.what());
     }
   }
 
@@ -3574,7 +3589,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4205,6 +4220,15 @@ void Viewer::menuAction(int a) {
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
     case ActConsole:  openConsole(); conBack = Screen::Game; break;
+    case ActRTest:
+      if(!started || world==nullptr || bench.on || rtest.on) {
+        toast = "Test renderowania: najpierw rozpocznij albo wczytaj grę";
+        toastUntil = Application::tickCount()+3000;
+        break;
+        }
+      screen = Screen::Game;
+      rtestStart();
+      break;
     case ActBench:
       // (Fix 1265) from the options (Testy i logi): back in the game, the test where the hero stands
       if(!started || world==nullptr) {
@@ -15278,6 +15302,8 @@ void Viewer::paintOptions(Painter& p) {
       add("Przejście fabuły",{"uruchom"},nullptr,ActStory,true);
       // (Fix 1264/1265) a button: the performance test where the hero stands (the profiles and each option of the picture)
       add("Test wydajności",{"uruchom"},nullptr,ActBench,true);
+      // (Fix 1279) the risky parts of the drawing one by one: errors, checks, crashes
+      add("Test renderowania",{"uruchom"},nullptr,ActRTest,true);
       break;
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
@@ -16870,6 +16896,7 @@ void Viewer::benchTick() {
   bench.on = false;
   benchApply(bench.base);
   bench.showUntil = Application::tickCount()+60000;
+  benchTitle = "Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):";
   if(!saveDir.empty()) {
     if(FILE* f = std::fopen((saveDir+"/test-wydajnosci.txt").c_str(),"w")) {
       std::fprintf(f,"Test wydajnosci Gothic 3 (Fix 1264): %s\n\n",world->heroZoneText().c_str());
@@ -16881,12 +16908,21 @@ void Viewer::benchTick() {
   }
 
 void Viewer::benchPaint(Painter& p) {
-  const bool show = bench.on || (!bench.lines.empty() && Application::tickCount()<bench.showUntil && screen==Screen::Game);
+  const bool show = bench.on || rtest.on || (!bench.lines.empty() && Application::tickCount()<bench.showUntil && screen==Screen::Game);
   if(!show) return;
   const float W = float(w()), H = float(h());
   const auto steps = bench.on ? benchSteps().size() : size_t(0);
   p.setFont(fontSmall);
   const float lh = H*0.034f;
+  if(rtest.on) {
+    if(screen==Screen::Video || rtest.step==size_t(-1)) return;
+    p.setBrush(Brush(Color(0,0,0,0.6f)));
+    p.drawRect(int(W*0.2f),int(H*0.02f),int(W*0.6f),int(lh*2.4f));
+    p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
+    p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),"Test renderowania " + std::to_string(rtest.step+1) + "/" + std::to_string(rtestNames().size()) +
+               ": " + rtestNames()[rtest.step] + " - nie ruszaj się");
+    return;
+    }
   // the running test: a line at the top; the end: the table (the last lines that fit)
   if(bench.on) {
     p.setBrush(Brush(Color(0,0,0,0.6f)));
@@ -16903,7 +16939,7 @@ void Viewer::benchPaint(Painter& p) {
   p.setBrush(Brush(Color(0,0,0,0.8f)));
   p.drawRect(int(W*0.01f),int(top),int(W*0.98f),int(lh*1.6f+lh2*float(perCol)+lh*0.4f));
   p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
-  p.drawText(int(W*0.02f),int(top+lh*1.1f),"Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):");
+  p.drawText(int(W*0.02f),int(top+lh*1.1f),benchTitle);
   p.setBrush(Brush(Color(1,1,1,1)));
   for(size_t i=0; i<bench.lines.size(); ++i) {
     const size_t col = i/std::max<size_t>(1,perCol), row = i%std::max<size_t>(1,perCol);
@@ -16917,10 +16953,180 @@ void Viewer::setSafeRender(int level) {
   if(level>=2) settings.videos = 0;
   if(level>=3 && settings.renderScale!=0) { settings.renderScale = 0; device.waitIdle(); resizeBuffers(); }
   if(level>=4) settings.shadows = 0;
-  psoHiz = Tempest::ComputePipeline();
-  settings.occlusion = 0;
+  settings.occlusion = 0;        // (Fix 1279) the compute pipeline kept: only the drawing test uses it then
   World* w = res();
   if(w!=nullptr) w->setGrassPipelines(nullptr,nullptr);
+  }
+
+// ---- (Fix 1279) the drawing test ----
+const std::vector<std::string>& Viewer::rtestNames() {
+  static const std::vector<std::string> n = {
+    "Podstawa (bezpieczne rysowanie, 100%)", "Znaczniki czasu GPU", "Obraz 3D pomniejszony (55%)", "Cienie", "Efekty: Bloom",
+    "Efekty: HDR", "Relief tekstur", "Trawa w dwóch przebiegach", "Shader obliczeniowy (Hi-Z)", "Film (Bink)",
+    "Wszystko razem (pełne rysowanie)"};
+  return n;
+  }
+
+static std::vector<int> rtestCrashedRead(const std::string& file) {
+  std::vector<int> v;
+  if(FILE* f = std::fopen(file.c_str(),"r")) {
+    int k = 0;
+    while(std::fscanf(f,"%d",&k)==1) v.push_back(k);
+    std::fclose(f);
+    }
+  return v;
+  }
+
+void Viewer::rtestAfterCrash() {
+  const std::string cur = settingsFile+".rtest";
+  FILE* f = std::fopen(cur.c_str(),"r");
+  if(f==nullptr) return;
+  int step = -1;
+  if(std::fscanf(f,"%d",&step)!=1) step = -1;
+  std::fclose(f);
+  std::error_code ec;
+  std::filesystem::remove(cur,ec);
+  if(step<0 || size_t(step)>=rtestNames().size()) return;
+  auto crashed = rtestCrashedRead(settingsFile+".rtestcrashed");
+  if(std::find(crashed.begin(),crashed.end(),step)==crashed.end()) crashed.push_back(step);
+  if(FILE* o = std::fopen((settingsFile+".rtestcrashed").c_str(),"w")) {
+    for(int k:crashed) std::fprintf(o,"%d\n",k);
+    std::fclose(o);
+    }
+  if(!saveDir.empty())
+    if(FILE* o = std::fopen((saveDir+"/test-renderowania.txt").c_str(),"a")) {
+      std::fprintf(o,"%s: AWARIA - aplikacja padła w tym kroku (zgłoszone przy następnym starcie)\n",rtestNames()[size_t(step)].c_str());
+      std::fclose(o);
+      }
+  dbg::log("drawing test (Fix 1279): the last start crashed in step " + std::to_string(step+1) + " (" + rtestNames()[size_t(step)] +
+           ") - the test skips it from now on");
+  }
+
+void Viewer::rtestApply(size_t step) {
+  Opts o = rtest.base;
+  // the base: as the safe drawing, the 3D picture at 100 %, no shadows, no effects, no relief
+  o.renderScale = 0; o.shadows = 0; o.effects = 0; o.relief = 0; o.occlusion = 0;
+  bool stamps = false, grass2 = false;
+  switch(step) {
+    case 1:  stamps = true; break;
+    case 2:  o.renderScale = 3; break;
+    case 3:  o.shadows = 1; break;
+    case 4:  o.effects = 1; break;
+    case 5:  o.effects = 2; break;
+    case 6:  o.relief = 1; break;
+    case 7:  grass2 = true; break;
+    case 8:  o.occlusion = 1; break;
+    case 10: o = rtest.base; o.occlusion = 0; stamps = true; grass2 = true; if(o.shadows==0) o.shadows = 1; break;
+    default: break;
+    }
+  benchApply(o);
+  safeRender = !stamps;
+  if(world!=nullptr) {
+    if(grass2) world->setGrassPipelines(&psoGrassDepth,&psoGrassColor);
+    else       world->setGrassPipelines(nullptr,nullptr);
+    }
+  if(step==9) {
+    // a film over the game: the first logo, stopped after the step
+    playVideos({"G3_Logo_01"},Screen::Game,false);
+    if(screen!=Screen::Video) rtest.note = "film nie znaleziony";
+    }
+  }
+
+void Viewer::rtestStart() {
+  if(world==nullptr || rtest.on) return;
+  rtest = RTest{};
+  rtest.on = true;
+  rtest.base = settings;
+  rtest.baseSafe = safeRender;
+  rtest.heroAt = heroPos; rtest.yawAt = yaw; rtest.pitchAt = pitch;
+  rtest.crashed = rtestCrashedRead(settingsFile+".rtestcrashed");
+  rtest.step = size_t(-1);
+  rtest.stepAt = 0;
+  rtest.lines.push_back("GPU: " + std::string(device.properties().name) + ", ekran " + std::to_string(w()) + "x" + std::to_string(h()));
+  if(world->onLog) world->onLog("drawing test (Fix 1279): " + std::to_string(rtestNames().size()) + " steps, 1 s settling + 2 s each");
+  rtest.measuring = true;            // the first tick goes to step 0
+  rtest.measureAt = 0;
+  }
+
+void Viewer::rtestCheck(size_t step) {
+  if(step==8) {
+    // the occlusion grid read back: depths in 0..1
+    ++rtest.checks;
+    size_t bad = 0;
+    if(world==nullptr || world->hiz.empty()) { rtest.note = "brak danych z GPU"; ++rtest.fails; return; }
+    for(float v:world->hiz) if(!(v>=0.f && v<=1.f)) ++bad;
+    if(bad>0) { ++rtest.fails; rtest.note = std::to_string(bad) + " złych wartości z " + std::to_string(world->hiz.size()); }
+    }
+  if(step==9 && screen==Screen::Video) {
+    videoQueue.clear();
+    nextVideo();                  // stopped: back to the game
+    }
+  }
+
+void Viewer::rtestTick() {
+  const auto& names = rtestNames();
+  const uint64_t now = Application::tickCount();
+  heroPos = rtest.heroAt; yaw = rtest.yawAt; pitch = rtest.pitchAt;
+  if(screen!=Screen::Game && screen!=Screen::Video) return;
+  if(rtest.lastT!=0 && rtest.measuring) {
+    const float ms = float(now-rtest.lastT);
+    rtest.worstMs = std::max(rtest.worstMs,ms);
+    ++rtest.frames;
+    }
+  rtest.lastT = now;
+  if(rtest.step!=size_t(-1) && !rtest.measuring) {
+    if(now-rtest.stepAt>=1000) { rtest.measuring = true; rtest.measureAt = now; rtest.frames = 0; rtest.worstMs = 0.f; }
+    return;
+    }
+  if(rtest.step!=size_t(-1) && now-rtest.measureAt<2000) return;
+  // the step measured
+  if(rtest.step!=size_t(-1)) {
+    rtestCheck(rtest.step);
+    const double secs = double(now-rtest.measureAt)/1000.0;
+    const bool ok = rtest.errors==0 && rtest.fails==0;
+    char buf[300];
+    std::snprintf(buf,sizeof(buf),"%s: %s - %.0f fps, najdłuższa klatka %.0f ms, błędy %d, sprawdzenia %d/%d%s%s",
+                  names[rtest.step].c_str(),ok ? "OK" : "BŁĄD",double(rtest.frames)/std::max(secs,0.001),double(rtest.worstMs),rtest.errors,
+                  rtest.checks-rtest.fails,rtest.checks,rtest.note.empty() ? "" : " - ",rtest.note.c_str());
+    rtest.lines.push_back(buf);
+    if(world->onLog) world->onLog(std::string("drawing test: ") + buf);
+    }
+  // the next step (the crashed ones skipped)
+  size_t next = rtest.step==size_t(-1) ? 0 : rtest.step+1;
+  while(next<names.size() && std::find(rtest.crashed.begin(),rtest.crashed.end(),int(next))!=rtest.crashed.end()) {
+    rtest.lines.push_back(names[next] + ": AWARIA w poprzednim teście - pominięty");
+    ++next;
+    }
+  rtest.errors = rtest.checks = rtest.fails = 0;
+  rtest.note.clear();
+  if(next<names.size()) {
+    if(FILE* f = std::fopen((settingsFile+".rtest").c_str(),"w")) { std::fprintf(f,"%d\n",int(next)); std::fflush(f); std::fclose(f); }
+    rtest.step = next;
+    rtest.measuring = false;
+    rtest.stepAt = Application::tickCount();
+    rtestApply(next);
+    return;
+    }
+  // the end: the settings and the drawing back
+  std::error_code ec;
+  std::filesystem::remove(settingsFile+".rtest",ec);
+  rtest.on = false;
+  benchApply(rtest.base);
+  safeRender = rtest.baseSafe;
+  if(world!=nullptr) {
+    if(safeRender) world->setGrassPipelines(nullptr,nullptr);
+    else           world->setGrassPipelines(&psoGrassDepth,&psoGrassColor);
+    }
+  if(!saveDir.empty())
+    if(FILE* f = std::fopen((saveDir+"/test-renderowania.txt").c_str(),"w")) {
+      std::fprintf(f,"Test renderowania Gothic 3 (Fix 1279)\n\n");
+      for(auto& l:rtest.lines) std::fprintf(f,"%s\n",l.c_str());
+      std::fclose(f);
+      }
+  bench.lines = rtest.lines;
+  bench.showUntil = Application::tickCount()+60000;
+  benchTitle = "Wynik testu renderowania (też w Gothic3Android/test-renderowania.txt):";
+  if(world->onLog) world->onLog("drawing test: done, the settings back (Gothic3Android/test-renderowania.txt)");
   }
 
 void Viewer::holdWorld() {

@@ -335,7 +335,14 @@ int main(int argc, char** argv) {
       std::fclose(f);
       std::error_code ec;
       fs::remove(mark,ec);
-      if(std::strstr(line,"draw")!=nullptr || std::strstr(line,"rendering")!=nullptr || std::strstr(line,"submit")!=nullptr) {
+      const bool inRTest = fs::exists(settings.string()+".rtest",ec);
+      if(inRTest) {
+        // (Fix 1279) the crash was a step of the drawing test: noted for the test, the safe drawing not raised
+        viewer.rtestAfterCrash();
+        log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),
+            "' in the drawing test (Fix 1279)");
+        }
+      else if(std::strstr(line,"draw")!=nullptr || std::strstr(line,"rendering")!=nullptr || std::strstr(line,"submit")!=nullptr) {
         // (Fix 1274) a crash while drawing (a tester's phone: in the driver at the end of a render pass, every start): from
         // now on the safe drawing - no GPU timestamps, no grass in two passes, no compute shader of the occlusion test.
         // Kept in <settings.ini>.saferender (delete it to try the full drawing again)
@@ -361,6 +368,7 @@ int main(int argc, char** argv) {
       else
         log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),"' (Fix 1066)");
       }
+    viewer.rtestAfterCrash();   // (Fix 1279) also when the app was killed in a step (no crash mark): the step noted
     std::snprintf(crashMark,sizeof(crashMark),"%s",mark.c_str());
     if(FILE* sf = std::fopen((settings.string()+".saferender").c_str(),"r")) {
       char b[64] = {};
