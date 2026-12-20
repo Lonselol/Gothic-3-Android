@@ -796,7 +796,7 @@ class Viewer final : public Tempest::Window {
       int quickBar = 1;      // the quick bar of the HUD shown (1) or hidden (0): GUI2::ToggleQuickSlots of OnToggleQuickSlots (0x1006ca70)
       int logMode = 2;       // Gothic3-log.txt: 0 off, 1 normal (fewer lines of the scripts), 2 full (ours; the default keeps what was)
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
-      int videos  = 1;   // the logos at the start and the intro of a new game
+      int videos  = 0;   // the intro of a new game and the credits; (Fix 1278) off on every phone, no option (Bink crashed a driver)
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)
       int difficulty = 1;  // the difficulty of the game's options: 0 Easy, 1 Medium, 2 Hard (GetCurrentDifficulty)
       int distance = 2;    // how far the world is drawn: 0 300 m, 1 450 m, 2 600 m, 3 1 km, 4 2 km (Odległość widzenia)

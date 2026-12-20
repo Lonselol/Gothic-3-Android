@@ -3232,7 +3232,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="charbutton") settings.charButton = std::clamp(v,0,1);
     if(k=="quicksavebuttons") settings.quickSaveButtons = std::clamp(v,0,1);
     if(k=="logmode") { settings.logMode = std::clamp(v,0,2); dbg::setLogMode(settings.logMode); }
-    if(k=="videos")  settings.videos  = std::clamp(v,0,1);
+    // (Fix 1278) "videos" no more read: the films off on every phone (no option)
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
     if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
@@ -3325,7 +3325,6 @@ void Viewer::saveSettings() const {
       << "charbutton=" << settings.charButton << "\n"
       << "quicksavebuttons=" << settings.quickSaveButtons << "\n"
       << "logmode=" << settings.logMode << "\n"
-      << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
       << "altbalance=" << settings.altBalance << "\n"
       << "partyteleport=" << settings.partyTeleport << "\n"
@@ -4201,7 +4200,6 @@ void Viewer::menuAction(int a) {
       screen = Screen::Game;
       break;
       }
-    case ActVideos:   settings.videos  = 1-settings.videos; saveSettings(); break;
     case ActAltBalance: settings.altBalance = 1-settings.altBalance; saveSettings(); break;
     case ActPartyTeleport: settings.partyTeleport = 1-settings.partyTeleport; saveSettings(); break;
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
@@ -13516,7 +13514,8 @@ bool Viewer::scriptCommand(const g3::InfoLine& l) {
     // (49) G3_Credits2.bik, G3_Credits.bik, then the game ends (here: back to the main menu)
     if(world->onLog) world->onLog("dialog EndGame: the credits, then the main menu");
     talk.endAfter = true;
-    playVideos({"G3_Credits2","G3_Credits"},Screen::Main,false);
+    if(settings.videos) playVideos({"G3_Credits2","G3_Credits"},Screen::Main,false);
+    else                playVideos({},Screen::Main,false);   // (Fix 1278) without the films: straight to the menu
     }
   else if(c=="sleep") {
     heroSleepTo(std::atoi(l.id1.c_str()),"Sleep " + l.id1);
@@ -15240,7 +15239,6 @@ void Viewer::paintOptions(Painter& p) {
       break;
     case 2:
       add("Muzyka",onoff,&st.music,ActMusic);
-      add("Filmy",onoff,&st.videos,ActVideos);
       // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [ours, as in OpenGothic-Android]
       add("Lektor dialogów",{off,"linie bez nagrań","wszystkie linie"},&st.tts,ActTts,true);
       add("Tempo lektora",{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
