@@ -3095,7 +3095,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="grass")   settings.grass   = std::clamp(v,0,2)+1;
     if(k=="vegetation") settings.grass = std::clamp(v,0,3);
     if(k=="shadows") settings.shadows = std::clamp(v,0,2);
-    if(k=="distance") settings.distance = std::clamp(v,0,3);
+    if(k=="distance") settings.distance = std::clamp(v,0,4);
     if(k=="relief")  settings.relief  = std::clamp(v,0,1);
     if(k=="specular") settings.specular = std::clamp(v,0,1);
     if(k=="rain") settings.rain = std::clamp(v,0,1);
@@ -3268,7 +3268,7 @@ void Viewer::applySettings() {
     // (Fix 1071) ObjectDetails of ge3.ini [Options.Low..VeryHigh] = 1..4 with the profile of the options; own settings: by the
     // view distance (near 1, medium 2, far 3)
     {
-      const int od = settings.quality>=0 ? settings.quality+1 : settings.distance+1;
+      const int od = settings.quality>=0 ? settings.quality+1 : std::min(settings.distance+1,4);
       if(world->objectDetails!=od) world->setObjectDetails(od);
     }
     world->animDetail = std::min(settings.distance,2);   // (Fix 1046) the view distance also sets how often far people are posed
@@ -3925,7 +3925,7 @@ void Viewer::menuAction(int a) {
     case ActGrass:    settings.grass   = (settings.grass+1)%4; settings.quality = -1;   applySettings(); saveSettings(); break;
     case ActTexFilter: settings.texFilter = 1-settings.texFilter; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActShadows:  settings.shadows = (settings.shadows+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
-    case ActDistance: settings.distance = (settings.distance+1)%4; applySettings(); saveSettings(); break;
+    case ActDistance: settings.distance = (settings.distance+1)%5; applySettings(); saveSettings(); break;
     case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
     case ActSpecular: settings.specular = 1-settings.specular; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
@@ -15060,7 +15060,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Mgła",onoff,&st.fog,ActFog);
       add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
       add(text("HUD_Performance_ShadowQuality","Cienie"),{"wyłączone","średnie","wysokie"},&st.shadows,ActShadows);
-      add("Odległość widzenia",{"mała","średnia","duża","maksymalna (1 km)"},&st.distance,ActDistance);
+      add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
       add("Relief tekstur",onoff,&st.relief,ActRelief,true);
       add("Połysk powierzchni",onoff,&st.specular,ActSpecular);
       add("Strefa daleka",{off,on+" (40 m)","podgląd (kolor)"},&st.farZone,ActFarZone);

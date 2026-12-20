@@ -1038,6 +1038,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[nasze]** (Fix 1250) Odległość widzenia 2 km (ustawienie 4) – na prośbę do testu wydajności; gra PC ma najwyżej
+  `FarClippingPlane` z ge3.ini (VeryHigh port: 1 km, Fix 1110/1111). Mgła pogody dalej ściąga koniec widoku, gdy jej
+  `FogEnd` jest bliżej.
+
 - **[nasze]** (Fix 1248) Start: pliki ludzi (`*_npc_*.lrentdat`, `sysdyn_*`, stwory) czytane i parsowane na wątkach,
   do 8 naraz (wcześniej po kolei, ~2 s z 6,2 s `world init` przed utworzeniem okna – szary ekran). Kolejność
   przyjmowania ludzi bez zmian.
