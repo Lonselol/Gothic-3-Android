@@ -1738,7 +1738,6 @@ void Viewer::render() {
       world->heroLevel  = attr.level;
       world->altBalance = settings.altBalance!=0;
       world->difficulty = settings.difficulty;
-      world->heroBeginnerProtect = settings.beginnerProtect!=0;   // (Fix 1251)
       const auto tNpc = pclk::now();
       // (Fix 1051) the test "sam świat": the people stand still (no day, no poses), not drawn
       if(settings.worldOnly==0) {
@@ -3127,7 +3126,6 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="videos")  settings.videos  = std::clamp(v,0,1);
     if(k=="hints")   settings.hints   = std::clamp(v,0,1);
     if(k=="altbalance") settings.altBalance = std::clamp(v,0,1);
-    if(k=="beginnerprotect") settings.beginnerProtect = std::clamp(v,0,1);
     if(k=="partyteleport") settings.partyTeleport = std::clamp(v,0,1);
     if(k=="wisp") settings.wisp = std::clamp(v,0,1);
     if(k=="wisptake") settings.wispTake = v & 0x3FF;
@@ -3215,7 +3213,6 @@ void Viewer::saveSettings() const {
       << "videos="  << settings.videos  << "\n"
       << "hints="   << settings.hints   << "\n"
       << "altbalance=" << settings.altBalance << "\n"
-      << "beginnerprotect=" << settings.beginnerProtect << "\n"
       << "partyteleport=" << settings.partyTeleport << "\n"
       << "wisp=" << settings.wisp << "\n"
       << "wisptake=" << settings.wispTake << "\n"
@@ -3446,7 +3443,7 @@ void Viewer::orbitCamera(float dt) {
 namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
-  ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty, ActBeginnerProtect,
+  ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
   ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
@@ -4071,7 +4068,6 @@ void Viewer::menuAction(int a) {
       }
     case ActVideos:   settings.videos  = 1-settings.videos; saveSettings(); break;
     case ActAltBalance: settings.altBalance = 1-settings.altBalance; saveSettings(); break;
-    case ActBeginnerProtect: settings.beginnerProtect = 1-settings.beginnerProtect; saveSettings(); break;
     case ActPartyTeleport: settings.partyTeleport = 1-settings.partyTeleport; saveSettings(); break;
     case ActWisp: settings.wisp = 1-settings.wisp; saveSettings(); break;
     case ActDifficulty: settings.difficulty = (settings.difficulty+1)%3; saveSettings(); break;
@@ -11360,11 +11356,12 @@ void Viewer::scriptSelfTest() {
                      ") = " + std::to_string(r) + " (Script_Game.dll" + (used ? ", used" : ok ? ", not used: missing " + scriptDll->missingInCall : ", stopped") +
                      "; ours " + (ours ? "1" : "0") + ": " + why + ")" + ((r!=0)!=ours ? " DIFFERENT" : ""));
       }
-    // (Fix 1251) the protection of a beginner off: the script said "not deadly" while ours (CanBeKilled true for the
-    // hero) said "deadly" - the only difference is CanBeKilled of the hero below level 3 on Easy/Medium: ours
-    if(used && r==0 && ours && v<0 && !world->heroBeginnerProtect) {
-      if(lastLife && world->onLog && deadlyLogged.insert("beginner:" + (a<0 ? std::string("PC_Hero") : world->npcEntity(size_t(a)))).second)
-        world->onLog("fight: IsDeadlyDamage -> PC_Hero: the script 0 by CanBeKilled (below level 3 on Easy/Medium), the protection of a beginner off - deadly (Fix 1251)");
+    // (Fix 1251-1252) the hero is never spared by a creature: the player knows no rule in any difficulty or level by
+    // which a monster only knocks him out. The script answered 0 here (its CanBeKilled branch for the player below
+    // level 3 on Easy/Medium), ours (the hero always killable) 1 - ours. A person still knocks him out (both 0)
+    if(used && r==0 && ours && v<0) {
+      if(lastLife && world->onLog && deadlyLogged.insert("hero-killable:" + (a<0 ? std::string("PC_Hero") : world->npcEntity(size_t(a)))).second)
+        world->onLog("fight: IsDeadlyDamage -> PC_Hero: the script 0, ours 1 (a creature always kills the hero) - deadly (Fix 1252)");
       return 1;
       }
     return used ? (r!=0 ? 1 : 0) : -1;
@@ -15106,9 +15103,6 @@ void Viewer::paintOptions(Painter& p) {
       add(text("HUD_Menu_Options_Difficulty","Poziom trudności"),{text("HUD_Difficulty_Easy","łatwy"),text("HUD_Difficulty_Medium","średni"),
           text("HUD_Difficulty_Hard","trudny")},&st.difficulty,ActDifficulty);
       add("Alternatywny balans",onoff,&st.altBalance,ActAltBalance);
-      // (Fix 1251) CanBeKilled (Script_Game.dll 0x1002da00): on Easy and Medium the player below level 3 is only knocked
-      // out; off (ours, the default): a blow that would kill kills him at any level
-      add("Ochrona początkującego (poz. < 3)",onoff,&st.beginnerProtect,ActBeginnerProtect);
       add("Doba",{"1 godz. / min","1 godz. / 2 min","zatrzymana"},&st.day,ActDay,true);
       add("Wskazówki",onoff,&st.hints,ActHints);
       add("Quickloot",{"nie","tak"},&st.quickLoot,ActQuickLoot);

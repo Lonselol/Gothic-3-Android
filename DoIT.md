@@ -13,11 +13,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Walka: śmierć, ogłuszenie, ciosy, wartości
 
-- **[nasze]** (Fix 1251) Ochrona początkującego domyślnie wyłączona. Gra (`CanBeKilled`, Script_Game.dll 0x1002da00)
-  nie pozwala zabić gracza na poziomie trudności łatwym i średnim poniżej 3. poziomu (chyba że jest przemieniony) –
-  wtedy każdy śmiertelny cios tylko powala. Na prośbę gracza port domyślnie pozwala zabić; opcja „Ochrona
-  początkującego (poz. < 3)” w ustawieniach gry przywraca zachowanie gry. Gdy skrypt odpowiada „nie śmiertelne”
-  tylko z tego powodu (nasza ocena z `canBeKilled` bohatera = prawda mówi „śmiertelne”), bierzemy naszą.
+- **[nasze]** (Fix 1251-1252) Bohatera zawsze można zabić: żaden potwór go nie oszczędza, na żadnym poziomie trudności
+  i poziomie postaci (wg gracza, który zna grę). Skrypt `CanBeKilled` (Script_Game.dll 0x1002da00) ma gałąź dla gracza
+  poniżej 3. poziomu na łatwym/średnim – nie jest używana; gdy `IsDeadlyDamage` skryptu daje 0, a nasza ocena 1,
+  bierzemy naszą. Ludzie dalej tylko powalają (obie oceny 0).
 
 - **[nasze]** Ragdoll bez PhysX (Fix 420, 1218): gra używa `eCNovodexPhysicsController` (Engine.dll 0x1003d120) z ustawień
   fizyki aktora (kształty i ograniczenia stawów – nieczytane). U nas cząstki w węzłach, bez ograniczeń kątów w stawach;

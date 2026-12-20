@@ -2555,8 +2555,9 @@ void World::fightUpdate(float dt, Float3& heroPos, float& heroYaw, HeroFight& hf
   // CanBeKilled (Script_Game.dll 0x1002da00): the player cannot be killed on Easy or Medium below level 3
   hd.humanoid = true;
   // CanBeKilled (0x1002da00): the protection of a beginner is off while the hero is transformed (IsTransformed)
-  // (Fix 1251) only with the protection of a beginner on (the options; off by default - ours)
-  hd.canBeKilled = !(heroBeginnerProtect && difficulty<=1 && hf.level<3 && !heroTransformed());
+  // (Fix 1252) the hero can always be killed: no creature spares him in any difficulty or at any level (the player
+  // knows the game; the branch of CanBeKilled 0x1002da00 for the player below level 3 is not used)
+  hd.canBeKilled = true;
   hd.unconsciousTime = 5.f;                                   // FUN_10007790: the player 5 s
   hd.canParade = hf.armed && !heroRangedDrawn(); hd.shield = hf.shield; hd.shieldPerk2 = hf.shieldPerk2; hd.dualWield = hf.dual && !hf.shield; hd.staffParade = hf.staffParade; hd.radius = 40.f; hd.height = 180.f; hd.team = 0;
   if(F.heroMass<0.f) {

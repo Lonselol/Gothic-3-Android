@@ -770,7 +770,6 @@ class Viewer final : public Tempest::Window {
       int scriptReport = 0;  // skrypty-raport.txt: the script functions still missing, written by itself (ours)
       int videos  = 1;   // the logos at the start and the intro of a new game
       int altBalance = 0;  // the "alternative balancing" of the game's options (other formulas of its scripts)
-      int beginnerProtect = 0;   // (Fix 1251, ours) 1: CanBeKilled of the game - the hero below level 3 on Easy/Medium only knocked out
       int difficulty = 1;  // the difficulty of the game's options: 0 Easy, 1 Medium, 2 Hard (GetCurrentDifficulty)
       int distance = 2;    // how far the world is drawn: 0 300 m, 1 450 m, 2 600 m, 3 1 km, 4 2 km (Odległość widzenia)
       int worldOnly   = 0; // (Fix 1051, ours) test: the world alone - no people drawn, no people's or fight's logic (not saved)
