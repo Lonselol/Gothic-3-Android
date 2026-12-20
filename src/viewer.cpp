@@ -16982,9 +16982,9 @@ bool Viewer::attachWorld(bool wait) {
   }
 
 void Viewer::playStartVideos() {
-  // the logos of the start, in the order of the game; the menu after them
-  if(settings.videos)
-    playVideos({"Publisher","G3_Logo_01","G3_Logo_02","G3_Logo_03","G3_Logo_04"},Screen::Main,false);
+  // (Fix 1277, the player's wish) the logos of the start (Publisher, G3_Logo_01..04) no more, on every phone: on a tester's
+  // phone (Adreno 840) they crashed the driver at the first frame (the safe drawing level 2 of Fix 1275 started without them);
+  // the menu at once. The films of the game (the intro of a new game) stay with the option Filmy
   }
 
 void Viewer::playVideos(std::vector<std::string> names, Screen after, bool newGame) {
