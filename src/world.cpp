@@ -11,6 +11,7 @@
 #include <random>
 #include <chrono>
 #include <future>
+#include <thread>
 #include <optional>
 #include <functional>
 #include <cstring>
@@ -4866,23 +4867,43 @@ void World::loadNpcs() {
   std::string noBodyNames;
   std::map<std::string,int> kinds;
   LayerProfiles layerProfiles;
-  for(auto& f:files) {
+  // (Fix 1248) the files read and parsed on threads, several at once (the start took 3.6 s here, ~2 s of it parsing
+  // 80 MB of these files one after another, before the window was even made: a grey screen); their people taken in
+  // the same order as before
+  struct ParsedLayer { std::vector<g3::NpcEntry> entities; size_t bytes = 0; int64_t readUs = 0, parseUs = 0; };
+  std::vector<std::future<ParsedLayer>> layerJobs(files.size());
+  const size_t parallel = std::clamp<size_t>(std::thread::hardware_concurrency(),2,8);
+  size_t nextJob = 0;
+  auto launchLayer = [&](size_t i) {
+    layerJobs[i] = std::async(std::launch::async,[this,f = files[i]]() {
+      ParsedLayer r;
+      const auto readStart = std::chrono::steady_clock::now();
+      auto layerData = vfs.read(f);
+      const auto parseStart = std::chrono::steady_clock::now();
+      r.entities = g3::loadNpcEntities(layerData,!f.starts_with("sysdyn_"));
+      const auto parseEnd = std::chrono::steady_clock::now();
+      r.bytes   = layerData.size();
+      r.readUs  = std::chrono::duration_cast<std::chrono::microseconds>(parseStart-readStart).count();
+      r.parseUs = std::chrono::duration_cast<std::chrono::microseconds>(parseEnd-parseStart).count();
+      return r;
+      });
+    };
+  for(; nextJob<std::min(parallel,files.size()); ++nextJob) launchLayer(nextJob);
+  for(size_t fi=0; fi<files.size(); ++fi) {
+    const auto& f = files[fi];
     const bool sys = f.starts_with("sysdyn_");
     // the sector of the file: G3_Myrtana_01_Ardea_NPC_02.lrentdat belongs to G3_Myrtana_01_Ardea_NPC_02.sec
     const std::string sector = sys ? std::string() : f.substr(0,f.size()-9);
     const bool on = sector.empty() || sectorOn(sector);
-    const auto readStart = std::chrono::steady_clock::now();
-    auto layerData = vfs.read(f);
-    const auto parseStart = std::chrono::steady_clock::now();
-    auto entities = g3::loadNpcEntities(layerData,!sys);
-    const auto parseEnd = std::chrono::steady_clock::now();
+    ParsedLayer parsed = layerJobs[fi].get();
+    if(nextJob<files.size()) launchLayer(nextJob++);
+    auto& entities = parsed.entities;
     auto& profile = layerProfiles[{profileRegion(f),vfs.archiveName(f)}];
     ++profile.files;
-    profile.bytes += layerData.size();
+    profile.bytes += parsed.bytes;
     profile.entities += entities.size();
-    profile.readUs += std::chrono::duration_cast<std::chrono::microseconds>(parseStart-readStart).count();
-    profile.parseUs += std::chrono::duration_cast<std::chrono::microseconds>(parseEnd-parseStart).count();
-    std::vector<uint8_t>().swap(layerData);
+    profile.readUs += parsed.readUs;
+    profile.parseUs += parsed.parseUs;
     for(auto& e:entities) {
       // the hero himself: where the world has him at the beginning of the game (not a person of the world)
       if(g3::lowerName(e.name)=="pc_hero") {

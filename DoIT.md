@@ -1038,6 +1038,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[nasze]** (Fix 1248) Start: pliki ludzi (`*_npc_*.lrentdat`, `sysdyn_*`, stwory) czytane i parsowane na wątkach,
+  do 8 naraz (wcześniej po kolei, ~2 s z 6,2 s `world init` przed utworzeniem okna – szary ekran). Kolejność
+  przyjmowania ludzi bez zmian.
+
 - **[nasze]** (Fix 1247) Mapa cieni: obiekt pomijany, gdy jego kula, widziana od słońca, leży całkiem poza kwadratem mapy
   (wcześniej koło 1,5× połowy kwadratu wokół jego środka – rogi koła poza mapą). Ten sam obraz cieni, mniej trójkątów.
 
