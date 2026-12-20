@@ -846,6 +846,7 @@ class Viewer final : public Tempest::Window {
     std::vector<std::pair<std::string,std::function<void(Opts&)>>> benchSteps() const;
     void                     benchTick();
     void                     benchApply(const Opts& o);
+    static void              applyQualityProfile(Opts& o, int q);
     void                     benchPaint(Tempest::Painter& p);
     struct Wisp {
       bool                  shown = false;

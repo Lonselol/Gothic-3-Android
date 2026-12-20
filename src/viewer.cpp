@@ -4058,8 +4058,8 @@ void Viewer::menuAction(int a) {
     case ActGrass:    settings.grass   = (settings.grass+1)%4; settings.quality = -1;   applySettings(); saveSettings(); break;
     case ActTexFilter: settings.texFilter = 1-settings.texFilter; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActShadows:  settings.shadows = 1-settings.shadows; settings.quality = -1; applySettings(); saveSettings(); break;
-    case ActDistance: settings.distance = (settings.distance+1)%5; applySettings(); saveSettings(); break;
-    case ActRelief:   settings.relief  = 1-settings.relief;      applySettings(); saveSettings(); break;
+    case ActDistance: settings.distance = (settings.distance+1)%5; settings.quality = -1; applySettings(); saveSettings(); break;
+    case ActRelief:   settings.relief  = 1-settings.relief; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActSpecular: settings.specular = 1-settings.specular; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActThreads:  settings.threads = 1-settings.threads; applySettings(); saveSettings(); break;
     case ActGpuSkin:  settings.gpuSkin = 1-settings.gpuSkin; applySettings(); saveSettings();
@@ -4070,7 +4070,7 @@ void Viewer::menuAction(int a) {
     case ActWorldOnly: settings.worldOnly = 1-settings.worldOnly; if(world) world->hideNpcs = settings.worldOnly!=0;
       if(world && world->onLog) world->onLog(std::string("test: the world alone ") + (settings.worldOnly ? "on (no people drawn, no logic of people, scripts, fight)" : "off") + " (Fix 1051)");
       break;
-    case ActRenderScale: settings.renderScale = (settings.renderScale+1)%4; device.waitIdle(); resizeBuffers(); saveSettings(); break;
+    case ActRenderScale: settings.renderScale = (settings.renderScale+1)%4; settings.quality = -1; device.waitIdle(); resizeBuffers(); saveSettings(); break;
     case ActOcclusion: settings.occlusion = 1-settings.occlusion; saveSettings();
       for(auto& h:hizSlot) h.valid = false;
       if(world) { world->hizOn = false; if(world->onLog) world->onLog(std::string("occlusion test (Hi-Z): ") + (settings.occlusion ? "on" : "off") + " (Fix 1262)"); }
@@ -4084,14 +4084,7 @@ void Viewer::menuAction(int a) {
       // the profiles of ge3.ini: Low (DistanceHigh 1, TextureQuality 1, VegetationQuality 0, ShadowQuality 0), Medium
       // (2, 2, 1, 1), High (3, 2, 3, 3), VeryHigh (3, 3, 3, 4) - on ours: distance, textures, grass, shadows, relief
       settings.quality = (settings.quality+1)%4;
-      // (Fix 1111) VeryHigh: the view distance 3 (the low detail world to 1 km, Fix 1110)
-      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,1,1}, rel[] = {0,1,1,1};
-      settings.distance = dist[settings.quality]; settings.textures = tex[settings.quality];
-      settings.grass = grass[settings.quality]; settings.shadows = shad[settings.quality]; settings.relief = rel[settings.quality];
-      // (Fix 1057) and as the profiles of ge3.ini: Bloom 0 / 1 / 1 / 2 (off, Bloom, HDR), TextureFilter 0 / 1 / 2 / 4 (Linear,
-      // anisotropic): ours off / on
-      static const int fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
-      settings.effects = fx[settings.quality]; settings.texFilter = tf[settings.quality];
+      applyQualityProfile(settings,settings.quality);   // (Fix 1270) the profiles from the performance test
       if(world!=nullptr && world->onLog) {
         static const char* names[] = {"Low","Medium","High","VeryHigh"};
         static const int gDH[] = {1,2,3,3}, gDL[] = {1,2,3,3}, gOD[] = {1,2,3,4}, gTQ[] = {1,2,2,3}, gTF[] = {0,1,2,4}, gVQ[] = {0,1,3,3}, gVR[] = {1,2,3,4},
@@ -4106,15 +4099,12 @@ void Viewer::menuAction(int a) {
                      ", texture filter " + std::to_string(settings.texFilter) + ", relief " + std::to_string(settings.relief) +
                      ", specular " + std::to_string(settings.specular));
         }
-      // (Fix 1047, ours) the resolution of the 3D picture with the profile: low 70%, medium 85%, high and very high 100%
-      static const int rscale[] = {2,1,0,0};
-      settings.renderScale = rscale[settings.quality];
       device.waitIdle(); resizeBuffers();
       applySettings(); saveSettings(); break;
       }
     case ActBright:   settings.bright   = (settings.bright+1)%5;   saveSettings(); logGammaRamp(); break;
     case ActContrast: settings.contrast = (settings.contrast+1)%3; saveSettings(); logGammaRamp(); break;
-    case ActEffects:  settings.effects  = (settings.effects+1)%3;  saveSettings(); logGammaRamp(); break;
+    case ActEffects:  settings.effects  = (settings.effects+1)%3; settings.quality = -1; saveSettings(); logGammaRamp(); break;
     case ActRain:     settings.rain = 1-settings.rain; saveSettings(); break;
     case ActFog:      settings.fog = 1-settings.fog; saveSettings(); break;
     case ActPotionButtons:
@@ -16786,11 +16776,7 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
   v.push_back({"Twoje ustawienia",[](Opts&){}});
   static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka"};
   for(int q=0; q<4; ++q)
-    v.push_back({prof[q],[q](Opts& o) {
-      static const int dist[] = {0,1,2,3}, tex[] = {0,1,1,2}, grass[] = {0,1,2,3}, shad[] = {0,1,1,1}, rel[] = {0,1,1,1}, fx[] = {0,1,1,2}, tf[] = {0,1,1,1};
-      o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q];
-      o.effects = fx[q]; o.texFilter = tf[q];
-      }});
+    v.push_back({prof[q],[q](Opts& o) { applyQualityProfile(o,q); }});
   static const char* gr[] = {"brak","rzadka 50 m","pełna 65 m","pełna 75 m"};
   for(int i=0; i<4; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
   static const char* sh[] = {"wyłączone","włączone"};
@@ -16804,6 +16790,25 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
   for(int i=0; i<2; ++i) v.push_back({std::string("Relief tekstur: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.relief = i; }});
   for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "anizotropowe" : "liniowe"),[i](Opts& o){ o.texFilter = i; }});
   return v;
+  }
+
+// (Fix 1270) the profiles of the graphics quality (Jakość grafiki), chosen from the performance test (Fix 1264, the tests of
+// the player of 20.12.2026 on Snapdragon 8 Elite Gen 5): what costs is the grass (~5 ms full), the 3D resolution (~4 ms from 55% to
+// 100%) and the shadows (~2.5 ms); the view distance, the relief, the effects and the filtering cost nothing measurable - those
+// go up early. Low ~120 fps, Medium ~90, High and Very high ~60 (the grass full, more of the resolution). [ours: the game's
+// ge3.ini profiles had other values for its PC]; any option changed by hand: own (-1)
+void Viewer::applyQualityProfile(Opts& o, int q) {
+  q = std::clamp(q,0,3);
+  static const int dist[]   = {1,2,3,3};    // średnia, duża, 1 km, 1 km
+  static const int tex[]    = {1,2,2,2};    // textures (from the next start)
+  static const int grass[]  = {0,1,2,3};    // none, sparse 50 m, full 65 m, full 75 m
+  static const int shad[]   = {0,1,1,1};
+  static const int rel[]    = {1,1,1,1};
+  static const int fx[]     = {1,2,2,2};    // Bloom, HDR
+  static const int tf[]     = {1,1,1,1};
+  static const int rscale[] = {3,3,2,1};    // 55%, 55%, 70%, 85%
+  o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q];
+  o.effects = fx[q]; o.texFilter = tf[q]; o.renderScale = rscale[q];
   }
 
 void Viewer::benchApply(const Opts& o) {
