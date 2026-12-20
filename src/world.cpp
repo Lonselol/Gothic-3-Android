@@ -7183,7 +7183,7 @@ void World::controlledReturnHome(Npc& n, const char* where) {
 // (Fix 1285) the cache files of init (Gothic3Android/cache-*.txt): what is read once from every file of the world comes
 // out the same at every start of the same files of the game
 std::string World::cacheKey(const char* what) const {
-  return std::string("g3 ") + what + " v1 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
+  return std::string("g3 ") + what + " v2 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
          " people " + std::to_string(npcs.size());
   }
 
@@ -8120,7 +8120,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
       if((!node && !dyn) || f.find("navzone")!=std::string::npos) continue;
       if(node) any = true;
       for(auto& [g,e]:g3::findEntities(vfs.read(f),guids))
-        if(found.emplace(g,e).second && dyn && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f);
+        if(found.emplace(g,e).second && dyn && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
       }
     if(any && !placesDone.count(t)) resolvePlaces(t);
     if(found.size()>=guids.size()) break;
@@ -8133,7 +8133,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
       std::vector<std::string> rest;
       for(auto& g:guids) if(!found.count(g)) rest.push_back(g);
       for(auto& [g,e]:g3::findEntities(vfs.read(f),rest))
-        if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f);
+        if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
       if(found.size()>=guids.size()) break;
       }
   // not in the files of those towns (Gorn: Reddock - its points lie with FP_Reddock in start_points): the other
@@ -8144,7 +8144,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
     for(auto& f:vfs.find("_shyb.node")) {
       if(f.find("navzone")!=std::string::npos || f.find("_nav")!=std::string::npos) continue;
       for(auto& [g,e]:g3::findEntities(vfs.read(f),rest)) {
-        if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f);
+        if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
         }
       if(found.size()>=guids.size()) break;
       }
@@ -8160,7 +8160,7 @@ bool World::setRoutine(size_t i, const std::string& name, std::string& why, bool
         if(skip) continue;
         ++dynFiles;
         for(auto& [g,e]:g3::findEntities(vfs.read(f),rest))
-          if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f);
+          if(found.emplace(g,e).second && onLog) onLog("routine: point " + e.name + " of " + n.e.name + " in " + f + " at " + std::to_string(int(e.m[12])) + "," + std::to_string(int(e.m[13])) + "," + std::to_string(int(e.m[14])));
         if(found.size()>=guids.size()) break;
         }
       }
@@ -15978,7 +15978,7 @@ void World::readEnclaveGuids() {
   // of Fix 1283 gave little: the archive is read one piece at a time): kept in Gothic3Android/cache-enklawy.txt, its
   // first line the key (the archives, the files, the people), read from there when the key is the same
   const std::string cacheFile = cacheDir.empty() ? std::string() : cacheDir + "/cache-enklawy.txt";
-  const std::string cacheKey  = "g3 enclaves v1 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
+  const std::string cacheKey  = "g3 enclaves v2 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
                                 " people " + std::to_string(npcs.size());
   auto restOf = [](const char* line, int skip) {
     std::string r(line+skip);

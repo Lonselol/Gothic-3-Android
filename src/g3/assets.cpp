@@ -1571,7 +1571,11 @@ std::vector<std::pair<std::string,g3::GuidEntity>> g3::findEntities(const std::v
     ge.ownSkip = ownSkip;
     ge.pre[0] = pre[0]; ge.pre[1] = pre[1];
     ge.nextGap = nextM!=ents.end() ? int(*nextM-off) : -1;
-    std::memcpy(ge.m,d.data()+at+64,64);
+    // (Fix 1294) the first of the two matrices: eCEntity::ReadV63 (Engine.dll 0x10225a76) reads it into +0x40, the world
+    // matrix; the second goes to +0x80, the local one (GetLocalMatrix 0x80, GetLocalPosition 0xb0). In the files of the
+    // world (children of the root) both are the same; in sysdyn_*.lrentdat the points of the routines hang under other
+    // entities and their local matrix is near 0,0,0 (Marik's Boss at 60,92 instead of the gate of Montera)
+    std::memcpy(ge.m,d.data()+at,64);
     if(own) {
       auto anchor = anchors.find(at);
       if(anchor!=anchors.end()) ge.anchorPoint = anchor->second;
