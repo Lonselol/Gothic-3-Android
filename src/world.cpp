@@ -2280,9 +2280,13 @@ void World::nearLights(const Float3& p, float night, SceneUbo& ubo) const {
     ubo.lightPos[i][0] = f.pos.x; ubo.lightPos[i][1] = f.pos.y; ubo.lightPos[i][2] = f.pos.z;
     // the radius negative: a static light (its fall-off in shader/common.glsl)
     ubo.lightPos[i][3] = f.hasIntensity ? f.radius : -f.radius;
+    // (Fix 1244) the flicker (ours, eEDynamicLightEffect not read): the same formula the shader had, once per light here
+    const float seed  = f.pos.x*0.013f + f.pos.z*0.007f;
+    const float t     = ubo.params[0];     // the clock (Viewer::drawShadows sets it before)
+    const float flick = 0.85f + 0.1f*std::sin(t*9.f+seed) + 0.05f*std::sin(t*23.f+seed*3.7f);
     for(int c=0; c<3; ++c)
-      ubo.lightCol[i][c] = f.color[c]*strength;
-    ubo.lightCol[i][3] = f.pos.x*0.013f + f.pos.z*0.007f;   // seed of the flicker
+      ubo.lightCol[i][c] = f.color[c]*strength*flick;
+    ubo.lightCol[i][3] = seed;
     }
   ubo.lightInfo[0] = float(n);
   // distance zones (shader/mesh.frag): y the border (0 = off), z half of the band of the transition, w the mip bias (negative: tint the far zone)

@@ -149,19 +149,19 @@ vec3 pointLights(vec3 world, vec3 n) {
     if(i >= cnt)
       break;
     vec3  d    = scene.lightPos[i].xyz - world;
-    float dist = length(d);
     float r    = abs(scene.lightPos[i].w);
-    if(dist >= r)
+    float d2   = dot(d, d);
+    if(d2 >= r * r)          // (Fix 1244) out of its reach: no square root
       continue;
-    float s    = scene.lightCol[i].w;
-    float t    = scene.params.x;
-    float flick = 0.85 + 0.1 * sin(t * 9.0 + s) + 0.05 * sin(t * 23.0 + s * 3.7);   // ours (eEDynamicLightEffect not read)
+    float dist = sqrt(d2);
+    // (Fix 1244) the flicker (ours, eEDynamicLightEffect not read) is the same for every pixel: worked out on the CPU
+    // (World::nearLights) and already in the colour - before, two sines per light per pixel
     // ge_default.fx: a dynamic light (CalcPSPointLight) saturate(1 - d/r) x N.L; a static one (the instance static
     // lighting of the vertex shader) max(1 - d^2/r^2, 0) x N.L (the game: the vertex AO in place of 1)
     float q    = dist / r;
     float fall = scene.lightPos[i].w < 0.0 ? max(1.0 - q * q, 0.0) : clamp(1.0 - q, 0.0, 1.0);
     float lam  = max(dot(n, d / max(dist, 1.0)), 0.0);
-    sum += scene.lightCol[i].rgb * (fall * lam * flick);
+    sum += scene.lightCol[i].rgb * (fall * lam);
     }
   return sum;
   }
