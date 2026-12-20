@@ -196,7 +196,8 @@ int main(int argc, char** argv) {
   step = "Vulkan device";
   VulkanApi api;
   Device    device(api);
-  log("GPU: ",device.properties().name);
+  const std::string gpuName = device.properties().name;
+  log("GPU: ",gpuName);
   took("Vulkan");
 
   g3::Vfs  vfs;
@@ -255,6 +256,7 @@ int main(int argc, char** argv) {
       step = "reading the archives";
       vfs.addDataFolder(data.string(),{"Projects_compiled","_compiledMesh","_compiledMaterial","_compiledImage","Speedtrees","gui","Music","_compiledAnimation","Sound","Templates","Strings","Speech*","Infos*","Quests*",
                                          "Library"});   // Library: g3.efm, the effects (Fix 495)
+      log("GPU: ",gpuName," (Fix 1274: also in this log)");
       log("archives: ",vfs.archives(),", files: ",vfs.files(),", voices (polish): ",vfs.find("_polish.ogg").size());
       // (Fix 1116) the mods (.mod / .m00 ...): what each brought
       if(vfs.modReport.empty()) log("mods: no .mod archives in Data");
@@ -333,7 +335,15 @@ int main(int argc, char** argv) {
       std::fclose(f);
       std::error_code ec;
       fs::remove(mark,ec);
-      if(std::strstr(line,"people")!=nullptr && world) {
+      if(std::strstr(line,"draw")!=nullptr || std::strstr(line,"rendering")!=nullptr || std::strstr(line,"submit")!=nullptr) {
+        // (Fix 1274) a crash while drawing (a tester's phone: in the driver at the end of a render pass, every start): from
+        // now on the safe drawing - no GPU timestamps, no grass in two passes, no compute shader of the occlusion test.
+        // Kept in <settings.ini>.saferender (delete it to try the full drawing again)
+        if(FILE* sf = std::fopen((settings.string()+".saferender").c_str(),"w")) { std::fputs(line,sf); std::fclose(sf); }
+        log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),
+            "' - safe drawing from now on (Fix 1274)");
+        }
+      else if(std::strstr(line,"people")!=nullptr && world) {
         world->headSwap = false;
         log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),
             "' - this start without the head swap of Fix 1062 (Fix 1066)");
@@ -342,6 +352,12 @@ int main(int argc, char** argv) {
         log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),"' (Fix 1066)");
       }
     std::snprintf(crashMark,sizeof(crashMark),"%s",mark.c_str());
+    if(FILE* sf = std::fopen((settings.string()+".saferender").c_str(),"r")) {
+      std::fclose(sf);
+      viewer.setSafeRender();
+      log("safe drawing (Fix 1274): no GPU timestamps, the grass in one pass, no occlusion test - ",
+          settings.string(),".saferender (delete it to try the full drawing)");
+      }
   }
   took("window");
   viewer.setDataDir(data.string());

@@ -60,6 +60,8 @@ class Viewer final : public Tempest::Window {
     // thread): holdWorld right after the window is made (the world kept apart, nothing of the viewer touches it), then
     // loadWorldBehind with the job of World::init; attachWorld takes it in once the job is done (wait: waits for it)
     void holdWorld();
+    // (Fix 1274) after a crash while drawing: no GPU timestamps (Fix 1240), the grass in one pass (Fix 1267), no Hi-Z
+    void setSafeRender();
     void loadWorldBehind(std::future<void>&& job);
     bool attachWorld(bool wait);
 
@@ -102,7 +104,8 @@ class Viewer final : public Tempest::Window {
     std::array<HizSlot,MaxFramesInFlight> hizSlot;
     uint32_t                 hizW = 0, hizH = 0;
     uint64_t                 hizOnFrames = 0, hizOffFrames = 0;
-    void                     hizTake();   // for the log: frames with the test, frames the camera moved too much
+    void                     hizTake();
+    bool                     safeRender = false;   // (Fix 1274)   // for the log: frames with the test, frames the camera moved too much
     // (Fix 1047) the 3D picture at a lower resolution (the option "Rozdzielczość 3D"): drawn into sceneRT, then
     // stretched over the screen under the HUD (as Winlator renders the game at its own, lower resolution)
     Tempest::Attachment      sceneRT;

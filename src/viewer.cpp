@@ -1743,7 +1743,7 @@ void Viewer::render() {
     // (Fix 1240) the GPU times of the render passes of the frame this slot drew before (its fence was just waited for)
     {
       static std::vector<GpuPassTime> passes;
-      if(gpuPassesImpl(device,uint32_t(frame),passes,0) && !passes.empty() && passes.back().endNs>0) {
+      if(!safeRender && gpuPassesImpl(device,uint32_t(frame),passes,0) && !passes.empty() && passes.back().endNs>0) {
         std::map<std::string,int> seen;
         uint64_t prev = 0;
         for(auto& p:passes) {
@@ -1978,7 +1978,7 @@ void Viewer::render() {
     {
     auto enc = cmd.startEncoding(device);
     const uint32_t gslot = uint32_t(frame);
-    gpuMarkImpl(enc,gslot,0,0);                 // (Fix 1240) before any render pass: resets the slot
+    if(!safeRender) gpuMarkImpl(enc,gslot,0,0);   // (Fix 1240) before any render pass: resets the slot; (Fix 1274) not in the safe drawing
     SceneUbo scene = {};
     shadowUbo = &sceneUbo[frame];
     if(world!=nullptr) world->instSlot = uint8_t(frame);   // (Fix 1053/1054) the instance buffers of this frame, shadows too
@@ -16905,6 +16905,14 @@ void Viewer::benchPaint(Painter& p) {
     const size_t col = i/std::max<size_t>(1,perCol), row = i%std::max<size_t>(1,perCol);
     p.drawText(int(W*(col==0 ? 0.02f : 0.51f)),int(top+lh*1.6f+lh2*float(row+1)),bench.lines[i]);
     }
+  }
+
+void Viewer::setSafeRender() {
+  safeRender = true;
+  psoHiz = Tempest::ComputePipeline();
+  settings.occlusion = 0;
+  World* w = res();
+  if(w!=nullptr) w->setGrassPipelines(nullptr,nullptr);
   }
 
 void Viewer::holdWorld() {
