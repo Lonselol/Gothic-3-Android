@@ -937,6 +937,7 @@ class World {
     // Entity::GetCurrentDifficulty (Script.dll 0x10015270): "Easy" 0, "Hard" 2, anything else 1 (Medium). The port:
     // settings.ini difficulty= (the game keeps it in its options); CanBeKilled reads it
     int   difficulty = 1;
+    bool  heroBeginnerProtect = false;   // (Fix 1251) CanBeKilled's protection of the hero below level 3 (Easy/Medium)
     // a picture of the game for the menus (by its name without .ximg); nullptr: not in the archives
     const Tempest::Texture2d* uiTexture(const std::string& name);
     bool           uiSlideIsSheet(const std::string& name);    // Fix 1123
