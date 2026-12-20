@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "world.h"
 #include "debuglog.h"
 
@@ -13141,6 +13142,16 @@ const Texture2d* World::texture(const std::string& name) {
           onLog(std::string("textures: the device samples DXT1 ") + (pr.hasSamplerFormat(TextureFormat::DXT1) ? "yes" : "NO") +
                 ", DXT3 " + (pr.hasSamplerFormat(TextureFormat::DXT3) ? "yes" : "NO") + ", DXT5 " + (pr.hasSamplerFormat(TextureFormat::DXT5) ? "yes" : "NO") +
                 " (" + std::string(pr.name) + "); the first picture " + key + " is " + (packed ? "kept as DXT" : "UNPACKED to RGBA8 by Tempest") + " (Fix 1073)");
+          // (Fix 1236) the graphics drawer of the launcher (OpenGothic-Android): the present mode and the Vulkan driver it gave
+          // Tempest in the environment (lib/Tempest gapi/vulkan/vloader.cpp, vswapchain.cpp) [nasze]
+          {
+            const char* pm  = std::getenv("TEMPEST_PRESENT_MODE");
+            const char* drv = std::getenv("TEMPEST_VK_DRIVER_NAME");
+            const char* dir = std::getenv("TEMPEST_VK_DRIVER_DIR");
+            onLog(std::string("vulkan: present mode ") + (pm ? pm : "fifo (not set)") + ", driver " +
+                  (drv ? std::string(drv) + " from " + (dir ? dir : "?") : std::string("of the system")) + " - " + std::string(pr.name) +
+                  " (launcher, graphics drawer; Fix 1236)");
+          }
           }
       }
       if(facePicture && q && texFaceLogged++<40 && onLog)
