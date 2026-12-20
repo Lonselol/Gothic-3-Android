@@ -1691,6 +1691,20 @@ void Viewer::render() {
           hintPending = false;
           showHint("TUT_Start");
           }
+        {
+          // (Fix 1287) the list of the gui pictures (g3.igl) and the sheets of the items' pictures (g3_hud_it_*) here, behind
+          // the last frame of the loading screen: the first frame of the game that drew an item read them all (~1 s, the
+          // "slow frame" of every log after loading)
+          const auto t0 = Application::tickCount();
+          uiImage("");
+          std::set<std::string> sheets;
+          for(auto& [n,e]:uiImgs) if(e.tex.rfind("g3_hud_it_",0)==0) sheets.insert(e.tex);
+          size_t got = 0;
+          for(auto& sh:sheets) if(world->uiTexture(sh)!=nullptr) ++got;
+          if(world->onLog)
+            world->onLog("loading screen: g3.igl and " + std::to_string(got) + " of " + std::to_string(sheets.size()) +
+                         " sheets of the items' pictures read before the game (" + std::to_string(Application::tickCount()-t0) + " ms, Fix 1287)");
+        }
         if(world->onLog)
           world->onLog("loading screen: " + std::to_string(Application::tickCount()-loadBegan) + " ms, " + std::to_string(loadTotal) + " cells, " +
                        std::to_string(warmTotal) + " pieces of the first frames (places of cities, collision, people near)");
@@ -2168,7 +2182,15 @@ void Viewer::screenshot(const std::string& file, int width, int height, const Fl
 void Viewer::resizeBuffers() {
   // (Fix 1047) the 3D picture at the chosen part of the screen's resolution; the HUD stays sharp
   static const float scale[4] = {1.f,0.85f,0.70f,0.55f};
-  const float s = scale[std::clamp(settings.renderScale,0,3)];
+  const float chosen = scale[std::clamp(settings.renderScale,0,3)];
+  // (Fix 1287) [nasze] the part is of the pixels of a 2608 x 1200 screen (the phone the profiles were measured on, Fix
+  // 1270-1271): a larger screen (2448 x 1848: 45% more pixels) gets the same number of pixels of the 3D picture, not
+  // 45% more of the same cost (the world is bound by its pixels); a smaller one stays at the chosen part. Not below 40%;
+  // 100% stays the screen's own
+  constexpr float kRefPixels = 2608.f*1200.f;
+  const float pixels = float(std::max(1,w()))*float(std::max(1,h()));
+  const float bySize = pixels>kRefPixels ? std::sqrt(kRefPixels/pixels) : 1.f;
+  const float s = chosen<0.999f ? std::max(0.40f,chosen*bySize) : 1.f;   // 100%: the screen's own, as chosen
   sceneW = uint32_t(std::max(1,int(float(std::max(1,w()))*s+0.5f)));
   sceneH = uint32_t(std::max(1,int(float(std::max(1,h()))*s+0.5f)));
   sceneScaled = s<0.999f;
@@ -2185,7 +2207,9 @@ void Viewer::resizeBuffers() {
   sceneRT      = sceneScaled ? device.attachment(TextureFormat::RGBA8,sceneW,sceneH) : Tempest::Attachment();
   if(world!=nullptr && world->onLog)
     world->onLog("render: 3D picture " + std::to_string(sceneW) + "x" + std::to_string(sceneH) + " of the screen " +
-                 std::to_string(w()) + "x" + std::to_string(h()) + " (" + std::to_string(int(s*100.f+0.5f)) + "%, Fix 1047)");
+                 std::to_string(w()) + "x" + std::to_string(h()) + " (" + std::to_string(int(s*100.f+0.5f)) + "%, Fix 1047" +
+                 (bySize<0.999f && chosen<0.999f ? ", chosen " + std::to_string(int(chosen*100.f+0.5f)) + "% x " + std::to_string(int(bySize*100.f+0.5f)) +
+                  "% for a screen larger than 2608x1200, Fix 1287" : std::string()) + ")");
   }
 
 // (Fix 1262) the occlusion test: the grid of this slot (drawn MaxFramesInFlight frames ago, its fence passed) to the world,
