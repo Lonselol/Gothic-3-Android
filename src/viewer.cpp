@@ -16792,21 +16792,22 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
   return v;
   }
 
-// (Fix 1270) the profiles of the graphics quality (Jakość grafiki), chosen from the performance test (Fix 1264, the tests of
-// the player of 20.12.2026 on Snapdragon 8 Elite Gen 5): what costs is the grass (~5 ms full), the 3D resolution (~4 ms from 55% to
-// 100%) and the shadows (~2.5 ms); the view distance, the relief, the effects and the filtering cost nothing measurable - those
-// go up early. Low ~120 fps, Medium ~90, High and Very high ~60 (the grass full, more of the resolution). [ours: the game's
-// ge3.ini profiles had other values for its PC]; any option changed by hand: own (-1)
+// (Fix 1270/1271) the profiles of the graphics quality (Jakość grafiki), chosen from the performance test (Fix 1264, the
+// player's clean run of 20.12.2026 on Snapdragon 8 Elite Gen 5, GPU of the world): the grass none 5.2 / sparse 6.7 / full
+// 9.9 ms; the shadows ~1.4 ms; the 3D resolution 55% 6.7, 70% 7.0, 85% 8.9, 100% 9.9 ms (70% almost free over 55%); the view
+// distance small..large the same, 1 km +1.3, 2 km +2.1 ms; the relief, the effects and the filtering within the noise.
+// Low ~120 fps, Medium ~90, High ~65, Very high ~55. [ours: the game's ge3.ini profiles were made for its PC]; any option
+// changed by hand: own (-1)
 void Viewer::applyQualityProfile(Opts& o, int q) {
   q = std::clamp(q,0,3);
-  static const int dist[]   = {1,2,3,3};    // średnia, duża, 1 km, 1 km
+  static const int dist[]   = {1,2,2,3};    // medium, large, large, 1 km
   static const int tex[]    = {1,2,2,2};    // textures (from the next start)
   static const int grass[]  = {0,1,2,3};    // none, sparse 50 m, full 65 m, full 75 m
   static const int shad[]   = {0,1,1,1};
   static const int rel[]    = {1,1,1,1};
   static const int fx[]     = {1,2,2,2};    // Bloom, HDR
   static const int tf[]     = {1,1,1,1};
-  static const int rscale[] = {3,3,2,1};    // 55%, 55%, 70%, 85%
+  static const int rscale[] = {3,2,2,1};    // 55%, 70%, 70%, 85%
   o.distance = dist[q]; o.textures = tex[q]; o.grass = grass[q]; o.shadows = shad[q]; o.relief = rel[q];
   o.effects = fx[q]; o.texFilter = tf[q]; o.renderScale = rscale[q];
   }
