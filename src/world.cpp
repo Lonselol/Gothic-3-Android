@@ -14909,9 +14909,24 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
   // Fix 968: shadow.frag reads the picture only for the alpha test (cutoff > 0): a part without it keeps whatever is
   // bound; the others rebind only when the picture changes
   const Texture2d* bound = nullptr;
+  // (Fix 1247) out of the map: the sphere of the object, seen from the sun (lvp: the orthographic view of the map,
+  // -1..1 over its square), wholly beside the square - it cannot write a texel of it. Before, a circle 1.5x the half
+  // of the square around its middle was taken (the corners of the circle beyond the square: ~40 % more objects whose
+  // triangles the graphics card went through and clipped away)
+  const float sx = std::sqrt(lvp.m[0]*lvp.m[0]+lvp.m[4]*lvp.m[4]+lvp.m[8]*lvp.m[8]);
+  const float sy = std::sqrt(lvp.m[1]*lvp.m[1]+lvp.m[5]*lvp.m[5]+lvp.m[9]*lvp.m[9]);
+  const bool ortho = lvp.m[3]==0.f && lvp.m[7]==0.f && lvp.m[11]==0.f && sx>0.f && sy>0.f;
+  size_t outOfMapN = 0;
+  auto outOfMap = [&](const Float3& c, float r) {
+    if(!ortho) return false;
+    const Float3 q = lvp.transformPoint(c);
+    const bool out = std::fabs(q.x)-r*sx>1.f || std::fabs(q.y)-r*sy>1.f;
+    if(out) ++outOfMapN;
+    return out;
+    };
   auto one = [&](const Instance& in) {
     const float dx = in.center.x-center.x, dz = in.center.z-center.z;
-    if(std::sqrt(dx*dx+dz*dz)-in.radius>radius)
+    if(std::sqrt(dx*dx+dz*dz)-in.radius>radius || outOfMap(in.center,in.radius))
       return;
     Mat4 mvp = in.model*lvp;
     std::memcpy(push.mvp,mvp.m,64);
@@ -14957,7 +14972,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
         continue;
       if(!inst) { one(in); continue; }
       const float ix = in.center.x-center.x, iz = in.center.z-center.z, id = std::sqrt(ix*ix+iz*iz);
-      if(id-in.radius>radius) continue;
+      if(id-in.radius>radius || outOfMap(in.center,in.radius)) continue;
       shadowList.emplace_back(&in,in.mesh->lodFar>0.f ? in.mesh->lodAt(id) : uint8_t(0));
       }
      }
@@ -15094,6 +15109,7 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     enc.setBinding(2,scene);
     bound = nullptr;
     }
+  st.shadowOut = outOfMapN;
   }
 
 void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const RenderPipeline& waterPso,

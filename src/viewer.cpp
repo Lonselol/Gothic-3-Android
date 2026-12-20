@@ -1503,7 +1503,9 @@ void Viewer::render() {
                        std::to_string(world->workerThreads()+1) + " threads, people skinned gpu " + std::to_string(world->gpuSkinned) +
                        " cpu " + std::to_string(world->cpuSkinned) + ", asleep out of Entity.ROI " + std::to_string(world->asleepNow) +
                        ", woken " + std::to_string(world->wokenUp) + " (Fix 1076)) scripts_guards=" + ms(profSplit.scripts) + " fight=" + ms(profSplit.fight) +
-                       " (of it roster=" + ms(world->fightPartUs[0]) + " combat=" + ms(world->fightPartUs[1]) + " after=" + ms(world->fightPartUs[2]) +
+                       " (of it update=" + ms(profSplit.fightUpd) + " [roster=" + ms(world->fightPartUs[0]) + " combat=" + ms(world->fightPartUs[1]) + " after=" + ms(world->fightPartUs[2]) +
+                       "] aim_magic=" + ms(profSplit.fightAim) + " ranged=" + ms(profSplit.fightRanged) + " the rest of fightTick=" +
+                       ms(profSplit.fight>profSplit.fightUpd+profSplit.fightAim+profSplit.fightRanged ? profSplit.fight-profSplit.fightUpd-profSplit.fightAim-profSplit.fightRanged : 0) +
                        ", Fix 1079)" + " hero=" + ms(profSplit.hero) + " rest=" + ms(profSplit.logic>known ? profSplit.logic-known : 0) +
                        " | draw_split_ms shadows=" + ms(profSplit.shadows) + " world=" + ms(profSplit.world) + " effects=" + ms(profSplit.effects) +
                        " hud_menu=" + ms(profSplit.ui) + " (Fix 921, 1042, 1049)");
@@ -1522,6 +1524,7 @@ void Viewer::render() {
                      " world_objects=" + std::to_string(world->stats().instances) + " too_small=" + std::to_string(world->stats().sizeCulled) +
                      " inst_meshes=" + std::to_string(world->stats().instGroups) + " inst_calls=" + std::to_string(world->stats().instCalls) +
                      " shadow_calls=" + std::to_string(world->stats().shadowCalls) + " shadow_tris=" + std::to_string(world->stats().shadowTris/1000) + "k" +
+                     " shadow_out=" + std::to_string(world->stats().shadowOut) +
                      " mesh_lod=" + std::to_string(world->stats().meshLod[0]) + "/" + std::to_string(world->stats().meshLod[1]) + "/" +
                      std::to_string(world->stats().meshLod[2]) + "/" + std::to_string(world->stats().meshLod[3]) + "/" +
                      std::to_string(world->stats().meshLod[4]) +
@@ -12204,6 +12207,8 @@ void Viewer::intruderUpdate() {
 void Viewer::fightTick(float dt) {
   if(world==nullptr)
     return;
+  using pclk = std::chrono::steady_clock;
+  auto usSince = [](pclk::time_point t) { return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(pclk::now()-t).count()); };
   World::HeroFight hf;
   hf.level    = attr.level;
   hf.strength = attr.str;
@@ -12284,15 +12289,19 @@ void Viewer::fightTick(float dt) {
       hf.bladeTo = {e.tmpl.bladeTo[0],e.tmpl.bladeTo[1],e.tmpl.bladeTo[2]};
       }
   hf.staffParade = heroFightIn.staffMagic && g3::rules::staffMagicParadeUseType(hf.useType) && hf.armed;
+  const auto tFu = pclk::now();
   world->fightUpdate(dt,heroPos,heroYaw,hf);
+  profSplit.fightUpd += usSince(tFu);
   // PS_Ranged (src/ranged.cpp): aiming at the middle of the screen, the draw, the shot, the projectiles in flight
   {
+    const auto tFa = pclk::now();
     world->heroSpellAim = attackCasts();   // (Fix 1018) the target lock kept for a spell in the hand
     world->updateSpellFocus(camPos,forward());   // (Fix 1104) the person in the middle of the view, when nothing is locked
     World::RangedTick rt;
     rt.camPos = camPos; rt.camDir = forward(); rt.camYaw = yaw;
     rt.perk2 = heroFightIn.crossbow2; rt.perk3 = heroFightIn.crossbow3;
     world->magicUpdate(dt,heroPos,heroYaw);      // the hero's cast (src/magic.cpp), before the projectiles fly
+    profSplit.fightAim += usSince(tFa);
     if(runePutAwayPending && !world->heroCasting()) runePutAway("after the cast");   // Fix 1107
     {
       // (Fix 1189) the lock of the buttons while the hero is down
@@ -12331,7 +12340,9 @@ void Viewer::fightTick(float dt) {
         if(heroKeepStaminaT<=0.f && world->onLog) world->onLog("magic: the hero's LastDistToGuardPoint ran out: GuardStatus 3 (0x100b0dc0)");
         }
       }
+    const auto tFr = pclk::now();
     world->rangedUpdate(dt,rt,heroYaw);
+    profSplit.fightRanged += usSince(tFr);
   }
   world->setHero(true,heroPos,heroYaw);
   stats.hp  = hf.hp;
@@ -12419,7 +12430,11 @@ void Viewer::storyUpdate() {
   // eCWeatherAdmin; what it is not read - taken as not 1) -> FullStop, PartyLeader None, TimeStampTransformed = the
   // playing time, Waiting false, PartyMemberType 0, the SVM TooFarFromMeetingPoint (FUN_1000baf0), ContinueRoutine.
   // The callback runs with the perception of the state; the port looks once a second
-  if(now>=mobCheckAt) {
+  // (Fix 1247) nobody of the mob known (no "G3A_Mob_*"): the ~10 thousand people not gone through (a name made lower
+  // case for each, once a second: a hitch every second)
+  bool anyMob = false;
+  if(auto it = talkState.known.lower_bound("G3A_Mob_"); it!=talkState.known.end() && it->rfind("G3A_Mob_",0)==0) anyMob = true;
+  if(now>=mobCheckAt && anyMob) {
     mobCheckAt = now+1000;
     bool asked = false, have = false;
     Float3 fc{};

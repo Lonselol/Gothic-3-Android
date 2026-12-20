@@ -1038,6 +1038,9 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[nasze]** (Fix 1247) Mapa cieni: obiekt pomijany, gdy jego kula, widziana od słońca, leży całkiem poza kwadratem mapy
+  (wcześniej koło 1,5× połowy kwadratu wokół jego środka – rogi koła poza mapą). Ten sam obraz cieni, mniej trójkątów.
+
 - **[nasze]** (Fix 1246) Bohater skinowany na GPU (`mesh_skin.vert`, jak postacie od Fix 1063): co klatkę idą tylko
   macierze kości zamiast skinowania ~10 tys. trójkątów na CPU i kopiowania całego bufora wierzchołków. Bohater i to, co
   trzyma, rysowani przed światem w przebiegu brył (test głębi odrzuca świat za nim); jako duch (podróż duszy) – po
