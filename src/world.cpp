@@ -2278,6 +2278,7 @@ void World::nearLights(const Float3& p, float night, SceneUbo& ubo) const {
     // Intensity) or a fire without its light read: its colour as it is
     const float strength = f.hasIntensity ? f.intensity : 1.f;
     ubo.lightPos[i][0] = f.pos.x; ubo.lightPos[i][1] = f.pos.y; ubo.lightPos[i][2] = f.pos.z;
+    lightSph[i][0] = f.pos.x; lightSph[i][1] = f.pos.y; lightSph[i][2] = f.pos.z; lightSph[i][3] = f.radius;   // (Fix 1245)
     // the radius negative: a static light (its fall-off in shader/common.glsl)
     ubo.lightPos[i][3] = f.hasIntensity ? f.radius : -f.radius;
     // (Fix 1244) the flicker (ours, eEDynamicLightEffect not read): the same formula the shader had, once per light here
@@ -2289,6 +2290,7 @@ void World::nearLights(const Float3& p, float night, SceneUbo& ubo) const {
     ubo.lightCol[i][3] = seed;
     }
   ubo.lightInfo[0] = float(n);
+  lightN = n;
   // distance zones (shader/mesh.frag): y the border (0 = off), z half of the band of the transition, w the mip bias (negative: tint the far zone)
   ubo.lightInfo[1] = farMode>0 ? farDist : 0.f;
   ubo.lightInfo[2] = farFade;
@@ -15152,7 +15154,12 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     std::memcpy(push.mvp,mvp.m,64);
     std::memcpy(push.model,in.model.m,64);
     // (Fix 1168) the fog comes from the scene (SceneUbo fog); [7] marks a plant of eCVegetation_PS (its alpha dissolve)
-    push.model[7] = in.maxDist>0.f && vegRange>0.f ? 1.f : 0.f;
+    // (Fix 1245) bits 1..16: the point lights that reach it (lightMaskOf), as its eCLightSet in the game
+    {
+      const uint32_t lm = lightMaskOf(in.center,in.radius);
+      push.model[7] = (in.maxDist>0.f && vegRange>0.f ? 1.f : 0.f) + 2.f*float(lm);
+      if(solidStep!=2) { ++lightMaskedObjects; lightMaskedBits += uint64_t(__builtin_popcount(lm)); }
+    }
     if(in.mesh->skinBones!=nullptr) {      // (Fix 1063) skinned on the graphics card (the skin pipeline is set)
       enc.setBinding(6,*in.mesh->skinInfl);
       enc.setBinding(7,*in.mesh->skinBones);
@@ -15320,6 +15327,11 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;
           // (Fix 1168) a plant of eCVegetation_PS: the alpha dissolve of mesh.frag (M[1][3] of mesh_inst.vert, only into w)
           if(in->maxDist>0.f && vegRange>0.f) d.model[7] = 1.f;
+          {
+            const uint32_t lm = lightMaskOf(in->center,in->radius);   // (Fix 1245) the lights that reach it
+            d.model[7] += 2.f*float(lm);
+            ++lightMaskedObjects; lightMaskedBits += uint64_t(__builtin_popcount(lm));
+          }
           d.extra[0] = d.extra[1] = d.extra[2] = d.extra[3] = 0.f;
           // (Fix 1113) eCSpeedTreeRenderBuffer::RenderLeafs (Engine.dll 0x10207510): a tree has two levels of its leaves
           // at once, each with its weight (the alpha test) - the leaves fade from one level into the next. Ours: the
@@ -15374,6 +15386,13 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     if(steps && onLog && !opaqueLogged) {
       opaqueLogged = true;
       onLog("draw: the solid world in two steps - the parts without an alpha test with mesh_opaque.frag (no discard, early depth test), then the alpha-tested ones (Fix 1241)");
+      }
+    // (Fix 1245) the same line once more, with the point lights each object got (its eCLightSet in the game)
+    if(steps && onLog && !lightMaskLogged && lightMaskedObjects>=5000) {
+      lightMaskLogged = true;
+      onLog("draw: point lights per object - "+std::to_string(lightN)+" in the scene, "+
+            std::to_string(double(lightMaskedBits)/double(lightMaskedObjects)).substr(0,5)+
+            " on average per object (only those whose range reaches it, eCIlluminationAdmin::GetEffectedDynamicLights, Fix 1245)");
       }
     for(uint8_t step = steps ? 1 : 0; step<=(steps ? 2 : 0); ++step) {
     solidStep = step;

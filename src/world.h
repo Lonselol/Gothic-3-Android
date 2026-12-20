@@ -2462,6 +2462,21 @@ class World {
       opaquePso = p; opaqueInstPso = inst; opaqueSkinPso = skin;
       }
     bool opaqueLogged = false;
+    // (Fix 1245) the point lights of this frame (World::nearLights: position, radius) and the mask of those that reach a
+    // sphere - as eCIlluminationAdmin::GetEffectedDynamicLights (Engine.dll 0x100e4d60) gives each lit object the lights
+    // whose range takes it in (its eCLightSet); the shader looks only at these
+    mutable float   lightSph[kMaxLights][4] = {};
+    mutable size_t  lightN = 0;
+    mutable uint64_t lightMaskedObjects = 0, lightMaskedBits = 0;
+    bool lightMaskLogged = false;
+    uint32_t lightMaskOf(const Float3& c, float r) const {
+      uint32_t m = 0;
+      for(size_t i=0; i<lightN; ++i) {
+        const float dx = c.x-lightSph[i][0], dy = c.y-lightSph[i][1], dz = c.z-lightSph[i][2], rr = lightSph[i][3]+r;
+        if(dx*dx+dy*dy+dz*dz<rr*rr) m |= 1u<<i;
+        }
+      return m;
+      }
     uint8_t instSlot = 0;
   private:
     // the world is a grid of 10000 x 10000 cells, named by their centre (G3_World_01_x-55000y0z45000_CStat.node)

@@ -928,6 +928,18 @@ zawsze idą po wszystkich strefach 3D.
 Port: `shader/common.glsl` (`hemisphere`, `toneMap`, `pointLights`, `gammaRamp`), `shader/mesh.frag`, `water.frag`,
 `sky.frag`.
 
+Światła punktowe na obiekt (Fix 1245): gra nie daje każdemu pikselowi wszystkich świateł sceny. Każdy oświetlany obiekt
+(`eCIlluminated_PS`) ma swój zestaw `eCLightSet`: `eCIlluminationAdmin::GetEffectedDynamicLights` (Engine.dll
+0x100e4d60) przechodzi po włączonych światłach dynamicznych (bajt +0x14) i bierze tylko te, których metoda z vtable
++0x168 (`IsObjectInRange`, 0x100eb840 → vtable +0x164) mówi, że obiekt jest w zasięgu; z listy robi `QueryLightSet`
+(wspólne zestawy) i `SetLightSet`. `eCLightSet::UpdateIllumination` (0x100e7c70) rozdziela je na punktowe (typ 0x10:
+kolor × intensywność, specular × intensywność, pozycja, zasięg) i reflektory (0x11). Shadery mają warianty
+`XFX_POINTLIGHT0` / `XFX_POINTLIGHT1` (`eCMaterialEffectCache::LoadPoolEffects_Standard_0`, 0x10136390 – przypadki
+2 i 5: jedno lub dwa światła punktowe, 6: kierunkowe + punktowe) oraz `XFX_LIGHTPOINT0..2` / `XFX_VS_POINTLIGHT0..2`
+w wierzchołkach – czyli w jednym przebiegu najwyżej 2 światła punktowe na piksel.
+Port: `World::lightMaskOf` – maska (bit na światło z `nearLights`) tych, których kula zasięgu dotyka kuli obiektu;
+idzie w `model[1][3]` (bit 0 – roślina, bity 1..16 – światła), `pointLights` w `shader/common.glsl` liczy tylko te.
+
 ### Opady (`eCPrecipitation_PS`) – Fix 511
 
 Właściwości stanu (przed `eCWeatherStates::Read`; offset w obiekcie stanu): `ParticlesPerSecond` int 0x0c,

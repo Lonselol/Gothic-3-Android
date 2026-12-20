@@ -29,6 +29,7 @@ layout(location = 6) out float outBlend;
 layout(location = 7) out vec3  outWorld;
 layout(location = 8) out float outGhost;
 layout(location = 9) out float outVeg;    // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
+layout(location = 10) flat out uint outLights;   // (Fix 1245) the point lights of this object (a bit each)
 
 void main() {
   vec3  p    = inPos;
@@ -61,5 +62,9 @@ void main() {
   outCutoff   = push.model[0][3];
   // (Fix 1168) the view depth: shader/common.glsl fogAt makes the game's linear fog of it in the fragment shader
   outFog      = gl_Position.w;
-  outVeg      = push.model[1][3];
+  // (Fix 1245) [1][3]: the plant mark (bit 0) and the point lights that reach the object (bits 1..16, World::lightMaskOf - as
+  // eCIlluminationAdmin::GetEffectedDynamicLights gives each object the lights whose range takes it in)
+  uint bits   = uint(max(push.model[1][3], 0.0) + 0.5);
+  outVeg      = float(bits & 1u);
+  outLights   = bits >> 1;
   }

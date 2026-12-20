@@ -1038,6 +1038,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[zgad]** (Fix 1245) Światła punktowe na obiekt: test zasięgu gry (`IsObjectInRange`, wirtualna metoda pod vtable
+  +0x164 klas świateł) nie odczytany – port sprawdza, czy kula zasięgu światła dotyka kuli obiektu. Gra rysuje w jednym
+  przebiegu najwyżej 2 światła punktowe (warianty `XFX_POINTLIGHT0/1`); port nie przycina do 2 (wszystkie światła
+  z zestawu obiektu, do 16 w scenie), bo nie odczytano, jak gra rysuje obiekt z większą liczbą świateł.
+
 - **[brak]** Fix 1063: bohater, skrzynie i drzwi nadal animowane na procesorze (tylko NPC na karcie graficznej).
 - **[brak]** Głębia ostrości (`DepthOfField`, `Render.DOFStart` / `DOFEnd`), `Noise`, `Feedback`, `Antialiasing`,
   `LensFlare`, `ColorGrading` opcji gry; `ShadowQuality` 1–4 – poziomy silnika nieodczytane (port: 1024 / 2048).

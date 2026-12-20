@@ -22,6 +22,7 @@ layout(location = 6) in float inBlend;
 layout(location = 7) in vec3  inWorld;
 layout(location = 8) in float inGhost;   // >= 0: a ghost of that alpha (a screen pattern, no blending)
 layout(location = 9) in float inVeg;     // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
+layout(location = 10) flat in uint inLights;   // (Fix 1245) the point lights that reach this object (a bit each)
 
 layout(location = 0) out vec4 outColor;
 
@@ -158,7 +159,7 @@ void main() {
   // not light the side turned away from the sun
   if(relief)
     lit *= clamp(4.0 * dot(nGeo, sunDir), 0.0, 1.0);
-  vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n) * (1.0 - farK) : vec3(0.0));
+  vec3  light  = hemisphere(n) * (inAO * (ne * 0.25 + 0.75)) + sunColor * (nl * lit) + (farK < 1.0 ? pointLights(inWorld, n, inLights) * (1.0 - farK) : vec3(0.0));
   vec3  color  = tex.rgb * light;
   // (Fix 1159) the gloss (XFX_SPECULAR, CalcPhongSpecular of the game's shader): the colour of the material (its map or
   // a constant) x the specular colour of the sun (eCDirectionalLight_PS SpecularColor = LightSpecularColor of the
