@@ -1038,6 +1038,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[nasze]** (Fix 1246) Bohater skinowany na GPU (`mesh_skin.vert`, jak postacie od Fix 1063): co klatkę idą tylko
+  macierze kości zamiast skinowania ~10 tys. trójkątów na CPU i kopiowania całego bufora wierzchołków. Bohater i to, co
+  trzyma, rysowani przed światem w przebiegu brył (test głębi odrzuca świat za nim); jako duch (podróż duszy) – po
+  świecie, jak dotąd, bo jego przezroczystość potrzebuje tła.
+
 - **[zgad]** (Fix 1245) Światła punktowe na obiekt: test zasięgu gry (`IsObjectInRange`, wirtualna metoda pod vtable
   +0x164 klas świateł) nie odczytany – port sprawdza, czy kula zasięgu światła dotyka kuli obiektu. Gra rysuje w jednym
   przebiegu najwyżej 2 światła punktowe (warianty `XFX_POINTLIGHT0/1`); port nie przycina do 2 (wszystkie światła

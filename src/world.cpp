@@ -548,6 +548,7 @@ std::unique_ptr<World::GpuMesh> World::makeHero(const std::string& bodyFile, int
         f->vbo    = device.vbo(Tempest::BufferHeap::Upload,vbo);
         f->ibo    = device.ibo(ibo);
         }
+      heroGpuSkinPrepare(*heroAnim);
       return gm;
       }
     if(weights && anim->influences.size()==vbo.size() && anim->skeleton.size()>0) {
@@ -563,6 +564,7 @@ std::unique_ptr<World::GpuMesh> World::makeHero(const std::string& bodyFile, int
         f->vbo    = device.vbo(Tempest::BufferHeap::Upload,vbo);
         f->ibo    = device.ibo(ibo);
         }
+      heroGpuSkinPrepare(*anim);
       heroAnim = std::move(anim);
       heroLog += "hero skeleton: " + std::to_string(heroAnim->skeleton.size()) + " nodes\n";
       }
@@ -2150,7 +2152,11 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       a.skeleton.overlay(a.lipBound,float(k[i].second)*0.04f,float(k[j].second)*0.04f,w,a.mats);
       }
     }
-  g3::skin(a.bind,a.influences,a.mats,a.out);
+  // (Fix 1246) on the graphics card: only the matrices of the pose go up (3 rows a bone, as the people: Fix 1063);
+  // before, his ~10 thousand triangles skinned here and the whole vertex buffer copied up every frame
+  const bool heroGpu = a.gpuReady && gpuSkin && skinPso!=nullptr && shadowSkinPso!=nullptr;
+  if(!heroGpu)
+    g3::skin(a.bind,a.influences,a.mats,a.out);
   // where the weapon is: the slot in the hand or on the back (column vectors -> the row vectors of Mat4)
   {
     const int slot = a.inHand ? a.handSlot : a.backSlot;
@@ -2235,11 +2241,64 @@ void World::animateHero(float dt, const HeroState& st, uint8_t frame) {
       }
   }
 
-  auto& f = a.frames[frame%a.frames.size()];
+  const size_t slot = frame%a.frames.size();
+  auto& f = a.frames[slot];
   if(f) {
-    f->vbo.update(a.out);
-    a.drawFrame = int(frame%a.frames.size());
+    if(heroGpu) {
+      const size_t nb = std::min(a.mats.size(),a.boneData.size()/12);
+      for(size_t b=0; b<nb; ++b) {
+        const auto& m = a.mats[b];
+        float* o = &a.boneData[b*12];
+        for(int r=0; r<3; ++r) { o[r*4+0] = m.r[r][0]; o[r*4+1] = m.r[r][1]; o[r*4+2] = m.r[r][2]; o[r*4+3] = m.t[r]; }
+        }
+      a.boneBuf[slot].update(a.boneData);
+      if(a.vboSkinned[slot]) { f->vbo.update(a.bind); a.vboSkinned[slot] = false; }   // the bind pose again
+      f->skinInfl  = &a.inflBuf;
+      f->skinBones = &a.boneBuf[slot];
+      if(onLog && !a.gpuLogged) {
+        a.gpuLogged = true;
+        onLog("hero: skinned on the graphics card (" + std::to_string(a.bind.size()) + " vertices, " +
+              std::to_string(nb) + " bones a frame, Fix 1246)");
+        }
+      }
+    else {
+      f->vbo.update(a.out);
+      a.vboSkinned[slot] = true;
+      f->skinInfl  = nullptr;
+      f->skinBones = nullptr;
+      }
+    a.drawFrame = int(slot);
     }
+  }
+
+void World::heroGpuSkinPrepare(HeroAnim& a) {
+  // (Fix 1246) the same layout as the people (Fix 1063): per vertex (first pair << 8) | count; pairs: bone, the bits
+  // of the weight
+  a.gpuReady = false;
+  a.gpuLogged = false;
+  a.vboSkinned = {false,false};
+  if(a.skeleton.size()==0 || a.influences.size()!=a.bind.size() || a.bind.empty())
+    return;
+  std::vector<uint32_t> inf;
+  inf.resize(a.bind.size());
+  for(size_t v=0; v<a.bind.size(); ++v) {
+    const auto& in = a.influences[v];
+    const uint32_t cnt = uint32_t(std::min<int>(in.count,g3::Influence::kMax));
+    inf[v] = (uint32_t(inf.size())<<8) | cnt;
+    for(uint32_t k=0; k<cnt; ++k) {
+      uint32_t wb = 0;
+      std::memcpy(&wb,&in.weight[k],4);
+      inf.push_back(in.bone[k]);
+      inf.push_back(wb);
+      }
+    }
+  if(inf.size()>=(1u<<24))
+    return;
+  a.inflBuf = device.ssbo(inf);
+  a.boneData.assign(a.skeleton.size()*12,0.f);
+  for(size_t b=0; b<a.skeleton.size(); ++b) { a.boneData[b*12+0] = 1.f; a.boneData[b*12+5] = 1.f; a.boneData[b*12+10] = 1.f; }
+  for(auto& bb:a.boneBuf) bb = device.ssbo(Tempest::BufferHeap::Upload,a.boneData);
+  a.gpuReady = true;
   }
 
 std::vector<std::pair<const g3::WeatherZone*,const float*>> World::loadedWeatherZones() const {
@@ -14972,7 +15031,16 @@ void World::drawShadow(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, c
     h.model  = heroModel;
     h.center = heroModel.transformPoint(heroMesh->center);
     h.radius = heroMesh->radius;
-    one(h);
+    if(h.mesh->skinBones!=nullptr && shadowSkinPso!=nullptr) {   // (Fix 1246) skinned on the graphics card
+      enc.setPipeline(*shadowSkinPso);
+      enc.setBinding(2,scene);
+      bound = nullptr;
+      one(h);
+      enc.setPipeline(pso);
+      enc.setBinding(2,scene);
+      bound = nullptr;
+      }
+    else one(h);
     }
   if(Instance wpn; heroWeaponInstance(wpn))
     one(wpn);
@@ -15193,6 +15261,20 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
       if(!culled(in,isHorizon))
         drawOne(in,isHorizon);
     };
+  // (Fix 1246) the hero's body: skinned on the graphics card (mesh_skin.vert, as the people since Fix 1063) when his
+  // mesh carries the bone buffers, else drawn as before (his vertices skinned on the processor)
+  auto drawHeroBody = [&](const Instance& h, const RenderPipeline& basePso) {
+    if(h.mesh->skinBones==nullptr || skinPso==nullptr) { drawList({h},false); return; }
+    enc.setPipeline(solidStep==1 && opaqueSkinPso!=nullptr ? *opaqueSkinPso : *skinPso);
+    bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
+    enc.setBinding(2,scene);
+    enc.setBinding(3,shadowMap,shadowSampler);
+    drawList({h},false);
+    enc.setPipeline(basePso);
+    bound0 = bound1 = bound4 = nullptr; bound9 = nullptr;
+    enc.setBinding(2,scene);
+    enc.setBinding(3,shadowMap,shadowSampler);
+    };
   // the cells: once in the solid pass (whole cells out of reach or sight passed over), remembered for the others
   // (Fix 1053) the cells instanced: every mesh in sight once per part, all its instances at once (their models in
   // instBuf[instSlot], filled in the solid pass); then back to the pipeline of the pass (restore) for what follows
@@ -15403,6 +15485,28 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
     enc.setBinding(3,shadowMap,shadowSampler);
     if(waterPass)
       enc.setBinding(4,*sceneDepth,shadowSampler);
+    // (Fix 1246) the hero and what he holds first: he stands right before the camera and covers a good part of the
+    // picture - drawn first, the depth test leaves out the world behind him (before: the world shaded there, then
+    // painted over by him)
+    if(!waterPass && heroVisible && !form.active && heroMesh && !soul.active) {
+      Instance h;
+      h.mesh   = heroDraw();
+      h.model  = heroModel;
+      h.center = heroModel.transformPoint(heroMesh->center);
+      h.radius = heroMesh->radius;
+      drawHeroBody(h,basePso);
+      if(Instance wpn; heroWeaponInstance(wpn))
+        drawList({wpn},false);
+      if(Instance sh; heroShieldInstance(sh))
+        drawList({sh},false);
+      if(Instance ow; heroOffWeaponInstance(ow))
+        drawList({ow},false);
+      if(Instance am; heroAmmoInstance(am))
+        drawList({am},false);
+      for(int k=0; k<2; ++k)
+        if(Instance hd; heroHeldInstance(k,hd))
+          drawList({hd},false);
+      }
     drawCells(waterPass ? waterPso : basePso);
     drawList(horizon,true);
     if(!waterPass) {
@@ -15415,14 +15519,15 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
         for(auto& in:horizon)
           if((passMaskOf(*in.mesh) & 8) && !culled(in,true)) { waterSeen = true; break; }
       }
-    if(!waterPass && heroVisible && !form.active && heroMesh) {
+    // (Fix 1246) the hero drawn before the world (heroFirst) unless he is a ghost (his alpha needs the world behind)
+    if(!waterPass && heroVisible && !form.active && heroMesh && soul.active) {
       Instance h;
       h.mesh   = heroDraw();
       h.model  = heroModel;
       h.center = heroModel.transformPoint(heroMesh->center);
       h.radius = heroMesh->radius;
       if(soul.active) h.ghost = transformConst.ghostAlpha;   // Entity::SetAlpha(DAT_10107558) of MagicSoulTravel
-      drawList({h},false);
+      drawHeroBody(h,basePso);
       if(Instance wpn; heroWeaponInstance(wpn))
         drawList({wpn},false);
       if(Instance sh; heroShieldInstance(sh))

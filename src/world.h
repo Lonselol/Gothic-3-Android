@@ -1367,7 +1367,15 @@ class World {
       std::vector<g3::Vertex>               out;
       std::array<std::unique_ptr<GpuMesh>,2> frames;      // vertex buffers per frame in flight
       int                                   drawFrame = -1;
+      // (Fix 1246) skinned on the graphics card as the people (Fix 1063): the influences once, the bones a frame
+      Tempest::StorageBuffer                inflBuf;
+      std::array<Tempest::StorageBuffer,2>  boneBuf;
+      std::vector<float>                    boneData;
+      std::array<bool,2>                    vboSkinned = {false,false};   // the frame's vertices skinned on the processor
+      bool                                  gpuReady = false;
+      bool                                  gpuLogged = false;
       };
+    void heroGpuSkinPrepare(HeroAnim& a);   // (Fix 1246) the influence and bone buffers of the hero
     struct NpcChar {
       g3::Skeleton                          skeleton;
       std::vector<g3::Vertex>               bind, out;
