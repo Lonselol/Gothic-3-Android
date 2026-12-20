@@ -12,6 +12,7 @@
 9. Ogień i światła nocą, dźwięki świata, kroki bohatera
 
 ## Historia
+- Fix 1238: Usunięta linia `vulkan:` z Fix 1236–1237, bo szuflada ustawień graficznych (wybór sterownika i trybu Mailbox) zniknęła z launchera OpenGothic-Android. Sterownik Turnip zawieszał grę na Adreno 840.
 - Fix 1237: Linia `vulkan:` w logu pokazuje teraz też, co zrobił moduł ładujący sterownik (`loader: system`, `adrenotools opened …` albo `adrenotools failed (…) - system`), oraz nazwę urządzenia. Gdy działa Turnip, nazwa zaczyna się od `Turnip`. Dotąd ten wynik trafiał tylko do logcat. [nasze]
 - Fix 1236: Log pokazuje, z jakim trybem obrazu i sterownikiem Vulkan uruchomiła się gra (linia `vulkan: present mode …, driver … (launcher, graphics drawer)`). Oba ustawienia pochodzą z nowej szuflady „Ustawienia graficzne” w launcherze OpenGothic-Android: FIFO albo Mailbox oraz sterownik systemowy albo sterownik z ZIP-a dla adrenotools, np. Turnip. [nasze]
 - Fix 1235: Przy ukończonym zadaniu (komunikat „Zadanie wypełnione”) słychać dźwięk awansu `sfx_event_levelup_01`, bez efektu świetlnego. To dodatek portu na życzenie użytkownika, oryginał nie ma tu dźwięku. Gdy nagroda za zadanie daje nowy poziom, gra się pełny efekt awansu, jak dotąd.
