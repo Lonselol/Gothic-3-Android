@@ -225,3 +225,68 @@ Porównanie loggerem PC (Fix 1070): oryginał na niskich 130–470 tys. trójką
 - `ComputeLodLevel` (0x102c5b80): odległość od kamery (0x10602e50) do drzewa, LoD = 1 − (d − [+0x44]) /
   ([+0x40] − [+0x44]), przycięte do 0..1. `+0x40` (daleka) z tokenu 16009, `+0x44` (bliska) z 16010 pliku `.spt`
   (parser bloku 16000 w 0x102c76xx).
+
+## 12. Plan: lepszy świat na profilach „Wysokie” i „Bardzo wysokie” (21.12.2026)
+
+Zgłoszenie użytkownika po teście z innym sterownikiem graficznym (zaimportowanym jak w OpenGothic): na nowym
+sterowniku telefon trzyma 120 fps prawie wszędzie, więc dotychczasowy limit był w dużej części kosztem sterownika
+Adreno, a nie silnika. Zapas wydajności chcemy oddać w obraz – **tylko w profilach „Wysokie” i „Bardzo wysokie”**
+(oraz „Własne”, gdy gracz sam podniesie suwaki). „Niskie” i „Średnie” zostają bez zmian (telefony ze zwykłym
+sterownikiem, tester z Adreno 840 i sterownikiem V@0842.19.11).
+
+Wzór: zrzut z Winlatora (PC, ustawienia wysokie) – pełne drzewa daleko na wzgórzach, gęsty las na horyzoncie,
+trawa do kilkudziesięciu metrów. U nas drzewa przerzedzają się i znikają wcześniej, a dalekie zbocza są gołe.
+
+Kolejność: **najpierw drzewa**, potem tekstury, na końcu trawa – po każdym kroku test wydajności (Testy i logi →
+„Test wydajności”) na obu sterownikach i porównanie zrzutów w tym samym miejscu (wybrzeże pod Ardeą, widok na las).
+
+### 12.1 Drzewa dalej (krok 1)
+
+Stan: drzewa SpeedTree mają poziomy LoD z pliku `.spt` (tokeny 16009 / 16010, Fix 1109), zanikanie liści między
+poziomami (Fix 1113), odcinanie małych obiektów `sizeCull` (Fix 1052/1071) i cienie przycięte z odległością (Fix 1261).
+
+Do zrobienia:
+1. Sprawdzić w logu (`tree LoD …`, `profile: draw_binds … too_small=`), co dziś usuwa dalekie drzewa: zasięg
+   komórek („Odległość widzenia”), `sizeCull`, koniec ostatniego poziomu LoD czy przerzedzenie roślin (Fix 1268 –
+   drzewa nie powinny go dostawać; sprawdzić, czy `InstGroup.veg` nie obejmuje drzew).
+2. Dla „Wysokich”/„Bardzo wysokich”: progi odcinania jak w grze na tych ustawieniach – `ge3.ini [Option.Sliders]`
+   `ObjectDetails.fScreenObjectDistanceCulling` 0,008 / 0,002 i `fGlobalVisualLoDFactor` (sekcja 10), zamiast naszego
+   `sizeCull`. To wartości gry, nie nasze.
+3. Drzewo za ostatnim poziomem LoD rysowane dalej w najtańszej postaci (ostatni poziom liści, bez cienia) aż do końca
+   odległości widzenia, zamiast znikać. `[nasze]`, jeśli silnik tak nie robi – sprawdzić w `eCSpeedTreeRenderBuffer`
+   (0x10206dd0), czy gra odcina drzewa na `+0x40` (daleka odległość LoD), czy rysuje je dalej.
+4. Świat niskiej szczegółowości (horyzont, `.xlmsh` low-poly): sprawdzić, czy łaty horyzontu mają własne lasy
+   (na zrzucie z Winlatora daleki las wygląda na część horyzontu). Jeśli tak – rysować je na tych profilach do
+   `DistanceLow` gry (50000 / 100000 cm, sekcja 8).
+5. Kontrola: `world_tris`, `inst_calls`, `shadow_tris`, fps z linii `profile:` przed i po; zrzut porównawczy.
+
+### 12.2 Lepsze tekstury (krok 2)
+
+Stan: „Jakość tekstur” 0 / 1 / 2, profile {1, 2, 2, 2}; gra (`TextureQuality`) ma na „Bardzo wysokich” 3
+(`imagequality.ini` LOD-Quality – sekcja 8).
+
+Do zrobienia:
+1. Odczytać, co LOD-Quality 3 zmienia w grze (`imagequality.ini`, czytnik w `Engine.dll`): pełna rozdzielczość
+   bez zrzucania poziomów mip, większy limit rozmiaru, inne tekstury dalekie?
+2. Dodać poziom 3 „pełne” tylko dla „Bardzo wysokich” (i „Wysokich”, jeśli pamięć pozwoli). Sprawdzić
+   `process_rss_kib` w linii `profile:` – na telefonie nie przekraczać ~1,5 GB.
+3. Filtrowanie: `TextureFilter` gry 2× / 4× / 16× (anizotropia) – w Tempest tylko wł./wył.; sprawdzić, czy da się
+   ustawić poziom anizotropii dla tych dwóch profili.
+
+### 12.3 Trawa dalej (krok 3, „zobaczymy co będzie”)
+
+Stan: zasięg trawy z `VegetationViewRange` gry (4000 / 5000 / 6500 / 7500 cm, Fix 1056), przerzedzanie z odległością
+(Fix 1268: co druga kępa za 1/3 zasięgu, co czwarta za 2/3, 5 m zanikania), dwa przejścia (Fix 1267).
+
+Do zrobienia (tylko „Wysokie”/„Bardzo wysokie”):
+1. Przesunąć progi przerzedzania dalej (np. 1/2 i 3/4 zasięgu) albo wyłączyć pierwsze przerzedzenie – `[nasze]`.
+2. Ewentualnie zasięg ponad wartość gry – tylko jeśli test pokaże zapas i obraz wyraźnie zyska; oznaczyć `[nasze]`.
+3. Kontrola: czas GPU świata z testu wydajności (trawa kosztowała 5,2 → 9,9 ms na starym sterowniku).
+
+### 12.4 Zasady tej serii
+
+- Każdy krok osobną poprawką z numerem; zmiany profili w `applyQualityProfile` (`viewer.cpp`) i wpis w DoIT.md.
+- Wartości z gry (`ge3.ini`, `Engine.dll`) mają pierwszeństwo przed naszymi; nasze oznaczone `[nasze]`.
+- Domyślne ustawienia i „Niskie”/„Średnie” bez zmian; bezpieczne rysowanie (poziomy 1–4) może wyłączyć nowości.
+- Do logu: wersja sterownika obok nazwy GPU (dopisana do istniejącej linii `GPU:`), żeby testy z dwóch sterowników
+  dało się odróżnić.
