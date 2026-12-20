@@ -962,6 +962,7 @@ class World {
     // The settings of the game's Ini folder (ge3.ini, imagequality.ini). quality: 0 Low, 1 Medium, 2 High - the
     // LOD-Quality.<x> of imagequality.ini for the textures loaded from now on. Logs what it read.
     void readGameIni(const std::string& iniDir, int textureQuality);
+    void setCacheDir(const std::string& d) { cacheDir = d; }   // (Fix 1284) Gothic3Android: what init reads once, kept between starts
     void setTextureQuality(int quality);
     // ge3.ini [Engine.Setup] Entity.ROI: the dynamic entities (people, animals) are processed within it (cm)
     float roi = 4000.f;
@@ -2425,6 +2426,7 @@ class World {
     struct TexQ { int skip = 0; uint32_t min = 0; std::string group; };
     std::vector<std::pair<std::string,TexQ>> texQ;          // folder (lower case) -> quality
     std::string                              iniDir;
+    std::string                              cacheDir;   // (Fix 1284)
     std::map<std::string,int>                texQUsed;      // group -> pictures loaded (log)
     int                                      texQLogged = 0;
     int                                      texFaceLogged = 0;   // log lines of face pictures (texture quality)

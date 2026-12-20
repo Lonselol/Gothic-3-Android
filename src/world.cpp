@@ -15869,6 +15869,63 @@ static std::vector<R> filesOnThreads(const std::vector<std::string>& files, F fn
 
 void World::readEnclaveGuids() {
   enclaveGuidsRead_ = true;
+  // (Fix 1284) the towns and the towns of the people's Enclave GUIDs come out the same at every start of the same files
+  // of the game, and finding them reads every entity file three times (~15 s on the phone behind the menu, the threads
+  // of Fix 1283 gave little: the archive is read one piece at a time): kept in Gothic3Android/cache-enklawy.txt, its
+  // first line the key (the archives, the files, the people), read from there when the key is the same
+  const std::string cacheFile = cacheDir.empty() ? std::string() : cacheDir + "/cache-enklawy.txt";
+  const std::string cacheKey  = "g3 enclaves v1 archives " + std::to_string(vfs.archives()) + " files " + std::to_string(vfs.files()) +
+                                " people " + std::to_string(npcs.size());
+  auto restOf = [](const char* line, int skip) {
+    std::string r(line+skip);
+    while(!r.empty() && (r.back()=='\n' || r.back()=='\r')) r.pop_back();
+    return r;
+    };
+  if(!cacheFile.empty() && !enclavesRead_) {
+    if(FILE* f = std::fopen(cacheFile.c_str(),"r")) {
+      char line[1024];
+      const bool keyOk = std::fgets(line,sizeof(line),f)!=nullptr && restOf(line,0)==cacheKey;
+      std::vector<g3::EnclaveEntity> towns;
+      std::unordered_map<std::string,std::string> byGuid;
+      std::unordered_map<std::string,Float3> pos;
+      bool end = false;
+      while(keyOk && std::fgets(line,sizeof(line),f)!=nullptr) {
+        int n = 0, st = 0, al = 0, ra = 0, re = 0, sw = 0;
+        char g[64] = {};
+        float x = 0, y = 0, z = 0;
+        if(std::sscanf(line,"e %d %d %d %d %d %n",&st,&al,&ra,&re,&sw,&n)==5 && n>0)
+          towns.push_back(g3::EnclaveEntity{restOf(line,n),st,al,ra!=0,re!=0,sw!=0});
+        else if(std::sscanf(line,"g %63s %n",g,&n)==1 && n>0) byGuid[g] = restOf(line,n);
+        else if(std::sscanf(line,"p %f %f %f %n",&x,&y,&z,&n)==3 && n>0) pos[restOf(line,n)] = Float3{x,y,z};
+        else if(std::strncmp(line,"end",3)==0) end = true;
+        }
+      std::fclose(f);
+      if(keyOk && end && !towns.empty()) {
+        enclavesRead_ = true;
+        enclaves_ = std::move(towns);
+        for(auto& [g,t]:byGuid) enclaveByGuid_[g] = t;
+        for(auto& [t,p]:pos) enclavePos_[t] = p;
+        if(onLog) onLog("enclaves and enclave GUIDs: " + std::to_string(enclaves_.size()) + " towns, " + std::to_string(byGuid.size()) +
+                        " GUIDs from " + cacheFile + " (Fix 1284; delete it and they are read from the files again)");
+        return;
+        }
+      }
+    }
+  struct CacheWrite {
+    World& w; std::string file, key;
+    ~CacheWrite() {
+      if(file.empty()) return;
+      FILE* f = std::fopen(file.c_str(),"w");
+      if(f==nullptr) return;
+      std::fprintf(f,"%s\n",key.c_str());
+      for(auto& e:w.enclaves_)
+        std::fprintf(f,"e %d %d %d %d %d %s\n",e.status,e.alignment,int(e.raid),int(e.revolution),int(e.switched),e.name.c_str());
+      for(auto& [g,t]:w.enclaveByGuid_) std::fprintf(f,"g %s %s\n",g.c_str(),t.c_str());
+      for(auto& [t,p]:w.enclavePos_) std::fprintf(f,"p %.9g %.9g %.9g %s\n",double(p.x),double(p.y),double(p.z),t.c_str());
+      std::fprintf(f,"end\n");
+      std::fclose(f);
+      }
+    } cacheWrite{*this,enclavesRead_ ? std::string() : cacheFile,cacheKey};
   enclaveData("");                      // the towns of the world files
   std::vector<std::string> guids;
   {

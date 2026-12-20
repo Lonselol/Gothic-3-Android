@@ -1166,3 +1166,4 @@ podniesione przedmioty, sektory historii). Zgadywane: `QuickSlot` 1..9 → miejs
   (`enums/G3Enums.java`). Według niego czytamy już `.xnav` (Fix 513).
 - Licencja GPL-3.0: kodu nie kopiujemy (port musiałby przejść na GPL), bierzemy tylko fakty (nazwy, układy pól,
   formaty) i sprawdzamy je w DLL i `.pak`.
+- [nasze] Fix 1284: cache enklaw (`cache-enklawy.txt`) – nasz skrót czasu startu, nie ma go w oryginale. Jeśli mod zmieni pliki encji bez zmiany liczby plików, trzeba usunąć plik ręcznie.

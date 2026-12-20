@@ -299,6 +299,7 @@ int main(int argc, char** argv) {
             }
           }
         world->readGameIni((data.parent_path()/"Ini").string(),quality);
+        if(!userDir.empty()) world->setCacheDir(userDir.string());   // (Fix 1284) cache-enklawy.txt
       }
       // (Fix 1258) World::init (people, dialogues, places: ~5 s on the phone) no more here, before the window: it runs on its
       // thread behind the start videos and the menu (as OpenGothic loads its world on a thread) - the menu at once; only
