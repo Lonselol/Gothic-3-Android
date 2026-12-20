@@ -1114,7 +1114,9 @@ class Viewer final : public Tempest::Window {
     void                     requestFrameRate();   // Android: the refresh rate the game wants (the limit)
     // (Fix 1048) Android's performance hints (APerformanceHint, API 33): the threads of the game and how long each
     // frame's work took, against the frame time wanted - the system raises the clocks of the cores to meet it
-    void                     performanceHint(uint64_t workNs);
+    void                     performanceHint(uint64_t workNs, int64_t startNs);
+    uint64_t                 lastGpuFrameNs = 0;   // (Fix 1243) the GPU time of the last frame measured (Fix 1240)
+    int64_t                  lastHintStartNs = 0;
     void*                    hintSession = nullptr;
     int64_t                  hintTarget  = 0;
     size_t                   hintThreads = 0;

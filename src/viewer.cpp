@@ -1721,6 +1721,7 @@ void Viewer::render() {
           }
         gpuFrameUs += passes.back().endNs/1000;
         ++gpuFrames;
+        lastGpuFrameNs = passes.back().endNs;     // (Fix 1243) for the performance hint
         }
     }
     profSplit.wait += usSince(tPhase); tPhase = pclk::now();
@@ -2015,7 +2016,8 @@ void Viewer::render() {
       profSplit.swap += usSince(tS);     // (Fix 1240) vkQueuePresentKHR + the acquire of the next picture
     }
     dbg::step("between frames");
-    performanceHint(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(pclk::now()-workStart).count()));
+    performanceHint(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(pclk::now()-workStart).count()),
+                    int64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(workStart.time_since_epoch()).count()));
     profSplit.present += usSince(tPhase);
     ++profSplit.n;
     // (Fix 1064) the trial of the skinning on the graphics card (see setSettingsFile)
@@ -3314,7 +3316,7 @@ void Viewer::requestFrameRate() {
 // takes longer: the log showed the same frame time at 55% and 100% of the resolution and with the settings low or
 // high. The performance hint session (the main thread and the workers, the frame time wanted: the limit or 120 Hz)
 // gets each frame's real work time; the system raises the clocks to meet the target. Without API 33: nothing
-void Viewer::performanceHint(uint64_t workNs) {
+void Viewer::performanceHint(uint64_t workNs, int64_t startNs) {
 #if defined(__ANDROID__)
   using GetManager = void*(*)();
   using Create     = void*(*)(void*, const int32_t*, size_t, int64_t);
@@ -3353,9 +3355,51 @@ void Viewer::performanceHint(uint64_t workNs) {
     if(hintSession==nullptr) { refusedFor = tids.size(); return; }
     }
   if(target!=hintTarget && update) { update(hintSession,target); hintTarget = target; }
-  report(hintSession,int64_t(std::max<uint64_t>(workNs,1)));
+  // (Fix 1243) Android 15+: the work of the frame in full - the CPU time, the GPU time (Fix 1240: the timestamps of the
+  // render passes) and the whole period from this frame's start to the next. With the CPU time alone the system saw ~8 ms
+  // against the target of 8.3 and kept the clocks low: the GPU, busy 8-10 ms a frame, was raised only by the touch boost
+  // of Android (120 fps while the finger moved, 80 when still - the user's observation)
+  using DurCreate  = void*(*)();
+  using DurRelease = void(*)(void*);
+  using DurSet     = void(*)(void*, int64_t);
+  using Report2    = int(*)(void*, void*);
+  static auto durCreate  = lib ? reinterpret_cast<DurCreate>(dlsym(lib,"AWorkDuration_create")) : nullptr;
+  static auto durRelease = lib ? reinterpret_cast<DurRelease>(dlsym(lib,"AWorkDuration_release")) : nullptr;
+  static auto setStart   = lib ? reinterpret_cast<DurSet>(dlsym(lib,"AWorkDuration_setWorkPeriodStartTimestampNanos")) : nullptr;
+  static auto setTotal   = lib ? reinterpret_cast<DurSet>(dlsym(lib,"AWorkDuration_setActualTotalDurationNanos")) : nullptr;
+  static auto setCpu     = lib ? reinterpret_cast<DurSet>(dlsym(lib,"AWorkDuration_setActualCpuDurationNanos")) : nullptr;
+  static auto setGpu     = lib ? reinterpret_cast<DurSet>(dlsym(lib,"AWorkDuration_setActualGpuDurationNanos")) : nullptr;
+  static auto report2    = lib ? reinterpret_cast<Report2>(dlsym(lib,"APerformanceHint_reportActualWorkDuration2")) : nullptr;
+  static bool logged2 = false;
+  const int64_t cpu   = int64_t(std::max<uint64_t>(workNs,1));
+  const int64_t total = lastHintStartNs>0 && startNs>lastHintStartNs ? std::max<int64_t>(startNs-lastHintStartNs,cpu) : cpu;
+  lastHintStartNs = startNs;
+  if(durCreate && durRelease && setStart && setTotal && setCpu && setGpu && report2) {
+    void* d = durCreate();
+    if(d!=nullptr) {
+      setStart(d,startNs);
+      setTotal(d,total);
+      setCpu(d,cpu);
+      setGpu(d,int64_t(lastGpuFrameNs));
+      const int r = report2(hintSession,d);
+      durRelease(d);
+      if(!logged2 && world->onLog) {
+        logged2 = true;
+        world->onLog("performance hint: reported with the GPU time (APerformanceHint_reportActualWorkDuration2: cpu " +
+                     std::to_string(cpu/1000) + " us, gpu " + std::to_string(lastGpuFrameNs/1000) + " us, total " +
+                     std::to_string(total/1000) + " us, result " + std::to_string(r) + ", Fix 1243)");
+        }
+      if(r==0) return;
+      }
+    }
+  if(!logged2 && world->onLog) {
+    logged2 = true;
+    world->onLog("performance hint: no reportActualWorkDuration2 (Android older than 15): the whole frame reported (Fix 1243)");
+    }
+  // older Android: the whole period of the frame, so a frame over the target raises the clocks
+  report(hintSession,total);
 #else
-  (void)workNs;
+  (void)workNs; (void)startNs;
 #endif
   }
 
