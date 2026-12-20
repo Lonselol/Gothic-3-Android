@@ -15235,7 +15235,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Deszcz",onoff,&st.rain,ActRain);
       add("Mgła",onoff,&st.fog,ActFog);
       add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
-      add(text("HUD_Performance_ShadowQuality","Cienie"),{"wyłączone","włączone"},&st.shadows,ActShadows);
+      add("Cienie",{"wyłączone","włączone"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Cienie", not the game's "Jakość cieni"
       add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
       add("Relief tekstur",onoff,&st.relief,ActRelief,true);
       add(text("HUD_Performance_TextureQuality","Jakość tekstur"),{"niska (po restarcie)","średnia (po restarcie)","wysoka (po restarcie)"},
