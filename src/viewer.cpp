@@ -17113,6 +17113,21 @@ void Viewer::rtestTick() {
   rtest.on = false;
   benchApply(rtest.base);
   safeRender = rtest.baseSafe;
+  // (Fix 1280) every step OK (none crashed now or before): the full drawing is safe on this phone - the safe drawing of a
+  // crash before (settings.ini.saferender, Fix 1274) dropped; the films stay off (Fix 1278)
+  {
+    bool allOk = rtest.crashed.empty();
+    for(size_t k=1; k<rtest.lines.size(); ++k)
+      if(rtest.lines[k].find(": OK - ")==std::string::npos) allOk = false;
+    if(allOk && safeRender) {
+      std::error_code e2;
+      std::filesystem::remove(settingsFile+".saferender",e2);
+      safeRender = false;
+      safeLevel  = 0;
+      rtest.lines.push_back("Wszystkie kroki OK: bezpieczne rysowanie wyłączone (pełne rysowanie od teraz)");
+      if(world->onLog) world->onLog("drawing test: all steps OK - the safe drawing off, settings.ini.saferender removed (Fix 1280)");
+      }
+  }
   if(world!=nullptr) {
     if(safeRender) world->setGrassPipelines(nullptr,nullptr);
     else           world->setGrassPipelines(&psoGrassDepth,&psoGrassColor);
