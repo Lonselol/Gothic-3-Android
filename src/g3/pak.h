@@ -74,6 +74,11 @@ class Vfs {
     mutable std::mutex                    sortedLock;
     mutable std::vector<std::string>      sorted;       // the names of index, sorted (made on the first findPrefix)
     mutable size_t                        sortedOf = size_t(-1);   // the size of index it was made for
+    // (Fix 1249) the answers of find, kept: a look through all ~140 thousand names a call (an effect sound of the
+    // game - playEffectSound - looked its file up this way at every sound: a hitch of several ms in the frame)
+    mutable std::mutex                    findLock;
+    mutable std::unordered_map<std::string,std::vector<std::string>> findCache;
+    mutable size_t                        findCacheOf = size_t(-1);   // the size of index it was made for
   };
 
 std::string lowerName(std::string_view path); // file name without folders, lower case

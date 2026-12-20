@@ -249,10 +249,19 @@ std::vector<std::string> Vfs::findPrefix(std::string_view prefix) const {
 
 std::vector<std::string> Vfs::find(std::string_view contains) const {
   std::string c = lowerName(contains);
+  {
+    std::lock_guard<std::mutex> g(findLock);
+    if(findCacheOf!=index.size()) { findCache.clear(); findCacheOf = index.size(); }
+    if(auto it = findCache.find(c); it!=findCache.end())
+      return it->second;
+  }
   std::vector<std::string> out;
   for(auto& i:index)
     if(i.first.find(c)!=std::string::npos)
       out.push_back(i.first);
   std::sort(out.begin(),out.end());
+  std::lock_guard<std::mutex> g(findLock);
+  if(findCacheOf==index.size() && findCache.size()<20000)
+    findCache.emplace(c,out);
   return out;
   }
