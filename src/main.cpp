@@ -339,9 +339,19 @@ int main(int argc, char** argv) {
         // (Fix 1274) a crash while drawing (a tester's phone: in the driver at the end of a render pass, every start): from
         // now on the safe drawing - no GPU timestamps, no grass in two passes, no compute shader of the occlusion test.
         // Kept in <settings.ini>.saferender (delete it to try the full drawing again)
-        if(FILE* sf = std::fopen((settings.string()+".saferender").c_str(),"w")) { std::fputs(line,sf); std::fclose(sf); }
+        // (Fix 1275) each crash while drawing again: one level more (1 the above; 2 no videos; 3 the 3D picture straight into
+        // the screen, 100 %; 4 no shadows) - the level that starts tells which part the driver of that phone does not take
+        int level = 0;
+        if(FILE* sf = std::fopen((settings.string()+".saferender").c_str(),"r")) {
+          char b[64] = {};
+          if(std::fgets(b,sizeof(b),sf)!=nullptr && std::strncmp(b,"level=",6)==0) level = std::atoi(b+6);
+          else level = 1;
+          std::fclose(sf);
+          }
+        level = std::min(level+1,4);
+        if(FILE* sf = std::fopen((settings.string()+".saferender").c_str(),"w")) { std::fprintf(sf,"level=%d\n%s",level,line); std::fclose(sf); }
         log("crash guard: the last start crashed at '",std::string(line).substr(0,std::strcspn(line,"\r\n")),
-            "' - safe drawing from now on (Fix 1274)");
+            "' - safe drawing level ",std::to_string(level)," from now on (Fix 1274/1275)");
         }
       else if(std::strstr(line,"people")!=nullptr && world) {
         world->headSwap = false;
@@ -353,10 +363,14 @@ int main(int argc, char** argv) {
       }
     std::snprintf(crashMark,sizeof(crashMark),"%s",mark.c_str());
     if(FILE* sf = std::fopen((settings.string()+".saferender").c_str(),"r")) {
+      char b[64] = {};
+      int level = 1;
+      if(std::fgets(b,sizeof(b),sf)!=nullptr && std::strncmp(b,"level=",6)==0) level = std::clamp(std::atoi(b+6),1,4);
       std::fclose(sf);
-      viewer.setSafeRender();
-      log("safe drawing (Fix 1274): no GPU timestamps, the grass in one pass, no occlusion test - ",
-          settings.string(),".saferender (delete it to try the full drawing)");
+      viewer.setSafeRender(level);
+      log("safe drawing level ",std::to_string(level)," (Fix 1274/1275): no GPU timestamps, the grass in one pass, no occlusion test",
+          level>=2 ? ", no videos" : "",level>=3 ? ", the 3D picture straight into the screen (100 %)" : "",level>=4 ? ", no shadows" : "",
+          " - ",settings.string(),".saferender (delete it to try the full drawing)");
       }
   }
   took("window");

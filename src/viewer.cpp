@@ -1983,8 +1983,10 @@ void Viewer::render() {
     shadowUbo = &sceneUbo[frame];
     if(world!=nullptr) world->instSlot = uint8_t(frame);   // (Fix 1053/1054) the instance buffers of this frame, shadows too
     const bool film = screen==Screen::Video && video;
+    dbg::step("draw: video");          // (Fix 1275) the parts of the frame, for a crash in the driver
     if(film)
       video->update(enc,frame,psoBink);
+    dbg::step("draw: thumbnails");
     renderThumbnails(enc);
     auto tD = pclk::now();     // (Fix 1049) the parts of the draw
     dbg::step("draw: shadows");
@@ -2004,8 +2006,10 @@ void Viewer::render() {
     Tempest::Attachment& target = toRT ? sceneRT : swapchain[swapchain.currentImage()];
     enc.setFramebuffer({{target,clear,Tempest::Preserve}},
                        {zbuffer,0.f,Tempest::Preserve});
+    dbg::step("draw: sky");
     if(!film)
       drawSky(enc,aspect);
+    dbg::step("draw: world");
     if(world!=nullptr && !film)
       world->draw(enc,pso,psoWater,vp,camPos,drawDistance(),sceneUbo[frame],shadowMap,nullptr);
     profSplit.world += usSince(tD); tD = pclk::now();
@@ -2041,6 +2045,7 @@ void Viewer::render() {
       ++world->waterPassesLeftOut;
     profSplit.world += usSince(tD); tD = pclk::now();
     // the controls and the menus over everything
+    dbg::step("draw: the picture and the menus");
     if(toRT) {
       // (Fix 1047) the 3D picture stretched over the whole screen (linear filtering), the HUD drawn over it sharp
       enc.setFramebuffer({{swapchain[swapchain.currentImage()],Vec4(0,0,0,1),Tempest::Preserve}});
@@ -2067,6 +2072,7 @@ void Viewer::render() {
     }
     surfaceMesh[frame].update(device,surface);
     surfaceMesh[frame].draw(enc);
+    dbg::step("draw: the end of the frame (the last pass ends)");
     profSplit.ui += usSince(tD);
     }
     profSplit.draw += usSince(tPhase); tPhase = pclk::now();
@@ -16907,8 +16913,12 @@ void Viewer::benchPaint(Painter& p) {
     }
   }
 
-void Viewer::setSafeRender() {
+void Viewer::setSafeRender(int level) {
   safeRender = true;
+  safeLevel  = level;
+  if(level>=2) settings.videos = 0;
+  if(level>=3 && settings.renderScale!=0) { settings.renderScale = 0; device.waitIdle(); resizeBuffers(); }
+  if(level>=4) settings.shadows = 0;
   psoHiz = Tempest::ComputePipeline();
   settings.occlusion = 0;
   World* w = res();
