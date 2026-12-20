@@ -1848,7 +1848,18 @@ void World::fightReset() {
     n.knocked = n.knockedInCombat = false;
     n.knockPhase = 0;
     n.knockTimer = 0;
+    // (Fix 1272) a game loaded, a new game: the burning and the frost of the people end with the fight - their effects
+    // stopped (before: the slots were dropped with their emitters still running, the fire stayed on the person after a load)
+    for(uint32_t id:n.burnFx) particles.stop(id);
+    for(uint32_t id:n.freezeFx) particles.stop(id);
+    n.burnFx.clear(); n.freezeFx.clear();
+    n.burnLeft = n.freezeLeft = 0; n.burnTick = 0;
     }
+  // and of the hero
+  for(uint32_t id:heroBurnFx) particles.stop(id);
+  for(uint32_t id:heroFreezeFx) particles.stop(id);
+  heroBurnFx.clear(); heroFreezeFx.clear();
+  heroBurnLeft = heroBurnTick = heroFreezeLeft = 0;
   if(!fightImpl) return;
   for(auto& s:fightImpl->slots) {
     auto& n = npcs[s.npc];
