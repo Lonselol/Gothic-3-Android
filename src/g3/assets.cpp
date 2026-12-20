@@ -668,6 +668,9 @@ std::vector<PlacedObject> g3::loadSectorObjects(const std::vector<uint8_t>& d, S
           PlacedObject o;
           o.mesh = vegMeshes[mi];
           o.vegetation = true;
+          // (Fix 1253) the last u32 of the record: the colour of the entry (+0x28 of the entry in memory), which
+          // eCVegetation_GridNode::CacheInGeometry (Engine.dll 0x1027d830) writes into each vertex of the plant
+          std::memcpy(&o.vegColor,d.data()+q+40,4);
           // rotation for row vectors (as D3DXMatrixRotationQuaternion), then scale and translation
           float r[9] = { 1-2*(y*y+z*z), 2*(x*y+w*z),   2*(x*z-w*y),
                          2*(x*y-w*z),   1-2*(x*x+z*z), 2*(y*z+w*x),

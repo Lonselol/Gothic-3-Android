@@ -268,6 +268,12 @@ W komórkach `_CStat.node`. Właściwości (`ViewRange` 5000, `FadeOutStart`, `G
 a za nią węzły siatki z instancjami po 44 B: `u16 0, u16 indeks siatki, float3 pozycja, kwaternion (x,y,z,w),
 float skala XZ, float skala Y, u32 kolor (ARGB)`.
 
+Kolor wpisu (Fix 1253): `eCVegetation_GridNode::CacheInGeometry` (Engine.dll 0x1027d830) buduje geometrię komórki
+roślin wierzchołkami po 40 B: pozycja, normalna (dla `MeshShading` = 1, `EntryOrientation`, z orientacji wpisu), kolor
+wpisu (+0x28 wpisu w pamięci), UV i waga wiatru (wysokość² × `WindStrength`). Kolor trafia więc do każdego wierzchołka
+rośliny. Port: `tex.rgb ×` kolor wpisu w `mesh.frag` (przez `M[0][3]` instancji) – [zgad] mnożenie przez kolor
+wierzchołka, tekst `ge_vegetation.fx` nie odczytany.
+
 ## Kolejność poziomów mip w `.ximg`
 
 Poziomy mip są zapisane od najmniejszego do największego: pełny obraz jest na końcu danych, a nie na początku.

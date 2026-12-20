@@ -23,6 +23,7 @@ layout(location = 7) in vec3  inWorld;
 layout(location = 8) in float inGhost;   // >= 0: a ghost of that alpha (a screen pattern, no blending)
 layout(location = 9) in float inVeg;     // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 layout(location = 10) flat in uint inLights;   // (Fix 1245) the point lights that reach this object (a bit each)
+layout(location = 11) in vec3 inTint;          // (Fix 1253) the vertex colour of a plant (its entry's colour; 1: none)
 
 layout(location = 0) out vec4 outColor;
 
@@ -116,6 +117,9 @@ void main() {
     tex.rgb = clamp(tex.rgb / max(tex.a, 0.3), 0.0, 1.0);
     }
 #endif
+  // (Fix 1253) the plants of eCVegetation_PS: the picture x the colour of their entry (the vertex colour of the game's
+  // vegetation geometry) [zgad: diffuse x vertex colour - the text of ge_vegetation.fx not read]
+  tex.rgb *= inTint;
   vec3  n     = normalize(inNormal);
   vec3  nGeo  = n;        // the normal of the surface (before the relief)
   bool  relief = false;   // a real normal map was applied (the flat one is 1 x 1)

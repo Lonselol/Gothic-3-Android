@@ -1169,6 +1169,7 @@ class World {
       Float3         center;    // bounding sphere in the world
       float          radius = 0;
       float          maxDist = 0;  // > 0: drawn only closer than that (vegetation)
+      uint32_t       tint = 0xffffffffu;   // (Fix 1253) the vertex colour of a plant (its entry's D3DCOLOR, ARGB)
       bool           noRelief = false;
       int8_t         material = 0;  // eEShapeMaterial of its entity's collision shape (0 None)
       bool           shaped = false; // its entity has an eCCollisionShape_PS: its masked parts are solid too
@@ -2244,7 +2245,7 @@ class World {
     void                      placementCheck(const Float3& p);
     std::unordered_set<int64_t> placementChecked;
     std::unordered_set<std::string> bonesLogged;   // the kinds whose bone capsules are in the log (Fix 491)
-    void                      addObject(Cell& cell, const std::string& mesh, const float* m, float maxDist = 0, int material = -1);
+    void                      addObject(Cell& cell, const std::string& mesh, const float* m, float maxDist = 0, int material = -1, uint32_t tint = 0xffffffffu);
     void                      loadCell(int64_t key, Cell& cell);
     // (Fix 1068) the streaming in steps: the file of the next cell read and parsed on a thread (prefetch), its
     // objects put in within streamBudgetUs a call

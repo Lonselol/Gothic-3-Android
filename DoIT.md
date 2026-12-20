@@ -1043,6 +1043,10 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[zgad]** (Fix 1253) Kolor roślin: kolor wpisu `eCVegetation_PS` (ostatnie `u32` rekordu) jest kolorem wierzchołków
+  geometrii roślin (`CacheInGeometry` 0x1027d830). Port mnoży nim teksturę; jak dokładnie `ge_vegetation.fx` go używa
+  (np. × 2, tylko RGB), nie odczytano.
+
 - **[nasze]** (Fix 1250) Odległość widzenia 2 km (ustawienie 4) – na prośbę do testu wydajności; gra PC ma najwyżej
   `FarClippingPlane` z ge3.ini (VeryHigh port: 1 km, Fix 1110/1111). Mgła pogody dalej ściąga koniec widoku, gdy jej
   `FogEnd` jest bliżej.

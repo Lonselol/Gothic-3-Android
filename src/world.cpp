@@ -13985,7 +13985,7 @@ void World::ambientTrees(const Float3& at, float radius, int counts[6], std::vec
     }
   }
 
-void World::addObject(Cell& cell, const std::string& name, const float* m, float maxDist, int material) {
+void World::addObject(Cell& cell, const std::string& name, const float* m, float maxDist, int material, uint32_t tint) {
   if(name.empty())
     return;           // an entity with only a light or an effect
   const GpuMesh* gm = mesh(name);
@@ -13997,6 +13997,7 @@ void World::addObject(Cell& cell, const std::string& name, const float* m, float
   in.center = in.model.transformPoint(gm->center);
   in.radius  = gm->radius*in.model.maxScale();
   in.maxDist = maxDist;
+  in.tint = tint;
   if(maxDist>0.f) in.vegIndex = cell.vegCount++;
   in.material = int8_t(std::clamp(material,0,127));
   in.shaped   = material>=0;
@@ -14504,7 +14505,7 @@ bool World::loadCellStep(int64_t key, Cell& c, int64_t budgetUs) {
   while(c.pendingNext<c.pending.size()) {
     const auto& o = c.pending[c.pendingNext++];
       const size_t instBefore = c.instances.size();
-      addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial);
+      addObject(c,o.mesh,o.m,o.vegetation ? kVegetationRange : 0.f,o.shapeMaterial,o.vegetation ? o.vegColor : 0xffffffffu);
       if(o.useType==101)
         addDoor(c,o,c.instances.size()>instBefore ? instBefore : SIZE_MAX);
       addEntityExtras(c,o);
@@ -15444,6 +15445,8 @@ void World::draw(Encoder<CommandBuffer>& enc, const RenderPipeline& pso, const R
           InstData d;
           std::memcpy(d.model,in->model.m,sizeof(d.model));
           d.model[3] = d.model[7] = d.model[11] = 0.f; d.model[15] = 1.f;
+          // (Fix 1253) the vertex colour of a plant (M[0][3] of mesh_inst.vert): its RGB as one number + 1, 0 none
+          if((in->tint&0xffffffu)!=0xffffffu) d.model[3] = float(in->tint&0xffffffu)+1.f;
           // (Fix 1168) a plant of eCVegetation_PS: the alpha dissolve of mesh.frag (M[1][3] of mesh_inst.vert, only into w)
           if(in->maxDist>0.f && vegRange>0.f) d.model[7] = 1.f;
           {

@@ -30,6 +30,7 @@ layout(location = 7) out vec3  outWorld;
 layout(location = 8) out float outGhost;
 layout(location = 9) out float outVeg;    // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 layout(location = 10) flat out uint outLights;   // (Fix 1245) the point lights of this object (a bit each)
+layout(location = 11) out vec3 outTint;   // (Fix 1253) the vertex colour of a plant (1: none)
 
 void main() {
   vec3  p    = inPos;
@@ -67,4 +68,5 @@ void main() {
   uint bits   = uint(max(push.model[1][3], 0.0) + 0.5);
   outVeg      = float(bits & 1u);
   outLights   = bits >> 1;
+  outTint     = vec3(1.0);   // (Fix 1253) only the instanced plants carry a colour
   }

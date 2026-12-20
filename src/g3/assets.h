@@ -96,6 +96,7 @@ struct PlacedObject {
   std::string name;                // Fix 972: the name of its entity (the u16 before its matrices; items: It_Teleport_BenSala)
   float       m[16];
   bool        vegetation = false;  // grass, herbs, small stones of eCVegetation_PS: drawn only nearby
+  uint32_t    vegColor = 0xffffffffu;   // (Fix 1253) the colour of its entry (D3DCOLOR, ARGB): the vertex colour of the plant
   std::string effect;              // gCEffect_PS: the effect on it (eff_env_fire_campfire_02, eff_item_torch_01...)
   float       effectOffset[3] = {};  // gCEffect_PS Offset: in the space of the entity
   bool        waterZone = false;    // gCWaterZone_PS on an ocean or river mesh

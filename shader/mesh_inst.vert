@@ -55,6 +55,7 @@ layout(location = 7) out vec3  outWorld;
 layout(location = 8) out float outGhost;
 layout(location = 9) out float outVeg;    // (Fix 1168) 1: a plant of eCVegetation_PS (the alpha dissolve)
 layout(location = 10) flat out uint outLights;   // (Fix 1245) the point lights of this instance (a bit each)
+layout(location = 11) out vec3 outTint;   // (Fix 1253) the vertex colour of a plant (1: none)
 
 void main() {
   mat4  M    = inst[gl_InstanceIndex].model;
@@ -95,4 +96,11 @@ void main() {
   uint bits   = uint(max(M[1][3], 0.0) + 0.5);
   outVeg      = float(bits & 1u);
   outLights   = bits >> 1;
+  // (Fix 1253) [0][3]: the colour of the plant's entry (eCVegetation_GridNode::CacheInGeometry, Engine.dll 0x1027d830,
+  // writes it into each vertex) as R x 65536 + G x 256 + B, + 1; 0: none
+  outTint     = vec3(1.0);
+  if(M[0][3] > 0.5) {
+    uint c  = uint(M[0][3] - 0.5);
+    outTint = vec3(float((c >> 16) & 255u), float((c >> 8) & 255u), float(c & 255u)) / 255.0;
+    }
   }
