@@ -285,6 +285,7 @@ class Viewer final : public Tempest::Window {
     void                     resetGame();
     size_t                   loadTotal  = 0;
     float                    loadShown  = 0;           // progress drawn (follows the real one smoothly)
+    float                    loadBase = 0.f, loadCarry = 0.f;    // (Fix 1283) the bar where a loading that waited for the world began
     size_t                   warmLeft   = 0, warmTotal = 0;   // the work of the first frames left (World::warmUp)
     int                      loadSlide  = 0;
     int                      loadCell   = -2;   // (Fix 1126) the picture of a sheet shown (-2 not chosen yet, -1 the whole slide)

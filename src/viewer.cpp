@@ -8144,7 +8144,10 @@ void Viewer::startLoading(const Vec3& at, Screen after, bool quiet) {
   loadAt    = Float3{at.x,at.y,at.z};
   loadAfter = after;
   loadTotal = world!=nullptr ? std::max<size_t>(1,world->pendingCells(loadAt)) : 1;
-  loadShown = 0;
+  // (Fix 1283) the loading that waited for the world behind goes on from where its bar stood (not back to the start)
+  loadBase  = std::clamp(screen==Screen::Loading ? loadShown : loadCarry,0.f,0.9f);
+  loadCarry = 0.f;
+  loadShown = loadBase;
   warmLeft  = 1;          // not known before the cells are there (warmUp says)
   warmTotal = 0;
   loadSlide = int(Application::tickCount()%44);
@@ -8158,7 +8161,9 @@ void Viewer::paintLoading(Painter& p) {
   const float cellsDone = world!=nullptr ? 1.f-float(world->pendingCells(loadAt))/float(loadTotal) : 1.f;
   const float warmDone  = warmLeft==0 ? 1.f : (warmTotal>0 ? 1.f-float(warmLeft)/float(warmTotal) : 0.f);
   // (Fix 1258) the world still loading behind (the player chose before it was ready): the bar stays at its start
-  const float real = world!=nullptr ? cellsDone*0.75f+warmDone*0.25f : (worldLater!=nullptr ? 0.02f : 1.f);
+  // (Fix 1283) the world still loading behind: the bar to a third with the stages of World::init (then the cells from there)
+  const float initPart = worldLater!=nullptr ? 0.02f+0.31f*float(worldLater->initStage.load())/8.f : 0.f;
+  const float real = world!=nullptr ? loadBase+(1.f-loadBase)*(cellsDone*0.75f+warmDone*0.25f) : (worldLater!=nullptr ? initPart : 1.f);
   loadShown = std::min(real,loadShown+0.04f);
   const float v = std::clamp(loadShown,0.f,1.f);
   if(loadQuiet) {
@@ -17193,6 +17198,7 @@ bool Viewer::attachWorld(bool wait) {
     }
   applySettings();          // the options into the world (before: right after World::init, setSettingsFile)
   if(afterWorld) {
+    if(screen==Screen::Loading) loadCarry = loadShown;   // (Fix 1283) the bar goes on from there
     auto f = std::move(afterWorld);
     afterWorld = nullptr;
     f();

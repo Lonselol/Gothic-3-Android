@@ -14162,8 +14162,10 @@ void World::init() {
     });
   loadItems();
   const std::string tItems = ms();
+  initStage = 1;     // (Fix 1283) for the bar of the loading screen
   loadNpcs();
   const std::string tNpcs = ms();
+  initStage = 2;
   {
     Talks t = talksJob.get();
     if(!t.infos.empty())
@@ -14199,6 +14201,7 @@ void World::init() {
       }
   }
   const std::string tTalks = ms();
+  initStage = 3;
   // static cells: the whole content of the file belongs to the cell (terrain pieces too, whose pivot is at 0,0,0)
   static const std::regex cellName(R"(g3_world_01_x(-?\d+)y-?\d+z(-?\d+)_cstat\.node)");
   for(auto& f:vfs.find("_cstat.node")) {
@@ -14278,6 +14281,7 @@ void World::init() {
   }
   }
   const std::string tLoc = ms();
+  initStage = 4;
   // items, weapons and other dynamic objects of the whole world
   {
     auto dyn = vfs.read("sysdyn_{9a103cc2-4190-4db3-9618-0419e5445aad}.lrentdat");
@@ -14313,10 +14317,10 @@ void World::init() {
   // They depend on nothing of the game (the files of the world; the creatures' points by their first routine, as at the
   // loading screen before); later calls return at once
   const std::string tBefore = ms();
-  loadRoads();
-  readEnclaveGuids();
-  readCreaturePlaces();
-  fleePointsWorld();
+  loadRoads();          initStage = 5;
+  readEnclaveGuids();   initStage = 6;
+  readCreaturePlaces(); initStage = 7;
+  fleePointsWorld();    initStage = 8;
   if(onLog) onLog("init: the roads, the enclaves, the creature places and the flee points read behind the menu (Fix 1276), all " +
                   ms() + " (before them " + tBefore + ")");
   }
@@ -15850,6 +15854,19 @@ const g3::EnclaveEntity* World::enclaveData(const std::string& town) {
 
 // The GUIDs of the towns of the people (gCNPC_PS Enclave) found in the files of the towns (those with gCEnclave_PS):
 // the entity holding that GUID there and named as one of the towns of that file
+// (Fix 1283) a job over many files of the world on the threads of the phone (the file in, the result out; vfs.read is safe
+// on threads); the results in the order of the files, so what is merged after it comes out as one by one before
+template<class R, class F>
+static std::vector<R> filesOnThreads(const std::vector<std::string>& files, F fn) {
+  std::vector<R> out(files.size());
+  const size_t n = std::clamp<size_t>(std::thread::hardware_concurrency(),1,8);
+  std::vector<std::future<void>> jobs;
+  for(size_t t=0; t<n; ++t)
+    jobs.push_back(std::async(std::launch::async,[&,t]() { for(size_t i=t; i<files.size(); i+=n) out[i] = fn(files[i]); }));
+  for(auto& j:jobs) j.get();
+  return out;
+  }
+
 void World::readEnclaveGuids() {
   enclaveGuidsRead_ = true;
   enclaveData("");                      // the towns of the world files
@@ -15867,13 +15884,24 @@ void World::readEnclaveGuids() {
            std::to_string(ge.pre[0]) + " " + std::to_string(ge.pre[1]) + ", matrices " + std::to_string(ge.nextGap) + " bytes on" +
            (ge.own ? " (flags read give " + std::to_string(ge.ownSkip) + ")" : "");
     };
-  for(auto& f:vfs.find(".lrentdat")) {
-    if(!f.ends_with(".lrentdat") || guids.empty()) continue;
+  // (Fix 1283) every entity file read on the threads (17 s one by one on the phone: the first loading behind the menu
+  // waited for it); merged in the order of the files as before
+  std::vector<std::string> entFiles;
+  for(auto& f:vfs.find(".lrentdat")) if(f.ends_with(".lrentdat")) entFiles.push_back(f);
+  struct TownScan { std::vector<g3::EnclaveEntity> towns; std::vector<std::pair<std::string,g3::GuidEntity>> found; };
+  const auto scans = guids.empty() ? std::vector<TownScan>() : filesOnThreads<TownScan>(entFiles,[&](const std::string& f) {
+    TownScan r;
     const auto data = vfs.read(f);
-    const auto towns = g3::loadEnclaves(data);
+    r.towns = g3::loadEnclaves(data);
+    if(!r.towns.empty()) r.found = g3::findEntities(data,guids);
+    return r;
+    });
+  for(size_t fi=0; fi<scans.size(); ++fi) {
+    const auto& f = entFiles[fi];
+    const auto& towns = scans[fi].towns;
     if(towns.empty()) continue;
     ++files;
-    for(auto& [g,ge]:g3::findEntities(data,guids)) {
+    for(auto& [g,ge]:scans[fi].found) {
       bool isTown = false;
       for(auto& t:towns) if(!t.name.empty() && g3::lowerName(t.name)==g3::lowerName(ge.name)) isTown = true;
       if(!isTown || enclaveByGuid_.count(g)) continue;
@@ -15915,10 +15943,16 @@ void World::readEnclaveGuids() {
     for(auto& t:enclaves_) if(!t.name.empty()) names.insert(g3::lowerName(t.name));
     size_t found = 0;
     std::map<std::string,std::string> other;      // a GUID found, its entity not named as a town (the log)
-    for(auto& f:vfs.find(".lrentdat")) {
-      if(left.empty() || !f.ends_with(".lrentdat")) continue;
-      const auto data = vfs.read(f);
-      for(auto& [g,ge]:g3::findEntities(data,left)) {
+    // (Fix 1283) every file searched for all of them on the threads, merged in the order of the files (a GUID found in
+    // an earlier file wins, as when the list shrank file by file)
+    const std::vector<std::string> leftAll = left;
+    const auto finds = leftAll.empty() ? std::vector<std::vector<std::pair<std::string,g3::GuidEntity>>>() :
+      filesOnThreads<std::vector<std::pair<std::string,g3::GuidEntity>>>(entFiles,[&](const std::string& f) { return g3::findEntities(vfs.read(f),leftAll); });
+    for(size_t fi=0; fi<finds.size(); ++fi) {
+      const auto& f = entFiles[fi];
+      if(left.empty()) break;
+      for(auto& [g,ge]:finds[fi]) {
+        if(std::find(left.begin(),left.end(),g)==left.end()) continue;
         if(!names.count(g3::lowerName(ge.name))) { if(!enclaveByGuid_.count(g)) other.emplace(g,ge.name + " (" + f + ")"); continue; }
         if(enclaveByGuid_.count(g)) continue;
         if(!ge.own && ownTown.count(g3::lowerName(ge.name))) continue;    // that town has its own ID (Fix 869)

@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <atomic>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -95,6 +96,7 @@ class World {
 
     // Finds the cells of the world and the objects of the locations; loads the low detail world for the horizon.
     void init();
+    std::atomic<int> initStage{0};   // (Fix 1283) how far init went, 0..8 (the bar of the loading screen while it runs behind)
     // (Fix 1258) the texts of the game (stringtable.ini in the language of ge3.ini): read before init, so that the menu has
     // them while the world loads behind it
     void loadTexts();
