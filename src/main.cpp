@@ -298,9 +298,10 @@ int main(int argc, char** argv) {
           }
         world->readGameIni((data.parent_path()/"Ini").string(),quality);
       }
-      step = "loading the world";
-      world->init();      // the cells load behind the loading screen (Viewer)
-      took("world init");
+      // (Fix 1258) World::init (people, dialogues, places: ~5 s on the phone) no more here, before the window: it runs on its
+      // thread behind the start videos and the menu (as OpenGothic loads its world on a thread) - the menu at once; only
+      // the texts of the game before, for the menu
+      world->loadTexts();
       }
     catch(const std::exception& e) {
       log("error: ",e.what());
@@ -308,17 +309,11 @@ int main(int argc, char** argv) {
       }
     }
 
-  // the hero begins where the files of the world have his entity (PC_Hero); else at its place written above
-  if(world && world->heroStartFound) {
-    start    = world->heroStart;
-    startYaw = world->heroStartYaw;
-    log("hero start: PC_Hero ",std::to_string(int(start.x)),",",std::to_string(int(start.y)),",",std::to_string(int(start.z)),
-        " facing ",std::to_string(startYaw));
-    }
-  else if(world)
-    log("hero start: no PC_Hero entity read, its place from the files written in");
+  // the hero begins where the files of the world have his entity (PC_Hero): taken once World::init is done (Viewer::
+  // attachWorld, Fix 1258); till then at its place written above
   step = "creating the window";
   Viewer viewer(device,world.get(),start,startYaw);
+  viewer.holdWorld();     // (Fix 1258) nothing of the viewer touches the world before its init is done
   // the settings too in Gothic3Android (the ones of the app folder copied there once)
   {
     fs::path settings = appDir/"settings.ini";
@@ -352,8 +347,21 @@ int main(int argc, char** argv) {
   viewer.setDataDir(data.string());
   if(!userDir.empty())
     viewer.setSaveDir(userDir.string());
+  // (Fix 1258) the world loads on its thread from here: behind the start videos and the menu
+  if(world && std::getenv("G3_SHOT")==nullptr) {
+    World* w = world.get();
+    viewer.loadWorldBehind(std::async(std::launch::async,[w]() {
+      const uint64_t t = Application::tickCount();
+      w->init();
+      log("start: world init ",std::to_string(Application::tickCount()-t)," ms on its thread, behind the menu (Fix 1258)");
+      }));
+    }
   // G3_SHOT="file.png x y z yaw pitch": one frame into a file, then exit (tests)
   if(const char* shot = std::getenv("G3_SHOT")) {
+    if(world) {
+      world->init();
+      viewer.attachWorld(true);
+      }
     char  file[512] = {};
     float x=start.x, y=start.y, z=start.z, yaw=0, pitch=-0.15f;
     std::sscanf(shot,"%511s %f %f %f %f %f",file,&x,&y,&z,&yaw,&pitch);

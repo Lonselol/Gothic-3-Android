@@ -17,6 +17,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -94,6 +95,9 @@ class World {
 
     // Finds the cells of the world and the objects of the locations; loads the low detail world for the horizon.
     void init();
+    // (Fix 1258) the texts of the game (stringtable.ini in the language of ge3.ini): read before init, so that the menu has
+    // them while the world loads behind it
+    void loadTexts();
     // Streams the cells around the camera: loads at most one missing cell per call, frees far ones.
     // Returns true when something was loaded.
     bool update(const Float3& camPos);
@@ -2398,6 +2402,7 @@ class World {
 
     std::unordered_map<std::string, std::unique_ptr<GpuMesh>>            meshes;
     std::unordered_map<std::string, std::unique_ptr<Tempest::Texture2d>> textures;
+    std::recursive_mutex texLock;   // (Fix 1258) the menu's pictures while init loads the world on its thread
     int                                   boxLogged = 0;
     int                                   landLogged = 0;
     int                                   lostLogged = 0;

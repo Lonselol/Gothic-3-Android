@@ -1043,6 +1043,8 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[nasze]** (Fix 1258) Opcja „Oświetlenie świata”: najwyższe `LightIntensity` słońca z pogody x1 / x2 / x2,5 / x3 (x3 = wartość gry bez przycinania); domyślnie x2 jak w Fix 1256. Na prośbę gracza – gra PC nie ma takiej opcji.
+- **[nasze]** (Fix 1258) Świat (`World::init`: postacie, dialogi, miejsca, ~5 s) wczytywany na osobnym wątku za filmami i menu, jak OpenGothic (`Gothic::implStartLoadSave`, wątek „Loading thread”); menu od razu. Nowa gra / wczytanie przed końcem: ekran wczytywania, aż świat będzie gotowy. Do sprawdzenia: menu Wczytaj (opisy zapisów) zanim świat jest gotowy.
 - **[nasze]** (Fix 1256) Słońce najwyżej ×2: `LightIntensity` pogody (słonecznie 3) przycinane do 2 – na prośbę gracza,
   bo rośliny (normalne w górę) wychodziły blade i żółte przy pełnym słońcu. Prawdziwa przyczyna to zapewne
   oświetlenie roślin (`MeshShading`, shader `ge_vegetation.fx` nie odczytany) – do sprawdzenia, czy po odczycie tę

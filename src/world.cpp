@@ -2820,9 +2820,7 @@ void World::loadItems() {
     for(auto& [k,it]:itemsByMesh) fill(it);
     for(auto& [k,it]:itemsByGuid) fill(it);
   }
-  auto data = vfs.read("stringtable.ini");
-  if(!data.empty())
-    strings.load(data,language);
+  if(strings.size()==0) loadTexts();     // (Fix 1258) read already before init (main)
   if(onLog)
     onLog("items: " + std::to_string(n) + " templates, " + std::to_string(itemsByMesh.size()) + " models, " +
           std::to_string(armours) + " armours, " +
@@ -13247,6 +13245,7 @@ const Texture2d* World::textureIfAny(const std::string& name) {
   }
 
 const Texture2d* World::texture(const std::string& name) {
+  std::lock_guard<std::recursive_mutex> g(texLock);
   if(name.empty())
     return &white;
   auto key = g3::lowerName(name);
@@ -13582,6 +13581,7 @@ std::vector<int> World::uiSlideCells(const std::string& name) {
   }
 
 const Texture2d* World::uiTexture(const std::string& name) {
+  std::lock_guard<std::recursive_mutex> g(texLock);
   const auto key = g3::lowerName(name);
   if(key.ends_with(".dds")) {
     // pictures of gui.pak are plain DDS files
@@ -14021,6 +14021,12 @@ void World::addObject(Cell& cell, const std::string& name, const float* m, float
   in.smallCull = maxDist<=0.f;     // (Fix 1071) the items are taken off again where they are added
   cell.instances.push_back(in);
   ++st.objects;
+  }
+
+void World::loadTexts() {
+  auto data = vfs.read("stringtable.ini");
+  if(!data.empty())
+    strings.load(data,language);
   }
 
 void World::init() {

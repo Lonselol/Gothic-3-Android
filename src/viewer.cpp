@@ -517,11 +517,11 @@ void Viewer::updateWeather() {
     const auto& w = weatherNow;
     char buf[520];
     const Light Lw = lighting();
-    std::snprintf(buf,sizeof(buf),"weather: %02d:00 %s%s: sun %.2f %.2f %.2f x%.2f (used at most x2, Fix 1256; fade %.2f), ambient %.2f %.2f %.2f x%.2f, "
+    std::snprintf(buf,sizeof(buf),"weather: %02d:00 %s%s: sun %.2f %.2f %.2f x%.2f (used at most x%s, Fix 1258; fade %.2f), ambient %.2f %.2f %.2f x%.2f, "
                   "backlight %.2f %.2f %.2f, shadow density %.2f, "
                   "haze %.2f %.2f %.2f, sky %.2f %.2f %.2f, fog %.0f-%.0f",int(hour),weatherSeq.current->name.c_str(),
                   weatherSeq.next!=weatherSeq.current && weatherSeq.next ? (" (blend " + std::to_string(int(weatherSeq.blend*100)) + "%)").c_str() : "",
-                  w.lightDiffuse[0],w.lightDiffuse[1],w.lightDiffuse[2],w.lightIntensity,Lw.sunFade,
+                  w.lightDiffuse[0],w.lightDiffuse[1],w.lightDiffuse[2],w.lightIntensity,sunCapName(),Lw.sunFade,
                   w.ambientGeneral[0],w.ambientGeneral[1],w.ambientGeneral[2],w.ambientIntensity,
                   w.ambientBackLight[0],w.ambientBackLight[1],w.ambientBackLight[2],w.shadowDensity,
                   w.hazeColor[0],w.hazeColor[1],w.hazeColor[2],w.skyColor[0],w.skyColor[1],w.skyColor[2],w.fogStart,w.fogEnd);
@@ -567,8 +567,9 @@ Viewer::Light Viewer::lighting() const {
     const auto& w = weatherNow;
     const float A = 0.5f+0.5f*E;
     // (Fix 1256, ours - the player's wish) the sun at most x2: the LightIntensity 3 of the sunny weather lit the plants
-    // (their normals up, full sun) pale yellow beside the PC picture (Winlator)
-    const float sunI = std::min(w.lightIntensity,2.f);
+    // (their normals up, full sun) pale yellow beside the PC picture (Winlator). (Fix 1258) the most chosen in the options
+    // ("Oświetlenie świata"): x1, x2, x2.5 or x3 (x3: the value of the game's weather as it is)
+    const float sunI = std::min(w.lightIntensity,sunCap());
     for(int i=0; i<3; ++i) {
       const float ld = w.lightDiffuse[i]*sunI;
       L.sunColor[i]  = ld*E;
@@ -1433,6 +1434,8 @@ void Viewer::drawShadows(Encoder<CommandBuffer>& enc, SceneUbo& s) {
 
 void Viewer::render() {
   try {
+    if(worldLater!=nullptr)
+      attachWorld(false);     // (Fix 1258) the world loaded behind the menu: taken in once its job is done
     const uint64_t now = Application::tickCount();
     const bool hadLastTick = lastTick!=0;
     const uint64_t frameMs = lastTick!=0 && now>=lastTick ? now-lastTick : 0;
@@ -1568,7 +1571,7 @@ void Viewer::render() {
       dialogCamera(dt);
     else if(screen==Screen::Main || (!started && screen!=Screen::Pause))
       orbitCamera(dt);
-    if(scen.active) scenarioTick(dt);      // (Fix 1203) the scenario tests, every frame (also behind the loading screen)
+    if(scen.active && worldLater==nullptr) scenarioTick(dt);      // (Fix 1203) the scenario tests, every frame (also behind the loading screen)
     clock += dt;
     updateMusic();
     // (the window of a hint does not stop the world: behind it the fight goes on, as on the PC)
@@ -3112,6 +3115,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="rain") settings.rain = std::clamp(v,0,1);
     if(k=="fog") settings.fog = std::clamp(v,0,1);
     if(k=="farzone") settings.farZone = std::clamp(v,0,2);
+    if(k=="sunlight") settings.sunLight = std::clamp(v,0,3);
     // (Fix 1084) the worker threads and the skinning on the graphics card always on (the options taken away); the values
     // saved before are not read
     if(k=="renderscale") settings.renderScale = std::clamp(v,0,3);
@@ -3204,6 +3208,7 @@ void Viewer::saveSettings() const {
       << "relief="  << settings.relief  << "\n"
       << "specular=" << settings.specular << "\n"
       << "farzone=" << settings.farZone << "\n"
+      << "sunlight=" << settings.sunLight << "\n"
       << "rain=" << settings.rain << "\n"
       << "fog=" << settings.fog << "\n"
       << "threads=" << settings.threads << "\n"
@@ -3477,7 +3482,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3581,6 +3586,14 @@ bool Viewer::journalShows(const std::string& q) const {
   }
 
 void Viewer::menuAction(int a) {
+  if(worldLater!=nullptr && ((a>=2100 && a<2200) || a==2402)) {
+    // (Fix 1258) a save loaded before the world (loading behind the menu) was ready: the loading screen until it is, then
+    // the load as chosen
+    const Screen from = screen;
+    afterWorld = [this,a,from]{ screen = from; menuAction(a); };
+    startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
+    return;
+    }
   if(a>=7000 && a<7500) { conKey(a); return; }      // the console
   if(a==6000) {
     // the hint closed: the game goes on (and no more hints when so chosen)
@@ -3971,6 +3984,9 @@ void Viewer::menuAction(int a) {
       if(world && world->onLog) world->onLog(std::string("test: the world alone ") + (settings.worldOnly ? "on (no people drawn, no logic of people, scripts, fight)" : "off") + " (Fix 1051)");
       break;
     case ActRenderScale: settings.renderScale = (settings.renderScale+1)%4; device.waitIdle(); resizeBuffers(); saveSettings(); break;
+    case ActSunLight: settings.sunLight = (settings.sunLight+1)%4; saveSettings();
+      if(world && world->onLog) world->onLog("world light: the sun at most x" + std::string(sunCapName()) + " (Fix 1258)");
+      break;
     case ActFarZone:  settings.farZone = (settings.farZone+1)%3; settings.quality = -1; applySettings(); saveSettings(); break;
     case ActTextures: settings.textures = (settings.textures+1)%3; settings.quality = -1; saveSettings(); break;
     case ActQuality: {
@@ -4391,7 +4407,7 @@ Viewer::PageXf Viewer::pageFit(float x0, float y0, float x1, float y1) const {
   }
 
 void Viewer::sprite(Painter& p, const HudSprite& sp, float x, float y, float w, float h, const Color& tint) {
-  const Texture2d* t = world!=nullptr ? world->uiTexture(sp.file) : nullptr;
+  const Texture2d* t = res()!=nullptr ? res()->uiTexture(sp.file) : nullptr;
   if(t==nullptr)
     return;
   p.setBrush(Brush(*t,tint,PaintDevice::Alpha,ClampMode::ClampToEdge));
@@ -4399,7 +4415,7 @@ void Viewer::sprite(Painter& p, const HudSprite& sp, float x, float y, float w, 
   }
 
 bool Viewer::screenPicture(Painter& p, const HudSprite& sp) {
-  const Texture2d* t = world!=nullptr ? world->uiTexture(sp.file) : nullptr;
+  const Texture2d* t = res()!=nullptr ? res()->uiTexture(sp.file) : nullptr;
   if(t==nullptr)
     return false;
   const float W = float(w()), H = float(h());
@@ -4543,8 +4559,8 @@ std::string Viewer::iconVariant(const std::string& key) {
   }
 
 std::string Viewer::text(const std::string& key, const char* fallback) const {
-  if(world!=nullptr) {
-    auto s = world->gameText(key);
+  if(res()!=nullptr) {
+    auto s = res()->gameText(key);
     if(!s.empty())
       return s;
     }
@@ -8023,7 +8039,8 @@ void Viewer::paintLoading(Painter& p) {
   // the cells three quarters of the bar, the work of the first frames the last quarter
   const float cellsDone = world!=nullptr ? 1.f-float(world->pendingCells(loadAt))/float(loadTotal) : 1.f;
   const float warmDone  = warmLeft==0 ? 1.f : (warmTotal>0 ? 1.f-float(warmLeft)/float(warmTotal) : 0.f);
-  const float real = world!=nullptr ? cellsDone*0.75f+warmDone*0.25f : 1.f;
+  // (Fix 1258) the world still loading behind (the player chose before it was ready): the bar stays at its start
+  const float real = world!=nullptr ? cellsDone*0.75f+warmDone*0.25f : (worldLater!=nullptr ? 0.02f : 1.f);
   loadShown = std::min(real,loadShown+0.04f);
   const float v = std::clamp(loadShown,0.f,1.f);
   if(loadQuiet) {
@@ -8038,18 +8055,18 @@ void Viewer::paintLoading(Painter& p) {
   p.setBrush(Brush(Color(0,0,0,1)));
   p.drawRect(0,0,int(W),int(H));
   const Texture2d* slide = nullptr;
-  if(world!=nullptr) {
+  if(res()!=nullptr) {
     char n[48];
     std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
     // (Fix 1126) a sheet of small pictures (Fix 1123): one of its pictures, at random, over the whole window - a sheet with
     // none found: the next slide
     if(loadCell==-2) {
       for(int tries=0; tries<44; ++tries) {
-        if(!world->uiSlideIsSheet(n)) { loadCell = -1; break; }
-        const auto cells = world->uiSlideCells(n);
+        if(!res()->uiSlideIsSheet(n)) { loadCell = -1; break; }
+        const auto cells = res()->uiSlideCells(n);
         if(!cells.empty()) {
           loadCell = cells[size_t(Application::tickCount()/7)%cells.size()];
-          if(world->onLog) world->onLog(std::string("loading screen: ") + n + ", picture " + std::to_string(loadCell) + " of its sheet (Fix 1126)");
+          if(res()->onLog) res()->onLog(std::string("loading screen: ") + n + ", picture " + std::to_string(loadCell) + " of its sheet (Fix 1126)");
           break;
           }
         loadSlide = (loadSlide+1)%44;
@@ -8057,7 +8074,7 @@ void Viewer::paintLoading(Painter& p) {
         }
       if(loadCell==-2) loadCell = -1;
       }
-    slide = world->uiTexture(n);
+    slide = res()->uiTexture(n);
     }
   // the part of the slide: the whole 1024 x 768, or one picture of a sheet (341 x 256)
   float u0 = 0, v0 = 0, uw = 1024.f, vh = 768.f;
@@ -8065,11 +8082,11 @@ void Viewer::paintLoading(Painter& p) {
   // (Fix 1129) without the black bands above and below the picture: its rows only, then cut at the sides to the shape of
   // the window (356 x 264 of the page) - the picture fills the window as on the PC, no black at the top and the bottom
   float cropW = uw, cropH = vh, cropU = u0, cropV = v0;
-  if(slide!=nullptr && world!=nullptr) {
+  if(slide!=nullptr && res()!=nullptr) {
     char n[48];
     std::snprintf(n,sizeof(n),"g3_hud_slides_%02d.dds",loadSlide);
     float top = 0, bottom = 0;
-    if(world->uiSlideRows(n,loadCell,top,bottom)) {
+    if(res()->uiSlideRows(n,loadCell,top,bottom)) {
       // the texture is 1024 x 1024 in pixels of the painter as the sprites use them (0..1024 x 0..768 of the slide)
       cropV = top; cropH = bottom-top;
       }
@@ -14855,12 +14872,12 @@ void Viewer::paintMenu(Painter& p) {
     paintOptions(p);
     return;
     }
-  if(!menuArtLooked && world!=nullptr) {
+  if(!menuArtLooked && res()!=nullptr) {
     menuArtLooked = true;
     // the title picture of the game's own menu (gui.pak, the upper 1024 x 768 of the texture); the newest
     // edition first, the older ones when it is missing
     for(const char* n:{"g3_hud_backgrounds_02.dds","g3_hud_backgrounds_01.dds"})
-      if((menuArt[0] = world->uiTexture(n))!=nullptr)
+      if((menuArt[0] = res()->uiTexture(n))!=nullptr)
         break;
     }
   const float bw = std::min(W*0.34f,H*0.9f), bx = (W-bw)*0.5f;
@@ -15107,6 +15124,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Jakość grafiki",prof,&st.quality,ActQuality);
       add("Jasność",{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
       add("Kontrast",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
+      add("Oświetlenie świata",{"słońce x1","słońce x2","słońce x2,5","słońce x3 (jak w grze)"},&st.sunLight,ActSunLight);
       add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
       add("Deszcz",onoff,&st.rain,ActRain);
       add("Mgła",onoff,&st.fog,ActFog);
@@ -15544,21 +15562,21 @@ void Viewer::updateMusic() {
     titleMusicDone = true;
     musicPlaying = false;
     }
-  const bool want = !titleMusicDone && settings.music && world!=nullptr &&
+  const bool want = !titleMusicDone && settings.music && res()!=nullptr &&
                     screen!=Screen::Game && screen!=Screen::Dialog && screen!=Screen::Video;
   if(want && !musicTried) {
     musicTried = true;
     try {
-      auto data = world->readFile("myrtana_title_day_01.ogg");
+      auto data = res()->readFile("myrtana_title_day_01.ogg");
       if(!data.empty()) {
-        if(world->onLog)
-          world->onLog("music of the menu: " + std::to_string(data.size()/1024) + " KiB");
+        if(res()->onLog)
+          res()->onLog("music of the menu: " + std::to_string(data.size()/1024) + " KiB");
         musicJob = decodeLater(std::move(data));     // on its thread: decoded here it held the first frame of the menu
         }
       }
     catch(const std::exception& e) {
-      if(world->onLog)
-        world->onLog(std::string("music: ") + e.what());
+      if(res()!=nullptr && res()->onLog)
+        res()->onLog(std::string("music: ") + e.what());
       }
     }
   if(isReady(musicJob)) {
@@ -15571,8 +15589,8 @@ void Viewer::updateMusic() {
         }
       }
     catch(const std::exception& e) {
-      if(world->onLog)
-        world->onLog(std::string("music: ") + e.what());
+      if(res()!=nullptr && res()->onLog)
+        res()->onLog(std::string("music: ") + e.what());
       }
     }
   // the music of death, once it is decoded
@@ -16631,6 +16649,12 @@ void Viewer::playJingle(const std::string& file) {
   }
 
 void Viewer::startNewGame() {
+  if(worldLater!=nullptr) {
+    // (Fix 1258) the world still loads behind the menu: the loading screen until it is ready, then the new game
+    afterWorld = [this]{ startNewGame(); };
+    startLoading(Vec3(startPos.x,startPos.y,startPos.z),Screen::Game);
+    return;
+    }
   resetGame();
   resetMusicAfterLoad = true;
   musicVictory = false;
@@ -16646,6 +16670,62 @@ void Viewer::startNewGame() {
   onInitPending = true;           // OnInit, OnPlayerChanged, OnPlayerScriptFinished (Fix 847)
   hintPending = true;     // TUT_Start once the loading screen is over (as on the PC: first the window)
   startLoading(Vec3(startPos.x,startPos.y,startPos.z),Screen::Game);
+  }
+
+void Viewer::holdWorld() {
+  worldLater = world;
+  world      = nullptr;
+  }
+
+void Viewer::loadWorldBehind(std::future<void>&& job) {
+  worldJob      = std::move(job);
+  worldJobBegan = Application::tickCount();
+  }
+
+bool Viewer::attachWorld(bool wait) {
+  if(worldLater==nullptr)
+    return world!=nullptr;
+  if(worldJob.valid()) {
+    if(!wait && worldJob.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
+      return false;
+    try {
+      worldJob.get();
+      }
+    catch(const std::exception& e) {
+      // as before in main: without the world (the menu stays)
+      if(worldLater->onLog) worldLater->onLog(std::string("error: ") + e.what() + " (the world loaded behind the menu, Fix 1258)");
+      worldLater = nullptr;
+      afterWorld = nullptr;
+      if(screen==Screen::Loading) screen = Screen::Main;
+      return false;
+      }
+    }
+  world      = worldLater;
+  worldLater = nullptr;
+  // the hero begins where the files of the world have his entity (PC_Hero); else at its place written in (main)
+  if(world->heroStartFound) {
+    startPos  = world->heroStart;
+    startYaw0 = world->heroStartYaw;
+    if(!started) {
+      heroPos = camPos = startPos;
+      heroYaw = yaw = startYaw0;
+      }
+    }
+  if(world->onLog) {
+    world->onLog(world->heroStartFound ? "hero start: PC_Hero " + std::to_string(int(startPos.x)) + "," + std::to_string(int(startPos.y)) + "," +
+                                         std::to_string(int(startPos.z)) + " facing " + std::to_string(startYaw0)
+                                       : std::string("hero start: no PC_Hero entity read, its place from the files written in"));
+    const char* where = screen==Screen::Video ? "the videos" : screen==Screen::Loading ? "the loading screen" : "the menu";
+    world->onLog("world: loaded behind " + std::string(where) + " in " + std::to_string(Application::tickCount()-worldJobBegan) +
+                 " ms (World::init on its thread, as OpenGothic; Fix 1258)");
+    }
+  applySettings();          // the options into the world (before: right after World::init, setSettingsFile)
+  if(afterWorld) {
+    auto f = std::move(afterWorld);
+    afterWorld = nullptr;
+    f();
+    }
+  return true;
   }
 
 void Viewer::playStartVideos() {

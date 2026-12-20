@@ -54,6 +54,12 @@ class Viewer final : public Tempest::Window {
     // the Data folder of the game (its Video folder); the logos of the start, then the menu
     void setDataDir(const std::string& dir);
     void playStartVideos();
+    // (Fix 1258) the world loads behind the start videos and the menu (as OpenGothic: the menu at once, the world on its
+    // thread): holdWorld right after the window is made (the world kept apart, nothing of the viewer touches it), then
+    // loadWorldBehind with the job of World::init; attachWorld takes it in once the job is done (wait: waits for it)
+    void holdWorld();
+    void loadWorldBehind(std::future<void>&& job);
+    bool attachWorld(bool wait);
 
     // Renders one frame from the given camera into a PNG file (for tests and bug reports).
     void screenshot(const std::string& file, int width, int height, const Float3& pos, float yaw, float pitch);
@@ -77,6 +83,12 @@ class Viewer final : public Tempest::Window {
 
     Tempest::Device&         device;
     World*                   world;
+    World*                   worldLater = nullptr;    // (Fix 1258) the world while World::init runs on its thread
+    std::future<void>        worldJob;
+    uint64_t                 worldJobBegan = 0;
+    std::function<void()>    afterWorld;              // what the player chose before the world was ready (a new game, a load)
+    // the world for the menu's pictures and texts: also while it loads (World::uiTexture, gameText, readFile are safe then)
+    World*                   res() const { return world!=nullptr ? world : worldLater; }
     Tempest::Swapchain       swapchain;
     Tempest::ZBuffer         zbuffer;
     Tempest::ZBuffer         zbufferWater;   // depth of the water surfaces only (the solid depth is read)
@@ -776,6 +788,7 @@ class Viewer final : public Tempest::Window {
       int renderScale = 3; // (Fix 1047) the resolution of the 3D picture: 0 100%, 1 85%, 2 70%, 3 55% (Fix 1257: 55% by default)
       int gpuSkin  = 1;    // (Fix 1063) the people skinned on the graphics card (1) or on the processor (0)
       int threads  = 1;    // (Fix 1041) the worker threads for posing and skinning the people: 0 off, 1 on (auto count)
+      int sunLight = 1;    // (ours - the player's wish) the most of the sun's LightIntensity: 0 x1, 1 x2, 2 x2.5, 3 x3 (the game's)
       int farZone  = 1;    // 0 off, 1 on, 2 on and tinted: beyond 40 m coarser pictures, no relief / shadow lookups (mesh.frag)
       int relief   = 1;    // the normal maps of the textures on/off
       int specular = 1;    // (Fix 1159, ours: the game has no such option) the gloss of the materials on/off
@@ -819,6 +832,9 @@ class Viewer final : public Tempest::Window {
     float uiK() const { static const float k[] = {1.f,1.15f,1.3f,1.5f}; return k[std::clamp(settings.uiScale,0,3)]; }
     // (Fix 1110) 3: the farthest of the game - ge3.ini DistanceLow 3 (VeryHigh) fFarClippingPlane 100000 cm: the low detail
     // world to 1 km (the detailed cells as at 2)
+    // (Fix 1258) the most of the sun's LightIntensity chosen in the options (Oświetlenie świata)
+    float       sunCap()     const { static const float v[4] = {1.f,2.f,2.5f,3.f}; return v[std::clamp(settings.sunLight,0,3)]; }
+    const char* sunCapName() const { static const char* v[4] = {"1","2","2.5","3"}; return v[std::clamp(settings.sunLight,0,3)]; }
     float drawDistance() const { return settings.distance==0 ? 30000.f : settings.distance==1 ? 45000.f : settings.distance==2 ? 60000.f :
                                         settings.distance==3 ? 100000.f : 200000.f; }   // (Fix 1250) 4: 2 km [nasze]
     void                     testKit();
