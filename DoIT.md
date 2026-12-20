@@ -1043,6 +1043,11 @@ Spis sekcji: Walka: śmierć, ogłuszenie, ciosy, wartości · Statusy i ochrony
 
 ## Wydajność i grzanie
 
+- **[nasze]** (Fix 1256) Słońce najwyżej ×2: `LightIntensity` pogody (słonecznie 3) przycinane do 2 – na prośbę gracza,
+  bo rośliny (normalne w górę) wychodziły blade i żółte przy pełnym słońcu. Prawdziwa przyczyna to zapewne
+  oświetlenie roślin (`MeshShading`, shader `ge_vegetation.fx` nie odczytany) – do sprawdzenia, czy po odczycie tę
+  granicę da się zdjąć.
+
 - **[nasze]** (Fix 1254) Krawędzie wycinanych tekstur: dzielenie koloru przez alfę (usuwa czarną obwódkę przy
   filtrowaniu) tylko dla tekstur z czarnymi przezroczystymi tekselami. Tekstury z kolorowymi (np.
   `G3_Nature_Plant_Grass_06`, jasnozielone) – bez dzielenia; próg jasności 0,06 [zgad]. Gra tego dzielenia nie robi

@@ -515,9 +515,9 @@ void Viewer::updateWeather() {
   if(int(hour)!=weatherLoggedHour && world->onLog) {
     weatherLoggedHour = int(hour);
     const auto& w = weatherNow;
-    char buf[480];
+    char buf[520];
     const Light Lw = lighting();
-    std::snprintf(buf,sizeof(buf),"weather: %02d:00 %s%s: sun %.2f %.2f %.2f x%.2f (fade %.2f), ambient %.2f %.2f %.2f x%.2f, "
+    std::snprintf(buf,sizeof(buf),"weather: %02d:00 %s%s: sun %.2f %.2f %.2f x%.2f (used at most x2, Fix 1256; fade %.2f), ambient %.2f %.2f %.2f x%.2f, "
                   "backlight %.2f %.2f %.2f, shadow density %.2f, "
                   "haze %.2f %.2f %.2f, sky %.2f %.2f %.2f, fog %.0f-%.0f",int(hour),weatherSeq.current->name.c_str(),
                   weatherSeq.next!=weatherSeq.current && weatherSeq.next ? (" (blend " + std::to_string(int(weatherSeq.blend*100)) + "%)").c_str() : "",
@@ -566,13 +566,16 @@ Viewer::Light Viewer::lighting() const {
     const float k = 0.282095f;
     const auto& w = weatherNow;
     const float A = 0.5f+0.5f*E;
+    // (Fix 1256, ours - the player's wish) the sun at most x2: the LightIntensity 3 of the sunny weather lit the plants
+    // (their normals up, full sun) pale yellow beside the PC picture (Winlator)
+    const float sunI = std::min(w.lightIntensity,2.f);
     for(int i=0; i<3; ++i) {
-      const float ld = w.lightDiffuse[i]*w.lightIntensity;
+      const float ld = w.lightDiffuse[i]*sunI;
       L.sunColor[i]  = ld*E;
       // (Fix 1159) eCWeatherAdmin::Process (0x1028d070): the light's SpecularColor = LightSpecularColor of the state, as
       // it is (its Intensity = LightIntensity x E apart). Whether the shader constant colSpecular is x Intensity is
       // not read: taken like the diffuse colour (a guess)
-      L.sunSpec[i]   = w.lightSpecular[i]*w.lightIntensity*E;
+      L.sunSpec[i]   = w.lightSpecular[i]*sunI*E;
       L.ambient[i]   = w.ambientGeneral[i]*w.ambientIntensity*k;
       L.backLight[i] = (w.ambientBackLight[i]*A + ld*(1.f-E)*(1.f-A))*w.ambientIntensity*k;
       L.sunLight[i]  = (w.ambientBackLight[i]*(1.f-A) + ld*(1.f-E)*A)*w.ambientIntensity*k;
