@@ -3084,7 +3084,15 @@ void Viewer::keyUpEvent  (KeyEvent& e) { if(int i=keyIndex(e.key); i>=0) keys[i]
 
 void Viewer::setSettingsFile(const std::string& file) {
   settingsFile = file;
+  // (Fix 1257) a save cut short: the side file is whole when the main one is not there or empty
+  {
+    std::error_code ec;
+    const bool mainOk = std::filesystem::exists(file,ec) && std::filesystem::file_size(file,ec)>0;
+    if(!mainOk && std::filesystem::exists(file+".new",ec) && std::filesystem::file_size(file+".new",ec)>0)
+      std::filesystem::copy_file(file+".new",file,std::filesystem::copy_options::overwrite_existing,ec);
+  }
   std::ifstream in(file);
+  const bool found = bool(in);
   std::string line;
   bool layout2 = false, layout3 = false;
   while(std::getline(in,line)) {
@@ -3155,6 +3163,9 @@ void Viewer::setSettingsFile(const std::string& file) {
         quick[size_t(i)] = line.substr(eq+1);
       }
     }
+  dbg::log(std::string("settings: ") + (found ? "read " : "not found (the defaults) ") + file + " - 3D resolution " +
+           std::to_string(100-15*std::clamp(settings.renderScale,0,3)) + "%, view distance " + std::to_string(settings.distance) +
+           ", shadows " + std::to_string(settings.shadows) + " (Fix 1257)");
   if(settings.renderScale!=0) { device.waitIdle(); resizeBuffers(); }   // (Fix 1047) the 3D picture's size
   // (Fix 1064, ours) the trial of the skinning on the graphics card: the mark is made when the first person skinned
   // there is drawn and taken away after 300 good frames - a mark left means the last start crashed with it: back to
@@ -3182,7 +3193,11 @@ void Viewer::setSettingsFile(const std::string& file) {
 void Viewer::saveSettings() const {
   if(settingsFile.empty())
     return;
-  std::ofstream out(settingsFile,std::ios::trunc);
+  // (Fix 1257) written to a side file and moved over the old one: the app killed while writing (the phone's task
+  // switcher) left an empty settings.ini before - the next start went back to the defaults
+  const std::string tmp = settingsFile + ".new";
+  {
+  std::ofstream out(tmp,std::ios::trunc);
   out << "vegetation=" << settings.grass << "\n"
       << "shadows=" << settings.shadows << "\n"
       << "distance=" << settings.distance << "\n"
@@ -3232,6 +3247,21 @@ void Viewer::saveSettings() const {
   for(int i=0; i<10; ++i)
     if(!quick[size_t(i)].empty())
       out << "quick" << i << "=" << quick[size_t(i)] << "\n";
+  out.flush();
+  if(!out) {
+    dbg::log("settings: could not write " + tmp + " (Fix 1257)");
+    return;
+    }
+  }
+  std::error_code ec;
+  std::filesystem::rename(tmp,settingsFile,ec);
+  if(ec) {
+    // (a rename over an existing file refused on some storage: copy, then drop the side file)
+    std::filesystem::copy_file(tmp,settingsFile,std::filesystem::copy_options::overwrite_existing,ec);
+    std::error_code ec2;
+    std::filesystem::remove(tmp,ec2);
+    if(ec) dbg::log("settings: could not save " + settingsFile + ": " + ec.message() + " (Fix 1257)");
+    }
   }
 
 void Viewer::applySettings() {
