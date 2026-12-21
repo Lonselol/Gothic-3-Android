@@ -5970,14 +5970,15 @@ void Viewer::paintInventory(Painter& p) {
     float ly = vy+86, lh = 482;
     {
       // (Fix 1186/1187) a row of the kinds of the tab under the tabs, in the look of the tabs
-      static const char* kindNames[5][4] = {{"Все","Одноручное","Двуручное","Луки и арбалеты"},
-                                            {"Все","Доспехи","Щиты","Кольца и амулеты"},
-                                            {"Все","Свитки","Прочее",nullptr},
-                                            {"Все","Зелья","Растения","Еда"},
-                                            {"Все","Документы","Ключи","Прочее"}};
-      const char* const* kindName = kindNames[invTab];
+      const std::string kindNames[5][4] = {
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Одноручное","Jednoręczna","Einhändig","One-handed"),uiText(settings.language,"Двуручное","Dwuręczna","Zweihändig","Two-handed"),uiText(settings.language,"Луки и арбалеты","Łuki i kusze","Bögen und Armbrüste","Bows and crossbows")},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Доспехи","Zbroje","Rüstungen","Armor"),uiText(settings.language,"Щиты","Tarcze","Schilde","Shields"),uiText(settings.language,"Кольца и амулеты","Pierścienie i amulety","Ringe und Amulette","Rings and amulets")},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Свитки","Zwoje","Schriftrollen","Scrolls"),uiText(settings.language,"Прочее","Inne","Sonstiges","Other"),{}},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Зелья","Mikstury","Tränke","Potions"),uiText(settings.language,"Растения","Rośliny","Pflanzen","Plants"),uiText(settings.language,"Еда","Żywność","Nahrung","Food")},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Документы","Dokumenty","Dokumente","Documents"),uiText(settings.language,"Ключи","Klucze","Schlüssel","Keys"),uiText(settings.language,"Прочее","Inne","Sonstiges","Other")}};
+      const std::string* kindName = kindNames[invTab];
       const int invWeaponKind = kindNow;
-      const int   kinds = kindName[3] ? 4 : 3;
+      const int   kinds = kindName[3].empty() ? 3 : 4;
       const float bw = (vw-52)/float(kinds), bh = 34, by = ly;
       for(int i=0; i<kinds; ++i) {
         const float bx = vx+26+bw*float(i);
@@ -18155,8 +18156,8 @@ void Viewer::paintTrade(Painter& p) {
     button(dL+bW+bGap,by,bW,uiText(settings.language,"КУПИТЬ ВСЁ","KUP WSZYSTKO","ALLES KAUFEN","BUY ALL"),5451,canBuy);
     }
   by += step;
-  button(dL,by,bW,"В ПРЕДЛОЖЕНИЕ",5415,canOffer);
-  button(dL+bW+bGap,by,bW,"УБРАТЬ",5416,canUnoffer);
+  button(dL,by,bW,uiText(settings.language,"В ПРЕДЛОЖЕНИЕ","DO OFERTY","ZUM ANGEBOT","ADD TO OFFER"),5415,canOffer);
+  button(dL+bW+bGap,by,bW,uiText(settings.language,"УБРАТЬ","USUŃ","ENTFERNEN","REMOVE"),5416,canUnoffer);
   by += step+bGap;
   // the balance of the offers
   {
@@ -18166,18 +18167,18 @@ void Viewer::paintTrade(Painter& p) {
       fontItem.setPixelSize(16*scale);
       put(fontItem,16,value,dR-textW(fontItem,value),ly,c);
       };
-    line(by+16.f*scale,"Предложение торговца",thousands(a),goldC);
-    line(by+38.f*scale,"Твоё предложение",thousands(b),goldC);
-    line(by+60.f*scale,!anyOffer ? "Нет обмена" : even ? "Равно, можно обмениваться" : (b<a ? "Тебе не хватает" : "Торговцу не хватает"),
+    line(by+16.f*scale,uiText(settings.language,"Предложение торговца","Oferta kupca","Angebot des Händlers","Trader offer"),thousands(a),goldC);
+    line(by+38.f*scale,uiText(settings.language,"Твоё предложение","Twoja oferta","Dein Angebot","Your offer"),thousands(b),goldC);
+    line(by+60.f*scale,!anyOffer ? uiText(settings.language,"Нет обмена","Brak wymiany","Kein Tausch","No trade") : even ? uiText(settings.language,"Суммы равны, можно обмениваться","Kwoty są równe, można wymieniać","Werte stimmen, Tausch möglich","Balanced, ready to trade") : (b<a ? uiText(settings.language,"Вам не хватает","Brakuje ci","Dir fehlt","You are short") : uiText(settings.language,"Торговцу не хватает","Kupcowi brakuje","Dem Händler fehlt","Trader is short")),
          anyOffer && !even ? thousands(std::abs(a-b)) : std::string(),
          even ? Color(0.45f,0.80f,0.35f,1.f) : Color(0.90f,0.40f,0.30f,1.f));
     by += 74.f*scale;
   }
-  button(dL,by,bW,"ДОБАВИТЬ ЗОЛОТО",5410,canAddGold);
-  button(dL+bW+bGap,by,bW,"ОБМЕН",5411,canDeal);
+  button(dL,by,bW,uiText(settings.language,"ДОБАВИТЬ ЗОЛОТО","DODAJ ZŁOTO","GOLD HINZUFÜGEN","ADD GOLD"),5410,canAddGold);
+  button(dL+bW+bGap,by,bW,uiText(settings.language,"ОБМЕН","WYMIANA","TAUSCH","TRADE"),5411,canDeal);
   by += step;
-  button(dL,by,bW,"ОЧИСТИТЬ",5414,anyOffer);
-  button(dL+bW+bGap,by,bW,"ВЫЙТИ",5400,true);
+  button(dL,by,bW,uiText(settings.language,"ОЧИСТИТЬ","WYCZYŚĆ","LEEREN","CLEAR"),5414,anyOffer);
+  button(dL+bW+bGap,by,bW,uiText(settings.language,"ВЫЙТИ","WYJDŹ","VERLASSEN","EXIT"),5400,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
     centred(fontItem,17,toast,dL,dR,panelY+panelH*0.94f,goldC);
   }
