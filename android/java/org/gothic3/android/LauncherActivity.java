@@ -104,7 +104,7 @@ public final class LauncherActivity extends Activity {
         TextView ver = text("Android · wersja " + version(), 14, GREY);
         ver.setLetterSpacing(0.05f);
         header.addView(ver);
-        TextView note = text("Wymaga własnej kopii Gothic 3 (Steam, GOG).\nGothic 3 © THQ Nordic, projekt fanowski.", 12, 0xff8a8378);
+        TextView note = text("Требуется собственная копия Gothic 3 (Steam, GOG).\nGothic 3 © THQ Nordic. Фанатский проект.", 12, 0xff8a8378);
         note.setPadding(0, dp(18), 0, 0);
         note.setLineSpacing(dp(2), 1f);
         header.addView(note);
