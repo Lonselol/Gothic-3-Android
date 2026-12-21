@@ -3257,6 +3257,10 @@ const char* gameLanguageName(int id) {
   static const char* names[] = {"Russian","Polish","German","English"};
   return names[std::clamp(id,0,3)];
   }
+const char* uiText(int language, const char* ru, const char* pl, const char* de, const char* en) {
+  static const int order[] = {0,1,2,3};
+  return language==1 ? pl : language==2 ? de : language==3 ? en : ru;
+  }
 }
 
 void Viewer::setSettingsFile(const std::string& file) {
@@ -15207,42 +15211,42 @@ void Viewer::paintMenu(Painter& p) {
     }
   switch(screen) {
     case Screen::Main:
-      if(started) { item("Продолжить",y,ActContinue); y += dy; }
-      item("Новая игра",y,ActNew); y += dy;
-      item("Загрузить игру",y,ActLoadMenu); y += dy;
-      item("Настройки",y,ActOptions); y += dy;
-      item("О проекте",y,ActAbout); y += dy;
-      item("Выйти из игры",y,ActExit);
+      if(started) { item(uiText(settings.language,"Продолжить","Kontynuuj","Fortsetzen","Continue"),y,ActContinue); y += dy; }
+      item(uiText(settings.language,"Новая игра","Nowa gra","Neues Spiel","New Game"),y,ActNew); y += dy;
+      item(uiText(settings.language,"Загрузить игру","Wczytaj grę","Spiel laden","Load Game"),y,ActLoadMenu); y += dy;
+      item(uiText(settings.language,"Настройки","Opcje","Einstellungen","Options"),y,ActOptions); y += dy;
+      item(uiText(settings.language,"О проекте","O projekcie","Über das Projekt","About"),y,ActAbout); y += dy;
+      item(uiText(settings.language,"Выйти из игры","Wyjdź z gry","Spiel beenden","Exit Game"),y,ActExit);
       break;
     case Screen::Pause:
-      item("Вернуться в игру",y,ActResume); y += dy;
-      item("Подождать 3 часа",y,ActWait); y += dy;
-      item("Сохранить игру",y,ActSaveMenu); y += dy;
+      item(uiText(settings.language,"Вернуться в игру","Wróć do gry","Zum Spiel zurückkehren","Resume Game"),y,ActResume); y += dy;
+      item(uiText(settings.language,"Подождать 3 часа","Odczekaj 3 godziny","3 Stunden warten","Wait 3 hours"),y,ActWait); y += dy;
+      item(uiText(settings.language,"Сохранить игру","Zapisz grę","Spiel speichern","Save Game"),y,ActSaveMenu); y += dy;
       item("Загрузить игру",y,ActLoadMenu); y += dy;
       item("Настройки",y,ActOptions); y += dy;
       if(settings.test) { item("Консоль",y,ActConsole); y += dy; }
-      item("Главное меню",y,ActMainMenu);
+      item(uiText(settings.language,"Главное меню","Menu główne","Hauptmenü","Main Menu"),y,ActMainMenu);
       break;
     case Screen::About:
       p.setFont(fontSmall);
-      centred(fontSmall,"Новый движок Gothic 3 для Android.",H*0.38f,light);
-      centred(fontSmall,"Требуются оригинальные файлы игры.",H*0.44f,light);
-      centred(fontSmall,"Права на игру принадлежат её создателям и издателям.",H*0.50f,dim);
-      item("Назад",H*0.70f,ActBack);
+      centred(fontSmall,uiText(settings.language,"Новый движок Gothic 3 для Android.","Nowy silnik Gothic 3 dla Androida.","Neue Gothic-3-Engine für Android.","A new Gothic 3 engine for Android."),H*0.38f,light);
+      centred(fontSmall,uiText(settings.language,"Требуются оригинальные файлы игры.","Wymagane są oryginalne pliki gry.","Die Originaldateien des Spiels werden benötigt.","Original game files are required."),H*0.44f,light);
+      centred(fontSmall,uiText(settings.language,"Права на игру принадлежат её создателям и издателям.","Prawa do gry należą do jej twórców i wydawców.","Die Rechte am Spiel liegen bei den Entwicklern und Herausgebern.","Game rights belong to its creators and publishers."),H*0.50f,dim);
+      item(uiText(settings.language,"Назад","Wróć","Zurück","Back"),H*0.70f,ActBack);
       break;
     case Screen::Save:
     case Screen::Load: {
       // the slots: when it was saved, the hour in the game, the gold; free ones
       dy = H*0.075f;
       y  = menuArt[0]!=nullptr ? H*0.48f : H*0.33f;
-      centred(fontSmall,screen==Screen::Save ? "Сохранить игру" : "Загрузить игру",y-H*0.07f,gold);
+      centred(fontSmall,screen==Screen::Save ? uiText(settings.language,"Сохранить игру","Zapisz grę","Spiel speichern","Save Game") : uiText(settings.language,"Загрузить игру","Wczytaj grę","Spiel laden","Load Game"),y-H*0.07f,gold);
       for(int i=0; i<kSlots; ++i) {
         const std::string sum = slotSummary(i);
-        const std::string l   = std::to_string(i+1) + ". " + (sum.empty() ? "пусто" : sum);
+        const std::string l   = std::to_string(i+1) + ". " + (sum.empty() ? uiText(settings.language,"пусто","puste","leer","empty") : sum);
         item(l,y,(screen==Screen::Save ? 2000 : 2100)+i,screen==Screen::Save || !sum.empty());
         y += dy;
         }
-      item("Назад",y+dy*0.3f,ActBack);
+      item(uiText(settings.language,"Назад","Wróć","Zurück","Back"),y+dy*0.3f,ActBack);
       break;
       }
     case Screen::Game:
@@ -15327,8 +15331,8 @@ void Viewer::paintOptions(Painter& p) {
   const std::string groupName[] = {
     text("HUD_Menu_Options_Video","Графика"), text("HUD_Menu_Options_Audio","Звук"),
     text("HUD_Menu_Options_Performance","Производительность"), text("HUD_Menu_Options_Controls","Управление"),
-    "Игровой процесс", "Тесты и журналы", "Огонёк" };
-  const std::string back = text("HUD_Menu_Back","Назад");
+    uiText(settings.language,"Игровой процесс","Rozgrywka","Spielablauf","Gameplay"), uiText(settings.language,"Тесты и журналы","Testy i dzienniki","Tests und Protokolle","Tests and Logs"), uiText(settings.language,"Огонёк","Świetlik","Irrlicht","Wisp") };
+  const std::string back = uiText(settings.language,"Назад","Wróć","Zurück","Back");
   // "Назад" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
   {
     const bool down = menuPressed==ActBack;
@@ -15337,7 +15341,7 @@ void Viewer::paintOptions(Painter& p) {
   }
   if(optionsPage==0) {
     // the groups: a button for each (the options page of the game: Performance, Video, Audio, Controls, Difficulty)
-    put(28,text("HUD_Menu_Options","Настройки"),512,122,goldC,2,700);
+    put(28,uiText(settings.language,"Настройки","Opcje","Einstellungen","Options"),512,122,goldC,2,700);
     const float bw = 340, bh = 58, bx = 512-bw*0.5f;
     for(int g=0; g<7; ++g) {
       const float y = 150+float(g)*68;
@@ -15370,69 +15374,69 @@ void Viewer::paintOptions(Painter& p) {
   auto& st = settings;
   switch(optionsPage) {
     case 1:
-      add("Качество графики",prof,&st.quality,ActQuality);
-      add("Яркость",{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
-      add("Контрастность",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
-      add("Освещение мира",{"солнце ×1","солнце ×2","солнце ×2,5","солнце ×3 (как в игре)"},&st.sunLight,ActSunLight);
-      add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
-      add("Дождь",onoff,&st.rain,ActRain);
-      add("Туман",onoff,&st.fog,ActFog);
-      add("Трава",{"нет","редкая, 50 м","густая, 65 м","густая, 75 м"},&st.grass,ActGrass,true);
-      add("Тени",{"выключено","включено"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Тени", not the game's "Jakość cieni"
-      add("Дальность видимости",{"низкая","средняя","высокая","1 km","2 km"},&st.distance,ActDistance);
-      add("Рельеф текстур",onoff,&st.relief,ActRelief,true);
+      add(uiText(settings.language,"Качество графики","Jakość grafiki","Grafikqualität","Graphics Quality"),prof,&st.quality,ActQuality);
+      add(uiText(settings.language,"Яркость","Jasność","Helligkeit","Brightness"),{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
+      add(uiText(settings.language,"Контрастность","Kontrast","Kontrast","Contrast"),{uiText(settings.language,"низкая","niski","niedrig","low"),uiText(settings.language,"обычная","normalny","normal","normal"),uiText(settings.language,"высокая","wysoki","hoch","high")},&st.contrast,ActContrast);
+      add(uiText(settings.language,"Освещение мира","Oświetlenie świata","Weltbeleuchtung","World Lighting"),{uiText(settings.language,"солнце ×1","słońce ×1","Sonne ×1","sun ×1"),uiText(settings.language,"солнце ×2","słońce ×2","Sonne ×2","sun ×2"),uiText(settings.language,"солнце ×2,5","słońce ×2,5","Sonne ×2,5","sun ×2.5"),uiText(settings.language,"солнце ×3 (как в игре)","słońce ×3 (jak w grze)","Sonne ×3 (wie im Spiel)","sun ×3 (game default)")},&st.sunLight,ActSunLight);
+      add(uiText(settings.language,"Эффекты","Efekty","Effekte","Effects"),{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
+      add(uiText(settings.language,"Дождь","Deszcz","Regen","Rain"),onoff,&st.rain,ActRain);
+      add(uiText(settings.language,"Туман","Mgła","Nebel","Fog"),onoff,&st.fog,ActFog);
+      add(uiText(settings.language,"Трава","Trawa","Gras","Grass"),{uiText(settings.language,"нет","brak","aus","off"),uiText(settings.language,"редкая, 50 м","rzadka, 50 m","dünn, 50 m","sparse, 50 m"),uiText(settings.language,"густая, 65 м","gęsta, 65 m","dicht, 65 m","dense, 65 m"),uiText(settings.language,"густая, 75 м","gęsta, 75 m","dicht, 75 m","dense, 75 m")},&st.grass,ActGrass,true);
+      add(uiText(settings.language,"Тени","Cienie","Schatten","Shadows"),{off,on},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Тени", not the game's "Jakość cieni"
+      add(uiText(settings.language,"Дальность видимости","Zasięg widzenia","Sichtweite","View Distance"),{uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),uiText(settings.language,"высокая","wysoka","hoch","high"),"1 km","2 km"},&st.distance,ActDistance);
+      add(uiText(settings.language,"Рельеф текстур","Wypukłość tekstur","Texturrelief","Texture Relief"),onoff,&st.relief,ActRelief,true);
       add(text("HUD_Performance_TextureQuality","Качество текстур"),{"низкое (после перезапуска)","среднее (после перезапуска)","высокое (после перезапуска)"},
           &st.textures,ActTextures,true);
       add(text("HUD_Performance_TextureFiltering","Фильтрация текстур"),{"билинейная","анизотропная"},&st.texFilter,ActTexFilter);
       break;
     case 2:
-      add("Музыка",onoff,&st.music,ActMusic);
+      add(uiText(settings.language,"Музыка","Muzyka","Musik","Music"),onoff,&st.music,ActMusic);
       // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [ours, as in OpenGothic-Android]
-      add("Озвучивание диалогов",{off,"только реплики без записи","все реплики"},&st.tts,ActTts,true);
-      add("Скорость озвучивания",{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
+      add(uiText(settings.language,"Озвучивание диалогов","Czytanie dialogów","Dialogvorlesung","Dialogue Readout"),{off,uiText(settings.language,"только реплики без записи","tylko kwestie bez nagrania","nur nicht aufgenommene Dialoge","only lines without recordings"),uiText(settings.language,"все реплики","wszystkie kwestie","alle Dialoge","all lines")},&st.tts,ActTts,true);
+      add(uiText(settings.language,"Скорость озвучивания","Szybkość czytania","Sprechgeschwindigkeit","Readout Speed"),{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
       break;
     case 3:
-      add("Счётчик FPS",onoff,&st.fps,ActFps);
-      add("Ограничение FPS",{"без ограничений","30","45","60"},&st.fpsLimit,ActFpsLimit);
-      add("Разрешение 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
+      add(uiText(settings.language,"Счётчик FPS","Licznik FPS","FPS-Anzeige","FPS Counter"),onoff,&st.fps,ActFps);
+      add(uiText(settings.language,"Ограничение FPS","Limit FPS","FPS-Begrenzung","FPS Limit"),{uiText(settings.language,"без ограничений","bez limitu","unbegrenzt","unlimited"),"30","45","60"},&st.fpsLimit,ActFpsLimit);
+      add(uiText(settings.language,"Разрешение 3D","Rozdzielczość 3D","3D-Auflösung","3D Resolution"),{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
       break;
     case 4:
-      add("Язык",{"Русский","Polski","Deutsch","English"},&st.language,ActLanguage,true);
-      add("Чувствительность камеры",{"niska","средняя","wysoka","bardzo wysoka"},&st.look,ActLook);
-      add("Размер кнопок",{"маленькие","średnie","большие","очень большие"},&st.ui,ActUi,true);
-      add("Масштаб интерфейса",{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
-      add("Скорость прокрутки",{"1,5×","2×","2,5×","3×"},&st.speed,ActSpeed,true);
-      add("Панель быстрого доступа",{"скрыта","видима"},&st.quickBar,ActQuickBar,true);
-      add("Кнопки зелий",{"скрыты","видимы"},&st.potionButtons,ActPotionButtons);
-      add("Кнопка персонажа",{"скрыта","видима"},&st.charButton,ActCharButton);
-      add("Быстрое сохранение и загрузка",{"скрыты","видимы"},&st.quickSaveButtons,ActQuickSaveButtons);
+      add(uiText(settings.language,"Язык","Język","Sprache","Language"),{"Русский","Polski","Deutsch","English"},&st.language,ActLanguage,true);
+      add(uiText(settings.language,"Чувствительность камеры","Czułość kamery","Kameraempfindlichkeit","Camera Sensitivity"),{uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),uiText(settings.language,"высокая","wysoka","hoch","high"),uiText(settings.language,"очень высокая","bardzo wysoka","sehr hoch","very high")},&st.look,ActLook);
+      add(uiText(settings.language,"Размер кнопок","Rozmiar przycisków","Schaltflächengröße","Button Size"),{uiText(settings.language,"маленькие","małe","klein","small"),uiText(settings.language,"средние","średnie","mittel","medium"),uiText(settings.language,"большие","duże","groß","large"),uiText(settings.language,"очень большие","bardzo duże","sehr groß","very large")},&st.ui,ActUi,true);
+      add(uiText(settings.language,"Масштаб интерфейса","Skala interfejsu","UI-Skalierung","UI Scale"),{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
+      add(uiText(settings.language,"Скорость прокрутки","Szybkość przewijania","Scrollgeschwindigkeit","Scroll Speed"),{"1.5×","2×","2.5×","3×"},&st.speed,ActSpeed,true);
+      add(uiText(settings.language,"Панель быстрого доступа","Pasek szybkiego dostępu","Schnellleiste","Quick Bar"),{uiText(settings.language,"скрыта","ukryty","ausgeblendet","hidden"),uiText(settings.language,"видима","widoczny","sichtbar","visible")},&st.quickBar,ActQuickBar,true);
+      add(uiText(settings.language,"Кнопки зелий","Przyciski mikstur","Trank-Schaltflächen","Potion Buttons"),{uiText(settings.language,"скрыты","ukryte","ausgeblendet","hidden"),uiText(settings.language,"видимы","widoczne","sichtbar","visible")},&st.potionButtons,ActPotionButtons);
+      add(uiText(settings.language,"Кнопка персонажа","Przycisk postaci","Charakter-Schaltfläche","Character Button"),{uiText(settings.language,"скрыта","ukryty","ausgeblendet","hidden"),uiText(settings.language,"видима","widoczny","sichtbar","visible")},&st.charButton,ActCharButton);
+      add(uiText(settings.language,"Быстрое сохранение и загрузка","Szybki zapis i odczyt","Schnellspeichern und -laden","Quick Save and Load"),{uiText(settings.language,"скрыты","ukryte","ausgeblendet","hidden"),uiText(settings.language,"видимы","widoczne","sichtbar","visible")},&st.quickSaveButtons,ActQuickSaveButtons);
       break;
     case 5:
       // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
       add(text("HUD_Menu_Options_Difficulty","Сложность"),{text("HUD_Difficulty_Easy","лёгкая"),text("HUD_Difficulty_Medium","средняя"),
           text("HUD_Difficulty_Hard","сложная")},&st.difficulty,ActDifficulty);
-      add("Альтернативный баланс",onoff,&st.altBalance,ActAltBalance);
-      add("Длительность суток",{"1 час / мин","1 час / 2 мин","остановлено"},&st.day,ActDay,true);
-      add("Подсказки",onoff,&st.hints,ActHints);
-      add("Быстрый сбор добычи",{"нет","да"},&st.quickLoot,ActQuickLoot);
-      add("Спутники при телепортации",{"остаются (как в игре)","следуют за героем"},&st.partyTeleport,ActPartyTeleport,true);
+      add(uiText(settings.language,"Альтернативный баланс","Alternatywny balans","Alternative Balance","Alternative Balance"),onoff,&st.altBalance,ActAltBalance);
+      add(uiText(settings.language,"Длительность суток","Długość dnia","Tagesdauer","Day Length"),{uiText(settings.language,"1 час / мин","1 godzina / min","1 Stunde / min","1 hour / min"),uiText(settings.language,"1 час / 2 мин","1 godzina / 2 min","1 Stunde / 2 min","1 hour / 2 min"),uiText(settings.language,"остановлено","zatrzymany","angehalten","paused")},&st.day,ActDay,true);
+      add(uiText(settings.language,"Подсказки","Podpowiedzi","Hinweise","Hints"),onoff,&st.hints,ActHints);
+      add(uiText(settings.language,"Быстрый сбор добычи","Szybkie zbieranie łupów","Schnelles Plündern","Quick Loot"),{off,on},&st.quickLoot,ActQuickLoot);
+      add(uiText(settings.language,"Спутники при телепортации","Towarzysze podczas teleportacji","Begleiter beim Teleportieren","Companions on Teleport"),{uiText(settings.language,"остаются (как в игре)","zostają (jak w grze)","bleiben (wie im Spiel)","stay (game default)"),uiText(settings.language,"следуют за героем","podążają za bohaterem","folgen dem Helden","follow the hero")},&st.partyTeleport,ActPartyTeleport,true);
       break;
     case 6:
-      add("Подробность журнала",{"выключено","обычный","подробный"},&st.logMode,ActLogMode);
-      add("Режим тестирования",onoff,&st.test,ActTest);
-      add("Отчёт скриптов",onoff,&st.scriptReport,ActScriptReport);
+      add(uiText(settings.language,"Подробность журнала","Szczegółowość dziennika","Protokolldetails","Log Detail"),{off,uiText(settings.language,"обычный","zwykły","normal","normal"),uiText(settings.language,"подробный","szczegółowy","detailliert","detailed")},&st.logMode,ActLogMode);
+      add(uiText(settings.language,"Режим тестирования","Tryb testowy","Testmodus","Test Mode"),onoff,&st.test,ActTest);
+      add(uiText(settings.language,"Отчёт скриптов","Raport skryptów","Skriptbericht","Script Report"),onoff,&st.scriptReport,ActScriptReport);
       // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
-      add("Тесты сценариев",{"запустить"},nullptr,ActScenarios,true);
+      add(uiText(settings.language,"Тесты сценариев","Testy scenariuszy","Szenariotests","Scenario Tests"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)
-      add("Прохождение сюжета",{"запустить"},nullptr,ActStory,true);
+      add(uiText(settings.language,"Прохождение сюжета","Przejście fabuły","Story-Durchlauf","Story Walkthrough"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActStory,true);
       // (Fix 1264/1265) a button: the performance test where the hero stands (the profiles and each option of the picture)
-      add("Тест производительности",{"запустить"},nullptr,ActBench,true);
+      add(uiText(settings.language,"Тест производительности","Test wydajności","Leistungstest","Performance Test"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActBench,true);
       // (Fix 1279) the risky parts of the drawing one by one: errors, checks, crashes
-      add("Тест рендеринга",{"запустить"},nullptr,ActRTest,true);
+      add(uiText(settings.language,"Тест рендеринга","Test renderowania","Renderingtest","Rendering Test"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActRTest,true);
       break;
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
-      add("Ognik (Sebastian, Reddock)",onoff,&st.wisp,ActWisp);
+      add(uiText(settings.language,"Огонёк (Себастьян, Реддок)","Świetlik (Sebastian, Reddock)","Irrlicht (Sebastian, Reddock)","Wisp (Sebastian, Reddock)"),onoff,&st.wisp,ActWisp);
       static const char* what[10] = {"Оружие","Зелья","Растения и еда","Доспехи","Кольца и амулеты","Свитки и руны",
                                      "Документы","С мёртвых","Из помещений","Золото и прочее"};
       for(int k=0; k<10; ++k)
