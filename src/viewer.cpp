@@ -3381,6 +3381,26 @@ const char* uiFallback(int language, const std::string& key, const char* fallbac
     {"GO_PoliticalFame_PAL_Mid",{"Репутация у лесных бродяг","Reputacja u Gońców Leśn.","Ruf bei den Waldläufern","Reputation with rangers"}},
     {"GO_PoliticalFame_PAL_Ass",{"Репутация у ассасинов","Reputacja u Asasynów","Ruf bei den Assassinen","Reputation with assassins"}},
     {"GO_PoliticalFame_PAL_Nom",{"Репутация у кочевников","Reputacja u Koczowników","Ruf bei den Nomaden","Reputation with nomads"}},
+    {"ATTRIB_PROT_BLADE",{"Защита от клинков","Ochrona przed ostrzami","Schutz vor Klingen","Blade protection"}},
+    {"ATTRIB_PROT_IMPACT",{"Защита от ударов","Ochrona przed uderzeniami","Schutz vor Wucht","Impact protection"}},
+    {"ATTRIB_PROT_MISSILE",{"Защита от снарядов","Ochrona przed pociskami","Schutz vor Geschossen","Missile protection"}},
+    {"ATTRIB_PROT_FIRE",{"Защита от огня","Ochrona przed ogniem","Schutz vor Feuer","Fire protection"}},
+    {"ATTRIB_PROT_ICE",{"Защита от холода","Ochrona przed lodem","Schutz vor Eis","Ice protection"}},
+    {"ATTRIB_PROT_LIGHTNING",{"Защита от магии","Ochrona przed energią","Schutz vor Energie","Energy protection"}},
+    {"HL_Skills_STR",{"Боевые навыки","Zdolności bojowe","Kampffertigkeiten","Combat skills"}},
+    {"HL_Skills_DEX",{"Охотничьи навыки","Zdolności łowieckie","Jagdgeschick","Hunting skills"}},
+    {"HL_Skills_INT",{"Магические навыки","Zdolności magiczne","Magische Fähigkeiten","Magic skills"}},
+    {"HL_Skills_SMT",{"Кузнечное дело","Zdolności kowalskie","Schmiedekunst","Smithing"}},
+    {"HL_Skills_THF",{"Воровские навыки","Zdolności złodziejskie","Diebeskunst","Thieving"}},
+    {"HL_Skills_ALC",{"Алхимия","Zdolności alchemiczne","Alchemie","Alchemy"}},
+    {"HL_Skills_Misc",{"Прочие навыки","Inne zdolności","Sonstige Fähigkeiten","Other skills"}},
+    {"HUD_BladeWeapon",{"Рубящее оружие","Broń sieczna","Klingenwaffe","Blade weapon"}},
+    {"GO_GoldTaken",{"золота получено","złota otrzymano","Gold erhalten","gold received"}},
+    {"GO_GoldGiven",{"золота отдано","złota oddano","Gold abgegeben","gold given"}},
+    {"FO_It_Hammer_Smith",{"Кузнечный молот","Młot kowalski","Schmiedehammer","Smithing hammer"}},
+    {"FO_It_Saw",{"Пила","Piła","Säge","Saw"}},
+    {"FO_It_Drumstick",{"Барабанные палочки","Pałeczki","Trommelstöcke","Drumsticks"}},
+    {"FO_It_Shovel",{"Лопата","Łopata","Schaufel","Shovel"}},
     {"HUD_BladeWeapon",{"Рубящее оружие","Broń sieczna","Klingenwaffe","Blade weapon"}},
     {"GO_GoldTaken",{"золота получено","złota otrzymano","Gold erhalten","gold received"}},
     {"GO_GoldGiven",{"золота отдано","złota oddano","Gold abgegeben","gold given"}}
@@ -5384,8 +5404,8 @@ void Viewer::paintInventory(Painter& p) {
     const float tops[6] = {464,488,512,532,556,580};
     const char* keys[6] = {"ATTRIB_PROT_BLADE","ATTRIB_PROT_IMPACT","ATTRIB_PROT_MISSILE","ATTRIB_PROT_FIRE",
                            "ATTRIB_PROT_ICE","ATTRIB_PROT_LIGHTNING"};
-    const char* fall[6] = {"Ochrona przed ostrzami","Ochrona przed uderzeniami","Ochrona przed pociskami",
-                           "Ochrona przed ogniem","Ochrona przed lodem","Ochrona przed energią"};
+    const char* fall[6] = {"Защита от клинков","Защита от ударов","Защита от снарядов",
+                           "Защита от огня","Защита от холода","Защита от магии"};
     for(int i=0; i<6; ++i)
       row(tops[i],text(keys[i],fall[i]),std::to_string(heroProtectionHud(i)));   // GetProtectionForHUD: a number
   }
@@ -5594,8 +5614,8 @@ void Viewer::paintInventory(Painter& p) {
             if(goldMin<0 || in.gold<goldMin) goldMin = in.gold;
             const std::string lo = g3::lowerName(in.owner);
             if(lo=="pc_hero") { shared = true; continue; }
-            const std::string name = lo.find("innos")!=std::string::npos ? "Posąg Innosa" :
-                                     lo.find("beliar")!=std::string::npos ? "Posąg Beliara" : in.owner;
+            const std::string name = lo.find("innos")!=std::string::npos ? uiText(settings.language,"Статуя Инноса","Posąg Innosa","Innos-Statue","Innos statue") :
+                                      lo.find("beliar")!=std::string::npos ? uiText(settings.language,"Статуя Белиара","Posąg Beliara","Beliar-Statue","Beliar statue") : in.owner;
             if(std::find(who.begin(),who.end(),name)==who.end()) who.push_back(name);
             }
           if(shared)
@@ -6166,7 +6186,7 @@ void Viewer::paintInventory(Painter& p) {
           }
         if(si->damage>0) {
           // gEDamageType 4 Fire, 5 Ice (as CanBurn / CanFreeze compare); the others not named here
-          const std::string t = si->damageType==4 ? " (ogień)" : si->damageType==5 ? " (lód)" : "";
+          const std::string t = si->damageType==4 ? uiText(settings.language," (огонь)"," (ogień)"," (Feuer)"," (fire)") : si->damageType==5 ? uiText(settings.language," (лёд)"," (lód)"," (Eis)"," (ice)") : "";
           stat(uiText(settings.language,"Урон","Obrażenia","Schaden","Damage"),std::to_string(si->damage) + t,light);
           }
         }
@@ -6295,7 +6315,7 @@ std::string Viewer::slotSummary(int i) const {
     return {};
   const float h = float(std::atof(hourS.c_str()));
   char buf[64];
-  std::snprintf(buf,sizeof(buf),"  %02d:%02d w grze,  %s złota",int(h),int((h-std::floor(h))*60.f),goldS.c_str());
+  std::snprintf(buf,sizeof(buf),"  %02d:%02d %s,  %s %s",int(h),int((h-std::floor(h))*60.f),uiText(settings.language,"в игре","w grze","im Spiel","in game"),goldS.c_str(),uiText(settings.language,"золота","złota","Gold","gold"));
   return when + buf;
   }
 
