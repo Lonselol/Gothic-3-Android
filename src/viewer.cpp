@@ -4300,6 +4300,9 @@ void Viewer::menuAction(int a) {
         world->setLanguage(gameLanguageName(settings.language));
       else if(worldLater!=nullptr && !worldJob.valid())
         worldLater->setLanguage(gameLanguageName(settings.language));
+      // Stop speech from the previous language; the next dialogue line will resolve its voice in the new language.
+      talk.voice = SoundEffect();
+      if(talkTts) { Tts::stop(); talkTts = false; }
       stopBookSpeech(true);
       saveSettings();
       break;
