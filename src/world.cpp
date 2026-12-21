@@ -3376,6 +3376,19 @@ static const char* worldText(const std::string& language,const char* ru,const ch
   return l=="polish" ? pl : l=="german" ? de : l=="english" ? en : ru;
   }
 
+static const char* worldFallback(const std::string& language,const std::string& key,const char* fallback) {
+  if(key=="HUD_MissingItem_Interact") return worldText(language,"Требуется:","Potrzebujesz:","Benötigt:","Required:");
+  if(key=="HUD_MissingSkill") return worldText(language,"Не хватает навыка: $(name)","Brakuje umiejętności: $(name)","Fähigkeit fehlt: $(name)","Missing skill: $(name)");
+  if(key=="HUD_ChestLocked") return worldText(language,"Заперто","Zamknięte","Verschlossen","Locked");
+  if(key=="FO_It_Key") return worldText(language,"Ключ","Klucz","Schlüssel","Key");
+  if(key=="FO_It_Key_Lockpick") return worldText(language,"Отмычка","Wytrych","Dietrich","Lockpick");
+  if(key=="FO_It_Perk_LockPick_1") return worldText(language,"Взлом замков","Otwieranie zamków","Schlösser knacken","Lockpicking");
+  if(key=="FO_It_Perk_LockPick_2") return worldText(language,"Взлом замков II","Otwieranie zamków 2","Schlösser knacken II","Lockpicking II");
+  if(key=="FO_It_Perk_LockPick_3") return worldText(language,"Взлом замков III","Otwieranie zamków 3","Schlösser knacken III","Lockpicking III");
+  if(key=="GO_LockpickUsed") return worldText(language,"Отмычка использована","Wytrych zużyty","Dietrich benutzt","Lockpick used");
+  return fallback;
+  }
+
 // Treasure sets identify special chests even when their meshes or lock difficulties are shared.
 static const char* chestTypeTitle(const std::vector<std::string>& treasure,const std::string& language) {
   bool unique = false, old = false, large = false, small = false;
@@ -3840,7 +3853,7 @@ int World::lockCheck(const g3::PlacedObject& o, bool spell, const char* what,
                      bool* lockpicked, const std::function<bool()>& watched) {
   // the texts of the game: HUD_MissingItem_Interact followed by the name of the thing (the order a guess),
   // HUD_MissingSkill with $(name) replaced by the name of the skill
-  auto text = [&](const char* key, const char* polish) { auto t = strings.get(key); return t.empty() ? std::string(polish) : t; };
+  auto text = [&](const char* key, const char* fallback) { auto t = strings.get(key); return t.empty() ? std::string(worldFallback(language,key,fallback)) : t; };
   auto missing = [&](const std::string& thing) {
     std::string t = text("HUD_MissingItem_Interact","Potrzebujesz:");
     while(!t.empty() && t.back()==' ') t.pop_back();
