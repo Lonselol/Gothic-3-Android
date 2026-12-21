@@ -12546,9 +12546,11 @@ void Viewer::guardsUpdate() {
             }
           else {
             talk.speaker = talk.title;
-            talk.text = g3::lowerName(world->gameLanguage())=="russian"
-                        ? "Стой! Мы не знаем, можно ли тебе доверять. Ты не войдёшь."
-                        : "Halt! We do not know if we can trust you. You may not enter.";
+            talk.text = uiText(settings.language,
+                        "Стой! Мы не знаем, можно ли тебе доверять. Ты не войдёшь.",
+                        "Stój! Nie wiemy, czy możemy ci zaufać. Nie wejdziesz.",
+                        "Halt! Wir wissen nicht, ob wir dir vertrauen können. Du kommst nicht hinein.",
+                        "Halt! We do not know if we can trust you. You may not enter.");
             talk.focus = 1;
             talk.dur = std::max(3.5f,talk.dur);
             talk.speaking = true;
