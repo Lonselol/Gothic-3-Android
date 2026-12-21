@@ -6775,7 +6775,7 @@ bool Viewer::importPcSave(std::string& why) {
   const bool ok = g3::readPcSave(data,ps,log);
   std::vector<uint8_t>().swap(data);
   if(world->onLog) world->onLog("pc save: " + file + ": " + log);
-  if(!ok || !ps.placed) { why = ok ? "Nie znaleziono miejsca bohatera" : "Nie udało się odczytać zapisu z PC"; return false; }
+  if(!ok || !ps.placed) { why = ok ? uiText(settings.language,"В сохранении не найдена позиция героя","Nie znaleziono miejsca bohatera","Position des Helden im Spielstand nicht gefunden","Hero position not found in save") : uiText(settings.language,"Не удалось прочитать сохранение с ПК","Nie udało się odczytać zapisu z PC","PC-Spielstand konnte nicht gelesen werden","Could not read PC save"); return false; }
 
   std::ostringstream out;
   out << "version=1\nsaved=PC " << fs::path(file).stem().string() << "\n";
@@ -6876,13 +6876,13 @@ bool Viewer::importPcSave(std::string& why) {
   {
     std::ofstream f(path,std::ios::trunc);
     f << out.str();
-    if(!f) { why = "Nie udało się zapisać pc_import.sav"; return false; }
+    if(!f) { why = uiText(settings.language,"Не удалось записать pc_import.sav","Nie udało się zapisać pc_import.sav","pc_import.sav konnte nicht geschrieben werden","Could not write pc_import.sav"); return false; }
   }
   if(world->onLog)
     world->onLog("pc save: hero level " + std::to_string(level) + ", " + std::to_string(items) + " item stacks, " + std::to_string(skills) +
                  " skills, " + std::to_string(unknown) + " unknown, gold " + std::to_string(gold) + ", weapon '" + weaponN + "', armour '" +
                  armourN + "', shield '" + shieldN + "', second weapon '" + offN + "', " + std::to_string(quests) + " quests (last spell " + ps.lastSpell + ") -> " + path);
-  if(!loadGame(-1,path)) { why = "Nie udało się wczytać"; return false; }
+  if(!loadGame(-1,path)) { why = uiText(settings.language,"Не удалось загрузить сохранение","Nie udało się wczytać","Spielstand konnte nicht geladen werden","Could not load save"); return false; }
   return true;
   }
 
