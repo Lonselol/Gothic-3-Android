@@ -591,7 +591,7 @@ Viewer::Light Viewer::lighting() const {
     const float A = 0.5f+0.5f*E;
     // (Fix 1256, ours - the player's wish) the sun at most x2: the LightIntensity 3 of the sunny weather lit the plants
     // (their normals up, full sun) pale yellow beside the PC picture (Winlator). (Fix 1258) the most chosen in the options
-    // ("Oświetlenie świata"): x1, x2, x2.5 or x3 (x3: the value of the game's weather as it is)
+    // ("Освещение мира"): x1, x2, x2.5 or x3 (x3: the value of the game's weather as it is)
     const float sunI = std::min(w.lightIntensity,sunCap());
     for(int i=0; i<3; ++i) {
       const float ld = w.lightDiffuse[i]*sunI;
@@ -1462,7 +1462,7 @@ void Viewer::render() {
     const uint64_t now = Application::tickCount();
     const bool hadLastTick = lastTick!=0;
     const uint64_t frameMs = lastTick!=0 && now>=lastTick ? now-lastTick : 0;
-    // the fast-forward button: the whole game runs faster (movement, motions, the day; option "Przewijanie"),
+    // the fast-forward button: the whole game runs faster (movement, motions, the day; option "Скорость прокрутки"),
     // sounds as they are
     const float    dt  = std::clamp(float(now-lastTick)/1000.f,0.f,0.1f)*(fastTime && screen==Screen::Game ? fastFactor() : 1.f)*engineTimeScale;
     if(screen==Screen::Game && profilePreviousGame && lastTick!=0) {
@@ -4571,7 +4571,7 @@ Viewer::PageXf Viewer::page() const {
   t.s  = std::min(H/768.f,W/1024.f);
   t.ox = (W-1024.f*t.s)*0.5f;
   t.oy = (H-768.f*t.s)*0.5f;
-  // Fix 907 (ours): the option "Skala interfejsu" (uiK) also enlarges the files screen. The whole page (its picture and
+  // Fix 907 (ours): the option "Масштаб интерфейса" (uiK) also enlarges the files screen. The whole page (its picture and
   // the list on it) grows around the middle of the list, as far as the list and the buttons (x 80..900, y 80..725 of the
   // page) still fit the screen; the border of the picture beyond them is cut off. Past that the scale stays at the limit
   // (Fix 1182) the pages of the options in the same way, around their panel (x 112..912, y 40..730)
@@ -5817,10 +5817,10 @@ void Viewer::paintInventory(Painter& p) {
     {
       // (Fix 1186/1187) a row of the kinds of the tab under the tabs, in the look of the tabs
       static const char* kindNames[5][4] = {{"Wszystkie","Jednoręczna","Dwuręczna","Łuki i kusze"},
-                                            {"Wszystkie","Pancerze","Tarcze","Pierścienie i amulety"},
+                                            {"Wszystkie","Доспехи","Tarcze","Кольца и амулеты"},
                                             {"Wszystkie","Zwoje","Inne",nullptr},
-                                            {"Wszystkie","Mikstury","Rośliny","Żywność"},
-                                            {"Wszystkie","Dokumenty","Klucze","Inne"}};
+                                            {"Wszystkie","Зелья","Rośliny","Żywność"},
+                                            {"Wszystkie","Документы","Klucze","Inne"}};
       const char* const* kindName = kindNames[invTab];
       const int invWeaponKind = kindNow;
       const int   kinds = kindName[3] ? 4 : 3;
@@ -5958,7 +5958,7 @@ void Viewer::paintInventory(Painter& p) {
     // Fix 860: the damage the item view shows is OnPlayerGetDamage (Script_Game.dll 0x1006ae30, called by Game.dll
     // 0x100a4270 with the DamageAmount and the quality of the template | the stack): halved when damaged (0x100), +10 for
     // each of 0x20, 0x40, 0x80 - the same sum as GetQualityBonus
-    if(e.tmpl.damage>0) stat("Obrażenia",std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
+    if(e.tmpl.damage>0) stat("Урон",std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
     // what it needs (gCItem_PS ReqAttrib): red while the hero has less; each lowered by OnPlayerGetEquipBonus of the
     // quality as CanEquip lowers it (Game.dll 0x100a3720 asks it for the view too)
     const int eqBonus = equipBonus(e.quality|uint32_t(e.tmpl.quality));
@@ -5993,7 +5993,7 @@ void Viewer::paintInventory(Painter& p) {
           stat("Mana na pełną moc",std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
         if(e.tmpl.category==9) {
           const bool learned = spellOfItemLearned(e);
-          stat("Znajomość czaru",learned ? "tak" : "nie",learned ? green : red);
+          stat("Znajomość czaru",learned ? "да" : "нет",learned ? green : red);
           }
         const std::string sn = g3::lowerName(si->t.name);
         if(sn=="spl_animalform") stat("Cel","zwierzę",light);
@@ -6009,7 +6009,7 @@ void Viewer::paintInventory(Painter& p) {
         if(si->damage>0) {
           // gEDamageType 4 Fire, 5 Ice (as CanBurn / CanFreeze compare); the others not named here
           const std::string t = si->damageType==4 ? " (ogień)" : si->damageType==5 ? " (lód)" : "";
-          stat("Obrażenia",std::to_string(si->damage) + t,light);
+          stat("Урон",std::to_string(si->damage) + t,light);
           }
         }
     if(e.tmpl.armor) {
@@ -14613,7 +14613,7 @@ void Viewer::paintDialog(Painter& p) {
   const float W = float(w()), H = float(this->h());
   // the views of the game, larger than on its page: the dialogue as wide as 80% of the screen (the text readable on a
   // phone); X, Y: coordinates of the page as before, around the place of each view
-  // the option "Skala interfejsu": the window grows up to the width of the screen; past that its letters and rows
+  // the option "Масштаб интерфейса": the window grows up to the width of the screen; past that its letters and rows
   // grow inside it (fewer rows at once, the arrows for the rest)
   const float k  = uiK();
   const float S0 = std::min(W*0.80f/980.f,H*0.40f/213.f);
@@ -15008,7 +15008,7 @@ void Viewer::paintFiles(Painter& p) {
     sprite(p,hud::frameThin,X(85),Y(363),188*S,44*S,Color(0.85f,0.75f,0.58f,1.f));
     button(93,367,265,399,pcSaveSeen.empty() ? std::string("Import z PC (brak)") : "Import z PC",2402,!pcSaveSeen.empty(),false);
     }
-  button(462,682,562,714,text("HUD_Menu_Back","Wróć"),ActBack,true,true);
+  button(462,682,562,714,text("HUD_Menu_Back","Назад"),ActBack,true,true);
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     fontItem.setPixelSize(17*S);
     put(17,toast,W*0.5f-textW(fontItem,toast)*0.5f,std::min(Y(760),H-S*12.f),goldC);
@@ -15130,7 +15130,7 @@ void Viewer::paintMenu(Painter& p) {
     }
   if(!fontOk)
     return;
-  // Fix 908 (ours): the option "Skala interfejsu" (uiK) enlarges the menus too: the items, the settings, the texts and
+  // Fix 908 (ours): the option "Масштаб интерфейса" (uiK) enlarges the menus too: the items, the settings, the texts and
   // the back button. The rows and letters grow as far as the page still fits the screen; a text wider than the banner
   // shrinks to it. At 100 % everything is as before
   const float uk = uiK();
@@ -15184,42 +15184,42 @@ void Viewer::paintMenu(Painter& p) {
     }
   switch(screen) {
     case Screen::Main:
-      if(started) { item("Kontynuuj",y,ActContinue); y += dy; }
-      item("Nowa gra",y,ActNew); y += dy;
-      item("Wczytaj grę",y,ActLoadMenu); y += dy;
-      item("Opcje",y,ActOptions); y += dy;
-      item("O projekcie",y,ActAbout); y += dy;
-      item("Wyjdź z gry",y,ActExit);
+      if(started) { item("Продолжить",y,ActContinue); y += dy; }
+      item("Новая игра",y,ActNew); y += dy;
+      item("Загрузить игру",y,ActLoadMenu); y += dy;
+      item("Настройки",y,ActOptions); y += dy;
+      item("О проекте",y,ActAbout); y += dy;
+      item("Выйти из игры",y,ActExit);
       break;
     case Screen::Pause:
-      item("Wróć do gry",y,ActResume); y += dy;
-      item("Przeczekaj 3 godziny",y,ActWait); y += dy;
-      item("Zapisz grę",y,ActSaveMenu); y += dy;
-      item("Wczytaj grę",y,ActLoadMenu); y += dy;
-      item("Opcje",y,ActOptions); y += dy;
-      if(settings.test) { item("Konsola",y,ActConsole); y += dy; }
-      item("Menu główne",y,ActMainMenu);
+      item("Вернуться в игру",y,ActResume); y += dy;
+      item("Подождать 3 часа",y,ActWait); y += dy;
+      item("Сохранить игру",y,ActSaveMenu); y += dy;
+      item("Загрузить игру",y,ActLoadMenu); y += dy;
+      item("Настройки",y,ActOptions); y += dy;
+      if(settings.test) { item("Консоль",y,ActConsole); y += dy; }
+      item("Главное меню",y,ActMainMenu);
       break;
     case Screen::About:
       p.setFont(fontSmall);
-      centred(fontSmall,"Nowy silnik dla Gothic 3 na Androida.",H*0.38f,light);
-      centred(fontSmall,"Wymaga oryginalnych plików gry.",H*0.44f,light);
-      centred(fontSmall,"Gra należy do jej twórców i wydawców.",H*0.50f,dim);
-      item("Wróć",H*0.70f,ActBack);
+      centred(fontSmall,"Новый движок Gothic 3 для Android.",H*0.38f,light);
+      centred(fontSmall,"Требуются оригинальные файлы игры.",H*0.44f,light);
+      centred(fontSmall,"Права на игру принадлежат её создателям и издателям.",H*0.50f,dim);
+      item("Назад",H*0.70f,ActBack);
       break;
     case Screen::Save:
     case Screen::Load: {
       // the slots: when it was saved, the hour in the game, the gold; free ones
       dy = H*0.075f;
       y  = menuArt[0]!=nullptr ? H*0.48f : H*0.33f;
-      centred(fontSmall,screen==Screen::Save ? "Zapisz grę" : "Wczytaj grę",y-H*0.07f,gold);
+      centred(fontSmall,screen==Screen::Save ? "Сохранить игру" : "Загрузить игру",y-H*0.07f,gold);
       for(int i=0; i<kSlots; ++i) {
         const std::string sum = slotSummary(i);
-        const std::string l   = std::to_string(i+1) + ". " + (sum.empty() ? "pusty" : sum);
+        const std::string l   = std::to_string(i+1) + ". " + (sum.empty() ? "пусто" : sum);
         item(l,y,(screen==Screen::Save ? 2000 : 2100)+i,screen==Screen::Save || !sum.empty());
         y += dy;
         }
-      item("Wróć",y+dy*0.3f,ActBack);
+      item("Назад",y+dy*0.3f,ActBack);
       break;
       }
     case Screen::Game:
@@ -15254,7 +15254,7 @@ void Viewer::paintMenu(Painter& p) {
 // _Video / _Audio / _Controls / _Difficulty and HUD_Menu_Back): the picture g3_hud_view_menu_options_video_back
 // (g3_hud_backgrounds_08.dds, read through g3.igl) over the screen; in its panel a row for each setting - the name
 // aligned to the right, a slider of steps (a thin line with a square handle), the value aligned to the left; groups
-// apart by an empty row; "Wróć" on the scroll of the picture at the bottom. OURS (no element of theme_g3.thm read for
+// apart by an empty row; "Назад" on the scroll of the picture at the bottom. OURS (no element of theme_g3.thm read for
 // a slider): the slider and the darker panel under the rows are drawn by the port in that style; the rows are higher
 // than on the PC (to be touched) and scroll when they do not fit
 void Viewer::paintOptions(Painter& p) {
@@ -15302,11 +15302,11 @@ void Viewer::paintOptions(Painter& p) {
     p.drawText(int(tx),int(Y(base)),s);
     };
   const std::string groupName[] = {
-    text("HUD_Menu_Options_Video","Grafika"), text("HUD_Menu_Options_Audio","Dźwięk"),
-    text("HUD_Menu_Options_Performance","Wydajność"), text("HUD_Menu_Options_Controls","Sterowanie"),
-    "Rozgrywka", "Testy i logi", "Ognik" };
-  const std::string back = text("HUD_Menu_Back","Wróć");
-  // "Wróć" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
+    text("HUD_Menu_Options_Video","Графика"), text("HUD_Menu_Options_Audio","Звук"),
+    text("HUD_Menu_Options_Performance","Производительность"), text("HUD_Menu_Options_Controls","Управление"),
+    "Игровой процесс", "Тесты и журналы", "Огонёк" };
+  const std::string back = text("HUD_Menu_Back","Назад");
+  // "Назад" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
   {
     const bool down = menuPressed==ActBack;
     put(24,back,512,706,down ? goldC : light,2,150);
@@ -15314,7 +15314,7 @@ void Viewer::paintOptions(Painter& p) {
   }
   if(optionsPage==0) {
     // the groups: a button for each (the options page of the game: Performance, Video, Audio, Controls, Difficulty)
-    put(28,text("HUD_Menu_Options","Opcje"),512,122,goldC,2,700);
+    put(28,text("HUD_Menu_Options","Настройки"),512,122,goldC,2,700);
     const float bw = 340, bh = 58, bx = 512-bw*0.5f;
     for(int g=0; g<7; ++g) {
       const float y = 150+float(g)*68;
@@ -15342,77 +15342,77 @@ void Viewer::paintOptions(Painter& p) {
   const std::string on  = text("HUD_Slider_Value_On","wł.");
   const std::string off = text("HUD_Slider_Value_Off","wył.");
   const std::vector<std::string> onoff = {off,on};
-  const std::vector<std::string> prof = {text("HUD_Performance_Low","niska"),text("HUD_Performance_Medium","średnia"),
+  const std::vector<std::string> prof = {text("HUD_Performance_Low","niska"),text("HUD_Performance_Medium","средняя"),
                                          text("HUD_Performance_High","wysoka"),text("HUD_Performance_VeryHigh","bardzo wysoka")};
   auto& st = settings;
   switch(optionsPage) {
     case 1:
-      add("Jakość grafiki",prof,&st.quality,ActQuality);
-      add("Jasność",{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
-      add("Kontrast",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
-      add("Oświetlenie świata",{"słońce x1","słońce x2","słońce x2,5","słońce x3 (jak w grze)"},&st.sunLight,ActSunLight);
+      add("Качество графики",prof,&st.quality,ActQuality);
+      add("Яркость",{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
+      add("Контрастность",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
+      add("Освещение мира",{"солнце ×1","солнце ×2","солнце ×2,5","солнце ×3 (как в игре)"},&st.sunLight,ActSunLight);
       add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
-      add("Deszcz",onoff,&st.rain,ActRain);
-      add("Mgła",onoff,&st.fog,ActFog);
-      add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
-      add("Cienie",{"wyłączone","włączone"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Cienie", not the game's "Jakość cieni"
-      add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
-      add("Relief tekstur",onoff,&st.relief,ActRelief,true);
-      add(text("HUD_Performance_TextureQuality","Jakość tekstur"),{"niska (po restarcie)","średnia (po restarcie)","wysoka (po restarcie)"},
+      add("Дождь",onoff,&st.rain,ActRain);
+      add("Туман",onoff,&st.fog,ActFog);
+      add("Трава",{"нет","редкая, 50 м","густая, 65 м","густая, 75 м"},&st.grass,ActGrass,true);
+      add("Тени",{"выключено","включено"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Тени", not the game's "Jakość cieni"
+      add("Дальность видимости",{"низкая","средняя","высокая","1 km","2 km"},&st.distance,ActDistance);
+      add("Рельеф текстур",onoff,&st.relief,ActRelief,true);
+      add(text("HUD_Performance_TextureQuality","Качество текстур"),{"низкое (после перезапуска)","среднее (после перезапуска)","высокое (после перезапуска)"},
           &st.textures,ActTextures,true);
-      add(text("HUD_Performance_TextureFiltering","Filtrowanie tekstur"),{"liniowe","anizotropowe"},&st.texFilter,ActTexFilter);
+      add(text("HUD_Performance_TextureFiltering","Фильтрация текстур"),{"билинейная","анизотропная"},&st.texFilter,ActTexFilter);
       break;
     case 2:
-      add("Muzyka",onoff,&st.music,ActMusic);
+      add("Музыка",onoff,&st.music,ActMusic);
       // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [ours, as in OpenGothic-Android]
-      add("Lektor dialogów",{off,"linie bez nagrań","wszystkie linie"},&st.tts,ActTts,true);
-      add("Tempo lektora",{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
+      add("Озвучивание диалогов",{off,"только реплики без записи","все реплики"},&st.tts,ActTts,true);
+      add("Скорость озвучивания",{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
       break;
     case 3:
-      add("Licznik klatek",onoff,&st.fps,ActFps);
-      add("Limit klatek",{"bez limitu","30","45","60"},&st.fpsLimit,ActFpsLimit);
-      add("Rozdzielczość 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
+      add("Счётчик FPS",onoff,&st.fps,ActFps);
+      add("Ограничение FPS",{"без ограничений","30","45","60"},&st.fpsLimit,ActFpsLimit);
+      add("Разрешение 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
       break;
     case 4:
-      add("Czułość kamery",{"niska","średnia","wysoka","bardzo wysoka"},&st.look,ActLook);
-      add("Przyciski",{"małe","średnie","duże","bardzo duże"},&st.ui,ActUi,true);
-      add("Skala interfejsu",{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
-      add("Przewijanie",{"1,5×","2×","2,5×","3×"},&st.speed,ActSpeed,true);
-      add("Pasek szybki",{"ukryty","widoczny"},&st.quickBar,ActQuickBar,true);
-      add("Przyciski mikstur",{"ukryte","widoczne"},&st.potionButtons,ActPotionButtons);
-      add("Przycisk postaci",{"ukryty","widoczny"},&st.charButton,ActCharButton);
-      add("Szybki zapis i wczytanie",{"ukryte","widoczne"},&st.quickSaveButtons,ActQuickSaveButtons);
+      add("Чувствительность камеры",{"niska","средняя","wysoka","bardzo wysoka"},&st.look,ActLook);
+      add("Размер кнопок",{"маленькие","średnie","большие","очень большие"},&st.ui,ActUi,true);
+      add("Масштаб интерфейса",{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
+      add("Скорость прокрутки",{"1,5×","2×","2,5×","3×"},&st.speed,ActSpeed,true);
+      add("Панель быстрого доступа",{"скрыта","видима"},&st.quickBar,ActQuickBar,true);
+      add("Кнопки зелий",{"скрыты","видимы"},&st.potionButtons,ActPotionButtons);
+      add("Кнопка персонажа",{"скрыта","видима"},&st.charButton,ActCharButton);
+      add("Быстрое сохранение и загрузка",{"скрыты","видимы"},&st.quickSaveButtons,ActQuickSaveButtons);
       break;
     case 5:
       // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
-      add(text("HUD_Menu_Options_Difficulty","Poziom trudności"),{text("HUD_Difficulty_Easy","łatwy"),text("HUD_Difficulty_Medium","średni"),
-          text("HUD_Difficulty_Hard","trudny")},&st.difficulty,ActDifficulty);
-      add("Alternatywny balans",onoff,&st.altBalance,ActAltBalance);
-      add("Doba",{"1 godz. / min","1 godz. / 2 min","zatrzymana"},&st.day,ActDay,true);
-      add("Wskazówki",onoff,&st.hints,ActHints);
-      add("Quickloot",{"nie","tak"},&st.quickLoot,ActQuickLoot);
-      add("Drużyna przy teleporcie",{"zostaje (jak w grze)","idzie z bohaterem"},&st.partyTeleport,ActPartyTeleport,true);
+      add(text("HUD_Menu_Options_Difficulty","Сложность"),{text("HUD_Difficulty_Easy","лёгкая"),text("HUD_Difficulty_Medium","средняя"),
+          text("HUD_Difficulty_Hard","сложная")},&st.difficulty,ActDifficulty);
+      add("Альтернативный баланс",onoff,&st.altBalance,ActAltBalance);
+      add("Длительность суток",{"1 час / мин","1 час / 2 мин","остановлено"},&st.day,ActDay,true);
+      add("Подсказки",onoff,&st.hints,ActHints);
+      add("Быстрый сбор добычи",{"нет","да"},&st.quickLoot,ActQuickLoot);
+      add("Спутники при телепортации",{"остаются (как в игре)","следуют за героем"},&st.partyTeleport,ActPartyTeleport,true);
       break;
     case 6:
-      add("Logowanie",{"wyłączone","normalne","pełne"},&st.logMode,ActLogMode);
-      add("Tryb testowy",onoff,&st.test,ActTest);
-      add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
+      add("Подробность журнала",{"выключено","обычный","подробный"},&st.logMode,ActLogMode);
+      add("Режим тестирования",onoff,&st.test,ActTest);
+      add("Отчёт скриптов",onoff,&st.scriptReport,ActScriptReport);
       // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
-      add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
+      add("Тесты сценариев",{"запустить"},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)
-      add("Przejście fabuły",{"uruchom"},nullptr,ActStory,true);
+      add("Прохождение сюжета",{"запустить"},nullptr,ActStory,true);
       // (Fix 1264/1265) a button: the performance test where the hero stands (the profiles and each option of the picture)
-      add("Test wydajności",{"uruchom"},nullptr,ActBench,true);
+      add("Тест производительности",{"запустить"},nullptr,ActBench,true);
       // (Fix 1279) the risky parts of the drawing one by one: errors, checks, crashes
-      add("Test renderowania",{"uruchom"},nullptr,ActRTest,true);
+      add("Тест рендеринга",{"запустить"},nullptr,ActRTest,true);
       break;
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
       add("Ognik (Sebastian, Reddock)",onoff,&st.wisp,ActWisp);
-      static const char* what[10] = {"Bronie","Mikstury","Rośliny i jedzenie","Pancerze","Pierścienie i amulety","Zwoje i runy",
-                                     "Dokumenty","Z martwych","Z pomieszczeń","Złoto i inne"};
+      static const char* what[10] = {"Оружие","Зелья","Растения и еда","Доспехи","Кольца и амулеты","Свитки и руны",
+                                     "Документы","С мёртвых","Из помещений","Золото и прочее"};
       for(int k=0; k<10; ++k)
-        add(std::string("Zbiera: ")+what[k],onoff,nullptr,ActWispTake+k,k==0,k);
+        add(std::string("Собирать: ")+what[k],onoff,nullptr,ActWispTake+k,k==0,k);
       break;
       }
     }
@@ -15466,7 +15466,7 @@ void Viewer::paintOptions(Painter& p) {
       p.setBrush(Brush(Color(0.38f,0.30f,0.21f,1.f)));
       rect(X(hx-hs*0.5f+4),Y(ly-hs*0.5f+4),(hs-8)*S,(hs-8)*S);
       }
-    const std::string v = cur<0 ? text("HUD_Performance_Custom","własna") : r.vals[size_t(std::clamp(cur,0,n-1))];
+    const std::string v = cur<0 ? text("HUD_Performance_Custom","собственная") : r.vals[size_t(std::clamp(cur,0,n-1))];
     put(22,v,valL,base,held ? goldC : light,0,valMax);
     OptHit h;
     h.y0 = Y(y); h.y1 = Y(y+rowH); h.tx0 = X(tx0); h.tx1 = X(tx1);
@@ -16915,18 +16915,18 @@ std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::b
   static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka"};
   for(int q=0; q<4; ++q)
     v.push_back({prof[q],[q](Opts& o) { applyQualityProfile(o,q); }});
-  static const char* gr[] = {"brak","rzadka 50 m","pełna 65 m","pełna 75 m"};
+  static const char* gr[] = {"нет","rzadka 50 m","pełna 65 m","pełna 75 m"};
   for(int i=0; i<4; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
-  static const char* sh[] = {"wyłączone","włączone"};
+  static const char* sh[] = {"выключено","включено"};
   for(int i=0; i<2; ++i) v.push_back({std::string("Cienie: ")+sh[i],[i](Opts& o){ o.shadows = i; }});
-  static const char* di[] = {"mała","średnia","duża","1 km","2 km"};
+  static const char* di[] = {"низкая","средняя","высокая","1 km","2 km"};
   for(int i=0; i<5; ++i) v.push_back({std::string("Odległość: ")+di[i],[i](Opts& o){ o.distance = i; }});
   static const char* rs[] = {"100%","85%","70%","55%"};
   for(int i=0; i<4; ++i) v.push_back({std::string("Rozdzielczość 3D: ")+rs[i],[i](Opts& o){ o.renderScale = i; }});
-  static const char* ef[] = {"wyłączone","Bloom","HDR"};
+  static const char* ef[] = {"выключено","Bloom","HDR"};
   for(int i=0; i<3; ++i) v.push_back({std::string("Efekty: ")+ef[i],[i](Opts& o){ o.effects = i; }});
   for(int i=0; i<2; ++i) v.push_back({std::string("Relief tekstur: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.relief = i; }});
-  for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "anizotropowe" : "liniowe"),[i](Opts& o){ o.texFilter = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "анизотропная" : "билинейная"),[i](Opts& o){ o.texFilter = i; }});
   return v;
   }
 
@@ -17069,8 +17069,8 @@ void Viewer::setSafeRender(int level) {
 // ---- (Fix 1279) the drawing test ----
 const std::vector<std::string>& Viewer::rtestNames() {
   static const std::vector<std::string> n = {
-    "Podstawa (bezpieczne rysowanie, 100%)", "Znaczniki czasu GPU", "Obraz 3D pomniejszony (55%)", "Cienie", "Efekty: Bloom",
-    "Efekty: HDR", "Relief tekstur", "Trawa w dwóch przebiegach", "Shader obliczeniowy (Hi-Z)", "Film (Bink)",
+    "Podstawa (bezpieczne rysowanie, 100%)", "Znaczniki czasu GPU", "Obraz 3D pomniejszony (55%)", "Тени", "Efekty: Bloom",
+    "Efekty: HDR", "Рельеф текстур", "Trawa w dwóch przebiegach", "Shader obliczeniowy (Hi-Z)", "Film (Bink)",
     "Wszystko razem (pełne rysowanie)"};
   return n;
   }
@@ -17940,11 +17940,11 @@ void Viewer::paintTrade(Painter& p) {
       fontItem.setPixelSize(16*scale);
       put(fontItem,16,value,dR-textW(fontItem,value),sy,c);
       };
-    stat(y+img*0.22f,tradeSelectedFromHero ? "Cena sprzedaży" : "Cena",thousands(selectedPrice),goldC);
-    stat(y+img*0.52f,tradeSelectedFromHero ? "Masz" : "U kupca",
+    stat(y+img*0.22f,tradeSelectedFromHero ? "Цена продажи" : "Цена",thousands(selectedPrice),goldC);
+    stat(y+img*0.52f,tradeSelectedFromHero ? "У тебя" : "У торговца",
          std::to_string(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock),light);
-    if(selectedItem->damage>0) stat(y+img*0.82f,"Obrażenia",std::to_string(selectedItem->damage),light);
-    else if(selectedItem->armor) stat(y+img*0.82f,"Ochrona",std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
+    if(selectedItem->damage>0) stat(y+img*0.82f,"Урон",std::to_string(selectedItem->damage),light);
+    else if(selectedItem->armor) stat(y+img*0.82f,"Защита",std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
                                       std::to_string(selectedItem->prot[2]),light);
     y += img+22.f*scale;
     for(auto& l:wrap(fontItem,16,world->itemDescription(*selectedItem),dR-dL)) {
@@ -17954,11 +17954,11 @@ void Viewer::paintTrade(Painter& p) {
       }
     }
   else {
-    centred(fontTitle,23,"Wybierz przedmiot",dL,dR,y,head);
+    centred(fontTitle,23,"Выбери предмет",dL,dR,y,head);
     y += 40.f*scale;
-    for(auto& l:wrap(fontItem,16,"Stuknij przedmiot kupca albo swój, aby zobaczyć cenę. KUP i SPRZEDAJ działają od razu. "
-                                 "Wymiana: dodaj przedmioty obu stron DO OFERTY, wyrównaj różnicę przyciskiem DOŁÓŻ ZŁOTO "
-                                 "i stuknij HANDLUJ.",dR-dL)) {
+    for(auto& l:wrap(fontItem,16,"Нажми на предмет торговца или свой предмет, чтобы увидеть цену. ПОКУПКА и ПРОДАЖА выполняются сразу. "
+                                 "Обмен: добавь предметы обеих сторон В ПРЕДЛОЖЕНИЕ, уравняй разницу кнопкой ДОБАВИТЬ ЗОЛОТО "
+                                 "и нажми ОБМЕН.",dR-dL)) {
       put(fontItem,16,l,dL,y,ink);
       y += 22.f*scale;
       }
@@ -17987,16 +17987,16 @@ void Viewer::paintTrade(Painter& p) {
   const float step = bH+bGap;
   float by = panelY+panelH*0.48f;
   if(tradeSelectedFromHero) {
-    button(dL,by,bW,"SPRZEDAJ 1",5452,canSell);
-    button(dL+bW+bGap,by,bW,"SPRZEDAJ WSZ.",5453,canSell);
+    button(dL,by,bW,"ПРОДАТЬ 1",5452,canSell);
+    button(dL+bW+bGap,by,bW,"ПРОДАТЬ ВСЁ",5453,canSell);
     }
   else {
-    button(dL,by,bW,"KUP 1",5450,canBuy);
-    button(dL+bW+bGap,by,bW,"KUP WSZYSTKO",5451,canBuy);
+    button(dL,by,bW,"КУПИТЬ 1",5450,canBuy);
+    button(dL+bW+bGap,by,bW,"КУПИТЬ ВСЁ",5451,canBuy);
     }
   by += step;
-  button(dL,by,bW,"DO OFERTY",5415,canOffer);
-  button(dL+bW+bGap,by,bW,"Z OFERTY",5416,canUnoffer);
+  button(dL,by,bW,"В ПРЕДЛОЖЕНИЕ",5415,canOffer);
+  button(dL+bW+bGap,by,bW,"УБРАТЬ",5416,canUnoffer);
   by += step+bGap;
   // the balance of the offers
   {
@@ -18006,18 +18006,18 @@ void Viewer::paintTrade(Painter& p) {
       fontItem.setPixelSize(16*scale);
       put(fontItem,16,value,dR-textW(fontItem,value),ly,c);
       };
-    line(by+16.f*scale,"Oferta kupca",thousands(a),goldC);
-    line(by+38.f*scale,"Twoja oferta",thousands(b),goldC);
-    line(by+60.f*scale,!anyOffer ? "Brak wymiany" : even ? "Równo - możesz handlować" : (b<a ? "Brakuje ci" : "Kupcowi brakuje"),
+    line(by+16.f*scale,"Предложение торговца",thousands(a),goldC);
+    line(by+38.f*scale,"Твоё предложение",thousands(b),goldC);
+    line(by+60.f*scale,!anyOffer ? "Нет обмена" : even ? "Равно, можно обмениваться" : (b<a ? "Тебе не хватает" : "Торговцу не хватает"),
          anyOffer && !even ? thousands(std::abs(a-b)) : std::string(),
          even ? Color(0.45f,0.80f,0.35f,1.f) : Color(0.90f,0.40f,0.30f,1.f));
     by += 74.f*scale;
   }
-  button(dL,by,bW,"DOŁÓŻ ZŁOTO",5410,canAddGold);
-  button(dL+bW+bGap,by,bW,"HANDLUJ",5411,canDeal);
+  button(dL,by,bW,"ДОБАВИТЬ ЗОЛОТО",5410,canAddGold);
+  button(dL+bW+bGap,by,bW,"ОБМЕН",5411,canDeal);
   by += step;
-  button(dL,by,bW,"WYCZYŚĆ",5414,anyOffer);
-  button(dL+bW+bGap,by,bW,"WYJDŹ",5400,true);
+  button(dL,by,bW,"ОЧИСТИТЬ",5414,anyOffer);
+  button(dL+bW+bGap,by,bW,"ВЫЙТИ",5400,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
     centred(fontItem,17,toast,dL,dR,panelY+panelH*0.94f,goldC);
   }
@@ -18288,7 +18288,7 @@ void Viewer::paintSmithing(Painter& p) {
   const float by=y+height-60.f*scale;
   const bool can=selected!=recipes.end() && canCraftSmithing(**selected);
   button(x+width-310.f*scale,by,180.f*scale,craftUse==57 ? "WYKUJ" : craftUse==62 ? "WARZ" : "PRZYGOTUJ",5600,can);
-  button(x+width-112.f*scale,by,88.f*scale,"WYJDŹ",5601,true);
+  button(x+width-112.f*scale,by,88.f*scale,"ВЫЙТИ",5601,true);
   if(first>0) button(listX,listY+height-115.f*scale,70.f*scale,"GÓRA",5602,true);
   if(first+count<int(recipes.size())) button(listX+80.f*scale,listY+height-115.f*scale,70.f*scale,"DÓŁ",5603,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
