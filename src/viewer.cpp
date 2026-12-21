@@ -15385,9 +15385,9 @@ void Viewer::paintOptions(Painter& p) {
       add(uiText(settings.language,"Тени","Cienie","Schatten","Shadows"),{off,on},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Тени", not the game's "Jakość cieni"
       add(uiText(settings.language,"Дальность видимости","Zasięg widzenia","Sichtweite","View Distance"),{uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),uiText(settings.language,"высокая","wysoka","hoch","high"),"1 km","2 km"},&st.distance,ActDistance);
       add(uiText(settings.language,"Рельеф текстур","Wypukłość tekstur","Texturrelief","Texture Relief"),onoff,&st.relief,ActRelief,true);
-      add(text("HUD_Performance_TextureQuality","Качество текстур"),{"низкое (после перезапуска)","среднее (после перезапуска)","высокое (после перезапуска)"},
+      add(text("HUD_Performance_TextureQuality","Качество текстур"),{uiText(settings.language,"низкое (после перезапуска)","niska (po ponownym uruchomieniu)","niedrig (nach Neustart)","low (after restart)"),uiText(settings.language,"среднее (после перезапуска)","średnia (po ponownym uruchomieniu)","mittel (nach Neustart)","medium (after restart)"),uiText(settings.language,"высокое (после перезапуска)","wysoka (po ponownym uruchomieniu)","hoch (nach Neustart)","high (after restart)")},
           &st.textures,ActTextures,true);
-      add(text("HUD_Performance_TextureFiltering","Фильтрация текстур"),{"билинейная","анизотропная"},&st.texFilter,ActTexFilter);
+      add(text("HUD_Performance_TextureFiltering","Фильтрация текстур"),{uiText(settings.language,"билинейная","biliniowa","bilinear","bilinear"),uiText(settings.language,"анизотропная","anizotropowa","anisotrop","anisotropic")},&st.texFilter,ActTexFilter);
       break;
     case 2:
       add(uiText(settings.language,"Музыка","Muzyka","Musik","Music"),onoff,&st.music,ActMusic);
