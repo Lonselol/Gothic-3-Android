@@ -3380,7 +3380,10 @@ const char* uiFallback(int language, const std::string& key, const char* fallbac
     {"GO_PoliticalFame_PAL_Reb",{"Репутация у повстанцев","Reputacja u Buntowników","Ruf bei den Rebellen","Reputation with rebels"}},
     {"GO_PoliticalFame_PAL_Mid",{"Репутация у лесных бродяг","Reputacja u Gońców Leśn.","Ruf bei den Waldläufern","Reputation with rangers"}},
     {"GO_PoliticalFame_PAL_Ass",{"Репутация у ассасинов","Reputacja u Asasynów","Ruf bei den Assassinen","Reputation with assassins"}},
-    {"GO_PoliticalFame_PAL_Nom",{"Репутация у кочевников","Reputacja u Koczowników","Ruf bei den Nomaden","Reputation with nomads"}}
+    {"GO_PoliticalFame_PAL_Nom",{"Репутация у кочевников","Reputacja u Koczowników","Ruf bei den Nomaden","Reputation with nomads"}},
+    {"HUD_BladeWeapon",{"Рубящее оружие","Broń sieczna","Klingenwaffe","Blade weapon"}},
+    {"GO_GoldTaken",{"золота получено","złota otrzymano","Gold erhalten","gold received"}},
+    {"GO_GoldGiven",{"золота отдано","złota oddano","Gold abgegeben","gold given"}}
   };
   const auto it = translations.find(key);
   return it==translations.end() ? fallback : it->second[size_t(std::clamp(language,0,3))];
@@ -15110,13 +15113,13 @@ void Viewer::paintFiles(Painter& p) {
       char hh[16];
       std::snprintf(hh,sizeof(hh),"%02d:%02d",int(si.hour),int((si.hour-std::floor(si.hour))*60.f));
       put(15,name,X(px+16),Y(ty+th*0.42f),on ? goldC : light);
-      put(14,std::to_string(si.day) + ". dzień   " + hh + "   " + si.date,X(px+16),Y(ty+th*0.86f),light);
+      put(14,std::to_string(si.day) + uiText(settings.language," день   ",". dzień   ",". Tag   "," day   ") + hh + "   " + si.date,X(px+16),Y(ty+th*0.86f),light);
       }
     else if(si.used) {
       char hh[16];
       std::snprintf(hh,sizeof(hh),"%02d:%02d",int(si.hour),int((si.hour-std::floor(si.hour))*60.f));
       put(16,name,X(px+30),Y(ty+28),on ? goldC : light);
-      put(16,std::to_string(si.day) + ". dzień",X(px+30),Y(ty+49),light);
+      put(16,std::to_string(si.day) + uiText(settings.language," день",". dzień",". Tag"," day"),X(px+30),Y(ty+49),light);
       put(16,hh,X(px+30),Y(ty+70),light);
       put(16,si.date,X(px+160),Y(ty+70),light);
       }
@@ -18210,11 +18213,11 @@ bool Viewer::canCraftSmithing(const g3::RecipeTemplate& recipe, std::string* rea
     if(say!=nullptr) *say=key;
     return fail(why);
     };
-  if(world==nullptr) return fail("Dane świata są niedostępne");
-  if(itemCount(recipe.name)<=0) return fail("Brak przepisu");
+  if(world==nullptr) return fail(uiText(settings.language,"Данные мира недоступны","Dane świata są niedostępne","Weltdaten sind nicht verfügbar","World data is unavailable"));
+  if(itemCount(recipe.name)<=0) return fail(uiText(settings.language,"Рецепт отсутствует","Brak przepisu","Rezept fehlt","Recipe is missing"));
   if(!recipe.reqSkill.empty()) {
     const auto* skill=world->skillByGuid(recipe.reqSkill);
-    if(skill==nullptr) return fail("Nieznana wymagana umiejętność");
+    if(skill==nullptr) return fail(uiText(settings.language,"Неизвестный требуемый навык","Nieznana wymagana umiejętność","Unbekannte erforderliche Fähigkeit","Unknown required skill"));
     if(!talkState.known.count("G3A_Skill_"+g3::lowerName(skill->name)))
       return failSay("Brak umiejętności: "+text("FO_It_"+skill->name,skill->name.c_str()),"notenoughlp");
     }
@@ -18227,12 +18230,12 @@ bool Viewer::canCraftSmithing(const g3::RecipeTemplate& recipe, std::string* rea
   for(const auto& ingredient:recipe.ingredients) {
     if(ingredient.guid.empty() || ingredient.amount<=0) continue;
     const auto* item=world->itemByGuid(ingredient.guid);
-    if(item==nullptr) return fail("Brak danych składnika "+ingredient.guid);
+    if(item==nullptr) return fail(std::string(uiText(settings.language,"Нет данных об ингредиенте ","Brak danych składnika ","Keine Daten zur Zutat ","No data for ingredient "))+ingredient.guid);
     required[item->name]+=ingredient.amount;
     }
   if(world->itemByGuid(recipe.result)==nullptr || recipe.resultAmount<=0)
-    return fail("Niekompletne dane wyniku przepisu");
-  if(recipe.resultQuality!=0) return fail("Nieobsługiwana jakość wyniku przepisu");
+    return fail(uiText(settings.language,"Неполные данные результата рецепта","Niekompletne dane wyniku przepisu","Unvollständige Daten des Rezept-Ergebnisses","Incomplete recipe result data"));
+  if(recipe.resultQuality!=0) return fail(uiText(settings.language,"Неподдерживаемое качество результата рецепта","Nieobsługiwana jakość wyniku przepisu","Nicht unterstützte Qualität des Rezept-Ergebnisses","Unsupported recipe result quality"));
   for(const auto& [name,amount]:required) {
     if(itemCount(name)<amount)
       return failSay("Za mało: "+text("FO_"+name,name.c_str())+" ("+std::to_string(amount)+")","missingingredients");
@@ -18296,9 +18299,9 @@ bool Viewer::useOnWeapon(size_t at) {
     return deny(text("HUD_MissingSkill","Brakuje umiejętności: $(name)"),"Perk_PoisonBlade missing",false);
     }
   if(rune && itemCount("Spl_BlessWeapon")<=0 && !talkState.known.count("G3A_Skill_spl_blessweapon") && !talkState.known.count("G3A_Skill_spell_blessweapon"))
-    return deny("Nie znasz tego zaklęcia","Spl_BlessWeapon not learned",false);
+    return deny(uiText(settings.language,"Ты не знаешь это заклинание","Nie znasz tego zaklęcia","Du kennst diesen Zauber nicht","You do not know this spell"),"Spl_BlessWeapon not learned",false);
   const size_t target=qualityTarget();
-  if(target>=inventory.size()) return deny("Nie masz broni","no weapon",false);
+  if(target>=inventory.size()) return deny(uiText(settings.language,"У тебя нет оружия","Nie masz broni","Du hast keine Waffe","You have no weapon"),"no weapon",false);
   InvItem* it=&inventory[target];
   if(it->count>1 && world->onLog) world->onLog("quality: "+it->tmpl.name+" is a stack of "+std::to_string(it->count)+" - the port gives the quality to all of them (the game: one copy)");
   if((it->quality|uint32_t(it->tmpl.quality))&0x18) return deny(text("HUD_AlreadyMagic","Ta broń jest już magiczna"),"quality 8/0x10",true);
@@ -18311,7 +18314,7 @@ bool Viewer::useOnWeapon(size_t at) {
     }
   it->quality|=flag;
   world->startEffect(poison ? "eff_inv_poison_01" : "eff_inv_bless_01",heroPos,"weapon quality");
-  toast=(poison ? "Zatruto: " : "Pobłogosławiono: ")+it->title; toastUntil=Application::tickCount()+3000;
+  toast=std::string(poison ? uiText(settings.language,"Отравлено: ","Zatruto: ","Vergiftet: ","Poisoned: ") : uiText(settings.language,"Благословлено: ","Pobłogosławiono: ","Gesegnet: ","Blessed: "))+it->title; toastUntil=Application::tickCount()+3000;
   if(world->onLog) world->onLog("use on weapon: "+it->tmpl.name+" quality "+std::to_string(it->quality)+" by "+inventory[at].tmpl.name+
                                 (poison ? " (its blows poison)" : ", damage +"+std::to_string(qualityBonus(it->quality|uint32_t(it->tmpl.quality),it->tmpl.damage))));
   if(!rune) {
@@ -18333,10 +18336,10 @@ void Viewer::sharpenWeapon() {
     if(world->onLog) world->onLog(std::string("grindstone: refused (")+why+"), hero says DoesntWork");
     };
   const size_t target=qualityTarget();
-  if(target>=inventory.size()) { refuse("Nie masz broni","no weapon"); return; }
+  if(target>=inventory.size()) { refuse(uiText(settings.language,"У тебя нет оружия","Nie masz broni","Du hast keine Waffe","You have no weapon"),"no weapon"); return; }
   InvItem* it=&inventory[target];
   if(it->count>1 && world->onLog) world->onLog("quality: "+it->tmpl.name+" is a stack of "+std::to_string(it->count)+" - the port gives the quality to all of them (the game: one copy)");
-  if((it->quality|uint32_t(it->tmpl.quality))&0x38) { refuse(it->quality&0x20 ? text("HUD_AlreadySharp","Broń jest już naostrzona") : "Tej broni nie da się ulepszyć","quality"); return; }
+  if((it->quality|uint32_t(it->tmpl.quality))&0x38) { refuse(it->quality&0x20 ? text("HUD_AlreadySharp","Broń jest już naostrzona") : uiText(settings.language,"Это оружие нельзя улучшить","Tej broni nie da się ulepszyć","Diese Waffe kann nicht verbessert werden","This weapon cannot be upgraded"),"quality"); return; }
   if(itemCount("Perk_SharpenBlade")<=0 && !talkState.known.count("G3A_Skill_perk_sharpenblade")) {
     refuse(text("HUD_MissingSkill","Brakuje umiejętności: $(name)"),"Perk_SharpenBlade missing");
     return;
@@ -18344,7 +18347,7 @@ void Viewer::sharpenWeapon() {
   it->quality |= 0x20;
   world->startEffect("eff_inv_sharpen_01",heroPos,"sharpen");
   playSfx("sfx_inv_sharpen_",heroPos);   // inventory/sfx_inv_sharpen_01..06 (which one the game plays is not read)
-  toast="Naostrzono: "+it->title; toastUntil=Application::tickCount()+3000;
+  toast=std::string(uiText(settings.language,"Заточено: ","Naostrzono: ","Geschärft: ","Sharpened: "))+it->title; toastUntil=Application::tickCount()+3000;
   if(world->onLog) world->onLog("grindstone: "+it->tmpl.name+" sharpened, quality "+std::to_string(it->quality)+", damage "+
                                 std::to_string(it->tmpl.damage)+" -> +"+std::to_string(qualityBonus(it->quality|uint32_t(it->tmpl.quality),it->tmpl.damage)));
   }
