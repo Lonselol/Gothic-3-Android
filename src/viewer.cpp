@@ -3855,7 +3855,7 @@ int Viewer::transferAllLoot() {
     giveItem(name,n);
     const auto* t = world->itemByName(name);
     got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
-           (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
+           (g3::lowerName(name)=="it_gold" ? std::string(uiText(settings.language,"золото","złoto","Gold","gold")) : (t ? world->itemTitle(*t) : name));
     }
   itemFrom.clear();
   if(lootChest) world->takeChestLoot(lootChestId,{});
@@ -4688,7 +4688,7 @@ void Viewer::wispUpdate(float dt) {
         giveItem(name,n);
         const auto* t = world->itemByName(name);
         got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
-               (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
+               (g3::lowerName(name)=="it_gold" ? std::string(uiText(settings.language,"золото","złoto","Gold","gold")) : (t ? world->itemTitle(*t) : name));
         }
       world->takeLoot(w.body);
       ++w.taken;
