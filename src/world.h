@@ -834,7 +834,11 @@ class World {
     void           resetSectors();
     const std::map<std::string,bool>& sectorChanges() const { return sectorChanged; }
     std::string itemDescription(const g3::ItemTemplate& t) const;
-    void  setLanguage(const std::string& lang) { language = lang; }
+    void  setLanguage(const std::string& lang) {
+      if(language==lang) return;
+      language = lang;
+      loadTexts();
+      }
     // saved games: the items taken out of the world; setting them reloads the cells around the point
     const std::unordered_set<uint64_t>& takenItems() const { return taken; }
     // what fell from hands and lies where it fell (DropHandItems, src/dropitems.cpp): the model and the matrix, the id
