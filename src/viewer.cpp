@@ -51,6 +51,7 @@ namespace {
 template<class E> auto gpuMarkImpl(E& e, uint32_t slot, uint32_t i, int) -> decltype(e.gpuTimestamp(slot,i), void()) { e.gpuTimestamp(slot,i); }
 template<class E> void gpuMarkImpl(E&, uint32_t, uint32_t, long) {}
 struct GpuPassTime { uint64_t beginNs = 0, endNs = 0; uint32_t w = 0, h = 0; };
+const char* uiText(int language, const char* ru, const char* pl, const char* de, const char* en);
 template<class D> auto gpuPassesImpl(D& d, uint32_t slot, std::vector<GpuPassTime>& out, int) -> decltype(d.gpuPasses(slot,std::declval<std::vector<typename D::GpuPass>&>())) {
   std::vector<typename D::GpuPass> v;
   const bool ok = d.gpuPasses(slot,v);
