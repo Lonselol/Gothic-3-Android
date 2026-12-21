@@ -6714,7 +6714,8 @@ void Viewer::testKit() {
     equipArmour(a);
   if(!sh.empty())
     equipShield(sh);
-  toast = "Tryb testowy: " + (sword ? world->itemTitle(*sword) + " (" + std::to_string(sword->damage) + ")" : std::string("brak miecza")) +
+  toast = std::string(uiText(settings.language,"Тестовый набор: ","Tryb testowy: ","Testausrüstung: ","Test kit: ")) +
+          (sword ? world->itemTitle(*sword) + " (" + std::to_string(sword->damage) + ")" : std::string(uiText(settings.language,"нет меча","brak miecza","kein Schwert","no sword"))) +
           (arm ? ", " + world->itemTitle(*arm) : std::string());
   toastUntil = Application::tickCount()+4000;
   if(world->onLog)
@@ -7780,7 +7781,7 @@ bool Viewer::magicTeleport(const g3::ItemTemplate& tmpl, const std::string& titl
     spell = "Spl_" + nm.substr(k);
     }
   if(!teleportToSpellPlace(spell,by)) {
-    toast = title + ": nie znaleziono celu teleportu";
+    toast = title + ": " + uiText(settings.language,"цель телепортации не найдена","nie znaleziono celu teleportu","Teleportziel nicht gefunden","teleport destination not found");
     toastUntil = Application::tickCount()+2500;
     return false;
     }
@@ -11755,8 +11756,10 @@ void Viewer::scriptSelfTest() {
     else
       log("scriptdll: WARNING: Script_Game.dll of " + std::to_string(scriptDll->fileSize) + " bytes - the port is made for the one of 1265664 bytes "
           "(Gothic 3 1.75, Community Patch / Enhanced Edition); missing in this one: " + scriptDll->version.missing + " (Fix 1199, 1212)");
-    toast = all ? "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – skrypty znalezione po nazwach, wersja niesprawdzona"
-                : "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – części brakuje (log), najlepiej Gothic 3 1.75 (Community Patch / Enhanced Edition)";
+    toast = all ? std::string(uiText(settings.language,"Другая версия Script_Game.dll (","Inna wersja Script_Game.dll (","Andere Version von Script_Game.dll (","Different Script_Game.dll version (")) + std::to_string(scriptDll->fileSize) + " B) " +
+                    uiText(settings.language,"скрипты найдены по именам, версия не проверена","skrypty znalezione po nazwach, wersja niesprawdzona","Skripte anhand ihrer Namen gefunden, Version nicht geprüft","scripts found by name, version untested")
+                : std::string(uiText(settings.language,"Другая версия Script_Game.dll (","Inna wersja Script_Game.dll (","Andere Version von Script_Game.dll (","Different Script_Game.dll version (")) + std::to_string(scriptDll->fileSize) + " B) " +
+                    uiText(settings.language,"часть функций отсутствует (см. журнал), рекомендуется Gothic 3 1.75 (Community Patch / Enhanced Edition)","części brakuje (log), najlepiej Gothic 3 1.75 (Community Patch / Enhanced Edition)","einige Funktionen fehlen (siehe Protokoll), empfohlen wird Gothic 3 1.75 (Community Patch / Enhanced Edition)","some functions are missing (see log), Gothic 3 1.75 (Community Patch / Enhanced Edition) recommended");
     toastUntil = Application::tickCount()+(all ? 8000 : 15000);
     }
   // Fix 704: the numbers the spell scripts compare against (the interpreter reads them itself from .rdata; written down
@@ -18383,7 +18386,7 @@ void Viewer::craftSmithing() {
   if(craftUse==57) playSfx("sfx_ani_anvil_A00",heroPos);
   else if(craftUse==60) playSfx("sfx_ani_couldron_stir_",heroPos);   // (sic: the files are spelled "couldron")
   else if(world->onLog) world->onLog("station "+std::to_string(craftUse)+": no sound known for this craft");
-  toast=std::string(craftUse==57 ? "Wykuto: " : craftUse==62 ? "Uwarzono: " : "Przygotowano: ")+text("FO_"+world->itemByGuid(recipe.result)->name,
+  toast=std::string(craftUse==57 ? uiText(settings.language,"Изготовлено: ","Wykuto: ","Geschmiedet: ","Forged: ") : craftUse==62 ? uiText(settings.language,"Сварено: ","Uwarzono: ","Gebraut: ","Brewed: ") : uiText(settings.language,"Приготовлено: ","Przygotowano: ","Zubereitet: ","Prepared: "))+text("FO_"+world->itemByGuid(recipe.result)->name,
                         world->itemByGuid(recipe.result)->name.c_str());
   toastUntil=Application::tickCount()+3000;
   if(world->onLog) world->onLog("station "+std::to_string(craftUse)+": crafted "+recipe.name+" -> "+recipe.result+
