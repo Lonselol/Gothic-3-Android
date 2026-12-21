@@ -3026,7 +3026,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
           else {
             // a state this port does not know (none placed in the world but the ones above)
             why = "state " + func + " not known here";
-            toast = "Ten pulpit nie jest jeszcze obsługiwany";
+            toast = uiText(settings.language,"Этот пюпитр пока не поддерживается","Ten pulpit nie jest jeszcze obsługiwany","Dieses Lesepult wird noch nicht unterstützt","This lectern is not supported yet");
             toastUntil = Application::tickCount()+3500;
             }
           if(!says.empty()) startBookSpeech(says);
@@ -3043,7 +3043,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
             }
           }
         else {
-          toast = "Nie można czytać: broń w ręku, zajęty bohater lub brak animacji";
+          toast = uiText(settings.language,"Нельзя читать: оружие в руке, герой занят или нет анимации","Nie można czytać: broń w ręku, zajęty bohater lub brak animacji","Lesen nicht möglich: Waffe in der Hand, Held beschäftigt oder keine Animation","Cannot read: weapon equipped, hero busy, or no animation");
           toastUntil = Application::tickCount()+3000;
           }
         if(world->onLog) world->onLog(std::string("bookstand: ") + (ok ? "reading" : "no motion or the weapon in hand") +
@@ -3258,7 +3258,6 @@ const char* gameLanguageName(int id) {
   return names[std::clamp(id,0,3)];
   }
 const char* uiText(int language, const char* ru, const char* pl, const char* de, const char* en) {
-  static const int order[] = {0,1,2,3};
   return language==1 ? pl : language==2 ? de : language==3 ? en : ru;
   }
 }
@@ -3719,7 +3718,7 @@ int Viewer::transferAllLoot() {
   itemFrom.clear();
   if(lootChest) world->takeChestLoot(lootChestId,{});
   else world->takeLoot(lootNpcI);
-  if(!got.empty()) { toast = "Zabrano: " + got; toastUntil = Application::tickCount()+3000; }
+  if(!got.empty()) { toast = std::string(uiText(settings.language,"Подобрано: ","Zabrano: ","Aufgehoben: ","Taken: "))+got; toastUntil = Application::tickCount()+3000; }
   return taken;
   }
 
@@ -3943,7 +3942,7 @@ void Viewer::menuAction(int a) {
   if(a==2401) {
     if(filesSel>=0 && slotInfo[size_t(filesSel)].used) {
       deleteSlot(filesSel);
-      toast = "Usunięto zapis (" + (filesSel>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(filesSel-kSlots+1) : std::to_string(filesSel+1)) + ")";
+      toast = std::string(uiText(settings.language,"Удалено сохранение (","Usunięto zapis (","Spielstand gelöscht (","Deleted save (")) + (filesSel>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(filesSel-kSlots+1) : std::to_string(filesSel+1)) + ")";
       toastUntil = Application::tickCount()+1500;
       }
     return;
@@ -3961,7 +3960,7 @@ void Viewer::menuAction(int a) {
       }
     else {
       if(loadGame(slot)) {
-        toast = "Wczytano grę (" + (slot>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1) : std::to_string(slot+1)) + ")";
+        toast = std::string(uiText(settings.language,"Загружена игра (","Wczytano grę (","Spiel geladen (","Game loaded (")) + (slot>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1) : std::to_string(slot+1)) + ")";
         startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
         }
       else               { toast = uiText(settings.language,"Не удалось загрузить игру","Nie udało się wczytać","Spiel konnte nicht geladen werden","Could not load game"); }
@@ -4020,7 +4019,7 @@ void Viewer::menuAction(int a) {
           runePutAway("the rune put away (inventory)");
           }
         else if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,nullptr)) {
-          toast = "Nie znasz tego zaklęcia"; toastUntil = Application::tickCount()+1500;
+          toast = uiText(settings.language,"Ты не знаешь это заклинание","Nie znasz tego zaklęcia","Du kennst diesen Zauber nicht","You do not know this spell"); toastUntil = Application::tickCount()+1500;
           if(world->onLog) world->onLog("inventory: " + e.tmpl.name + " not taken into the hand, the spell " + e.tmpl.spell + " not learned");
           }
         else if(!world->heroCasting()) {
@@ -4057,7 +4056,7 @@ void Viewer::menuAction(int a) {
         if(!was && quickAssignOk(inventory[size_t(invSel)])) {
           bool put = false;
           for(auto& q:quick) if(q.empty()) { q = n; put = true; break; }
-          if(!put) { toast = "Pasek jest pełny"; toastUntil = Application::tickCount()+1500; }
+          if(!put) { toast = uiText(settings.language,"Панель быстрого доступа заполнена","Pasek jest pełny","Die Schnellleiste ist voll","Quick bar is full"); toastUntil = Application::tickCount()+1500; }
           }
         saveSettings();
         }
@@ -4256,7 +4255,7 @@ void Viewer::menuAction(int a) {
     case ActScenarios:
       // (Fix 1203) the scenario tests from the options: back in the game, then "test scenarios" as the console
       if(!started || world==nullptr || !walk) {
-        toast = "Testy scenariuszy: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Тесты сценариев: сначала начните или загрузите игру","Testy scenariuszy: najpierw rozpocznij albo wczytaj grę","Szenariotests: starte oder lade zuerst ein Spiel","Scenario tests: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -4266,7 +4265,7 @@ void Viewer::menuAction(int a) {
     case ActStory:
       // (Fix 1205) the walk through the story from the options: at once, on copies (src/story.cpp)
       if(!started || world==nullptr) {
-        toast = "Przejście fabuły: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Прохождение сюжета: сначала начните или загрузите игру","Przejście fabuły: najpierw rozpocznij albo wczytaj grę","Story-Durchlauf: starte oder lade zuerst ein Spiel","Story walkthrough: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -4334,7 +4333,7 @@ void Viewer::menuAction(int a) {
     case ActBench:
       // (Fix 1265) from the options (Testy i logi): back in the game, the test where the hero stands
       if(!started || world==nullptr) {
-        toast = "Test wydajności: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Тест производительности: сначала начните или загрузите игру","Test wydajności: najpierw rozpocznij albo wczytaj grę","Leistungstest: starte oder lade zuerst ein Spiel","Performance test: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -4421,14 +4420,14 @@ void Viewer::addTaken(const g3::ItemTemplate& it, const char* by) {
   const std::string ln = g3::lowerName(it.name);
   if(ln=="it_gold" || ln.starts_with("it_gold_stack")) {   // coins and stacks of coins: the purse
     gold += it.amount;
-    toast = "+" + std::to_string(it.amount) + " złota";
+    toast = "+" + std::to_string(it.amount) + " " + uiText(settings.language,"золота","złota","Gold","gold");
     } else {
     bool found = false;
     for(auto& e:inventory)
       if(e.tmpl.name==it.name) { e.count += it.amount; found = true; break; }
     if(!found)
       inventory.push_back({it,title,it.amount});
-    toast = "Podniesiono: " + title + (it.amount>1 ? " (" + std::to_string(it.amount) + ")" : "");
+    toast = std::string(uiText(settings.language,"Подобрано: ","Podniesiono: ","Aufgehoben: ","Picked up: ")) + title + (it.amount>1 ? " (" + std::to_string(it.amount) + ")" : "");
     }
   toastUntil = Application::tickCount()+2500;
   if(world->onLog)
@@ -7207,7 +7206,7 @@ void Viewer::equipShield(const std::string& name) {
   if(!name.empty() && !weapon.empty()) {
     for(const auto& e:inventory)
       if(e.tmpl.name==weapon && e.tmpl.useType!=2) {
-        toast = "Tarcza wymaga broni jednoręcznej";
+        toast = uiText(settings.language,"Для щита требуется одноручное оружие","Tarcza wymaga broni jednoręcznej","Für einen Schild wird eine Einhandwaffe benötigt","A shield requires a one-handed weapon");
         toastUntil = Application::tickCount()+2000;
         if(world!=nullptr && world->onLog)
           world->onLog("equipment: refused shield " + name + " with " + weapon + " (UseType " +
@@ -7394,7 +7393,7 @@ bool Viewer::useItem(size_t at, bool fromQuickBar) {
     // (Fix 977) the wisp: let out / called back (kept with the game: wisp.on)
     auto& on = talkState.nums.try_emplace("wisp.on",1).first->second;
     on = on ? 0 : 1;
-    toast = on ? "Ognik leci z tobą" : "Ognik schowany";
+    toast = on ? uiText(settings.language,"Огонёк следует за тобой","Ognik leci z tobą","Irrlicht folgt dir","Wisp is following") : uiText(settings.language,"Огонёк спрятан","Ognik schowany","Irrlicht verborgen","Wisp hidden");
     toastUntil = Application::tickCount()+2000;
     if(world && world->onLog) world->onLog(std::string("wisp: It_Wisp used - ") + (on ? "out" : "called back"));
     return true;
@@ -12701,7 +12700,7 @@ void Viewer::fightTick(float dt) {
         playDeathMusic();          // (the situation "dead" of HandleMusicSituation; with the sequencer: its own)
         if(ambience) ambience->silence(20.f);
         }
-      toast = "Nie żyjesz";
+      toast = uiText(settings.language,"Ты погиб","Nie żyjesz","Du bist tot","You are dead");
       toastUntil = heroDiedAt+5000;
       if(world->onLog) world->onLog(std::string("fight: the hero is dead for good (") +
                                     (world->heroKilledByScript() ? "script Kill" : "IsDeadlyDamage") + "), the loading of a game in 6 s");
@@ -13167,7 +13166,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
       }
     if(npc!=SIZE_MAX && brushOff(npc,title))
       return;
-    toast = title + ": nie ma nic do powiedzenia";
+    toast = title + ": " + uiText(settings.language,"нечего сказать","nie ma nic do powiedzenia","hat nichts zu sagen","has nothing to say");
     toastUntil = Application::tickCount()+1800;
     return;
     }
@@ -17527,11 +17526,11 @@ void Viewer::tradeAction(int a) {
     if(diff>0) {
       const int has = itemCount("It_Gold");
       tradeGold = std::min(diff,std::max(0,has));
-      if(diff>has) { toast = "Za mało złota"; toastUntil = Application::tickCount()+2500; }
+      if(diff>has) { toast = uiText(settings.language,"Недостаточно золота","Za mało złota","Nicht genug Gold","Not enough gold"); toastUntil = Application::tickCount()+2500; }
       }
     else if(diff<0) {
       tradeGoldTrader = traderGold<0 ? -diff : std::min(-diff,std::max(0,traderGold));
-      if(traderGold>=0 && -diff>traderGold) { toast = "Kupiec ma za mało złota"; toastUntil = Application::tickCount()+2500; }
+      if(traderGold>=0 && -diff>traderGold) { toast = uiText(settings.language,"У торговца недостаточно золота","Kupiec ma za mało złota","Der Händler hat nicht genug Gold","The trader does not have enough gold"); toastUntil = Application::tickCount()+2500; }
       }
     if(world->onLog) world->onLog("trade: Dołóż złoto - the hero puts in " + std::to_string(tradeGold) + ", the trader " + std::to_string(tradeGoldTrader) +
                                   " (the trader's things " + std::to_string(sum(0)) + ", the hero's " + std::to_string(sum(1)) + ", Fix 1096)");
@@ -17555,7 +17554,7 @@ void Viewer::tradeAction(int a) {
     const int get = sum(0), give = sum(1)+tradeGold, rest = give-get;
     if(get==0 && give==0) return;
     // (Fix 1096) only an even exchange (the gold put in by Dołóż złoto): else first that button
-    if(rest!=tradeGoldTrader) { toast = "Najpierw dołóż złoto"; toastUntil = Application::tickCount()+2500; return; }
+    if(rest!=tradeGoldTrader) { toast = uiText(settings.language,"Сначала добавь золото","Najpierw dołóż złoto","Lege zuerst Gold dazu","Add gold first"); toastUntil = Application::tickCount()+2500; return; }
     if(world->onLog) world->onLog("trade: the deal (Fix 1091): the trader gives " + std::to_string(tradeOffer[0].size()) + " stacks worth " +
                                   std::to_string(get) + ", the hero " + std::to_string(tradeOffer[1].size()) + " stacks worth " +
                                   std::to_string(sum(1)) + " and " + std::to_string(tradeGold) + " gold");
@@ -17663,7 +17662,7 @@ void Viewer::tradeAction(int a) {
     auto existing = std::find_if(goods.begin(),goods.end(),[&](const auto& g) { return g.first==tradeSelected; });
     if(quantity<=0 || total<=0 || total>int64_t(std::numeric_limits<int>::max())-gold ||
        (existing!=goods.end() && int64_t(existing->second)+quantity>std::numeric_limits<int>::max())) {
-      toast = "Nie można sprzedać tego przedmiotu";
+      toast = uiText(settings.language,"Этот предмет нельзя продать","Nie można sprzedać tego przedmiotu","Dieser Gegenstand kann nicht verkauft werden","This item cannot be sold");
       toastUntil = Application::tickCount()+2500;
       return;
       }
