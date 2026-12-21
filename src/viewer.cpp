@@ -3933,7 +3933,7 @@ void Viewer::menuAction(int a) {
     // (Fix 986) the newest PC savegame of saves/pc: the hero of it in a new save of the port, loaded
     std::string why;
     if(importPcSave(why)) {
-      toast = "Wczytano zapis z PC";
+      toast = uiText(settings.language,"Загружено сохранение с ПК","Wczytano zapis z PC","PC-Spielstand geladen","Loaded PC save");
       startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
       }
     else toast = why;
@@ -3954,17 +3954,17 @@ void Viewer::menuAction(int a) {
       if(saveGame(slot)) {
         saveThumbnail(slot);
         slotInfoStale = true;
-        toast = "Zapisano grę (" + std::to_string(slot+1) + ")";
+        toast = std::string(uiText(settings.language,"Игра сохранена (","Zapisano grę (","Spiel gespeichert (","Game saved (")) + std::to_string(slot+1) + ")";
         screen = Screen::Game;
         }
-      else               { toast = "Nie udało się zapisać"; }
+      else               { toast = uiText(settings.language,"Не удалось сохранить игру","Nie udało się zapisać","Spiel konnte nicht gespeichert werden","Could not save game"); }
       }
     else {
       if(loadGame(slot)) {
         toast = "Wczytano grę (" + (slot>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1) : std::to_string(slot+1)) + ")";
         startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
         }
-      else               { toast = "Nie udało się wczytać"; }
+      else               { toast = uiText(settings.language,"Не удалось загрузить игру","Nie udało się wczytać","Spiel konnte nicht geladen werden","Could not load game"); }
       }
     toastUntil = Application::tickCount()+2500;
     return;
@@ -4324,7 +4324,7 @@ void Viewer::menuAction(int a) {
     case ActConsole:  openConsole(); conBack = Screen::Game; break;
     case ActRTest:
       if(!started || world==nullptr || bench.on || rtest.on) {
-        toast = "Test renderowania: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Тест рендеринга: сначала начните или загрузите игру","Test renderowania: najpierw rozpocznij lub wczytaj grę","Renderingtest: starte oder lade zuerst ein Spiel","Rendering test: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -15222,9 +15222,9 @@ void Viewer::paintMenu(Painter& p) {
       item(uiText(settings.language,"Вернуться в игру","Wróć do gry","Zum Spiel zurückkehren","Resume Game"),y,ActResume); y += dy;
       item(uiText(settings.language,"Подождать 3 часа","Odczekaj 3 godziny","3 Stunden warten","Wait 3 hours"),y,ActWait); y += dy;
       item(uiText(settings.language,"Сохранить игру","Zapisz grę","Spiel speichern","Save Game"),y,ActSaveMenu); y += dy;
-      item("Загрузить игру",y,ActLoadMenu); y += dy;
-      item("Настройки",y,ActOptions); y += dy;
-      if(settings.test) { item("Консоль",y,ActConsole); y += dy; }
+      item(uiText(settings.language,"Загрузить игру","Wczytaj grę","Spiel laden","Load Game"),y,ActLoadMenu); y += dy;
+      item(uiText(settings.language,"Настройки","Opcje","Einstellungen","Options"),y,ActOptions); y += dy;
+      if(settings.test) { item(uiText(settings.language,"Консоль","Konsola","Konsole","Console"),y,ActConsole); y += dy; }
       item(uiText(settings.language,"Главное меню","Menu główne","Hauptmenü","Main Menu"),y,ActMainMenu);
       break;
     case Screen::About:
@@ -15437,10 +15437,16 @@ void Viewer::paintOptions(Painter& p) {
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
       add(uiText(settings.language,"Огонёк (Себастьян, Реддок)","Świetlik (Sebastian, Reddock)","Irrlicht (Sebastian, Reddock)","Wisp (Sebastian, Reddock)"),onoff,&st.wisp,ActWisp);
-      static const char* what[10] = {"Оружие","Зелья","Растения и еда","Доспехи","Кольца и амулеты","Свитки и руны",
-                                     "Документы","С мёртвых","Из помещений","Золото и прочее"};
+      static const char* what[10][4] = {
+        {"Оружие","Broń","Waffen","Weapons"}, {"Зелья","Mikstury","Tränke","Potions"},
+        {"Растения и еда","Rośliny i jedzenie","Pflanzen und Nahrung","Plants and Food"},
+        {"Доспехи","Zbroje","Rüstungen","Armor"}, {"Кольца и амулеты","Pierścienie i amulety","Ringe und Amulette","Rings and Amulets"},
+        {"Свитки и руны","Zwoje i runy","Schriftrollen und Runen","Scrolls and Runes"},
+        {"Документы","Dokumenty","Dokumente","Documents"}, {"С мёртвых","Z poległych","Von Toten","From Corpses"},
+        {"Из помещений","Z pomieszczeń","Aus Gebäuden","From Containers"}, {"Золото и прочее","Złoto i inne","Gold und Sonstiges","Gold and Other"}
+        };
       for(int k=0; k<10; ++k)
-        add(std::string("Собирать: ")+what[k],onoff,nullptr,ActWispTake+k,k==0,k);
+        add(std::string(uiText(settings.language,"Собирать: ","Zbieraj: ","Sammeln: ","Collect: "))+what[k][settings.language],onoff,nullptr,ActWispTake+k,k==0,k);
       break;
       }
     }
