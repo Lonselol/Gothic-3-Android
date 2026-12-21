@@ -3393,7 +3393,11 @@ const char* uiFallback(int language, const std::string& key, const char* fallbac
     {"FO_It_Hammer_Smith",{"Кузнечный молот","Młot kowalski","Schmiedehammer","Smithing hammer"}},
     {"FO_It_Saw",{"Пила","Piła","Säge","Saw"}},
     {"FO_It_Drumstick",{"Барабанные палочки","Pałeczki","Trommelstöcke","Drumsticks"}},
-    {"FO_It_Shovel",{"Лопата","Łopata","Schaufel","Shovel"}}
+    {"FO_It_Shovel",{"Лопата","Łopata","Schaufel","Shovel"}},
+    {"GO_Enclave_FireClan",{"Клан Огня","Klan Ognia","Feuerclan","Fire Clan"}},
+    {"GO_Enclave_HammerClan",{"Клан Молота","Klan Młota","Hammerclan","Hammer Clan"}},
+    {"GO_Enclave_Monastery",{"Монастырь","Klasztor","Kloster","Monastery"}},
+    {"GO_Enclave_WolfClan",{"Клан Волка","Klan Wilka","Wolfsclan","Wolf Clan"}}
   };
   const auto it = translations.find(key);
   return it==translations.end() ? fallback : it->second[size_t(std::clamp(language,0,3))];
@@ -3874,11 +3878,11 @@ const JournalPlace& journalPlace(int l) {
     {"G3_HUD_Icon_Location_BenSala","GO_Enclave_BenSala","Ben Sala","BenSala","bensala"},
     {"G3_HUD_Icon_Location_Braga","GO_Enclave_Braga","Braga","Braga","braga"},
     {"G3_HUD_Icon_Location_Faring","GO_Enclave_Faring","Faring","Faring","faring"},
-    {"G3_HUD_Icon_Location_FireClan","GO_Enclave_FireClan","Klan Ognia","Fireclan","fireclan"},
+    {"G3_HUD_Icon_Location_FireClan","GO_Enclave_FireClan","Клан Огня","Fireclan","fireclan"},
     {"G3_HUD_Icon_Location_Geldern","GO_Enclave_Geldern","Geldern","Geldern","geldern"},
     {"G3_HUD_Icon_Location_Gotha","GO_Enclave_Gotha","Gotha","Gotha","gotha"},
-    {"G3_HUD_Icon_Location_HammerClan","GO_Enclave_HammerClan","Klan Młota","Hammerclan","hammerclan"},
-    {"G3_HUD_Icon_Location_InnosMonastery","GO_Enclave_Monastery","Klasztor","Monastery","innos"},
+    {"G3_HUD_Icon_Location_HammerClan","GO_Enclave_HammerClan","Клан Молота","Hammerclan","hammerclan"},
+    {"G3_HUD_Icon_Location_InnosMonastery","GO_Enclave_Monastery","Монастырь","Monastery","innos"},
     {"G3_HUD_Icon_Location_Ishtar","GO_Enclave_Ishtar","Ishtar","Ishtar","ishtar"},
     {"G3_HUD_Icon_Location_KapDun","GO_Enclave_KapDun","Kap Dun","KapDun","kapdun"},
     {"G3_HUD_Icon_Location_Lago","GO_Enclave_Lago","Lago","Enclave_Lago","lago"},
@@ -3890,9 +3894,9 @@ const JournalPlace& journalPlace(int l) {
     {"G3_HUD_Icon_Location_Silden","GO_Enclave_Silden","Silden","Silden","silden"},
     {"G3_HUD_Icon_Location_Trelis","GO_Enclave_Trelis","Trelis","Trelis","trelis"},
     {"G3_HUD_Icon_Location_Vangard","GO_Enclave_Vangard","Vengard","Vangard","vangard"},
-    {"G3_HUD_Icon_Location_WolfClan","GO_Enclave_WolfClan","Klan Wilka","Wolfclan","wolfclan"},
-    {"G3_HUD_Icon_Location_Main","HUD_Main","Główne","Main","haupt"},
-    {"G3_HUD_Icon_Location_World","HUD_All","Wszystkie","World","world"},
+    {"G3_HUD_Icon_Location_WolfClan","GO_Enclave_WolfClan","Клан Волка","Wolfclan","wolfclan"},
+    {"G3_HUD_Icon_Location_Main","HUD_Main","Основные","Main","haupt"},
+    {"G3_HUD_Icon_Location_World","HUD_All","Все","World","world"},
     };
   return t[std::clamp(l,0,24)];
   }
@@ -4451,7 +4455,7 @@ void Viewer::menuAction(int a) {
       if(nh>=24.f) gameDay += 1;
       hour = std::fmod(nh,24.f);
       char b[48];
-      std::snprintf(b,sizeof(b),"%d. dzień, %02d:%02d",gameDay,int(hour),int((hour-std::floor(hour))*60.f));
+      std::snprintf(b,sizeof(b),"%d. %s, %02d:%02d",gameDay,uiText(settings.language,"день","dzień","Tag","day"),int(hour),int((hour-std::floor(hour))*60.f));
       toast = b;
       toastUntil = Application::tickCount()+2500;
       screen = Screen::Game;
@@ -5017,7 +5021,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     sprite(p,sky,X(330),Y(460),158*S,34*S);
     sprite(p,hud::button,X(330),Y(493),158*S,34*S);
     char t[48];
-    std::snprintf(t,sizeof(t),"%d. dzień, %02d:%02d",gameDay,int(hour),int((hour-std::floor(hour))*60.f));
+    std::snprintf(t,sizeof(t),"%d. %s, %02d:%02d",gameDay,uiText(settings.language,"день","dzień","Tag","day"),int(hour),int((hour-std::floor(hour))*60.f));
     centred(fontItem,15,t,X(330),X(488),Y(515),light);
   }
   // (Fix 1234) the place shown (gCHUDViewLocation2, Game.dll 0x10083e00): its picture and name, below "Reputacja" and the
@@ -5230,7 +5234,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     auto b = talkState.began.find(q);
     if(b!=talkState.began.end()) {
       char t[48];
-      std::snprintf(t,sizeof(t),"%d. dzień, %02d:%02d",b->second.first,int(b->second.second),
+      std::snprintf(t,sizeof(t),"%d. %s, %02d:%02d",b->second.first,uiText(settings.language,"день","dzień","Tag","day"),int(b->second.second),
                     int((b->second.second-std::floor(b->second.second))*60.f));
       rowsOut.push_back({t,false});
       }
@@ -8838,7 +8842,7 @@ void Viewer::paintHud(Painter& p) {
     }
   if(walk) {
     const Float3 bp = buttonPos(BtnBag);
-    const std::string g = std::to_string(gold) + " złota";
+    const std::string g = std::to_string(gold) + " " + uiText(settings.language,"золота","złota","Gold","gold");
     p.setFont(fontSmall);
     p.setBrush(Brush(goldC));
     p.drawText(int(bp.x-textW(fontSmall,g)*0.5f),int(bp.y+bp.z+H*0.04f),g);
@@ -13438,8 +13442,8 @@ std::string Viewer::teachPrice(const g3::Info& in) const {
   if(!in.teachAttrib.empty()) lp = in.teachAttribValue;
   else if(const auto* sk = world!=nullptr ? world->skillByGuid(in.teachSkill) : nullptr) lp = sk->learnPoints;
   std::string r;
-  if(lp>0)     r += std::to_string(lp) + " " + text("G3A_LP","PN");
-  if(in.gold>0) r += (r.empty() ? "" : ", ") + std::to_string(in.gold) + " złota";
+  if(lp>0)     r += std::to_string(lp) + " " + text("G3A_LP","ОО");
+  if(in.gold>0) r += (r.empty() ? "" : ", ") + std::to_string(in.gold) + " " + uiText(settings.language,"золота","złota","Gold","gold");
   return r.empty() ? r : " (" + r + ")";
   }
 
