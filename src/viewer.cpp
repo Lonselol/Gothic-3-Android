@@ -17,6 +17,8 @@
 #include <Tempest/RenderState>
 
 #include <algorithm>
+#include <array>
+#include <unordered_map>
 #include <chrono>
 #include <thread>
 #include <cmath>
@@ -3260,6 +3262,101 @@ const char* gameLanguageName(int id) {
 const char* uiText(int language, const char* ru, const char* pl, const char* de, const char* en) {
   return language==1 ? pl : language==2 ? de : language==3 ? en : ru;
   }
+
+const char* uiFallback(int language, const std::string& key, const char* fallback) {
+  using Texts = std::array<const char*,4>;
+  static const std::unordered_map<std::string,Texts> translations = {
+    {"GO_LockpickUsed",{"Отмычка использована","Wytrych zużyty","Dietrich benutzt","Lockpick used"}},
+    {"GO_Learned",{"Вы изучили:","Nauczono się:","Gelernt:","Learned:"}},
+    {"FO_It_Perk_Acrobatic",{"Акробатика","Akrobatyka","Akrobatik","Acrobatics"}},
+    {"HUD_NotDuringBattle",{"Нельзя во время боя","Nie podczas walki","Nicht während des Kampfes","Not during combat"}},
+    {"HUD_QuickSave_Game",{"Быстрое сохранение","Szybki zapis","Schnellspeichern","Quick Save"}},
+    {"HUD_Quests",{"Задания","Zadania","Quests","Quests"}},
+    {"HUD_Reputation",{"Репутация","Reputacja","Ruf","Reputation"}},
+    {"HUD_NoQuests",{"Нет доступных заданий","Brak dostępnych zadań","Keine Quests verfügbar","No quests available"}},
+    {"HUD_NoQuestSelected",{"Задание не выбрано","Nie wybrano zadania","Keine Quest ausgewählt","No quest selected"}},
+    {"HL_Experience",{"Опыт","Doświadczenie","Erfahrung","Experience"}},
+    {"GO_Level",{"Уровень","Poziom","Stufe","Level"}},
+    {"GO_XP",{"Опыт","Doświadczenie","Erfahrung","XP"}},
+    {"GO_XPNext",{"До следующего уровня","Kolejny poziom","Bis zur nächsten Stufe","Next level"}},
+    {"GO_LearningPoints",{"Очки обучения","Punkty nauki","Lernpunkte","Learning points"}},
+    {"HL_Attributes",{"Характеристики","Atrybuty","Attribute","Attributes"}},
+    {"ATTRIB_STR",{"Сила","Siła","Stärke","Strength"}},
+    {"ATTRIB_DEX",{"Охотничьи навыки","Zdolności łowieckie","Jagdgeschick","Hunting skills"}},
+    {"ATTRIB_INT",{"Древние знания","Prastara wiedza","Altes Wissen","Ancient knowledge"}},
+    {"ATTRIB_SMT",{"Кузнечное дело","Zdolności kowalskie","Schmiedekunst","Smithing"}},
+    {"ATTRIB_THF",{"Воровские навыки","Zdolności złodziejskie","Diebeskunst","Thieving"}},
+    {"ATTRIB_ALC",{"Алхимия","Alchemia","Alchemie","Alchemy"}},
+    {"ATTRIB_HP",{"Здоровье","Energia życiowa","Lebensenergie","Health"}},
+    {"ATTRIB_SP",{"Выносливость","Wytrzymałość","Ausdauer","Stamina"}},
+    {"ATTRIB_MP",{"Мана","Mana","Mana","Mana"}},
+    {"HL_Armor",{"Защита брони","Ochrona pancerza","Rüstungsschutz","Armor protection"}},
+    {"HUD_Req_Skill",{"Требуется","Wymaga","Benötigt","Requires"}},
+    {"HUD_Req_MP",{"Мана","Mana","Mana","Mana"}},
+    {"G3A_LP",{"О обучения","PN","LP","LP"}},
+    {"HUD_GoldAmount",{"Золото","Złoto","Gold","Gold"}},
+    {"HUD_GoldValue",{"Стоимость в золоте","Wartość w złocie","Goldwert","Gold value"}},
+    {"G3A_Needed",{"требуется","potrzebne","benötigt","needed"}},
+    {"HUD_MissingSkill",{"Недостаточно навыка: $(name)","Brak umiejętności: $(name)","Fähigkeit fehlt: $(name)","Missing skill: $(name)"}},
+    {"HUD_MissingAttrib",{"$(name): $(value)","$(name): $(value)","$(name): $(value)","$(name): $(value)"}},
+    {"ATTRIB_LP",{"Очки обучения","Punkty nauki","Lernpunkte","Learning points"}},
+    {"ATTRIB_XP",{"Опыт","Doświadczenie","Erfahrung","Experience"}},
+    {"HUD_File_SaveFailed",{"Не удалось сохранить","Nie udało się zapisać","Speichern fehlgeschlagen","Save failed"}},
+    {"HUD_File_LoadFailed",{"Не удалось загрузить","Nie udało się wczytać","Laden fehlgeschlagen","Load failed"}},
+    {"HUD_MissingItem_Interact",{"Требуется:","Potrzebujesz:","Benötigt:","Required:"}},
+    {"FO_It_Perk_SharpenBlade",{"Заточка оружия","Ostrzenie broni","Waffe schärfen","Sharpen weapon"}},
+    {"GO_Mining",{"$(value) x $(name)","$(value) x $(name)","$(value) x $(name)","$(value) x $(name)"}},
+    {"GO_LevelUp",{"НОВЫЙ УРОВЕНЬ","AWANS NA NASTĘPNY POZIOM","LEVELAUFSTIEG","LEVEL UP"}},
+    {"GO_ArenaWarning",{"Вы покинули арену!","Opuściłeś arenę!","Du hast die Arena verlassen!","You left the arena!"}},
+    {"GO_QuestRunning",{"Новое задание","Nowe zadanie","Neue Quest","New quest"}},
+    {"GO_QuestSuccess",{"Задание выполнено","Zadanie wypełnione","Quest abgeschlossen","Quest completed"}},
+    {"GO_QuestFailure",{"Задание провалено","Zadanie nieudane","Quest gescheitert","Quest failed"}},
+    {"GO_QuestCancel",{"Задание отменено","Zadanie anulowane","Quest abgebrochen","Quest cancelled"}},
+    {"GO_RequiredEnclaveReputation",{"Требуется репутация в $(name): $(value)","Wymagana reputacja w $(name): $(value)","Benötigter Ruf in $(name): $(value)","Required reputation in $(name): $(value)"}},
+    {"HUD_MissingPoints",{"Не хватает: $(value)","Brakuje: $(value)","Fehlend: $(value)","Missing: $(value)"}},
+    {"G3A_ArdeaFreed",{"Ардея свободна!","Ardea jest wolna!","Ardea ist befreit!","Ardea is free!"}},
+    {"GO_NoParty",{"Кто-то уже путешествует с тобой","Ktoś już z tobą idzie","Jemand begleitet dich bereits","Someone is already with you"}},
+    {"GO_NoLearnRequirements",{"Требования не выполнены","Nie spełniasz wymagań","Voraussetzungen nicht erfüllt","Requirements not met"}},
+    {"GO_NotEnoughLP",{"Недостаточно очков обучения","Za mało punktów nauki","Nicht genügend Lernpunkte","Not enough learning points"}},
+    {"GO_NotEnoughGold",{"Недостаточно золота","Za mało złota","Nicht genug Gold","Not enough gold"}},
+    {"GO_RequiredPoliticalReputation",{"Требуется репутация: $(name) $(value)","Wymagana reputacja: $(name) $(value)","Benötigter Ruf: $(name) $(value)","Required reputation: $(name) $(value)"}},
+    {"GO_LearningPointsLeft",{"Осталось очков обучения: $(value)","Pozostałe punkty nauki: $(value)","Verbleibende Lernpunkte: $(value)","Learning points remaining: $(value)"}},
+    {"G3A_JoinsYou",{"идёт с вами","idzie z tobą","schließt sich dir an","joins you"}},
+    {"HUD_File_SaveGame_Format2",{"Сохранение №","Zapis gry nr","Spielstand Nr.","Save game #"}},
+    {"HUD_File_SaveGame_Empty",{"Новый слот","Nowy zapis","Neuer Spielstand","New save"}},
+    {"HUD_File_Save",{"Сохранить","Zapisz","Speichern","Save"}},
+    {"HUD_File_Load",{"Загрузить","Wczytaj","Laden","Load"}},
+    {"HUD_File_Delete",{"Удалить","Usuń","Löschen","Delete"}},
+    {"HUD_Menu_Back",{"Назад","Wróć","Zurück","Back"}},
+    {"HUD_Menu_Options_Video",{"Графика","Grafika","Grafik","Video"}},
+    {"HUD_Menu_Options_Audio",{"Звук","Dźwięk","Audio","Audio"}},
+    {"HUD_Menu_Options_Performance",{"Производительность","Wydajność","Leistung","Performance"}},
+    {"HUD_Menu_Options_Controls",{"Управление","Sterowanie","Steuerung","Controls"}},
+    {"HUD_Slider_Value_On",{"Вкл.","wł.","Ein","On"}},
+    {"HUD_Slider_Value_Off",{"Выкл.","wył.","Aus","Off"}},
+    {"HUD_Performance_Low",{"Низкое","Niska","Niedrig","Low"}},
+    {"HUD_Performance_Medium",{"Среднее","Średnia","Mittel","Medium"}},
+    {"HUD_Performance_High",{"Высокое","Wysoka","Hoch","High"}},
+    {"HUD_Performance_VeryHigh",{"Очень высокое","Bardzo wysoka","Sehr hoch","Very high"}},
+    {"HUD_Performance_TextureQuality",{"Качество текстур","Jakość tekstur","Texturqualität","Texture quality"}},
+    {"HUD_Performance_TextureFiltering",{"Фильтрация текстур","Filtrowanie tekstur","Texturfilterung","Texture filtering"}},
+    {"HUD_Menu_Options_Difficulty",{"Сложность","Poziom trudności","Schwierigkeit","Difficulty"}},
+    {"HUD_Difficulty_Easy",{"Лёгкая","Łatwy","Leicht","Easy"}},
+    {"HUD_Difficulty_Medium",{"Средняя","Średni","Mittel","Medium"}},
+    {"HUD_Difficulty_Hard",{"Сложная","Trudny","Schwer","Hard"}},
+    {"HUD_Performance_Custom",{"Свои настройки","Własne","Benutzerdefiniert","Custom"}},
+    {"HUD_AlreadyMagic",{"Оружие уже магическое","Ta broń jest już magiczna","Diese Waffe ist bereits magisch","This weapon is already magic"}},
+    {"HUD_AlreadyPoisoned",{"Оружие уже отравлено","Broń jest już zatruta","Die Waffe ist bereits vergiftet","Weapon is already poisoned"}},
+    {"HUD_AlreadyBlessed",{"Оружие уже благословлено","Broń jest już pobłogosławiona","Die Waffe ist bereits gesegnet","Weapon is already blessed"}},
+    {"HUD_AlreadySharp",{"Оружие уже заточено","Broń jest już naostrzona","Die Waffe ist bereits geschärft","Weapon is already sharpened"}},
+    {"TUT_Tutorial",{"Подсказка","Wskazówka","Hinweis","Hint"}},
+    {"HL_Transfer",{"Количество","Ilość","Menge","Amount"}},
+    {"HUD_Ok",{"ОК","OK","OK","OK"}},
+    {"HUD_Cancel",{"Отмена","Anuluj","Abbrechen","Cancel"}}
+  };
+  const auto it = translations.find(key);
+  return it==translations.end() ? fallback : it->second[size_t(std::clamp(language,0,3))];
+  }
 }
 
 void Viewer::setSettingsFile(const std::string& file) {
@@ -4786,7 +4883,7 @@ std::string Viewer::text(const std::string& key, const char* fallback) const {
     if(!s.empty())
       return s;
     }
-  return fallback;
+  return uiFallback(settings.language,key,fallback);
   }
 
 namespace {
