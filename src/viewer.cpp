@@ -3293,7 +3293,7 @@ const char* uiFallback(int language, const std::string& key, const char* fallbac
     {"HL_Armor",{"Защита брони","Ochrona pancerza","Rüstungsschutz","Armor protection"}},
     {"HUD_Req_Skill",{"Требуется","Wymaga","Benötigt","Requires"}},
     {"HUD_Req_MP",{"Мана","Mana","Mana","Mana"}},
-    {"G3A_LP",{"О обучения","PN","LP","LP"}},
+    {"G3A_LP",{"ОО","PN","LP","LP"}},
     {"HUD_GoldAmount",{"Золото","Złoto","Gold","Gold"}},
     {"HUD_GoldValue",{"Стоимость в золоте","Wartość w złocie","Goldwert","Gold value"}},
     {"G3A_Needed",{"требуется","potrzebne","benötigt","needed"}},
@@ -4957,8 +4957,8 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
   static const char* repKey[6] = {"nrd","orc","reb","mid","ass","nom"};
   static const char* rep[6]  = {"GO_PoliticalFame_PAL_Nrd","GO_PoliticalFame_PAL_Orc","GO_PoliticalFame_PAL_Reb",
                                 "GO_PoliticalFame_PAL_Mid","GO_PoliticalFame_PAL_Ass","GO_PoliticalFame_PAL_Nom"};
-  static const char* repF[6] = {"Reputacja w Nordmarze","Reputacja u Orków","Reputacja u Buntowników",
-                                "Reputacja u Gońców Leśn.","Reputacja u Asasynów","Reputacja u Koczowników"};
+  static const char* repF[6] = {"Репутация в Нордмаре","Репутация у орков","Репутация у повстанцев",
+                                 "Репутация у лесных бродяг","Репутация у ассасинов","Репутация у кочевников"};
   for(int i=0; i<6; ++i) {
     const float y = 464+22.f*float(i);
     put(fontItem,15,text(rep[i],repF[i]),X(42),Y(y+17),light);
@@ -5131,7 +5131,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
 
   // the tabs (503,44 - 918,88)
   const char* tabKey[3]  = {"HUD_Quest_Running","HUD_Quest_Success","HUD_Quest_Failed"};
-  const char* tabFall[3] = {"Bieżące","Udane","Nieudane"};
+  const char* tabFall[3] = {"Текущие","Выполненные","Проваленные"};
   for(int i=0; i<3; ++i) {
     const float tx = 508+136.7f*float(i), tw = 134;
     const bool  sel = i==questTab;
@@ -5547,7 +5547,7 @@ void Viewer::paintInventory(Painter& p) {
       if(spells && t.manaCost>0) rows.push_back({text("HUD_Req_MP","Mana"),std::to_string(t.manaCost)});
       // (Fix 1096) a spell not learned yet: the cost of its lesson at a teacher (gCMagic_PS LearnPoints; LearnSpell of the
       // teacher's TeachSkill - the attribute alone does not teach it) [nasze: the row]
-      if(spells && !learned(t) && t.learnPoints>0) rows.push_back({"Nauka u nauczyciela",std::to_string(t.learnPoints) + " " + text("G3A_LP","PN")});
+      if(spells && !learned(t) && t.learnPoints>0) rows.push_back({uiText(settings.language,"Обучение у учителя","Nauka u nauczyciela","Unterricht beim Lehrer","Learn from teacher"),std::to_string(t.learnPoints) + " " + text("G3A_LP","ОО")});
       // (Fix 1098) who teaches it: the lessons of the talks (TeachSkill of an info of condition Teach) - a statue of a
       // god with its own lesson, or the shared lesson of the hero with the people whose TeachSkills hold it - and the
       // gold of the lesson (the gold of the info). Made once per spell; the log names them all [nasze: the row]
@@ -5579,8 +5579,8 @@ void Viewer::paintInventory(Painter& p) {
           if(who.size()>2) list = who[0] + ", " + who[1] + " i in.";
           tc = spellTeachers.emplace(t.name,std::make_pair(list,goldMin)).first;
           }
-        if(tc->second.second>0) rows.push_back({"Opłata",thousands(tc->second.second) + " złota"});
-        if(!tc->second.first.empty()) rows.push_back({"Uczy",tc->second.first});
+        if(tc->second.second>0) rows.push_back({uiText(settings.language,"Цена обучения","Opłata","Lehrgebühr","Training fee"),thousands(tc->second.second) + " " + uiText(settings.language,"золота","złota","Gold","gold")});
+        if(!tc->second.first.empty()) rows.push_back({uiText(settings.language,"Обучает","Uczy","Lehrt","Teaches"),tc->second.first});
         }
       const float px = spells ? 15.f : 14.f;
       fontItem.setPixelSize(px*S);
@@ -5607,7 +5607,7 @@ void Viewer::paintInventory(Painter& p) {
       if(spells && shown==sel && learned(t)) {
         bool onBar = false;
         for(auto& q:quick) if(g3::lowerName(q)==g3::lowerName("It_"+t.name)) onBar = true;
-        const std::string lb = onBar ? "Zdejmij z paska" : "Na pasek";
+        const std::string lb = onBar ? uiText(settings.language,"Убрать с панели","Zdejmij z paska","Von der Leiste nehmen","Remove from quick bar") : uiText(settings.language,"На панель","Na pasek","Auf die Leiste","Add to quick bar");
         const float bw = (dx1-dx0)*0.55f, bh = 0.055f*bkh*vh, bx = dx0+(dx1-dx0-bw)*0.5f, by = PY(0.90f);
         sprite(p,menuPressed==1318 ? hud::buttonDown : hud::button,X(bx),Y(by),bw*S,bh*S);
         centred(fontItem,16,lb,X(bx),X(bx+bw),Y(by+bh*0.68f),Color(0.95f,0.90f,0.80f,1.f));
@@ -5642,7 +5642,7 @@ void Viewer::paintInventory(Painter& p) {
     // one selected read: a book (and a letter) open, Header and LeftText on its left page, RightText on the right; a
     // map: its picture. Places measured on a screenshot of the PC game (1600 x 1000); g3.gui.res not read for them
     static const char* tabKey[5]  = {"HL_Recipes_SMT","HL_Recipes_Cooking","HL_Recipes_ALC","HL_Books","HL_Maps"};
-    static const char* tabFall[5] = {"Przepisy kowalskie","Przepisy kucharskie","Przepisy alchemiczne","Księgi i listy","Mapy"};
+    static const char* tabFall[5] = {"Рецепты кузнеца","Рецепты готовки","Рецепты алхимии","Книги и письма","Карты"};
     static const char* tabIcon[5] = {"g3_hud_icon_document_recipe_smithing","g3_hud_icon_document_recipe_cooking",
                                      "g3_hud_icon_document_recipe_alchemy","g3_hud_icon_document_book","g3_hud_icon_document_map"};
     auto tabOf = [](const g3::ItemTemplate& t) {
@@ -5871,7 +5871,7 @@ void Viewer::paintInventory(Painter& p) {
   // seven larger squares a row; the selected item on the right (624..936), taller than IDD_VIEW_ITEM
   // gEItemCategory: 0 armour, 1 weapons, 2 shields and jewellery, 3 magic, 4 alchemy and food, 5..7 other
   static const char* tabKey[5]  = {"HL_INV_Weapons","HL_INV_Armor","HL_INV_Artefacts","HL_INV_Alchemy","HL_INV_Misc"};
-  static const char* tabFall[5] = {"Broń","Pancerz","Obiekty magiczne","Żywność i trucizny","Inne"};
+  static const char* tabFall[5] = {"Оружие","Доспехи","Магические предметы","Еда и зелья","Прочее"};
   static const HudSprite* tabIcon[5] = {&hud::tabWeapons,&hud::tabArmor,&hud::tabMagic,&hud::tabAlchemy,&hud::tabMisc};
   invTab = std::clamp(invTab,0,4);
   auto tabOf = [](uint32_t cat) {
@@ -5942,11 +5942,11 @@ void Viewer::paintInventory(Painter& p) {
     float ly = vy+86, lh = 482;
     {
       // (Fix 1186/1187) a row of the kinds of the tab under the tabs, in the look of the tabs
-      static const char* kindNames[5][4] = {{"Wszystkie","Jednoręczna","Dwuręczna","Łuki i kusze"},
-                                            {"Wszystkie","Доспехи","Tarcze","Кольца и амулеты"},
-                                            {"Wszystkie","Zwoje","Inne",nullptr},
-                                            {"Wszystkie","Зелья","Rośliny","Żywność"},
-                                            {"Wszystkie","Документы","Klucze","Inne"}};
+      static const char* kindNames[5][4] = {{"Все","Одноручное","Двуручное","Луки и арбалеты"},
+                                            {"Все","Доспехи","Щиты","Кольца и амулеты"},
+                                            {"Все","Свитки","Прочее",nullptr},
+                                            {"Все","Зелья","Растения","Еда"},
+                                            {"Все","Документы","Ключи","Прочее"}};
       const char* const* kindName = kindNames[invTab];
       const int invWeaponKind = kindNow;
       const int   kinds = kindName[3] ? 4 : 3;
@@ -6075,10 +6075,10 @@ void Viewer::paintInventory(Painter& p) {
       sy += 22;
       };
     if(e.count>1)
-      stat("Ilość",std::to_string(e.count),light);
+      stat(uiText(settings.language,"Количество","Ilość","Anzahl","Amount"),std::to_string(e.count),light);
     if(weapon==e.tmpl.name || armour==e.tmpl.name || shield==e.tmpl.name || offWeapon==e.tmpl.name ||
        std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end())
-      stat("Założone","",green);
+      stat(uiText(settings.language,"Надето","Założone","Angelegt","Equipped"),"",green);
     stat(text("HUD_GoldValue","Wartość w złocie"),thousands(e.tmpl.gold),goldC);
     // what it does: the damage of a weapon, the protection of armour, what eating or drinking gives
     // Fix 860: the damage the item view shows is OnPlayerGetDamage (Script_Game.dll 0x1006ae30, called by Game.dll
@@ -8333,7 +8333,7 @@ void Viewer::paintEditor(Painter& p) {
     }
   // the panel: a hint, smaller, larger, default, done
   fontSmall.setPixelSize(H*0.034f);
-  const char* labels[] = {"Gotowe","Domyślne","Mniejszy","Większy"};
+  const std::string labels[] = {uiText(settings.language,"Готово","Gotowe","Fertig","Done"),uiText(settings.language,"По умолчанию","Domyślne","Standard","Default"),uiText(settings.language,"Меньше","Mniejszy","Kleiner","Smaller"),uiText(settings.language,"Больше","Większy","Größer","Larger")};
   const float bh = H*0.075f, pad = H*0.02f;
   float total = 0;
   for(auto l:labels) total += textW(fontSmall,l)+pad*2+pad;
@@ -8343,7 +8343,7 @@ void Viewer::paintEditor(Painter& p) {
   p.drawRect(int(x-pad),int(y-H*0.07f),int(total+pad),int(bh+H*0.08f));
   p.setFont(fontSmall);
   p.setBrush(Brush(light));
-  const std::string hint = "Przeciągnij przycisk, drążek albo pasek";
+  const std::string hint = uiText(settings.language,"Перетаскивайте кнопки, джойстик или панель","Przeciągnij przycisk, drążek albo pasek","Ziehe Schaltflächen, Stick oder Leiste","Drag buttons, stick or bar");
   p.drawText(int(W*0.5f-textW(fontSmall,hint)*0.5f),int(y-H*0.02f),hint);
   const int acts[] = {0,1,2,3};
   for(int i=0; i<4; ++i) {
@@ -14813,7 +14813,7 @@ void Viewer::paintDialog(Painter& p) {
     if(in!=nullptr && world!=nullptr)
       s = world->gameText(Dialogs::label(*in));
     if(s.empty() && in!=nullptr && in->cond==17)
-      s = "Pokaż mi swoje towary";
+      s = uiText(settings.language,"Покажи свои товары","Pokaż mi swoje towary","Zeig mir deine Waren","Show me your goods");
     if(in!=nullptr && in->cond==16 && !s.empty())
       s += teachPrice(*in);
     if(s.empty() && in!=nullptr && in->cond!=51)
@@ -15132,7 +15132,7 @@ void Viewer::paintFiles(Painter& p) {
     // its own frame below the panel of the two (ours, in the look of the list's rows)
     sprite(p,hud::stoneDark,X(85),Y(363),188*S,44*S,Color(0.20f,0.15f,0.11f,1.f));
     sprite(p,hud::frameThin,X(85),Y(363),188*S,44*S,Color(0.85f,0.75f,0.58f,1.f));
-    button(93,367,265,399,pcSaveSeen.empty() ? std::string("Import z PC (brak)") : "Import z PC",2402,!pcSaveSeen.empty(),false);
+    button(93,367,265,399,pcSaveSeen.empty() ? std::string(uiText(settings.language,"Импорт с ПК (нет файлов)","Import z PC (brak)","Import vom PC (keine Dateien)","Import from PC (no files)")) : uiText(settings.language,"Импорт с ПК","Import z PC","Import vom PC","Import from PC"),2402,!pcSaveSeen.empty(),false);
     }
   button(462,682,562,714,text("HUD_Menu_Back",uiText(settings.language,"Назад","Wróć","Zurück","Back")),ActBack,true,true);
   if(!toast.empty() && Application::tickCount()<toastUntil) {
@@ -18513,7 +18513,7 @@ void Viewer::paintHint(Painter& p) {
     p.drawRect(int(X(bx)),int(Y(by)),int(18*S),int(18*S));
     sprite(p,hud::frameThin,X(bx),Y(by),18*S,18*S);
     if(hintNoMore) put(fontItem,16,"X",X(bx+4),Y(by+15),goldC);
-    put(fontItem,15,"Nie pokazuj wskazówek",X(bx+28),Y(by+15),light);
+    put(fontItem,15,uiText(settings.language,"Не показывать подсказки","Nie pokazuj wskazówek","Hinweise nicht mehr anzeigen","Do not show hints"),X(bx+28),Y(by+15),light);
     menuItems.push_back({X(bx-8),Y(by-6),(240)*S,30*S,6001});
   }
   // OK
@@ -18562,7 +18562,7 @@ void Viewer::paintLoot(Painter& p) {
   p.setBrush(Brush(Color(0.11f,0.11f,0.11f,1.f)));        // the picture is partly transparent: solid under it
   p.drawRect(int(LX(18)),int(Y(20)),int(304*S),int(630*S));
   sprite(p,hud::lootPool,LX(14),Y(16),312*S,638*S);
-  centred(fontItem,19,focus.title.empty() ? std::string("Łup") : focus.title,LX(40),LX(300),Y(16+20),head);
+  centred(fontItem,19,focus.title.empty() ? std::string(uiText(settings.language,"Добыча","Łup","Beute","Loot")) : focus.title,LX(40),LX(300),Y(16+20),head);
   // the buttons: Alles nehmen (26,42..146,78), Schliessen (166,42..286,78)
   auto button = [&](const char* t, float x0, float x1, int action, bool on) {
     sprite(p,menuPressed==action ? hud::buttonDown : hud::button,LX(14+x0),Y(16+42),(x1-x0)*S,36*S);
@@ -18576,13 +18576,13 @@ void Viewer::paintLoot(Painter& p) {
     else things.push_back(e);
     }
   const bool modal = lootFry && !fryPick.name.empty();
-  if(!lootFry) button("Weź wszystko",26,146,2800,!lootList.empty());
-  if(!modal) button("Zamknij",166,286,2801,true);
+  if(!lootFry) button(uiText(settings.language,"Забрать всё","Weź wszystko","Alles nehmen","Take all"),26,146,2800,!lootList.empty());
+  if(!modal) button(uiText(settings.language,"Закрыть","Zamknij","Schließen","Close"),166,286,2801,true);
   // the list (26,88 .. 286,568): rows of 54 with the picture of the thing
   const float rowH = 54;
   float y = 16+92;
   if(things.empty() && gold==0)
-    centred(fontItem,16,"Nic tu nie ma",LX(40),LX(300),Y(y+30),dim);
+    centred(fontItem,16,uiText(settings.language,"Здесь ничего нет","Nic tu nie ma","Hier ist nichts","Nothing here"),LX(40),LX(300),Y(y+30),dim);
   int row = 0;
   for(auto& [name,n]:things) {
     if(y+rowH>16+568) break;
@@ -18619,7 +18619,7 @@ void Viewer::paintLoot(Painter& p) {
     y += rowH;
     }
   // the gold (Gold 34,578 / the amount 118..270)
-  put(fontItem,16,"Złoto",LX(14+34),Y(16+596),head);
+  put(fontItem,16,uiText(settings.language,"Золото","Złoto","Gold","Gold"),LX(14+34),Y(16+596),head);
   {
     const std::string g = std::to_string(gold);
     fontItem.setPixelSize(16*S);
