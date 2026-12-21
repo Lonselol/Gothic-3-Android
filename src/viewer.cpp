@@ -3352,7 +3352,35 @@ const char* uiFallback(int language, const std::string& key, const char* fallbac
     {"TUT_Tutorial",{"Подсказка","Wskazówka","Hinweis","Hint"}},
     {"HL_Transfer",{"Количество","Ilość","Menge","Amount"}},
     {"HUD_Ok",{"ОК","OK","OK","OK"}},
-    {"HUD_Cancel",{"Отмена","Anuluj","Abbrechen","Cancel"}}
+    {"HUD_Cancel",{"Отмена","Anuluj","Abbrechen","Cancel"}},
+    {"HUD_Main",{"Основные","Główne","Haupt","Main"}},
+    {"HUD_All",{"Все","Wszystkie","Alle","All"}},
+    {"HUD_Quest_Running",{"Текущие","Bieżące","Aktuell","Current"}},
+    {"HUD_Quest_Success",{"Выполненные","Udane","Erfolgreich","Completed"}},
+    {"HUD_Quest_Failed",{"Проваленные","Nieudane","Gescheitert","Failed"}},
+    {"HL_Recipes_SMT",{"Рецепты кузнеца","Przepisy kowalskie","Schmiederezepte","Smithing recipes"}},
+    {"HL_Recipes_Cooking",{"Рецепты готовки","Przepisy kucharskie","Kochrezepte","Cooking recipes"}},
+    {"HL_Recipes_ALC",{"Рецепты алхимии","Przepisy alchemiczne","Alchemie-Rezepte","Alchemy recipes"}},
+    {"HL_Books",{"Книги и письма","Księgi i listy","Bücher und Briefe","Books and letters"}},
+    {"HL_Maps",{"Карты","Mapy","Karten","Maps"}},
+    {"HL_INV_Weapons",{"Оружие","Broń","Waffen","Weapons"}},
+    {"HL_INV_Armor",{"Доспехи","Pancerz","Rüstung","Armor"}},
+    {"HL_INV_Artefacts",{"Магические предметы","Obiekty magiczne","Magische Gegenstände","Magic items"}},
+    {"HL_INV_Alchemy",{"Еда и зелья","Żywność i trucizny","Nahrung und Tränke","Food and potions"}},
+    {"HL_INV_Misc",{"Прочее","Inne","Sonstiges","Other"}},
+    {"HL_Skills_STR",{"Боевые навыки","Zdolności bojowe","Kampffertigkeiten","Combat skills"}},
+    {"HL_Skills_DEX",{"Охотничьи навыки","Zdolności łowieckie","Jagdgeschick","Hunting skills"}},
+    {"HL_Skills_INT",{"Магические навыки","Zdolności magiczne","Magische Fähigkeiten","Magic skills"}},
+    {"HL_Skills_SMT",{"Кузнечное дело","Zdolności kowalskie","Schmiedekunst","Smithing"}},
+    {"HL_Skills_THF",{"Воровские навыки","Zdolności złodziejskie","Diebeskunst","Thieving"}},
+    {"HL_Skills_ALC",{"Алхимия","Zdolności alchemiczne","Alchemie","Alchemy"}},
+    {"HL_Skills_Misc",{"Прочие навыки","Inne zdolności","Sonstige Fähigkeiten","Other skills"}},
+    {"GO_PoliticalFame_PAL_Nrd",{"Репутация в Нордмаре","Reputacja w Nordmarze","Ruf in Nordmar","Reputation in Nordmar"}},
+    {"GO_PoliticalFame_PAL_Orc",{"Репутация у орков","Reputacja u Orków","Ruf bei den Orks","Reputation with orcs"}},
+    {"GO_PoliticalFame_PAL_Reb",{"Репутация у повстанцев","Reputacja u Buntowników","Ruf bei den Rebellen","Reputation with rebels"}},
+    {"GO_PoliticalFame_PAL_Mid",{"Репутация у лесных бродяг","Reputacja u Gońców Leśn.","Ruf bei den Waldläufern","Reputation with rangers"}},
+    {"GO_PoliticalFame_PAL_Ass",{"Репутация у ассасинов","Reputacja u Asasynów","Ruf bei den Assassinen","Reputation with assassins"}},
+    {"GO_PoliticalFame_PAL_Nom",{"Репутация у кочевников","Reputacja u Koczowników","Ruf bei den Nomaden","Reputation with nomads"}}
   };
   const auto it = translations.find(key);
   return it==translations.end() ? fallback : it->second[size_t(std::clamp(language,0,3))];
@@ -14819,7 +14847,7 @@ void Viewer::paintDialog(Painter& p) {
     if(s.empty() && in!=nullptr && in->cond!=51)
       s = Dialogs::label(*in);
     if(s.empty())
-      s = "Koniec";
+      s = uiText(settings.language,"Конец","Koniec","Ende","End");
     return s;
     };
   const size_t rows = size_t(std::clamp(int(5.f/fe+0.05f),3,5));
@@ -18074,8 +18102,8 @@ void Viewer::paintTrade(Painter& p) {
       fontItem.setPixelSize(16*scale);
       put(fontItem,16,value,dR-textW(fontItem,value),sy,c);
       };
-    stat(y+img*0.22f,tradeSelectedFromHero ? "Цена продажи" : "Цена",thousands(selectedPrice),goldC);
-    stat(y+img*0.52f,tradeSelectedFromHero ? "У тебя" : "У торговца",
+    stat(y+img*0.22f,tradeSelectedFromHero ? uiText(settings.language,"Цена продажи","Cena sprzedaży","Verkaufspreis","Selling price") : uiText(settings.language,"Цена","Cena","Preis","Price"),thousands(selectedPrice),goldC);
+    stat(y+img*0.52f,tradeSelectedFromHero ? uiText(settings.language,"У вас","U ciebie","Bei dir","You have") : uiText(settings.language,"У торговца","U kupca","Beim Händler","Trader has"),
          std::to_string(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock),light);
     if(selectedItem->damage>0) stat(y+img*0.82f,"Урон",std::to_string(selectedItem->damage),light);
     else if(selectedItem->armor) stat(y+img*0.82f,"Защита",std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
@@ -18088,11 +18116,9 @@ void Viewer::paintTrade(Painter& p) {
       }
     }
   else {
-    centred(fontTitle,23,"Выбери предмет",dL,dR,y,head);
+    centred(fontTitle,23,uiText(settings.language,"Выберите предмет","Wybierz przedmiot","Gegenstand auswählen","Select an item"),dL,dR,y,head);
     y += 40.f*scale;
-    for(auto& l:wrap(fontItem,16,"Нажми на предмет торговца или свой предмет, чтобы увидеть цену. ПОКУПКА и ПРОДАЖА выполняются сразу. "
-                                 "Обмен: добавь предметы обеих сторон В ПРЕДЛОЖЕНИЕ, уравняй разницу кнопкой ДОБАВИТЬ ЗОЛОТО "
-                                 "и нажми ОБМЕН.",dR-dL)) {
+    for(auto& l:wrap(fontItem,16,uiText(settings.language,"Выберите товар продавца или свой предмет, чтобы увидеть цену. Покупка и продажа выполняются сразу. Обмен: добавьте предметы обеих сторон в предложение, уравняйте разницу золотом и нажмите «Обмен».","Wybierz towar kupca lub swój przedmiot, aby zobaczyć cenę. Kupno i sprzedaż odbywają się od razu. Wymiana: dodaj przedmioty obu stron do oferty, wyrównaj różnicę złotem i wybierz „Wymień”.","Wähle einen Gegenstand des Händlers oder deinen eigenen, um den Preis zu sehen. Kauf und Verkauf erfolgen sofort. Tausch: Lege Gegenstände beider Seiten ins Angebot, gleiche den Unterschied mit Gold aus und bestätige den Tausch.","Select the trader’s item or your own to see its price. Buying and selling happen immediately. Trade: add items from both sides to the offer, balance the difference with gold, then confirm."),dR-dL)) {
       put(fontItem,16,l,dL,y,ink);
       y += 22.f*scale;
       }
@@ -18121,12 +18147,12 @@ void Viewer::paintTrade(Painter& p) {
   const float step = bH+bGap;
   float by = panelY+panelH*0.48f;
   if(tradeSelectedFromHero) {
-    button(dL,by,bW,"ПРОДАТЬ 1",5452,canSell);
-    button(dL+bW+bGap,by,bW,"ПРОДАТЬ ВСЁ",5453,canSell);
+    button(dL,by,bW,uiText(settings.language,"ПРОДАТЬ 1","SPRZEDAJ 1","1 VERKAUFEN","SELL 1"),5452,canSell);
+    button(dL+bW+bGap,by,bW,uiText(settings.language,"ПРОДАТЬ ВСЁ","SPRZEDAJ WSZYSTKO","ALLES VERKAUFEN","SELL ALL"),5453,canSell);
     }
   else {
-    button(dL,by,bW,"КУПИТЬ 1",5450,canBuy);
-    button(dL+bW+bGap,by,bW,"КУПИТЬ ВСЁ",5451,canBuy);
+    button(dL,by,bW,uiText(settings.language,"КУПИТЬ 1","KUP 1","1 KAUFEN","BUY 1"),5450,canBuy);
+    button(dL+bW+bGap,by,bW,uiText(settings.language,"КУПИТЬ ВСЁ","KUP WSZYSTKO","ALLES KAUFEN","BUY ALL"),5451,canBuy);
     }
   by += step;
   button(dL,by,bW,"В ПРЕДЛОЖЕНИЕ",5415,canOffer);
