@@ -3252,6 +3252,13 @@ void Viewer::keyUpEvent  (KeyEvent& e) { if(int i=keyIndex(e.key); i>=0) keys[i]
 
 // ---- settings -------------------------------------------------------------------------------------------------
 
+namespace {
+const char* gameLanguageName(int id) {
+  static const char* names[] = {"Russian","Polish","German","English"};
+  return names[std::clamp(id,0,3)];
+  }
+}
+
 void Viewer::setSettingsFile(const std::string& file) {
   settingsFile = file;
   // (Fix 1257) a save cut short: the side file is whole when the main one is not there or empty
@@ -3295,6 +3302,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="tts")     settings.tts     = std::clamp(v,0,2);
     if(k=="tts_speed") settings.ttsSpeed = std::clamp(v,0,5);
     if(k=="ui")      settings.ui      = std::clamp(v,0,3);
+    if(k=="language") settings.language = std::clamp(v,0,3);
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
@@ -3333,6 +3341,11 @@ void Viewer::setSettingsFile(const std::string& file) {
         quick[size_t(i)] = line.substr(eq+1);
       }
     }
+  // Apply the selected language before World::init starts.
+  if(world!=nullptr)
+    world->setLanguage(gameLanguageName(settings.language));
+  else if(worldLater!=nullptr && !worldJob.valid())
+    worldLater->setLanguage(gameLanguageName(settings.language));
   dbg::log(std::string("settings: ") + (found ? "read " : "not found (the defaults) ") + file + " - 3D resolution " +
            std::to_string(100-15*std::clamp(settings.renderScale,0,3)) + "%, view distance " + std::to_string(settings.distance) +
            ", shadows " + std::to_string(settings.shadows) + " (Fix 1257)");
@@ -3388,6 +3401,7 @@ void Viewer::saveSettings() const {
       << "tts="     << settings.tts     << "\n"
       << "tts_speed=" << settings.ttsSpeed << "\n"
       << "ui="      << settings.ui      << "\n"
+      << "language=" << settings.language << "\n"
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
@@ -3646,7 +3660,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest, ActLanguage,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -4277,6 +4291,15 @@ void Viewer::menuAction(int a) {
       saveSettings(); break;
     case ActTtsSpeed: settings.ttsSpeed = (settings.ttsSpeed+1)%6; saveSettings(); break;
     case ActUi:       settings.ui      = (settings.ui+1)%4;      saveSettings(); break;
+    case ActLanguage:
+      settings.language = (settings.language+1)%4;
+      if(world!=nullptr)
+        world->setLanguage(gameLanguageName(settings.language));
+      else if(worldLater!=nullptr && !worldJob.valid())
+        worldLater->setLanguage(gameLanguageName(settings.language));
+      stopBookSpeech(true);
+      saveSettings();
+      break;
     case ActSpeed:    settings.speed   = (settings.speed+1)%4;   saveSettings(); break;
     case ActWait: {
       // time passes (as resting in the game): three hours on, back in the game
@@ -15374,6 +15397,7 @@ void Viewer::paintOptions(Painter& p) {
       add("Разрешение 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
       break;
     case 4:
+      add("Язык",{"Русский","Polski","Deutsch","English"},&st.language,ActLanguage,true);
       add("Чувствительность камеры",{"niska","средняя","wysoka","bardzo wysoka"},&st.look,ActLook);
       add("Размер кнопок",{"маленькие","średnie","большие","очень большие"},&st.ui,ActUi,true);
       add("Масштаб интерфейса",{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
@@ -17282,6 +17306,7 @@ bool Viewer::attachWorld(bool wait) {
     }
   world      = worldLater;
   worldLater = nullptr;
+  world->setLanguage(gameLanguageName(settings.language));
   // the hero begins where the files of the world have his entity (PC_Hero); else at its place written in (main)
   if(world->heroStartFound) {
     startPos  = world->heroStart;
