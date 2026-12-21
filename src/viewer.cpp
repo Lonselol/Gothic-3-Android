@@ -17095,22 +17095,28 @@ void Viewer::startNewGame() {
 // option of the picture alone from the player's settings. The frame limit off for the test; the hero stands, the camera too
 std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::benchSteps() const {
   std::vector<std::pair<std::string,std::function<void(Opts&)>>> v;
-  v.push_back({"Twoje ustawienia",[](Opts&){}});
-  static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka"};
-  for(int q=0; q<4; ++q)
-    v.push_back({prof[q],[q](Opts& o) { applyQualityProfile(o,q); }});
-  static const char* gr[] = {"нет","rzadka 50 m","pełna 65 m","pełna 75 m"};
-  for(int i=0; i<4; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
-  static const char* sh[] = {"выключено","включено"};
-  for(int i=0; i<2; ++i) v.push_back({std::string("Cienie: ")+sh[i],[i](Opts& o){ o.shadows = i; }});
-  static const char* di[] = {"низкая","средняя","высокая","1 km","2 km"};
-  for(int i=0; i<5; ++i) v.push_back({std::string("Odległość: ")+di[i],[i](Opts& o){ o.distance = i; }});
-  static const char* rs[] = {"100%","85%","70%","55%"};
-  for(int i=0; i<4; ++i) v.push_back({std::string("Rozdzielczość 3D: ")+rs[i],[i](Opts& o){ o.renderScale = i; }});
-  static const char* ef[] = {"выключено","Bloom","HDR"};
-  for(int i=0; i<3; ++i) v.push_back({std::string("Efekty: ")+ef[i],[i](Opts& o){ o.effects = i; }});
-  for(int i=0; i<2; ++i) v.push_back({std::string("Relief tekstur: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.relief = i; }});
-  for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "анизотропная" : "билинейная"),[i](Opts& o){ o.texFilter = i; }});
+  v.push_back({uiText(settings.language,"Ваши настройки","Twoje ustawienia","Deine Einstellungen","Your settings"),[](Opts&){}});
+  const std::vector<std::string> prof = {
+    uiText(settings.language,"Профиль: низкий","Profil: niska","Profil: niedrig","Profile: low"),
+    uiText(settings.language,"Профиль: средний","Profil: średnia","Profil: mittel","Profile: medium"),
+    uiText(settings.language,"Профиль: высокий","Profil: wysoka","Profil: hoch","Profile: high"),
+    uiText(settings.language,"Профиль: очень высокий","Profil: bardzo wysoka","Profil: sehr hoch","Profile: very high")};
+  for(int q=0; q<4; ++q) v.push_back({prof[size_t(q)],[q](Opts& o) { applyQualityProfile(o,q); }});
+  const std::vector<std::string> gr = {
+    uiText(settings.language,"нет","brak","keine","none"),uiText(settings.language,"редкая, 50 м","rzadka 50 m","spärlich, 50 m","sparse, 50 m"),
+    uiText(settings.language,"полная, 65 м","pełna 65 m","voll, 65 m","full, 65 m"),uiText(settings.language,"полная, 75 м","pełna 75 m","voll, 75 m","full, 75 m")};
+  for(int i=0; i<4; ++i) v.push_back({std::string(uiText(settings.language,"Трава: ","Trawa: ","Gras: ","Grass: "))+gr[size_t(i)],[i](Opts& o){ o.grass = i; }});
+  const std::vector<std::string> sh = {uiText(settings.language,"выключены","wyłączone","aus","off"),uiText(settings.language,"включены","włączone","ein","on")};
+  for(int i=0; i<2; ++i) v.push_back({std::string(uiText(settings.language,"Тени: ","Cienie: ","Schatten: ","Shadows: "))+sh[size_t(i)],[i](Opts& o){ o.shadows = i; }});
+  const std::vector<std::string> di = {uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),
+    uiText(settings.language,"высокая","wysoka","hoch","high"),"1 km","2 km"};
+  for(int i=0; i<5; ++i) v.push_back({std::string(uiText(settings.language,"Дальность: ","Odległość: ","Sichtweite: ","Distance: "))+di[size_t(i)],[i](Opts& o){ o.distance = i; }});
+  const std::vector<std::string> rs = {"100%","85%","70%","55%"};
+  for(int i=0; i<4; ++i) v.push_back({std::string(uiText(settings.language,"Разрешение 3D: ","Rozdzielczość 3D: ","3D-Auflösung: ","3D resolution: "))+rs[size_t(i)],[i](Opts& o){ o.renderScale = i; }});
+  const std::vector<std::string> ef = {uiText(settings.language,"выключены","wyłączone","aus","off"),"Bloom","HDR"};
+  for(int i=0; i<3; ++i) v.push_back({std::string(uiText(settings.language,"Эффекты: ","Efekty: ","Effekte: ","Effects: "))+ef[size_t(i)],[i](Opts& o){ o.effects = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string(uiText(settings.language,"Рельеф текстур: ","Relief tekstur: ","Texturrelief: ","Texture relief: "))+uiText(settings.language,i ? "вкл." : "выкл.",i ? "wł." : "wył.",i ? "ein" : "aus",i ? "on" : "off"),[i](Opts& o){ o.relief = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string(uiText(settings.language,"Фильтрация: ","Filtrowanie: ","Filterung: ","Filtering: "))+uiText(settings.language,i ? "анизотропная" : "билинейная",i ? "anizotropowa" : "biliniowa",i ? "anisotrop" : "bilinear",i ? "anisotropic" : "bilinear"),[i](Opts& o){ o.texFilter = i; }});
   return v;
   }
 
@@ -17172,8 +17178,8 @@ void Viewer::benchTick() {
   const double fps  = double(bench.frames)/secs;
   const double gf   = double(std::max<uint64_t>(1,bench.gpuFrames));
   char buf[200];
-  std::snprintf(buf,sizeof(buf),"%s: %.0f fps, GPU %.1f ms (świat %.1f, cień %.1f)",steps[bench.step].first.c_str(),fps,
-                double(bench.gpuUs)/gf/1000.0,double(bench.worldUs)/gf/1000.0,double(bench.shadowUs)/gf/1000.0);
+  std::snprintf(buf,sizeof(buf),"%s: %.0f fps, GPU %.1f ms (%s %.1f, %s %.1f)",steps[bench.step].first.c_str(),fps,
+                double(bench.gpuUs)/gf/1000.0,uiText(settings.language,"мир","świat","Welt","world"),double(bench.worldUs)/gf/1000.0,uiText(settings.language,"тени","cień","Schatten","shadow"),double(bench.shadowUs)/gf/1000.0);
   bench.lines.push_back(buf);
   if(world->onLog) world->onLog(std::string("performance test: ") + buf);
   if(++bench.step<steps.size()) {
@@ -17188,7 +17194,7 @@ void Viewer::benchTick() {
   bench.on = false;
   benchApply(bench.base);
   bench.showUntil = Application::tickCount()+60000;
-  benchTitle = "Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):";
+  benchTitle = uiText(settings.language,"Результат теста производительности (также в Gothic3Android/test-wydajnosci.txt):","Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):","Ergebnis des Leistungstests (auch in Gothic3Android/test-wydajnosci.txt):","Performance test result (also in Gothic3Android/test-wydajnosci.txt):");
   if(!saveDir.empty()) {
     if(FILE* f = std::fopen((saveDir+"/test-wydajnosci.txt").c_str(),"w")) {
       std::fprintf(f,"Test wydajnosci Gothic 3 (Fix 1264): %s\n\n",world->heroZoneText().c_str());
@@ -17211,8 +17217,8 @@ void Viewer::benchPaint(Painter& p) {
     p.setBrush(Brush(Color(0,0,0,0.6f)));
     p.drawRect(int(W*0.2f),int(H*0.02f),int(W*0.6f),int(lh*2.4f));
     p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
-    p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),"Test renderowania " + std::to_string(rtest.step+1) + "/" + std::to_string(rtestNames().size()) +
-               ": " + rtestNames()[rtest.step] + " - nie ruszaj się");
+    p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),std::string(uiText(settings.language,"Тест рендеринга ","Test renderowania ","Renderingtest ","Rendering test ")) + std::to_string(rtest.step+1) + "/" + std::to_string(rtestNames().size()) +
+               ": " + rtestNames()[rtest.step] + " - " + uiText(settings.language,"не двигайтесь","nie ruszaj się","nicht bewegen","do not move"));
     return;
     }
   // the running test: a line at the top; the end: the table (the last lines that fit)
@@ -17220,8 +17226,8 @@ void Viewer::benchPaint(Painter& p) {
     p.setBrush(Brush(Color(0,0,0,0.6f)));
     p.drawRect(int(W*0.2f),int(H*0.02f),int(W*0.6f),int(lh*2.4f));
     p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
-    const std::string t = "Test wydajności " + std::to_string(bench.step+1) + "/" + std::to_string(steps) + ": " + benchSteps()[bench.step].first +
-                          " - nie ruszaj się";
+    const std::string t = std::string(uiText(settings.language,"Тест производительности ","Test wydajności ","Leistungstest ","Performance test ")) + std::to_string(bench.step+1) + "/" + std::to_string(steps) + ": " + benchSteps()[bench.step].first +
+                          " - " + uiText(settings.language,"не двигайтесь","nie ruszaj się","nicht bewegen","do not move");
     p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),t);
     return;
     }
@@ -17251,12 +17257,19 @@ void Viewer::setSafeRender(int level) {
   }
 
 // ---- (Fix 1279) the drawing test ----
-const std::vector<std::string>& Viewer::rtestNames() {
-  static const std::vector<std::string> n = {
-    "Podstawa (bezpieczne rysowanie, 100%)", "Znaczniki czasu GPU", "Obraz 3D pomniejszony (55%)", "Тени", "Efekty: Bloom",
-    "Efekty: HDR", "Рельеф текстур", "Trawa w dwóch przebiegach", "Shader obliczeniowy (Hi-Z)", "Film (Bink)",
-    "Wszystko razem (pełne rysowanie)"};
-  return n;
+std::vector<std::string> Viewer::rtestNames() const {
+  return {
+    uiText(settings.language,"Базовый режим (безопасная отрисовка, 100%)","Podstawa (bezpieczne rysowanie, 100%)","Basis (sicheres Rendering, 100%)","Baseline (safe rendering, 100%)"),
+    uiText(settings.language,"Таймеры GPU","Znaczniki czasu GPU","GPU-Zeitstempel","GPU timestamps"),
+    uiText(settings.language,"Уменьшенное 3D-изображение (55%)","Obraz 3D pomniejszony (55%)","Verkleinertes 3D-Bild (55%)","Reduced 3D image (55%)"),
+    uiText(settings.language,"Тени","Cienie","Schatten","Shadows"),
+    uiText(settings.language,"Эффекты: Bloom","Efekty: Bloom","Effekte: Bloom","Effects: Bloom"),
+    uiText(settings.language,"Эффекты: HDR","Efekty: HDR","Effekte: HDR","Effects: HDR"),
+    uiText(settings.language,"Рельеф текстур","Relief tekstur","Texturrelief","Texture relief"),
+    uiText(settings.language,"Трава в два прохода","Trawa w dwóch przebiegach","Gras in zwei Durchläufen","Grass in two passes"),
+    uiText(settings.language,"Вычислительный шейдер (Hi-Z)","Shader obliczeniowy (Hi-Z)","Compute-Shader (Hi-Z)","Compute shader (Hi-Z)"),
+    uiText(settings.language,"Видео (Bink)","Film (Bink)","Video (Bink)","Video (Bink)"),
+    uiText(settings.language,"Всё вместе (полная отрисовка)","Wszystko razem (pełne rysowanie)","Alles zusammen (vollständiges Rendering)","All together (full rendering)")};
   }
 
 static std::vector<int> rtestCrashedRead(const std::string& file) {
