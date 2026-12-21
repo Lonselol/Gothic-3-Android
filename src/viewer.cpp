@@ -15482,7 +15482,8 @@ void Viewer::paintOptions(Painter& p) {
   const std::string groupName[] = {
     text("HUD_Menu_Options_Video",uiText(settings.language,"Графика","Grafika","Grafik","Graphics")), text("HUD_Menu_Options_Audio",uiText(settings.language,"Звук","Dźwięk","Audio","Audio")),
     text("HUD_Menu_Options_Performance",uiText(settings.language,"Производительность","Wydajność","Leistung","Performance")), text("HUD_Menu_Options_Controls",uiText(settings.language,"Управление","Sterowanie","Steuerung","Controls")),
-    uiText(settings.language,"Игровой процесс","Rozgrywka","Spielablauf","Gameplay"), uiText(settings.language,"Тесты и журналы","Testy i dzienniki","Tests und Protokolle","Tests and Logs"), uiText(settings.language,"Огонёк","Świetlik","Irrlicht","Wisp") };
+    uiText(settings.language,"Игровой процесс","Rozgrywka","Spielablauf","Gameplay"), uiText(settings.language,"Тесты и журналы","Testy i dzienniki","Tests und Protokolle","Tests and Logs"), uiText(settings.language,"Огонёк","Świetlik","Irrlicht","Wisp"),
+    uiText(settings.language,"Язык","Język","Sprache","Language") };
   const std::string back = uiText(settings.language,"Назад","Wróć","Zurück","Back");
   // "Назад" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
   {
@@ -15494,7 +15495,7 @@ void Viewer::paintOptions(Painter& p) {
     // the groups: a button for each (the options page of the game: Performance, Video, Audio, Controls, Difficulty)
     put(28,uiText(settings.language,"Настройки","Opcje","Einstellungen","Options"),512,122,goldC,2,700);
     const float bw = 340, bh = 58, bx = 512-bw*0.5f;
-    for(int g=0; g<7; ++g) {
+    for(int g=0; g<8; ++g) {
       const float y = 150+float(g)*68;
       const int   a = ActOptGroup+g;
       const bool  on = menuPressed==a;
@@ -15552,7 +15553,6 @@ void Viewer::paintOptions(Painter& p) {
       add(uiText(settings.language,"Разрешение 3D","Rozdzielczość 3D","3D-Auflösung","3D Resolution"),{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
       break;
     case 4:
-      add(uiText(settings.language,"Язык","Język","Sprache","Language"),{"Русский","Polski","Deutsch","English"},&st.language,ActLanguage,true);
       add(uiText(settings.language,"Чувствительность камеры","Czułość kamery","Kameraempfindlichkeit","Camera Sensitivity"),{uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),uiText(settings.language,"высокая","wysoka","hoch","high"),uiText(settings.language,"очень высокая","bardzo wysoka","sehr hoch","very high")},&st.look,ActLook);
       add(uiText(settings.language,"Размер кнопок","Rozmiar przycisków","Schaltflächengröße","Button Size"),{uiText(settings.language,"маленькие","małe","klein","small"),uiText(settings.language,"средние","średnie","mittel","medium"),uiText(settings.language,"большие","duże","groß","large"),uiText(settings.language,"очень большие","bardzo duże","sehr groß","very large")},&st.ui,ActUi,true);
       add(uiText(settings.language,"Масштаб интерфейса","Skala interfejsu","UI-Skalierung","UI Scale"),{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
@@ -15563,6 +15563,7 @@ void Viewer::paintOptions(Painter& p) {
       add(uiText(settings.language,"Быстрое сохранение и загрузка","Szybki zapis i odczyt","Schnellspeichern und -laden","Quick Save and Load"),{uiText(settings.language,"скрыты","ukryte","ausgeblendet","hidden"),uiText(settings.language,"видимы","widoczne","sichtbar","visible")},&st.quickSaveButtons,ActQuickSaveButtons);
       break;
     case 5:
+      add(uiText(settings.language,"Язык","Język","Sprache","Language"),{"Русский","Polski","Deutsch","English"},&st.language,ActLanguage,true);
       // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
       add(text("HUD_Menu_Options_Difficulty",uiText(settings.language,"Сложность","Poziom trudności","Schwierigkeit","Difficulty")),{text("HUD_Difficulty_Easy",uiText(settings.language,"лёгкая","łatwa","leicht","easy")),text("HUD_Difficulty_Medium",uiText(settings.language,"средняя","średnia","mittel","medium")),
           text("HUD_Difficulty_Hard",uiText(settings.language,"сложная","trudna","schwer","hard"))},&st.difficulty,ActDifficulty);
@@ -15603,7 +15604,7 @@ void Viewer::paintOptions(Painter& p) {
     }
 
   // the title of the group and the list
-  put(28,groupName[std::clamp(optionsPage,1,7)-1],512,114,goldC,2,700);
+  put(28,groupName[std::clamp(optionsPage,1,8)-1],512,114,goldC,2,700);
   const float rowH = 50, gapH = 18, ly0 = 128, ly1 = 646;
   const float nameR = 440, tx0 = 462, tx1 = 644, valL = 666, valMax = 206;
   int fits = 0;
