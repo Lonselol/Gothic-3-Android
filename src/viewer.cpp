@@ -18219,12 +18219,12 @@ bool Viewer::canCraftSmithing(const g3::RecipeTemplate& recipe, std::string* rea
     const auto* skill=world->skillByGuid(recipe.reqSkill);
     if(skill==nullptr) return fail(uiText(settings.language,"Неизвестный требуемый навык","Nieznana wymagana umiejętność","Unbekannte erforderliche Fähigkeit","Unknown required skill"));
     if(!talkState.known.count("G3A_Skill_"+g3::lowerName(skill->name)))
-      return failSay("Brak umiejętności: "+text("FO_It_"+skill->name,skill->name.c_str()),"notenoughlp");
+      return failSay(std::string(uiText(settings.language,"Недостаточно навыка: ","Brak umiejętności: ","Fähigkeit fehlt: ","Missing skill: "))+text("FO_It_"+skill->name,skill->name.c_str()),"notenoughlp");
     }
   if(!recipe.reqAttrib.empty()) {
     const int* value=attribByTag(recipe.reqAttrib);
     if(value==nullptr || *value<recipe.reqAttribValue)
-      return failSay("Wymagana cecha "+recipe.reqAttrib+": "+std::to_string(recipe.reqAttribValue),"notenoughlp");
+      return failSay(std::string(uiText(settings.language,"Требуется характеристика ","Wymagana cecha ","Erforderliches Attribut ","Required attribute "))+recipe.reqAttrib+": "+std::to_string(recipe.reqAttribValue),"notenoughlp");
     }
   std::map<std::string,int> required;
   for(const auto& ingredient:recipe.ingredients) {
@@ -18238,7 +18238,7 @@ bool Viewer::canCraftSmithing(const g3::RecipeTemplate& recipe, std::string* rea
   if(recipe.resultQuality!=0) return fail(uiText(settings.language,"Неподдерживаемое качество результата рецепта","Nieobsługiwana jakość wyniku przepisu","Nicht unterstützte Qualität des Rezept-Ergebnisses","Unsupported recipe result quality"));
   for(const auto& [name,amount]:required) {
     if(itemCount(name)<amount)
-      return failSay("Za mało: "+text("FO_"+name,name.c_str())+" ("+std::to_string(amount)+")","missingingredients");
+      return failSay(std::string(uiText(settings.language,"Недостаточно: ","Za mało: ","Nicht genug: ","Not enough: "))+text("FO_"+name,name.c_str())+" ("+std::to_string(amount)+")","missingingredients");
     }
   if(reason!=nullptr) reason->clear();
   return true;
