@@ -6170,26 +6170,26 @@ void Viewer::paintInventory(Painter& p) {
     // (Fix 991, ours) a rune of teleport: no quick slot - taken into the hand here, cast with the magic button
     const bool tpRune = e.tmpl.useType==15 && g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos;
     if(tpRune)
-      button(vx,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
+      button(vx,vy+358,140,magicSel==e.tmpl.name ? uiText(settings.language,"Убрать","Schowaj","Verstauen","Put away") : uiText(settings.language,"В руку","Do ręki","In die Hand","Take in hand"),1316);
     else
-      button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
+      button(vx,vy+358,140,onBar>=0 ? uiText(settings.language,"Убрать с панели","Zdejmij z paska","Von der Leiste nehmen","Remove from quick bar") : uiText(settings.language,"На панель","Na pasek","Auf die Leiste","Add to quick bar"),1310);
     if(e.tmpl.name=="It_Wisp")          // (ours) the wisp: let out / called back
-      button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? "Schowaj" : "Wypuść",1313);
+      button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? uiText(settings.language,"Убрать","Schowaj","Verstauen","Put away") : uiText(settings.language,"Выпустить","Wypuść","Freilassen","Release"),1313);
     else if(e.tmpl.useType==15 && !tpRune)
       // (ours) every rune (magic, summon, druid's transformation) can be taken into the hand here, as from the quick bar
-      button(vx+147,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
+      button(vx+147,vy+358,140,magicSel==e.tmpl.name ? uiText(settings.language,"Убрать","Schowaj","Verstauen","Put away") : uiText(settings.language,"В руку","Do ręki","In die Hand","Take in hand"),1316);
     else if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
-      button(vx+147,vy+358,140,weapon==e.tmpl.name || offWeapon==e.tmpl.name ? "Zdejmij" : "Załóż",1311);
+      button(vx+147,vy+358,140,weapon==e.tmpl.name || offWeapon==e.tmpl.name ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1311);
     else if(isShield(e.tmpl))
-      button(vx+147,vy+358,140,shield==e.tmpl.name ? "Zdejmij" : "Załóż",1315);
+      button(vx+147,vy+358,140,shield==e.tmpl.name ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1315);
     else if(e.tmpl.armor)
-      button(vx+147,vy+358,140,armour==e.tmpl.name ? "Zdejmij" : "Załóż",1312);
+      button(vx+147,vy+358,140,armour==e.tmpl.name ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1312);
     else if(e.tmpl.category==4 && !e.tmpl.mods.empty())
-      button(vx+147,vy+358,140,"Użyj",1313);
+      button(vx+147,vy+358,140,uiText(settings.language,"Использовать","Użyj","Benutzen","Use"),1313);
     else if(e.tmpl.category==3 && e.tmpl.useType==44)   // (Fix 1013) a book to read: it adds its attribute / learning points
-      button(vx+147,vy+358,140,"Czytaj",1313);
+      button(vx+147,vy+358,140,uiText(settings.language,"Читать","Czytaj","Lesen","Read"),1313);
     else if(isJewel(e.tmpl))
-      button(vx+147,vy+358,140,std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end() ? "Zdejmij" : "Załóż",1314);
+      button(vx+147,vy+358,140,std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end() ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1314);
     }
 
   }   // page 0
@@ -17925,11 +17925,11 @@ void Viewer::paintTrade(Painter& p) {
 
   // the heads: name and gold of each side
   const int heroGold = itemCount("It_Gold")-tradeGold;
-  centred(fontTitle,26,talk.title.empty() ? std::string("Kupiec") : talk.title,traderX+pad,traderX+sideW-pad,panelY+panelH*0.075f,head);
-  centred(fontItem,19,"Złoto: "+(traderGold>=0 ? thousands(traderGold) : std::string("-")),traderX+pad,traderX+sideW-pad,
+  centred(fontTitle,26,talk.title.empty() ? std::string(uiText(settings.language,"Торговец","Kupiec","Händler","Trader")) : talk.title,traderX+pad,traderX+sideW-pad,panelY+panelH*0.075f,head);
+  centred(fontItem,19,std::string(uiText(settings.language,"Золото: ","Złoto: ","Gold: ","Gold: "))+(traderGold>=0 ? thousands(traderGold) : std::string("-")),traderX+pad,traderX+sideW-pad,
           panelY+panelH*0.125f,goldC);
-  centred(fontTitle,26,"Twoje rzeczy",heroX+pad,heroX+sideW-pad,panelY+panelH*0.075f,head);
-  centred(fontItem,19,"Złoto: "+thousands(heroGold),heroX+pad,heroX+sideW-pad,panelY+panelH*0.125f,goldC);
+  centred(fontTitle,26,uiText(settings.language,"Ваши вещи","Twoje rzeczy","Deine Gegenstände","Your items"),heroX+pad,heroX+sideW-pad,panelY+panelH*0.075f,head);
+  centred(fontItem,19,std::string(uiText(settings.language,"Золото: ","Złoto: ","Gold: ","Gold: "))+thousands(heroGold),heroX+pad,heroX+sideW-pad,panelY+panelH*0.125f,goldC);
 
   // the hero's tabs (the categories of the bag)
   static const HudSprite* tabIcon[5] = {&hud::tabWeapons,&hud::tabArmor,&hud::tabMagic,&hud::tabAlchemy,&hud::tabMisc};
@@ -18009,7 +18009,7 @@ void Viewer::paintTrade(Painter& p) {
       p.drawRect(int(ax+arrowW*0.3f),int(knobY),int(arrowW*0.4f),int(knobH));
       }
     if(count==0)
-      centred(fontItem,17,side==0 ? "Kupiec nie ma nic na sprzedaż" : "Nic do sprzedania w tej kategorii",x,x+width-arrowW,y+height*0.4f,dim);
+      centred(fontItem,17,side==0 ? uiText(settings.language,"У торговца нечего купить","Kupiec nie ma nic na sprzedaż","Der Händler hat nichts zu verkaufen","Trader has nothing to sell") : uiText(settings.language,"В этой категории нечего продать","Nic do sprzedania w tej kategorii","In dieser Kategorie gibt es nichts zu verkaufen","Nothing to sell in this category"),x,x+width-arrowW,y+height*0.4f,dim);
     };
 
   const float gridY = panelY+panelH*0.235f, gridBottom = panelY+panelH*0.80f;
@@ -18025,9 +18025,9 @@ void Viewer::paintTrade(Painter& p) {
     const float ly = panelY+panelH*0.845f, fy = panelY+panelH*0.86f, fh = panelH*0.085f;
     const int worth = side==0 ? offerTheirs : offerMine;
     const int putGold = side==0 ? tradeGoldTrader : tradeGold;
-    put(fontItem,17,side==0 ? "Kupujesz" : "Sprzedajesz",fx,ly,head);
+    put(fontItem,17,side==0 ? uiText(settings.language,"Покупаете","Kupujesz","Du kaufst","Buying") : uiText(settings.language,"Продаёте","Sprzedajesz","Du verkaufst","Selling"),fx,ly,head);
     {
-      std::string sum = thousands(worth) + " złota" + (putGold>0 ? " + " + thousands(putGold) + " dołożone" : std::string());
+      std::string sum = thousands(worth) + " " + uiText(settings.language,"золота","złota","Gold","gold") + (putGold>0 ? " + " + thousands(putGold) + " " + uiText(settings.language,"добавлено","dołożone","hinzugefügt","added") : std::string());
       fontItem.setPixelSize(17*scale);
       put(fontItem,17,sum,fx+fw-textW(fontItem,sum),ly,goldC);
     }
@@ -18046,7 +18046,7 @@ void Viewer::paintTrade(Painter& p) {
       }
     if(v.size()>size_t(fit)) put(fontSmall,13,"+"+std::to_string(v.size()-size_t(fit)),fx+fw-30.f*scale,fy+fh*0.6f,light);
     if(v.empty())
-      put(fontSmall,14,"pusto - wybierz przedmiot i stuknij DO OFERTY",fx+8.f,fy+fh*0.62f,dim);
+      put(fontSmall,14,uiText(settings.language,"пусто: выберите предмет и добавьте его в сделку","pusto - wybierz przedmiot i stuknij DO OFERTY","leer: Gegenstand wählen und zum Angebot hinzufügen","empty: select an item and add it to the offer"),fx+8.f,fy+fh*0.62f,dim);
     }
 
   // the chosen thing
@@ -18375,7 +18375,7 @@ void Viewer::paintSmithing(Painter& p) {
     p.setFont(font); p.setBrush(Brush(color));
     p.drawText(int(pxX),int(pxY),s);
     };
-  put(fontTitle,25,craftUse==57 ? "KOWALSTWO" : craftUse==62 ? "ALCHEMIA" : "GOTOWANIE",x+24.f*scale,y+40.f*scale,gold);
+  put(fontTitle,25,craftUse==57 ? uiText(settings.language,"КУЗНЕЧНОЕ ДЕЛО","KOWALSTWO","SCHMIEDEKUNST","SMITHING") : craftUse==62 ? uiText(settings.language,"АЛХИМИЯ","ALCHEMIA","ALCHEMIE","ALCHEMY") : uiText(settings.language,"ГОТОВКА","GOTOWANIE","KOCHEN","COOKING"),x+24.f*scale,y+40.f*scale,gold);
   const auto recipes=smithingRecipes();
   const float listX=x+24.f*scale, listY=y+70.f*scale, listW=width*0.42f;
   const int first=std::min(smithScroll,std::max(0,int(recipes.size())-8));
@@ -18394,7 +18394,7 @@ void Viewer::paintSmithing(Painter& p) {
     const auto& recipe=**selected;
     put(fontTitle,22,text("FO_"+recipe.name,recipe.name.c_str()),detailX,y+80.f*scale,gold);
     float lineY=y+120.f*scale;
-    put(fontItem,16,"WYMAGANE SKŁADNIKI",detailX,lineY,gold); lineY+=27.f*scale;
+    put(fontItem,16,uiText(settings.language,"НЕОБХОДИМЫЕ ИНГРЕДИЕНТЫ","WYMAGANE SKŁADNIKI","BENÖTIGTE ZUTATEN","REQUIRED INGREDIENTS"),detailX,lineY,gold); lineY+=27.f*scale;
     for(const auto& ingredient:recipe.ingredients) {
       if(ingredient.guid.empty() || ingredient.amount<=0) continue;
       const auto* item=world->itemByGuid(ingredient.guid);
@@ -18407,10 +18407,10 @@ void Viewer::paintSmithing(Painter& p) {
     lineY+=15.f*scale;
     std::string reason;
     const bool allowed=canCraftSmithing(recipe,&reason);
-    put(fontSmall,15,allowed?(craftUse==57 ? "Gotowy do wykucia" : "Gotowy do przygotowania"):reason,detailX,lineY,allowed?light:Color(0.92f,0.42f,0.34f,1.f));
+    put(fontSmall,15,allowed?(craftUse==57 ? uiText(settings.language,"Можно ковать","Gotowy do wykucia","Bereit zum Schmieden","Ready to forge") : uiText(settings.language,"Можно изготовить","Gotowy do przygotowania","Bereit zur Herstellung","Ready to craft")):reason,detailX,lineY,allowed?light:Color(0.92f,0.42f,0.34f,1.f));
     const auto* result=world->itemByGuid(recipe.result);
     if(result!=nullptr)
-      put(fontItem,17,"WYNIK: "+world->itemTitle(*result)+" x"+std::to_string(recipe.resultAmount),
+      put(fontItem,17,std::string(uiText(settings.language,"РЕЗУЛЬТАТ: ","WYNIK: ","ERGEBNIS: ","RESULT: "))+world->itemTitle(*result)+" x"+std::to_string(recipe.resultAmount),
           detailX,lineY+34.f*scale,gold);
     }
   auto button=[&](float bx,float by,float bw,const std::string& label,int action,bool enabled) {
@@ -18421,10 +18421,10 @@ void Viewer::paintSmithing(Painter& p) {
     };
   const float by=y+height-60.f*scale;
   const bool can=selected!=recipes.end() && canCraftSmithing(**selected);
-  button(x+width-310.f*scale,by,180.f*scale,craftUse==57 ? "WYKUJ" : craftUse==62 ? "WARZ" : "PRZYGOTUJ",5600,can);
-  button(x+width-112.f*scale,by,88.f*scale,"ВЫЙТИ",5601,true);
-  if(first>0) button(listX,listY+height-115.f*scale,70.f*scale,"GÓRA",5602,true);
-  if(first+count<int(recipes.size())) button(listX+80.f*scale,listY+height-115.f*scale,70.f*scale,"DÓŁ",5603,true);
+  button(x+width-310.f*scale,by,180.f*scale,craftUse==57 ? uiText(settings.language,"КОВАТЬ","WYKUJ","SCHMIEDEN","FORGE") : craftUse==62 ? uiText(settings.language,"СВАРИТЬ","WARZ","BRAUEN","BREW") : uiText(settings.language,"ПРИГОТОВИТЬ","PRZYGOTUJ","ZUBEREITEN","COOK"),5600,can);
+  button(x+width-112.f*scale,by,88.f*scale,uiText(settings.language,"ВЫЙТИ","WYJDŹ","VERLASSEN","EXIT"),5601,true);
+  if(first>0) button(listX,listY+height-115.f*scale,70.f*scale,uiText(settings.language,"ВВЕРХ","GÓRA","HOCH","UP"),5602,true);
+  if(first+count<int(recipes.size())) button(listX+80.f*scale,listY+height-115.f*scale,70.f*scale,uiText(settings.language,"ВНИЗ","DÓŁ","RUNTER","DOWN"),5603,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
     put(fontSmall,15,toast,detailX,by-16.f*scale,gold);
   }
