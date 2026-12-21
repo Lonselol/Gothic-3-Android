@@ -5237,7 +5237,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     auto lg = talkState.log.find(q);
     if(lg!=talkState.log.end())
       for(auto& [who,key]:lg->second) {
-        std::string n = who=="player" ? std::string("Ja") : world!=nullptr ? world->gameText("FO_"+who) : who;
+        std::string n = who=="player" ? std::string(uiText(settings.language,"Я","Ja","Ich","Me")) : world!=nullptr ? world->gameText("FO_"+who) : who;
         if(n.empty()) n = who;
         rowsOut.push_back({n,true});
         const std::string txt = world!=nullptr ? world->gameText(key) : key;
@@ -14009,7 +14009,7 @@ bool Viewer::talkSvm(bool hero, const std::string& key) {
                                 (file.empty() ? std::string("no sample") : file) + (txt.empty() ? ", no subtitle" : ""));
   if(file.empty() && txt.empty()) return false;
   talk.text    = txt;
-  talk.speaker = hero ? std::string("Ja") : talk.title;
+  talk.speaker = hero ? std::string(uiText(settings.language,"Я","Ja","Ich","Me")) : talk.title;
   talk.voice   = SoundEffect();          // (played by playFrom already)
   talk.dur     = lips>0.f ? lips+0.3f : txt.empty() ? 2.f : std::clamp(float(txt.size())*0.065f,1.8f,9.f);
   talk.focus   = hero ? -1 : 1;
@@ -14265,7 +14265,7 @@ void Viewer::talkNext() {
         continue;
       talk.text = txt;
       if(lowerEq(l.entity1,"player"))
-        talk.speaker = "Ja";
+        talk.speaker = uiText(settings.language,"Я","Ja","Ich","Me");
       else if(lowerEq(l.entity1,"npc") || l.entity1.empty())
         talk.speaker = talk.title;
       else {
