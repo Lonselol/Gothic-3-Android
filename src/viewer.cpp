@@ -12375,8 +12375,8 @@ void Viewer::guardsUpdate() {
             }
           else {
             talk.speaker = talk.title;
-            talk.text = g3::lowerName(world->gameLanguage())=="polish"
-                        ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
+            talk.text = g3::lowerName(world->gameLanguage())=="russian"
+                        ? "Стой! Мы не знаем, можно ли тебе доверять. Ты не войдёшь."
                         : "Halt! We do not know if we can trust you. You may not enter.";
             talk.focus = 1;
             talk.dur = std::max(3.5f,talk.dur);
