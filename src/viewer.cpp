@@ -18106,7 +18106,7 @@ void Viewer::paintTrade(Painter& p) {
     stat(y+img*0.22f,tradeSelectedFromHero ? uiText(settings.language,"Цена продажи","Cena sprzedaży","Verkaufspreis","Selling price") : uiText(settings.language,"Цена","Cena","Preis","Price"),thousands(selectedPrice),goldC);
     stat(y+img*0.52f,tradeSelectedFromHero ? uiText(settings.language,"У вас","U ciebie","Bei dir","You have") : uiText(settings.language,"У торговца","U kupca","Beim Händler","Trader has"),
          std::to_string(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock),light);
-    if(selectedItem->damage>0) stat(y+img*0.82f,"Урон",std::to_string(selectedItem->damage),light);
+    if(selectedItem->damage>0) stat(y+img*0.82f,uiText(settings.language,"Урон","Obrażenia","Schaden","Damage"),std::to_string(selectedItem->damage),light);
     else if(selectedItem->armor) stat(y+img*0.82f,uiText(settings.language,"Защита","Ochrona","Schutz","Protection"),std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
                                       std::to_string(selectedItem->prot[2]),light);
     y += img+22.f*scale;
