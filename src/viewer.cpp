@@ -3400,10 +3400,7 @@ const char* uiFallback(int language, const std::string& key, const char* fallbac
     {"FO_It_Hammer_Smith",{"Кузнечный молот","Młot kowalski","Schmiedehammer","Smithing hammer"}},
     {"FO_It_Saw",{"Пила","Piła","Säge","Saw"}},
     {"FO_It_Drumstick",{"Барабанные палочки","Pałeczki","Trommelstöcke","Drumsticks"}},
-    {"FO_It_Shovel",{"Лопата","Łopata","Schaufel","Shovel"}},
-    {"HUD_BladeWeapon",{"Рубящее оружие","Broń sieczna","Klingenwaffe","Blade weapon"}},
-    {"GO_GoldTaken",{"золота получено","złota otrzymano","Gold erhalten","gold received"}},
-    {"GO_GoldGiven",{"золота отдано","złota oddano","Gold abgegeben","gold given"}}
+    {"FO_It_Shovel",{"Лопата","Łopata","Schaufel","Shovel"}}
   };
   const auto it = translations.find(key);
   return it==translations.end() ? fallback : it->second[size_t(std::clamp(language,0,3))];
