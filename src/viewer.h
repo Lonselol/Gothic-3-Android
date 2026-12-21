@@ -787,6 +787,7 @@ class Viewer final : public Tempest::Window {
       int fpsLimit = 0;  // frame limit: 0 none, 1 30, 2 45, 3 60 (ours: the PC game has no such option)
       int look    = 1;   // camera sensitivity 0..3
       int music   = 1;   // music of the menu on/off
+      int language = 0;  // 0 Russian, 1 Polish, 2 German, 3 English: UI and game text/audio
       int tts      = 0;   // (Fix 1120) the reader of the talks: 0 off, 1 the lines without a recording, 2 all (recordings silent)
       int ttsSpeed = 2;   // its speed: 70 / 85 / 100 / 115 / 130 / 150 %
       int ui      = 1;   // size of the controls: 0 small, 1 medium, 2 large, 3 very large
@@ -877,7 +878,7 @@ class Viewer final : public Tempest::Window {
       Float3                   heroAt;
       float                    yawAt = 0, pitchAt = 0;
       } rtest;
-    static const std::vector<std::string>& rtestNames();
+    std::vector<std::string> rtestNames() const;
     void                     rtestStart();
     void                     rtestTick();
     void                     rtestApply(size_t step);

@@ -104,7 +104,7 @@ public final class LauncherActivity extends Activity {
         TextView ver = text("Android · wersja " + version(), 14, GREY);
         ver.setLetterSpacing(0.05f);
         header.addView(ver);
-        TextView note = text("Wymaga własnej kopii Gothic 3 (Steam, GOG).\nGothic 3 © THQ Nordic, projekt fanowski.", 12, 0xff8a8378);
+        TextView note = text("Требуется собственная копия Gothic 3 (Steam, GOG).\nGothic 3 © THQ Nordic. Фанатский проект.", 12, 0xff8a8378);
         note.setPadding(0, dp(18), 0, 0);
         note.setLineSpacing(dp(2), 1f);
         header.addView(note);
@@ -233,10 +233,10 @@ public final class LauncherActivity extends Activity {
         // the answer at once: the engine starts in a process of its own and reads the archives a few seconds before
         // its first picture, the button showed nothing meanwhile (as if the touch was lost)
         starting = true;
-        primary.setText("Wczytywanie…");
+        primary.setText("Загрузка…");
         primary.setEnabled(false);
         busy.setVisibility(View.VISIBLE);
-        state.setText(TextUtils.concat(dot(GOLD), "  Uruchamianie silnika…"));
+        state.setText(TextUtils.concat(dot(GOLD), "  Запуск движка…"));
         primary.postDelayed(() -> {
             startActivity(new Intent(this, GameActivity.class));
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
@@ -245,10 +245,10 @@ public final class LauncherActivity extends Activity {
 
     private void showMenu(View anchor) {
         PopupMenu m = new PopupMenu(this, anchor);
-        m.getMenu().add(0, 1, 0, "Zmień folder z danymi");
-        m.getMenu().add(0, 2, 1, "Pokaż log");
-        m.getMenu().add(0, 3, 2, "Pokaż raport awarii");
-        m.getMenu().add(0, 4, 3, "Dostęp do plików");
+        m.getMenu().add(0, 1, 0, "Изменить папку с игрой");
+        m.getMenu().add(0, 2, 1, "Показать журнал");
+        m.getMenu().add(0, 3, 2, "Показать отчёт о сбое");
+        m.getMenu().add(0, 4, 3, "Доступ к файлам");
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: if (hasAccess()) showPicker(startFolder()); else requestAccess(); return true;
@@ -270,19 +270,19 @@ public final class LauncherActivity extends Activity {
         where.setText("");
         saves.setText("");
         if (!ok) {
-            state.setText(TextUtils.concat(dot(GOLD), "  Potrzebny dostęp do plików, żeby czytać dane gry."));
-            primary.setText("Zezwól na dostęp do plików");
+            state.setText(TextUtils.concat(dot(GOLD), "  Нужен доступ к файлам игры."));
+            primary.setText("Разрешить доступ к файлам");
         } else if (data == null) {
-            state.setText(TextUtils.concat(dot(GOLD), (path.isEmpty() ? "  Wskaż folder Gothic 3 albo jego folder Data."
-                                                       : "  Brak plików gry (_compiledMesh.pak) w folderze:")));
+            state.setText(TextUtils.concat(dot(GOLD), (path.isEmpty() ? "  Укажи папку Gothic 3 или папку Data."
+                                                       : "  В этой папке нет файлов игры (_compiledMesh.pak):")));
             where.setText(path);
-            primary.setText("Wybierz folder z danymi");
+            primary.setText("Выбрать папку с игрой");
         } else {
-            state.setText(TextUtils.concat(dot(GREEN), "  Gotowe do gry"));
+            state.setText(TextUtils.concat(dot(GREEN), "  Всё готово к игре"));
             where.setText(data.getAbsolutePath());
             int n = saveCount(data);
-            saves.setText(n == 0 ? "Brak zapisanych gier" : "Zapisane gry: " + n);
-            primary.setText("Graj");
+            saves.setText(n == 0 ? "Нет сохранений" : "Сохранений: " + n);
+            primary.setText("Играть");
         }
     }
 
@@ -375,7 +375,7 @@ public final class LauncherActivity extends Activity {
         try (FileOutputStream out = new FileOutputStream(configFile())) {
             out.write((path + "\n").getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
-            message("Nie udało się zapisać wyboru: " + e.getMessage());
+            message("Не удалось сохранить выбор папки: " + e.getMessage());
         }
     }
 
@@ -436,9 +436,9 @@ public final class LauncherActivity extends Activity {
         AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(dir.getAbsolutePath())
                 .setView(view)
-                .setNegativeButton("Anuluj", null);
+                .setNegativeButton("Отмена", null);
         if (found != null)
-            b.setPositiveButton("Wybierz ten folder", (d, w) -> { savePath(found.getAbsolutePath()); refresh(); });
+            b.setPositiveButton("Выбрать эту папку", (d, w) -> { savePath(found.getAbsolutePath()); refresh(); });
         final AlertDialog dlg = b.create();
         view.setOnItemClickListener((a, v, pos, id) -> {
             dlg.dismiss();
@@ -473,7 +473,7 @@ public final class LauncherActivity extends Activity {
                 int n = in.read(b);
                 s = new String(b, 0, Math.max(n, 0), StandardCharsets.UTF_8);
             } catch (Exception e) {
-                s = "Nie można odczytać: " + e.getMessage();
+                s = "Не удалось прочитать: " + e.getMessage();
             }
         }
         TextView t = text(s, 12, 0xffe8e2d6);

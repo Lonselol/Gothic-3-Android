@@ -17,6 +17,8 @@
 #include <Tempest/RenderState>
 
 #include <algorithm>
+#include <array>
+#include <unordered_map>
 #include <chrono>
 #include <thread>
 #include <cmath>
@@ -49,6 +51,7 @@ namespace {
 template<class E> auto gpuMarkImpl(E& e, uint32_t slot, uint32_t i, int) -> decltype(e.gpuTimestamp(slot,i), void()) { e.gpuTimestamp(slot,i); }
 template<class E> void gpuMarkImpl(E&, uint32_t, uint32_t, long) {}
 struct GpuPassTime { uint64_t beginNs = 0, endNs = 0; uint32_t w = 0, h = 0; };
+const char* uiText(int language, const char* ru, const char* pl, const char* de, const char* en);
 template<class D> auto gpuPassesImpl(D& d, uint32_t slot, std::vector<GpuPassTime>& out, int) -> decltype(d.gpuPasses(slot,std::declval<std::vector<typename D::GpuPass>&>())) {
   std::vector<typename D::GpuPass> v;
   const bool ok = d.gpuPasses(slot,v);
@@ -591,7 +594,7 @@ Viewer::Light Viewer::lighting() const {
     const float A = 0.5f+0.5f*E;
     // (Fix 1256, ours - the player's wish) the sun at most x2: the LightIntensity 3 of the sunny weather lit the plants
     // (their normals up, full sun) pale yellow beside the PC picture (Winlator). (Fix 1258) the most chosen in the options
-    // ("Oświetlenie świata"): x1, x2, x2.5 or x3 (x3: the value of the game's weather as it is)
+    // ("Освещение мира"): x1, x2, x2.5 or x3 (x3: the value of the game's weather as it is)
     const float sunI = std::min(w.lightIntensity,sunCap());
     for(int i=0; i<3; ++i) {
       const float ld = w.lightDiffuse[i]*sunI;
@@ -1462,7 +1465,7 @@ void Viewer::render() {
     const uint64_t now = Application::tickCount();
     const bool hadLastTick = lastTick!=0;
     const uint64_t frameMs = lastTick!=0 && now>=lastTick ? now-lastTick : 0;
-    // the fast-forward button: the whole game runs faster (movement, motions, the day; option "Przewijanie"),
+    // the fast-forward button: the whole game runs faster (movement, motions, the day; option "Скорость прокрутки"),
     // sounds as they are
     const float    dt  = std::clamp(float(now-lastTick)/1000.f,0.f,0.1f)*(fastTime && screen==Screen::Game ? fastFactor() : 1.f)*engineTimeScale;
     if(screen==Screen::Game && profilePreviousGame && lastTick!=0) {
@@ -3026,7 +3029,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
           else {
             // a state this port does not know (none placed in the world but the ones above)
             why = "state " + func + " not known here";
-            toast = "Ten pulpit nie jest jeszcze obsługiwany";
+            toast = uiText(settings.language,"Этот пюпитр пока не поддерживается","Ten pulpit nie jest jeszcze obsługiwany","Dieses Lesepult wird noch nicht unterstützt","This lectern is not supported yet");
             toastUntil = Application::tickCount()+3500;
             }
           if(!says.empty()) startBookSpeech(says);
@@ -3043,7 +3046,7 @@ void Viewer::pointer(const MouseEvent& e, bool down, bool up) {
             }
           }
         else {
-          toast = "Nie można czytać: broń w ręku, zajęty bohater lub brak animacji";
+          toast = uiText(settings.language,"Нельзя читать: оружие в руке, герой занят или нет анимации","Nie można czytać: broń w ręku, zajęty bohater lub brak animacji","Lesen nicht möglich: Waffe in der Hand, Held beschäftigt oder keine Animation","Cannot read: weapon equipped, hero busy, or no animation");
           toastUntil = Application::tickCount()+3000;
           }
         if(world->onLog) world->onLog(std::string("bookstand: ") + (ok ? "reading" : "no motion or the weapon in hand") +
@@ -3252,6 +3255,156 @@ void Viewer::keyUpEvent  (KeyEvent& e) { if(int i=keyIndex(e.key); i>=0) keys[i]
 
 // ---- settings -------------------------------------------------------------------------------------------------
 
+namespace {
+const char* gameLanguageName(int id) {
+  static const char* names[] = {"Russian","Polish","German","English"};
+  return names[std::clamp(id,0,3)];
+  }
+const char* uiText(int language, const char* ru, const char* pl, const char* de, const char* en) {
+  return language==1 ? pl : language==2 ? de : language==3 ? en : ru;
+  }
+
+const char* uiFallback(int language, const std::string& key, const char* fallback) {
+  using Texts = std::array<const char*,4>;
+  static const std::unordered_map<std::string,Texts> translations = {
+    {"GO_LockpickUsed",{"Отмычка использована","Wytrych zużyty","Dietrich benutzt","Lockpick used"}},
+    {"GO_Learned",{"Вы изучили:","Nauczono się:","Gelernt:","Learned:"}},
+    {"FO_It_Perk_Acrobatic",{"Акробатика","Akrobatyka","Akrobatik","Acrobatics"}},
+    {"HUD_NotDuringBattle",{"Нельзя во время боя","Nie podczas walki","Nicht während des Kampfes","Not during combat"}},
+    {"HUD_QuickSave_Game",{"Быстрое сохранение","Szybki zapis","Schnellspeichern","Quick Save"}},
+    {"HUD_Quests",{"Задания","Zadania","Quests","Quests"}},
+    {"HUD_Reputation",{"Репутация","Reputacja","Ruf","Reputation"}},
+    {"HUD_NoQuests",{"Нет доступных заданий","Brak dostępnych zadań","Keine Quests verfügbar","No quests available"}},
+    {"HUD_NoQuestSelected",{"Задание не выбрано","Nie wybrano zadania","Keine Quest ausgewählt","No quest selected"}},
+    {"HL_Experience",{"Опыт","Doświadczenie","Erfahrung","Experience"}},
+    {"GO_Level",{"Уровень","Poziom","Stufe","Level"}},
+    {"GO_XP",{"Опыт","Doświadczenie","Erfahrung","XP"}},
+    {"GO_XPNext",{"До следующего уровня","Kolejny poziom","Bis zur nächsten Stufe","Next level"}},
+    {"GO_LearningPoints",{"Очки обучения","Punkty nauki","Lernpunkte","Learning points"}},
+    {"HL_Attributes",{"Характеристики","Atrybuty","Attribute","Attributes"}},
+    {"ATTRIB_STR",{"Сила","Siła","Stärke","Strength"}},
+    {"ATTRIB_DEX",{"Охотничьи навыки","Zdolności łowieckie","Jagdgeschick","Hunting skills"}},
+    {"ATTRIB_INT",{"Древние знания","Prastara wiedza","Altes Wissen","Ancient knowledge"}},
+    {"ATTRIB_SMT",{"Кузнечное дело","Zdolności kowalskie","Schmiedekunst","Smithing"}},
+    {"ATTRIB_THF",{"Воровские навыки","Zdolności złodziejskie","Diebeskunst","Thieving"}},
+    {"ATTRIB_ALC",{"Алхимия","Alchemia","Alchemie","Alchemy"}},
+    {"ATTRIB_HP",{"Здоровье","Energia życiowa","Lebensenergie","Health"}},
+    {"ATTRIB_SP",{"Выносливость","Wytrzymałość","Ausdauer","Stamina"}},
+    {"ATTRIB_MP",{"Мана","Mana","Mana","Mana"}},
+    {"HL_Armor",{"Защита брони","Ochrona pancerza","Rüstungsschutz","Armor protection"}},
+    {"HUD_Req_Skill",{"Требуется","Wymaga","Benötigt","Requires"}},
+    {"HUD_Req_MP",{"Мана","Mana","Mana","Mana"}},
+    {"G3A_LP",{"ОО","PN","LP","LP"}},
+    {"HUD_GoldAmount",{"Золото","Złoto","Gold","Gold"}},
+    {"HUD_GoldValue",{"Стоимость в золоте","Wartość w złocie","Goldwert","Gold value"}},
+    {"G3A_Needed",{"требуется","potrzebne","benötigt","needed"}},
+    {"HUD_MissingSkill",{"Недостаточно навыка: $(name)","Brak umiejętności: $(name)","Fähigkeit fehlt: $(name)","Missing skill: $(name)"}},
+    {"HUD_MissingAttrib",{"$(name): $(value)","$(name): $(value)","$(name): $(value)","$(name): $(value)"}},
+    {"ATTRIB_LP",{"Очки обучения","Punkty nauki","Lernpunkte","Learning points"}},
+    {"ATTRIB_XP",{"Опыт","Doświadczenie","Erfahrung","Experience"}},
+    {"HUD_File_SaveFailed",{"Не удалось сохранить","Nie udało się zapisać","Speichern fehlgeschlagen","Save failed"}},
+    {"HUD_File_LoadFailed",{"Не удалось загрузить","Nie udało się wczytać","Laden fehlgeschlagen","Load failed"}},
+    {"HUD_MissingItem_Interact",{"Требуется:","Potrzebujesz:","Benötigt:","Required:"}},
+    {"FO_It_Perk_SharpenBlade",{"Заточка оружия","Ostrzenie broni","Waffe schärfen","Sharpen weapon"}},
+    {"GO_Mining",{"$(value) x $(name)","$(value) x $(name)","$(value) x $(name)","$(value) x $(name)"}},
+    {"GO_LevelUp",{"НОВЫЙ УРОВЕНЬ","AWANS NA NASTĘPNY POZIOM","LEVELAUFSTIEG","LEVEL UP"}},
+    {"GO_ArenaWarning",{"Вы покинули арену!","Opuściłeś arenę!","Du hast die Arena verlassen!","You left the arena!"}},
+    {"GO_QuestRunning",{"Новое задание","Nowe zadanie","Neue Quest","New quest"}},
+    {"GO_QuestSuccess",{"Задание выполнено","Zadanie wypełnione","Quest abgeschlossen","Quest completed"}},
+    {"GO_QuestFailure",{"Задание провалено","Zadanie nieudane","Quest gescheitert","Quest failed"}},
+    {"GO_QuestCancel",{"Задание отменено","Zadanie anulowane","Quest abgebrochen","Quest cancelled"}},
+    {"GO_RequiredEnclaveReputation",{"Требуется репутация в $(name): $(value)","Wymagana reputacja w $(name): $(value)","Benötigter Ruf in $(name): $(value)","Required reputation in $(name): $(value)"}},
+    {"HUD_MissingPoints",{"Не хватает: $(value)","Brakuje: $(value)","Fehlend: $(value)","Missing: $(value)"}},
+    {"G3A_ArdeaFreed",{"Ардея свободна!","Ardea jest wolna!","Ardea ist befreit!","Ardea is free!"}},
+    {"GO_NoParty",{"Кто-то уже путешествует с тобой","Ktoś już z tobą idzie","Jemand begleitet dich bereits","Someone is already with you"}},
+    {"GO_NoLearnRequirements",{"Требования не выполнены","Nie spełniasz wymagań","Voraussetzungen nicht erfüllt","Requirements not met"}},
+    {"GO_NotEnoughLP",{"Недостаточно очков обучения","Za mało punktów nauki","Nicht genügend Lernpunkte","Not enough learning points"}},
+    {"GO_NotEnoughGold",{"Недостаточно золота","Za mało złota","Nicht genug Gold","Not enough gold"}},
+    {"GO_RequiredPoliticalReputation",{"Требуется репутация: $(name) $(value)","Wymagana reputacja: $(name) $(value)","Benötigter Ruf: $(name) $(value)","Required reputation: $(name) $(value)"}},
+    {"GO_LearningPointsLeft",{"Осталось очков обучения: $(value)","Pozostałe punkty nauki: $(value)","Verbleibende Lernpunkte: $(value)","Learning points remaining: $(value)"}},
+    {"G3A_JoinsYou",{"идёт с вами","idzie z tobą","schließt sich dir an","joins you"}},
+    {"HUD_File_SaveGame_Format2",{"Сохранение №","Zapis gry nr","Spielstand Nr.","Save game #"}},
+    {"HUD_File_SaveGame_Empty",{"Новый слот","Nowy zapis","Neuer Spielstand","New save"}},
+    {"HUD_File_Save",{"Сохранить","Zapisz","Speichern","Save"}},
+    {"HUD_File_Load",{"Загрузить","Wczytaj","Laden","Load"}},
+    {"HUD_File_Delete",{"Удалить","Usuń","Löschen","Delete"}},
+    {"HUD_Menu_Back",{"Назад","Wróć","Zurück","Back"}},
+    {"HUD_Menu_Options_Video",{"Графика","Grafika","Grafik","Video"}},
+    {"HUD_Menu_Options_Audio",{"Звук","Dźwięk","Audio","Audio"}},
+    {"HUD_Menu_Options_Performance",{"Производительность","Wydajność","Leistung","Performance"}},
+    {"HUD_Menu_Options_Controls",{"Управление","Sterowanie","Steuerung","Controls"}},
+    {"HUD_Slider_Value_On",{"Вкл.","wł.","Ein","On"}},
+    {"HUD_Slider_Value_Off",{"Выкл.","wył.","Aus","Off"}},
+    {"HUD_Performance_Low",{"Низкое","Niska","Niedrig","Low"}},
+    {"HUD_Performance_Medium",{"Среднее","Średnia","Mittel","Medium"}},
+    {"HUD_Performance_High",{"Высокое","Wysoka","Hoch","High"}},
+    {"HUD_Performance_VeryHigh",{"Очень высокое","Bardzo wysoka","Sehr hoch","Very high"}},
+    {"HUD_Performance_TextureQuality",{"Качество текстур","Jakość tekstur","Texturqualität","Texture quality"}},
+    {"HUD_Performance_TextureFiltering",{"Фильтрация текстур","Filtrowanie tekstur","Texturfilterung","Texture filtering"}},
+    {"HUD_Menu_Options_Difficulty",{"Сложность","Poziom trudności","Schwierigkeit","Difficulty"}},
+    {"HUD_Difficulty_Easy",{"Лёгкая","Łatwy","Leicht","Easy"}},
+    {"HUD_Difficulty_Medium",{"Средняя","Średni","Mittel","Medium"}},
+    {"HUD_Difficulty_Hard",{"Сложная","Trudny","Schwer","Hard"}},
+    {"HUD_Performance_Custom",{"Свои настройки","Własne","Benutzerdefiniert","Custom"}},
+    {"HUD_AlreadyMagic",{"Оружие уже магическое","Ta broń jest już magiczna","Diese Waffe ist bereits magisch","This weapon is already magic"}},
+    {"HUD_AlreadyPoisoned",{"Оружие уже отравлено","Broń jest już zatruta","Die Waffe ist bereits vergiftet","Weapon is already poisoned"}},
+    {"HUD_AlreadyBlessed",{"Оружие уже благословлено","Broń jest już pobłogosławiona","Die Waffe ist bereits gesegnet","Weapon is already blessed"}},
+    {"HUD_AlreadySharp",{"Оружие уже заточено","Broń jest już naostrzona","Die Waffe ist bereits geschärft","Weapon is already sharpened"}},
+    {"TUT_Tutorial",{"Подсказка","Wskazówka","Hinweis","Hint"}},
+    {"HL_Transfer",{"Количество","Ilość","Menge","Amount"}},
+    {"HUD_Ok",{"ОК","OK","OK","OK"}},
+    {"HUD_Cancel",{"Отмена","Anuluj","Abbrechen","Cancel"}},
+    {"HUD_Main",{"Основные","Główne","Haupt","Main"}},
+    {"HUD_All",{"Все","Wszystkie","Alle","All"}},
+    {"HUD_Quest_Running",{"Текущие","Bieżące","Aktuell","Current"}},
+    {"HUD_Quest_Success",{"Выполненные","Udane","Erfolgreich","Completed"}},
+    {"HUD_Quest_Failed",{"Проваленные","Nieudane","Gescheitert","Failed"}},
+    {"HL_Recipes_SMT",{"Рецепты кузнеца","Przepisy kowalskie","Schmiederezepte","Smithing recipes"}},
+    {"HL_Recipes_Cooking",{"Рецепты готовки","Przepisy kucharskie","Kochrezepte","Cooking recipes"}},
+    {"HL_Recipes_ALC",{"Рецепты алхимии","Przepisy alchemiczne","Alchemie-Rezepte","Alchemy recipes"}},
+    {"HL_Books",{"Книги и письма","Księgi i listy","Bücher und Briefe","Books and letters"}},
+    {"HL_Maps",{"Карты","Mapy","Karten","Maps"}},
+    {"HL_INV_Weapons",{"Оружие","Broń","Waffen","Weapons"}},
+    {"HL_INV_Armor",{"Доспехи","Pancerz","Rüstung","Armor"}},
+    {"HL_INV_Artefacts",{"Магические предметы","Obiekty magiczne","Magische Gegenstände","Magic items"}},
+    {"HL_INV_Alchemy",{"Еда и зелья","Żywność i trucizny","Nahrung und Tränke","Food and potions"}},
+    {"HL_INV_Misc",{"Прочее","Inne","Sonstiges","Other"}},
+    {"HL_Skills_STR",{"Боевые навыки","Zdolności bojowe","Kampffertigkeiten","Combat skills"}},
+    {"HL_Skills_DEX",{"Охотничьи навыки","Zdolności łowieckie","Jagdgeschick","Hunting skills"}},
+    {"HL_Skills_INT",{"Магические навыки","Zdolności magiczne","Magische Fähigkeiten","Magic skills"}},
+    {"HL_Skills_SMT",{"Кузнечное дело","Zdolności kowalskie","Schmiedekunst","Smithing"}},
+    {"HL_Skills_THF",{"Воровские навыки","Zdolności złodziejskie","Diebeskunst","Thieving"}},
+    {"HL_Skills_ALC",{"Алхимия","Zdolności alchemiczne","Alchemie","Alchemy"}},
+    {"HL_Skills_Misc",{"Прочие навыки","Inne zdolności","Sonstige Fähigkeiten","Other skills"}},
+    {"GO_PoliticalFame_PAL_Nrd",{"Репутация в Нордмаре","Reputacja w Nordmarze","Ruf in Nordmar","Reputation in Nordmar"}},
+    {"GO_PoliticalFame_PAL_Orc",{"Репутация у орков","Reputacja u Orków","Ruf bei den Orks","Reputation with orcs"}},
+    {"GO_PoliticalFame_PAL_Reb",{"Репутация у повстанцев","Reputacja u Buntowników","Ruf bei den Rebellen","Reputation with rebels"}},
+    {"GO_PoliticalFame_PAL_Mid",{"Репутация у лесных бродяг","Reputacja u Gońców Leśn.","Ruf bei den Waldläufern","Reputation with rangers"}},
+    {"GO_PoliticalFame_PAL_Ass",{"Репутация у ассасинов","Reputacja u Asasynów","Ruf bei den Assassinen","Reputation with assassins"}},
+    {"GO_PoliticalFame_PAL_Nom",{"Репутация у кочевников","Reputacja u Koczowników","Ruf bei den Nomaden","Reputation with nomads"}},
+    {"ATTRIB_PROT_BLADE",{"Защита от клинков","Ochrona przed ostrzami","Schutz vor Klingen","Blade protection"}},
+    {"ATTRIB_PROT_IMPACT",{"Защита от ударов","Ochrona przed uderzeniami","Schutz vor Wucht","Impact protection"}},
+    {"ATTRIB_PROT_MISSILE",{"Защита от снарядов","Ochrona przed pociskami","Schutz vor Geschossen","Missile protection"}},
+    {"ATTRIB_PROT_FIRE",{"Защита от огня","Ochrona przed ogniem","Schutz vor Feuer","Fire protection"}},
+    {"ATTRIB_PROT_ICE",{"Защита от холода","Ochrona przed lodem","Schutz vor Eis","Ice protection"}},
+    {"ATTRIB_PROT_LIGHTNING",{"Защита от магии","Ochrona przed energią","Schutz vor Energie","Energy protection"}},
+    {"HUD_BladeWeapon",{"Рубящее оружие","Broń sieczna","Klingenwaffe","Blade weapon"}},
+    {"GO_GoldTaken",{"золота получено","złota otrzymano","Gold erhalten","gold received"}},
+    {"GO_GoldGiven",{"золота отдано","złota oddano","Gold abgegeben","gold given"}},
+    {"FO_It_Hammer_Smith",{"Кузнечный молот","Młot kowalski","Schmiedehammer","Smithing hammer"}},
+    {"FO_It_Saw",{"Пила","Piła","Säge","Saw"}},
+    {"FO_It_Drumstick",{"Барабанные палочки","Pałeczki","Trommelstöcke","Drumsticks"}},
+    {"FO_It_Shovel",{"Лопата","Łopata","Schaufel","Shovel"}},
+    {"GO_Enclave_FireClan",{"Клан Огня","Klan Ognia","Feuerclan","Fire Clan"}},
+    {"GO_Enclave_HammerClan",{"Клан Молота","Klan Młota","Hammerclan","Hammer Clan"}},
+    {"GO_Enclave_Monastery",{"Монастырь","Klasztor","Kloster","Monastery"}},
+    {"GO_Enclave_WolfClan",{"Клан Волка","Klan Wilka","Wolfsclan","Wolf Clan"}}
+  };
+  const auto it = translations.find(key);
+  return it==translations.end() ? fallback : it->second[size_t(std::clamp(language,0,3))];
+  }
+}
+
 void Viewer::setSettingsFile(const std::string& file) {
   settingsFile = file;
   // (Fix 1257) a save cut short: the side file is whole when the main one is not there or empty
@@ -3295,6 +3448,7 @@ void Viewer::setSettingsFile(const std::string& file) {
     if(k=="tts")     settings.tts     = std::clamp(v,0,2);
     if(k=="tts_speed") settings.ttsSpeed = std::clamp(v,0,5);
     if(k=="ui")      settings.ui      = std::clamp(v,0,3);
+    if(k=="language") settings.language = std::clamp(v,0,3);
     if(k=="speed")   settings.speed   = std::clamp(v,0,3);
     if(k=="test")    settings.test    = std::clamp(v,0,1);
     if(k=="scriptreport") settings.scriptReport = std::clamp(v,0,1);
@@ -3333,6 +3487,11 @@ void Viewer::setSettingsFile(const std::string& file) {
         quick[size_t(i)] = line.substr(eq+1);
       }
     }
+  // Apply the selected language before World::init starts.
+  if(world!=nullptr)
+    world->setLanguage(gameLanguageName(settings.language));
+  else if(worldLater!=nullptr && !worldJob.valid())
+    worldLater->setLanguage(gameLanguageName(settings.language));
   dbg::log(std::string("settings: ") + (found ? "read " : "not found (the defaults) ") + file + " - 3D resolution " +
            std::to_string(100-15*std::clamp(settings.renderScale,0,3)) + "%, view distance " + std::to_string(settings.distance) +
            ", shadows " + std::to_string(settings.shadows) + " (Fix 1257)");
@@ -3388,6 +3547,7 @@ void Viewer::saveSettings() const {
       << "tts="     << settings.tts     << "\n"
       << "tts_speed=" << settings.ttsSpeed << "\n"
       << "ui="      << settings.ui      << "\n"
+      << "language=" << settings.language << "\n"
       << "speed="   << settings.speed   << "\n"
       << "test="    << settings.test    << "\n"
       << "scriptreport=" << settings.scriptReport << "\n"
@@ -3646,7 +3806,7 @@ namespace {
 enum MenuAction {
   ActNew=1, ActContinue, ActOptions, ActAbout, ActExit, ActResume, ActMainMenu, ActBack, ActSaveMenu, ActLoadMenu,
   ActGrass, ActTexFilter, ActShadows, ActDay, ActFps, ActFpsLimit, ActLook, ActMusic, ActTts, ActTtsSpeed, ActUi, ActSpeed, ActTest, ActVideos, ActWait, ActAltBalance, ActDifficulty,
-  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest,
+  ActDistance, ActRelief, ActSpecular, ActFarZone, ActTextures, ActHints, ActConsole, ActQuality, ActBright, ActContrast, ActEffects, ActUiScale, ActScriptReport, ActPartyTeleport, ActWisp, ActLogMode, ActQuickBar, ActPotionButtons, ActThreads, ActRenderScale, ActWorldOnly, ActGpuSkin, ActCharButton, ActQuickSaveButtons, ActScenarios, ActStory, ActRain, ActFog, ActQuickLoot, ActSunLight, ActOcclusion, ActBench, ActRTest, ActLanguage,
   ActOptGroup = 100,     // + the group (7 of them)
   ActWispTake = 120      // (Fix 1020) + the option of what the wisp takes (10)      // + the group (6 of them): before, the next action after it was taken for a group
   };
@@ -3696,12 +3856,12 @@ int Viewer::transferAllLoot() {
     giveItem(name,n);
     const auto* t = world->itemByName(name);
     got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
-           (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
+           (g3::lowerName(name)=="it_gold" ? std::string(uiText(settings.language,"золото","złoto","Gold","gold")) : (t ? world->itemTitle(*t) : name));
     }
   itemFrom.clear();
   if(lootChest) world->takeChestLoot(lootChestId,{});
   else world->takeLoot(lootNpcI);
-  if(!got.empty()) { toast = "Zabrano: " + got; toastUntil = Application::tickCount()+3000; }
+  if(!got.empty()) { toast = std::string(uiText(settings.language,"Подобрано: ","Zabrano: ","Aufgehoben: ","Taken: "))+got; toastUntil = Application::tickCount()+3000; }
   return taken;
   }
 
@@ -3719,11 +3879,11 @@ const JournalPlace& journalPlace(int l) {
     {"G3_HUD_Icon_Location_BenSala","GO_Enclave_BenSala","Ben Sala","BenSala","bensala"},
     {"G3_HUD_Icon_Location_Braga","GO_Enclave_Braga","Braga","Braga","braga"},
     {"G3_HUD_Icon_Location_Faring","GO_Enclave_Faring","Faring","Faring","faring"},
-    {"G3_HUD_Icon_Location_FireClan","GO_Enclave_FireClan","Klan Ognia","Fireclan","fireclan"},
+    {"G3_HUD_Icon_Location_FireClan","GO_Enclave_FireClan","Клан Огня","Fireclan","fireclan"},
     {"G3_HUD_Icon_Location_Geldern","GO_Enclave_Geldern","Geldern","Geldern","geldern"},
     {"G3_HUD_Icon_Location_Gotha","GO_Enclave_Gotha","Gotha","Gotha","gotha"},
-    {"G3_HUD_Icon_Location_HammerClan","GO_Enclave_HammerClan","Klan Młota","Hammerclan","hammerclan"},
-    {"G3_HUD_Icon_Location_InnosMonastery","GO_Enclave_Monastery","Klasztor","Monastery","innos"},
+    {"G3_HUD_Icon_Location_HammerClan","GO_Enclave_HammerClan","Клан Молота","Hammerclan","hammerclan"},
+    {"G3_HUD_Icon_Location_InnosMonastery","GO_Enclave_Monastery","Монастырь","Monastery","innos"},
     {"G3_HUD_Icon_Location_Ishtar","GO_Enclave_Ishtar","Ishtar","Ishtar","ishtar"},
     {"G3_HUD_Icon_Location_KapDun","GO_Enclave_KapDun","Kap Dun","KapDun","kapdun"},
     {"G3_HUD_Icon_Location_Lago","GO_Enclave_Lago","Lago","Enclave_Lago","lago"},
@@ -3735,9 +3895,9 @@ const JournalPlace& journalPlace(int l) {
     {"G3_HUD_Icon_Location_Silden","GO_Enclave_Silden","Silden","Silden","silden"},
     {"G3_HUD_Icon_Location_Trelis","GO_Enclave_Trelis","Trelis","Trelis","trelis"},
     {"G3_HUD_Icon_Location_Vangard","GO_Enclave_Vangard","Vengard","Vangard","vangard"},
-    {"G3_HUD_Icon_Location_WolfClan","GO_Enclave_WolfClan","Klan Wilka","Wolfclan","wolfclan"},
-    {"G3_HUD_Icon_Location_Main","HUD_Main","Główne","Main","haupt"},
-    {"G3_HUD_Icon_Location_World","HUD_All","Wszystkie","World","world"},
+    {"G3_HUD_Icon_Location_WolfClan","GO_Enclave_WolfClan","Клан Волка","Wolfclan","wolfclan"},
+    {"G3_HUD_Icon_Location_Main","HUD_Main","Основные","Main","haupt"},
+    {"G3_HUD_Icon_Location_World","HUD_All","Все","World","world"},
     };
   return t[std::clamp(l,0,24)];
   }
@@ -3915,7 +4075,7 @@ void Viewer::menuAction(int a) {
     // (Fix 986) the newest PC savegame of saves/pc: the hero of it in a new save of the port, loaded
     std::string why;
     if(importPcSave(why)) {
-      toast = "Wczytano zapis z PC";
+      toast = uiText(settings.language,"Загружено сохранение с ПК","Wczytano zapis z PC","PC-Spielstand geladen","Loaded PC save");
       startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
       }
     else toast = why;
@@ -3925,7 +4085,7 @@ void Viewer::menuAction(int a) {
   if(a==2401) {
     if(filesSel>=0 && slotInfo[size_t(filesSel)].used) {
       deleteSlot(filesSel);
-      toast = "Usunięto zapis (" + (filesSel>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(filesSel-kSlots+1) : std::to_string(filesSel+1)) + ")";
+      toast = std::string(uiText(settings.language,"Удалено сохранение (","Usunięto zapis (","Spielstand gelöscht (","Deleted save (")) + (filesSel>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(filesSel-kSlots+1) : std::to_string(filesSel+1)) + ")";
       toastUntil = Application::tickCount()+1500;
       }
     return;
@@ -3936,17 +4096,17 @@ void Viewer::menuAction(int a) {
       if(saveGame(slot)) {
         saveThumbnail(slot);
         slotInfoStale = true;
-        toast = "Zapisano grę (" + std::to_string(slot+1) + ")";
+        toast = std::string(uiText(settings.language,"Игра сохранена (","Zapisano grę (","Spiel gespeichert (","Game saved (")) + std::to_string(slot+1) + ")";
         screen = Screen::Game;
         }
-      else               { toast = "Nie udało się zapisać"; }
+      else               { toast = uiText(settings.language,"Не удалось сохранить игру","Nie udało się zapisać","Spiel konnte nicht gespeichert werden","Could not save game"); }
       }
     else {
       if(loadGame(slot)) {
-        toast = "Wczytano grę (" + (slot>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1) : std::to_string(slot+1)) + ")";
+        toast = std::string(uiText(settings.language,"Загружена игра (","Wczytano grę (","Spiel geladen (","Game loaded (")) + (slot>=kSlots ? text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1) : std::to_string(slot+1)) + ")";
         startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
         }
-      else               { toast = "Nie udało się wczytać"; }
+      else               { toast = uiText(settings.language,"Не удалось загрузить игру","Nie udało się wczytać","Spiel konnte nicht geladen werden","Could not load game"); }
       }
     toastUntil = Application::tickCount()+2500;
     return;
@@ -4002,7 +4162,7 @@ void Viewer::menuAction(int a) {
           runePutAway("the rune put away (inventory)");
           }
         else if(e.tmpl.category==9 && !e.tmpl.spell.empty() && !spellOfItemLearned(e,nullptr)) {
-          toast = "Nie znasz tego zaklęcia"; toastUntil = Application::tickCount()+1500;
+          toast = uiText(settings.language,"Ты не знаешь это заклинание","Nie znasz tego zaklęcia","Du kennst diesen Zauber nicht","You do not know this spell"); toastUntil = Application::tickCount()+1500;
           if(world->onLog) world->onLog("inventory: " + e.tmpl.name + " not taken into the hand, the spell " + e.tmpl.spell + " not learned");
           }
         else if(!world->heroCasting()) {
@@ -4039,7 +4199,7 @@ void Viewer::menuAction(int a) {
         if(!was && quickAssignOk(inventory[size_t(invSel)])) {
           bool put = false;
           for(auto& q:quick) if(q.empty()) { q = n; put = true; break; }
-          if(!put) { toast = "Pasek jest pełny"; toastUntil = Application::tickCount()+1500; }
+          if(!put) { toast = uiText(settings.language,"Панель быстрого доступа заполнена","Pasek jest pełny","Die Schnellleiste ist voll","Quick bar is full"); toastUntil = Application::tickCount()+1500; }
           }
         saveSettings();
         }
@@ -4074,11 +4234,11 @@ void Viewer::menuAction(int a) {
         syncSpellStacks("spell book");
         size_t k = inventory.size();
         for(size_t j=0; j<inventory.size(); ++j) if(g3::lowerName(inventory[j].tmpl.name)==g3::lowerName(spellSelItem)) { k = j; break; }
-        if(k==inventory.size()) { toast = "Nie znasz tego zaklęcia"; toastUntil = Application::tickCount()+1500; }
+        if(k==inventory.size()) { toast = uiText(settings.language,"Ты не знаешь это заклинание","Nie znasz tego zaklęcia","Du kennst diesen Zauber nicht","You do not know this spell"); toastUntil = Application::tickCount()+1500; }
         else if(quickAssignOk(inventory[k])) {
           bool put = false;
           for(auto& q:quick) if(q.empty()) { q = inventory[k].tmpl.name; put = true; break; }
-          if(!put) { toast = "Pasek jest pełny"; toastUntil = Application::tickCount()+1500; }
+          if(!put) { toast = uiText(settings.language,"Панель быстрого доступа заполнена","Pasek jest pełny","Die Schnellleiste ist voll","Quick bar is full"); toastUntil = Application::tickCount()+1500; }
           if(world!=nullptr && world->onLog) world->onLog("spells: " + spellSelItem + (put ? " on the quick bar" : ": the bar is full") + " (spell book, Fix 1095)");
           }
         }
@@ -4097,7 +4257,7 @@ void Viewer::menuAction(int a) {
           if(world->onLog) world->onLog("magic: spell book - " + spellSelItem + (done ? " cast from the book" : " could not be cast"));
           }
       if(!done && world->onLog) world->onLog("magic: spell book - no rune " + spellSelItem + " in the bag (not learned)");
-      if(!done) { toast = "Nie znasz tego zaklęcia"; toastUntil = Application::tickCount()+1500; }
+      if(!done) { toast = uiText(settings.language,"Ты не знаешь это заклинание","Nie znasz tego zaklęcia","Du kennst diesen Zauber nicht","You do not know this spell"); toastUntil = Application::tickCount()+1500; }
       }
     else if(a>=1600 && a<1800) { if(invPage==2) spellSel = a-1600; else skillSel = a-1600; }
     else if(a>=1800 && a<1960) docSel = a-1800;
@@ -4238,7 +4398,7 @@ void Viewer::menuAction(int a) {
     case ActScenarios:
       // (Fix 1203) the scenario tests from the options: back in the game, then "test scenarios" as the console
       if(!started || world==nullptr || !walk) {
-        toast = "Testy scenariuszy: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Тесты сценариев: сначала начните или загрузите игру","Testy scenariuszy: najpierw rozpocznij albo wczytaj grę","Szenariotests: starte oder lade zuerst ein Spiel","Scenario tests: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -4248,7 +4408,7 @@ void Viewer::menuAction(int a) {
     case ActStory:
       // (Fix 1205) the walk through the story from the options: at once, on copies (src/story.cpp)
       if(!started || world==nullptr) {
-        toast = "Przejście fabuły: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Прохождение сюжета: сначала начните или загрузите игру","Przejście fabuły: najpierw rozpocznij albo wczytaj grę","Story-Durchlauf: starte oder lade zuerst ein Spiel","Story walkthrough: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -4277,6 +4437,18 @@ void Viewer::menuAction(int a) {
       saveSettings(); break;
     case ActTtsSpeed: settings.ttsSpeed = (settings.ttsSpeed+1)%6; saveSettings(); break;
     case ActUi:       settings.ui      = (settings.ui+1)%4;      saveSettings(); break;
+    case ActLanguage:
+      settings.language = (settings.language+1)%4;
+      if(world!=nullptr)
+        world->setLanguage(gameLanguageName(settings.language));
+      else if(worldLater!=nullptr && !worldJob.valid())
+        worldLater->setLanguage(gameLanguageName(settings.language));
+      // Stop speech from the previous language; the next dialogue line will resolve its voice in the new language.
+      talk.voice = SoundEffect();
+      if(talkTts) { Tts::stop(); talkTts = false; }
+      stopBookSpeech(true);
+      saveSettings();
+      break;
     case ActSpeed:    settings.speed   = (settings.speed+1)%4;   saveSettings(); break;
     case ActWait: {
       // time passes (as resting in the game): three hours on, back in the game
@@ -4284,7 +4456,7 @@ void Viewer::menuAction(int a) {
       if(nh>=24.f) gameDay += 1;
       hour = std::fmod(nh,24.f);
       char b[48];
-      std::snprintf(b,sizeof(b),"%d. dzień, %02d:%02d",gameDay,int(hour),int((hour-std::floor(hour))*60.f));
+      std::snprintf(b,sizeof(b),"%d. %s, %02d:%02d",gameDay,uiText(settings.language,"день","dzień","Tag","day"),int(hour),int((hour-std::floor(hour))*60.f));
       toast = b;
       toastUntil = Application::tickCount()+2500;
       screen = Screen::Game;
@@ -4297,7 +4469,7 @@ void Viewer::menuAction(int a) {
     case ActConsole:  openConsole(); conBack = Screen::Game; break;
     case ActRTest:
       if(!started || world==nullptr || bench.on || rtest.on) {
-        toast = "Test renderowania: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Тест рендеринга: сначала начните или загрузите игру","Test renderowania: najpierw rozpocznij lub wczytaj grę","Renderingtest: starte oder lade zuerst ein Spiel","Rendering test: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -4307,7 +4479,7 @@ void Viewer::menuAction(int a) {
     case ActBench:
       // (Fix 1265) from the options (Testy i logi): back in the game, the test where the hero stands
       if(!started || world==nullptr) {
-        toast = "Test wydajności: najpierw rozpocznij albo wczytaj grę";
+        toast = uiText(settings.language,"Тест производительности: сначала начните или загрузите игру","Test wydajności: najpierw rozpocznij albo wczytaj grę","Leistungstest: starte oder lade zuerst ein Spiel","Performance test: start or load a game first");
         toastUntil = Application::tickCount()+3000;
         break;
         }
@@ -4394,14 +4566,14 @@ void Viewer::addTaken(const g3::ItemTemplate& it, const char* by) {
   const std::string ln = g3::lowerName(it.name);
   if(ln=="it_gold" || ln.starts_with("it_gold_stack")) {   // coins and stacks of coins: the purse
     gold += it.amount;
-    toast = "+" + std::to_string(it.amount) + " złota";
+    toast = "+" + std::to_string(it.amount) + " " + uiText(settings.language,"золота","złota","Gold","gold");
     } else {
     bool found = false;
     for(auto& e:inventory)
       if(e.tmpl.name==it.name) { e.count += it.amount; found = true; break; }
     if(!found)
       inventory.push_back({it,title,it.amount});
-    toast = "Podniesiono: " + title + (it.amount>1 ? " (" + std::to_string(it.amount) + ")" : "");
+    toast = std::string(uiText(settings.language,"Подобрано: ","Podniesiono: ","Aufgehoben: ","Picked up: ")) + title + (it.amount>1 ? " (" + std::to_string(it.amount) + ")" : "");
     }
   toastUntil = Application::tickCount()+2500;
   if(world->onLog)
@@ -4517,11 +4689,11 @@ void Viewer::wispUpdate(float dt) {
         giveItem(name,n);
         const auto* t = world->itemByName(name);
         got += (got.empty() ? "" : ", ") + (n>1 ? std::to_string(n) + " " : std::string()) +
-               (g3::lowerName(name)=="it_gold" ? std::string("złoto") : (t ? world->itemTitle(*t) : name));
+               (g3::lowerName(name)=="it_gold" ? std::string(uiText(settings.language,"золото","złoto","Gold","gold")) : (t ? world->itemTitle(*t) : name));
         }
       world->takeLoot(w.body);
       ++w.taken;
-      if(!got.empty()) { toast = "Ognik: " + got; toastUntil = Application::tickCount()+3000; }
+      if(!got.empty()) { toast = std::string(uiText(settings.language,"Огонёк: ","Ognik: ","Irrlicht: ","Wisp: "))+got; toastUntil = Application::tickCount()+3000; }
       if(world->onLog) world->onLog("wisp searched the body of " + world->npcEntity(w.body) + ": " + (got.empty() ? std::string("nothing") : got));
       }
     w.kind = 0; w.body = SIZE_MAX; w.itemName.clear(); w.lookT = 0.08f;
@@ -4571,7 +4743,7 @@ Viewer::PageXf Viewer::page() const {
   t.s  = std::min(H/768.f,W/1024.f);
   t.ox = (W-1024.f*t.s)*0.5f;
   t.oy = (H-768.f*t.s)*0.5f;
-  // Fix 907 (ours): the option "Skala interfejsu" (uiK) also enlarges the files screen. The whole page (its picture and
+  // Fix 907 (ours): the option "Масштаб интерфейса" (uiK) also enlarges the files screen. The whole page (its picture and
   // the list on it) grows around the middle of the list, as far as the list and the buttons (x 80..900, y 80..725 of the
   // page) still fit the screen; the border of the picture beyond them is cut off. Past that the scale stays at the limit
   // (Fix 1182) the pages of the options in the same way, around their panel (x 112..912, y 40..730)
@@ -4757,7 +4929,7 @@ std::string Viewer::text(const std::string& key, const char* fallback) const {
     if(!s.empty())
       return s;
     }
-  return fallback;
+  return uiFallback(settings.language,key,fallback);
   }
 
 namespace {
@@ -4831,8 +5003,8 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
   static const char* repKey[6] = {"nrd","orc","reb","mid","ass","nom"};
   static const char* rep[6]  = {"GO_PoliticalFame_PAL_Nrd","GO_PoliticalFame_PAL_Orc","GO_PoliticalFame_PAL_Reb",
                                 "GO_PoliticalFame_PAL_Mid","GO_PoliticalFame_PAL_Ass","GO_PoliticalFame_PAL_Nom"};
-  static const char* repF[6] = {"Reputacja w Nordmarze","Reputacja u Orków","Reputacja u Buntowników",
-                                "Reputacja u Gońców Leśn.","Reputacja u Asasynów","Reputacja u Koczowników"};
+  static const char* repF[6] = {"Репутация в Нордмаре","Репутация у орков","Репутация у повстанцев",
+                                 "Репутация у лесных бродяг","Репутация у ассасинов","Репутация у кочевников"};
   for(int i=0; i<6; ++i) {
     const float y = 464+22.f*float(i);
     put(fontItem,15,text(rep[i],repF[i]),X(42),Y(y+17),light);
@@ -4850,7 +5022,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     sprite(p,sky,X(330),Y(460),158*S,34*S);
     sprite(p,hud::button,X(330),Y(493),158*S,34*S);
     char t[48];
-    std::snprintf(t,sizeof(t),"%d. dzień, %02d:%02d",gameDay,int(hour),int((hour-std::floor(hour))*60.f));
+    std::snprintf(t,sizeof(t),"%d. %s, %02d:%02d",gameDay,uiText(settings.language,"день","dzień","Tag","day"),int(hour),int((hour-std::floor(hour))*60.f));
     centred(fontItem,15,t,X(330),X(488),Y(515),light);
   }
   // (Fix 1234) the place shown (gCHUDViewLocation2, Game.dll 0x10083e00): its picture and name, below "Reputacja" and the
@@ -5005,7 +5177,7 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
 
   // the tabs (503,44 - 918,88)
   const char* tabKey[3]  = {"HUD_Quest_Running","HUD_Quest_Success","HUD_Quest_Failed"};
-  const char* tabFall[3] = {"Bieżące","Udane","Nieudane"};
+  const char* tabFall[3] = {"Текущие","Выполненные","Проваленные"};
   for(int i=0; i<3; ++i) {
     const float tx = 508+136.7f*float(i), tw = 134;
     const bool  sel = i==questTab;
@@ -5063,14 +5235,14 @@ void Viewer::paintQuests(Painter& p, const PageXf& pg) {
     auto b = talkState.began.find(q);
     if(b!=talkState.began.end()) {
       char t[48];
-      std::snprintf(t,sizeof(t),"%d. dzień, %02d:%02d",b->second.first,int(b->second.second),
+      std::snprintf(t,sizeof(t),"%d. %s, %02d:%02d",b->second.first,uiText(settings.language,"день","dzień","Tag","day"),int(b->second.second),
                     int((b->second.second-std::floor(b->second.second))*60.f));
       rowsOut.push_back({t,false});
       }
     auto lg = talkState.log.find(q);
     if(lg!=talkState.log.end())
       for(auto& [who,key]:lg->second) {
-        std::string n = who=="player" ? std::string("Ja") : world!=nullptr ? world->gameText("FO_"+who) : who;
+        std::string n = who=="player" ? std::string(uiText(settings.language,"Я","Ja","Ich","Me")) : world!=nullptr ? world->gameText("FO_"+who) : who;
         if(n.empty()) n = who;
         rowsOut.push_back({n,true});
         const std::string txt = world!=nullptr ? world->gameText(key) : key;
@@ -5227,8 +5399,8 @@ void Viewer::paintInventory(Painter& p) {
     const float tops[6] = {464,488,512,532,556,580};
     const char* keys[6] = {"ATTRIB_PROT_BLADE","ATTRIB_PROT_IMPACT","ATTRIB_PROT_MISSILE","ATTRIB_PROT_FIRE",
                            "ATTRIB_PROT_ICE","ATTRIB_PROT_LIGHTNING"};
-    const char* fall[6] = {"Ochrona przed ostrzami","Ochrona przed uderzeniami","Ochrona przed pociskami",
-                           "Ochrona przed ogniem","Ochrona przed lodem","Ochrona przed energią"};
+    const char* fall[6] = {"Защита от клинков","Защита от ударов","Защита от снарядов",
+                           "Защита от огня","Защита от холода","Защита от магии"};
     for(int i=0; i<6; ++i)
       row(tops[i],text(keys[i],fall[i]),std::to_string(heroProtectionHud(i)));   // GetProtectionForHUD: a number
   }
@@ -5421,7 +5593,7 @@ void Viewer::paintInventory(Painter& p) {
       if(spells && t.manaCost>0) rows.push_back({text("HUD_Req_MP","Mana"),std::to_string(t.manaCost)});
       // (Fix 1096) a spell not learned yet: the cost of its lesson at a teacher (gCMagic_PS LearnPoints; LearnSpell of the
       // teacher's TeachSkill - the attribute alone does not teach it) [nasze: the row]
-      if(spells && !learned(t) && t.learnPoints>0) rows.push_back({"Nauka u nauczyciela",std::to_string(t.learnPoints) + " " + text("G3A_LP","PN")});
+      if(spells && !learned(t) && t.learnPoints>0) rows.push_back({uiText(settings.language,"Обучение у учителя","Nauka u nauczyciela","Unterricht beim Lehrer","Learn from teacher"),std::to_string(t.learnPoints) + " " + text("G3A_LP","ОО")});
       // (Fix 1098) who teaches it: the lessons of the talks (TeachSkill of an info of condition Teach) - a statue of a
       // god with its own lesson, or the shared lesson of the hero with the people whose TeachSkills hold it - and the
       // gold of the lesson (the gold of the info). Made once per spell; the log names them all [nasze: the row]
@@ -5437,8 +5609,8 @@ void Viewer::paintInventory(Painter& p) {
             if(goldMin<0 || in.gold<goldMin) goldMin = in.gold;
             const std::string lo = g3::lowerName(in.owner);
             if(lo=="pc_hero") { shared = true; continue; }
-            const std::string name = lo.find("innos")!=std::string::npos ? "Posąg Innosa" :
-                                     lo.find("beliar")!=std::string::npos ? "Posąg Beliara" : in.owner;
+            const std::string name = lo.find("innos")!=std::string::npos ? uiText(settings.language,"Статуя Инноса","Posąg Innosa","Innos-Statue","Innos statue") :
+                                      lo.find("beliar")!=std::string::npos ? uiText(settings.language,"Статуя Белиара","Posąg Beliara","Beliar-Statue","Beliar statue") : in.owner;
             if(std::find(who.begin(),who.end(),name)==who.end()) who.push_back(name);
             }
           if(shared)
@@ -5453,8 +5625,8 @@ void Viewer::paintInventory(Painter& p) {
           if(who.size()>2) list = who[0] + ", " + who[1] + " i in.";
           tc = spellTeachers.emplace(t.name,std::make_pair(list,goldMin)).first;
           }
-        if(tc->second.second>0) rows.push_back({"Opłata",thousands(tc->second.second) + " złota"});
-        if(!tc->second.first.empty()) rows.push_back({"Uczy",tc->second.first});
+        if(tc->second.second>0) rows.push_back({uiText(settings.language,"Цена обучения","Opłata","Lehrgebühr","Training fee"),thousands(tc->second.second) + " " + uiText(settings.language,"золота","złota","Gold","gold")});
+        if(!tc->second.first.empty()) rows.push_back({uiText(settings.language,"Обучает","Uczy","Lehrt","Teaches"),tc->second.first});
         }
       const float px = spells ? 15.f : 14.f;
       fontItem.setPixelSize(px*S);
@@ -5481,7 +5653,7 @@ void Viewer::paintInventory(Painter& p) {
       if(spells && shown==sel && learned(t)) {
         bool onBar = false;
         for(auto& q:quick) if(g3::lowerName(q)==g3::lowerName("It_"+t.name)) onBar = true;
-        const std::string lb = onBar ? "Zdejmij z paska" : "Na pasek";
+        const std::string lb = onBar ? uiText(settings.language,"Убрать с панели","Zdejmij z paska","Von der Leiste nehmen","Remove from quick bar") : uiText(settings.language,"На панель","Na pasek","Auf die Leiste","Add to quick bar");
         const float bw = (dx1-dx0)*0.55f, bh = 0.055f*bkh*vh, bx = dx0+(dx1-dx0-bw)*0.5f, by = PY(0.90f);
         sprite(p,menuPressed==1318 ? hud::buttonDown : hud::button,X(bx),Y(by),bw*S,bh*S);
         centred(fontItem,16,lb,X(bx),X(bx+bw),Y(by+bh*0.68f),Color(0.95f,0.90f,0.80f,1.f));
@@ -5516,7 +5688,7 @@ void Viewer::paintInventory(Painter& p) {
     // one selected read: a book (and a letter) open, Header and LeftText on its left page, RightText on the right; a
     // map: its picture. Places measured on a screenshot of the PC game (1600 x 1000); g3.gui.res not read for them
     static const char* tabKey[5]  = {"HL_Recipes_SMT","HL_Recipes_Cooking","HL_Recipes_ALC","HL_Books","HL_Maps"};
-    static const char* tabFall[5] = {"Przepisy kowalskie","Przepisy kucharskie","Przepisy alchemiczne","Księgi i listy","Mapy"};
+    static const char* tabFall[5] = {"Рецепты кузнеца","Рецепты готовки","Рецепты алхимии","Книги и письма","Карты"};
     static const char* tabIcon[5] = {"g3_hud_icon_document_recipe_smithing","g3_hud_icon_document_recipe_cooking",
                                      "g3_hud_icon_document_recipe_alchemy","g3_hud_icon_document_book","g3_hud_icon_document_map"};
     auto tabOf = [](const g3::ItemTemplate& t) {
@@ -5745,7 +5917,7 @@ void Viewer::paintInventory(Painter& p) {
   // seven larger squares a row; the selected item on the right (624..936), taller than IDD_VIEW_ITEM
   // gEItemCategory: 0 armour, 1 weapons, 2 shields and jewellery, 3 magic, 4 alchemy and food, 5..7 other
   static const char* tabKey[5]  = {"HL_INV_Weapons","HL_INV_Armor","HL_INV_Artefacts","HL_INV_Alchemy","HL_INV_Misc"};
-  static const char* tabFall[5] = {"Broń","Pancerz","Obiekty magiczne","Żywność i trucizny","Inne"};
+  static const char* tabFall[5] = {"Оружие","Доспехи","Магические предметы","Еда и зелья","Прочее"};
   static const HudSprite* tabIcon[5] = {&hud::tabWeapons,&hud::tabArmor,&hud::tabMagic,&hud::tabAlchemy,&hud::tabMisc};
   invTab = std::clamp(invTab,0,4);
   auto tabOf = [](uint32_t cat) {
@@ -5816,14 +5988,15 @@ void Viewer::paintInventory(Painter& p) {
     float ly = vy+86, lh = 482;
     {
       // (Fix 1186/1187) a row of the kinds of the tab under the tabs, in the look of the tabs
-      static const char* kindNames[5][4] = {{"Wszystkie","Jednoręczna","Dwuręczna","Łuki i kusze"},
-                                            {"Wszystkie","Pancerze","Tarcze","Pierścienie i amulety"},
-                                            {"Wszystkie","Zwoje","Inne",nullptr},
-                                            {"Wszystkie","Mikstury","Rośliny","Żywność"},
-                                            {"Wszystkie","Dokumenty","Klucze","Inne"}};
-      const char* const* kindName = kindNames[invTab];
+      const std::string kindNames[5][4] = {
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Одноручное","Jednoręczna","Einhändig","One-handed"),uiText(settings.language,"Двуручное","Dwuręczna","Zweihändig","Two-handed"),uiText(settings.language,"Луки и арбалеты","Łuki i kusze","Bögen und Armbrüste","Bows and crossbows")},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Доспехи","Zbroje","Rüstungen","Armor"),uiText(settings.language,"Щиты","Tarcze","Schilde","Shields"),uiText(settings.language,"Кольца и амулеты","Pierścienie i amulety","Ringe und Amulette","Rings and amulets")},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Свитки","Zwoje","Schriftrollen","Scrolls"),uiText(settings.language,"Прочее","Inne","Sonstiges","Other"),{}},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Зелья","Mikstury","Tränke","Potions"),uiText(settings.language,"Растения","Rośliny","Pflanzen","Plants"),uiText(settings.language,"Еда","Żywność","Nahrung","Food")},
+        {uiText(settings.language,"Все","Wszystkie","Alle","All"),uiText(settings.language,"Документы","Dokumenty","Dokumente","Documents"),uiText(settings.language,"Ключи","Klucze","Schlüssel","Keys"),uiText(settings.language,"Прочее","Inne","Sonstiges","Other")}};
+      const std::string* kindName = kindNames[invTab];
       const int invWeaponKind = kindNow;
-      const int   kinds = kindName[3] ? 4 : 3;
+      const int   kinds = kindName[3].empty() ? 3 : 4;
       const float bw = (vw-52)/float(kinds), bh = 34, by = ly;
       for(int i=0; i<kinds; ++i) {
         const float bx = vx+26+bw*float(i);
@@ -5949,16 +6122,16 @@ void Viewer::paintInventory(Painter& p) {
       sy += 22;
       };
     if(e.count>1)
-      stat("Ilość",std::to_string(e.count),light);
+      stat(uiText(settings.language,"Количество","Ilość","Anzahl","Amount"),std::to_string(e.count),light);
     if(weapon==e.tmpl.name || armour==e.tmpl.name || shield==e.tmpl.name || offWeapon==e.tmpl.name ||
        std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end())
-      stat("Założone","",green);
+      stat(uiText(settings.language,"Надето","Założone","Angelegt","Equipped"),"",green);
     stat(text("HUD_GoldValue","Wartość w złocie"),thousands(e.tmpl.gold),goldC);
     // what it does: the damage of a weapon, the protection of armour, what eating or drinking gives
     // Fix 860: the damage the item view shows is OnPlayerGetDamage (Script_Game.dll 0x1006ae30, called by Game.dll
     // 0x100a4270 with the DamageAmount and the quality of the template | the stack): halved when damaged (0x100), +10 for
     // each of 0x20, 0x40, 0x80 - the same sum as GetQualityBonus
-    if(e.tmpl.damage>0) stat("Obrażenia",std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
+    if(e.tmpl.damage>0) stat(uiText(settings.language,"Урон","Obrażenia","Schaden","Damage"),std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
     // what it needs (gCItem_PS ReqAttrib): red while the hero has less; each lowered by OnPlayerGetEquipBonus of the
     // quality as CanEquip lowers it (Game.dll 0x100a3720 asks it for the view too)
     const int eqBonus = equipBonus(e.quality|uint32_t(e.tmpl.quality));
@@ -5990,30 +6163,30 @@ void Viewer::paintInventory(Painter& p) {
         if(mana && si->t.minMana>0)
           stat(text("HUD_Req_MP","Mana") + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(si->t.minMana),now<si->t.minMana ? red : light);
         if(mana && si->t.castType==1 && si->t.maxMana>si->t.minMana)
-          stat("Mana na pełną moc",std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
+          stat(uiText(settings.language,"Мана для полной силы","Mana na pełną moc","Mana für volle Stärke","Mana for full power"),std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
         if(e.tmpl.category==9) {
           const bool learned = spellOfItemLearned(e);
-          stat("Znajomość czaru",learned ? "tak" : "nie",learned ? green : red);
+          stat(uiText(settings.language,"Знание заклинания","Znajomość czaru","Zauberkenntnis","Spell known"),learned ? uiText(settings.language,"да","tak","ja","yes") : uiText(settings.language,"нет","nie","nein","no"),learned ? green : red);
           }
         const std::string sn = g3::lowerName(si->t.name);
-        if(sn=="spl_animalform") stat("Cel","zwierzę",light);
-        else if(sn=="spl_destroyevil") stat("Cel","istota zła",light);
-        else if(si->t.spellTarget==1 && si->t.castType!=1) stat("Cel","wymagany",light);
-        if(sn=="spl_dusktodawn") stat("Działa","tylko w nocy",light);
+        if(sn=="spl_animalform") stat(uiText(settings.language,"Цель","Cel","Ziel","Target"),uiText(settings.language,"Животное","zwierzę","Tier","Animal"),light);
+        else if(sn=="spl_destroyevil") stat(uiText(settings.language,"Цель","Cel","Ziel","Target"),uiText(settings.language,"Злое существо","istota zła","Böses Wesen","Evil creature"),light);
+        else if(si->t.spellTarget==1 && si->t.castType!=1) stat(uiText(settings.language,"Цель","Cel","Ziel","Target"),uiText(settings.language,"Требуется","wymagany","Erforderlich","Required"),light);
+        if(sn=="spl_dusktodawn") stat(uiText(settings.language,"Действует","Działa","Wirkt","Works"),uiText(settings.language,"Только ночью","tylko w nocy","Nur nachts","At night only"),light);
         if(si->t.deity<3) {
           static const char* dn[3] = {"Adanos","Beliar","Innos"};
           static const char* pk[3] = {"Perk_Watermage","Perk_Darkmage","Perk_Firemage"};
           const bool perk = itemCount(pk[si->t.deity])>0;
-          stat("Bóstwo",std::string(dn[si->t.deity]) + (perk ? " (atut)" : ""),perk ? green : light);
+          stat(uiText(settings.language,"Божество","Bóstwo","Gottheit","Deity"),std::string(dn[si->t.deity]) + (perk ? uiText(settings.language," (умение)"," (atut)"," (Talent)"," (perk)") : ""),perk ? green : light);
           }
         if(si->damage>0) {
           // gEDamageType 4 Fire, 5 Ice (as CanBurn / CanFreeze compare); the others not named here
-          const std::string t = si->damageType==4 ? " (ogień)" : si->damageType==5 ? " (lód)" : "";
-          stat("Obrażenia",std::to_string(si->damage) + t,light);
+          const std::string t = si->damageType==4 ? uiText(settings.language," (огонь)"," (ogień)"," (Feuer)"," (fire)") : si->damageType==5 ? uiText(settings.language," (лёд)"," (lód)"," (Eis)"," (ice)") : "";
+          stat(uiText(settings.language,"Урон","Obrażenia","Schaden","Damage"),std::to_string(si->damage) + t,light);
           }
         }
     if(e.tmpl.armor) {
-      static const char* pn[3] = {"Ochrona przed ostrzem","Ochrona przed obuchem","Ochrona przed pociskami"};
+      static const char* pn[3] = {"Защита от клинков","Защита от дробящего оружия","Защита от снарядов"};
       for(int k=0; k<3; ++k) if(e.tmpl.prot[k]>0) stat(pn[k],std::to_string(e.tmpl.prot[k]),light);
       }
     if(e.tmpl.category==4 || (e.tmpl.category==2 && !e.tmpl.armor) || (e.tmpl.category==3 && e.tmpl.useType==44))
@@ -6044,26 +6217,26 @@ void Viewer::paintInventory(Painter& p) {
     // (Fix 991, ours) a rune of teleport: no quick slot - taken into the hand here, cast with the magic button
     const bool tpRune = e.tmpl.useType==15 && g3::lowerName(e.tmpl.name).find("teleport")!=std::string::npos;
     if(tpRune)
-      button(vx,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
+      button(vx,vy+358,140,magicSel==e.tmpl.name ? uiText(settings.language,"Убрать","Schowaj","Verstauen","Put away") : uiText(settings.language,"В руку","Do ręki","In die Hand","Take in hand"),1316);
     else
-      button(vx,vy+358,140,onBar>=0 ? "Zdejmij z paska" : "Na pasek",1310);
+      button(vx,vy+358,140,onBar>=0 ? uiText(settings.language,"Убрать с панели","Zdejmij z paska","Von der Leiste nehmen","Remove from quick bar") : uiText(settings.language,"На панель","Na pasek","Auf die Leiste","Add to quick bar"),1310);
     if(e.tmpl.name=="It_Wisp")          // (ours) the wisp: let out / called back
-      button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? "Schowaj" : "Wypuść",1313);
+      button(vx+147,vy+358,140,talkState.nums.count("wisp.on")==0 || talkState.nums.at("wisp.on")!=0 ? uiText(settings.language,"Убрать","Schowaj","Verstauen","Put away") : uiText(settings.language,"Выпустить","Wypuść","Freilassen","Release"),1313);
     else if(e.tmpl.useType==15 && !tpRune)
       // (ours) every rune (magic, summon, druid's transformation) can be taken into the hand here, as from the quick bar
-      button(vx+147,vy+358,140,magicSel==e.tmpl.name ? "Schowaj" : "Do ręki",1316);
+      button(vx+147,vy+358,140,magicSel==e.tmpl.name ? uiText(settings.language,"Убрать","Schowaj","Verstauen","Put away") : uiText(settings.language,"В руку","Do ręki","In die Hand","Take in hand"),1316);
     else if(e.tmpl.category==1 && g3::lowerName(e.tmpl.name).find("_1h_")!=std::string::npos)
-      button(vx+147,vy+358,140,weapon==e.tmpl.name || offWeapon==e.tmpl.name ? "Zdejmij" : "Załóż",1311);
+      button(vx+147,vy+358,140,weapon==e.tmpl.name || offWeapon==e.tmpl.name ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1311);
     else if(isShield(e.tmpl))
-      button(vx+147,vy+358,140,shield==e.tmpl.name ? "Zdejmij" : "Załóż",1315);
+      button(vx+147,vy+358,140,shield==e.tmpl.name ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1315);
     else if(e.tmpl.armor)
-      button(vx+147,vy+358,140,armour==e.tmpl.name ? "Zdejmij" : "Załóż",1312);
+      button(vx+147,vy+358,140,armour==e.tmpl.name ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1312);
     else if(e.tmpl.category==4 && !e.tmpl.mods.empty())
-      button(vx+147,vy+358,140,"Użyj",1313);
+      button(vx+147,vy+358,140,uiText(settings.language,"Использовать","Użyj","Benutzen","Use"),1313);
     else if(e.tmpl.category==3 && e.tmpl.useType==44)   // (Fix 1013) a book to read: it adds its attribute / learning points
-      button(vx+147,vy+358,140,"Czytaj",1313);
+      button(vx+147,vy+358,140,uiText(settings.language,"Читать","Czytaj","Lesen","Read"),1313);
     else if(isJewel(e.tmpl))
-      button(vx+147,vy+358,140,std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end() ? "Zdejmij" : "Załóż",1314);
+      button(vx+147,vy+358,140,std::find(jewels.begin(),jewels.end(),e.tmpl.name)!=jewels.end() ? uiText(settings.language,"Снять","Zdejmij","Ablegen","Unequip") : uiText(settings.language,"Надеть","Załóż","Anlegen","Equip"),1314);
     }
 
   }   // page 0
@@ -6137,7 +6310,7 @@ std::string Viewer::slotSummary(int i) const {
     return {};
   const float h = float(std::atof(hourS.c_str()));
   char buf[64];
-  std::snprintf(buf,sizeof(buf),"  %02d:%02d w grze,  %s złota",int(h),int((h-std::floor(h))*60.f),goldS.c_str());
+  std::snprintf(buf,sizeof(buf),"  %02d:%02d %s,  %s %s",int(h),int((h-std::floor(h))*60.f),uiText(settings.language,"в игре","w grze","im Spiel","in game"),goldS.c_str(),uiText(settings.language,"золота","złota","Gold","gold"));
   return when + buf;
   }
 
@@ -6556,7 +6729,8 @@ void Viewer::testKit() {
     equipArmour(a);
   if(!sh.empty())
     equipShield(sh);
-  toast = "Tryb testowy: " + (sword ? world->itemTitle(*sword) + " (" + std::to_string(sword->damage) + ")" : std::string("brak miecza")) +
+  toast = std::string(uiText(settings.language,"Тестовый набор: ","Tryb testowy: ","Testausrüstung: ","Test kit: ")) +
+          (sword ? world->itemTitle(*sword) + " (" + std::to_string(sword->damage) + ")" : std::string(uiText(settings.language,"нет меча","brak miecza","kein Schwert","no sword"))) +
           (arm ? ", " + world->itemTitle(*arm) : std::string());
   toastUntil = Application::tickCount()+4000;
   if(world->onLog)
@@ -6606,7 +6780,7 @@ bool Viewer::importPcSave(std::string& why) {
   const bool ok = g3::readPcSave(data,ps,log);
   std::vector<uint8_t>().swap(data);
   if(world->onLog) world->onLog("pc save: " + file + ": " + log);
-  if(!ok || !ps.placed) { why = ok ? "Nie znaleziono miejsca bohatera" : "Nie udało się odczytać zapisu z PC"; return false; }
+  if(!ok || !ps.placed) { why = ok ? uiText(settings.language,"В сохранении не найдена позиция героя","Nie znaleziono miejsca bohatera","Position des Helden im Spielstand nicht gefunden","Hero position not found in save") : uiText(settings.language,"Не удалось прочитать сохранение с ПК","Nie udało się odczytać zapisu z PC","PC-Spielstand konnte nicht gelesen werden","Could not read PC save"); return false; }
 
   std::ostringstream out;
   out << "version=1\nsaved=PC " << fs::path(file).stem().string() << "\n";
@@ -6707,13 +6881,13 @@ bool Viewer::importPcSave(std::string& why) {
   {
     std::ofstream f(path,std::ios::trunc);
     f << out.str();
-    if(!f) { why = "Nie udało się zapisać pc_import.sav"; return false; }
+    if(!f) { why = uiText(settings.language,"Не удалось записать pc_import.sav","Nie udało się zapisać pc_import.sav","pc_import.sav konnte nicht geschrieben werden","Could not write pc_import.sav"); return false; }
   }
   if(world->onLog)
     world->onLog("pc save: hero level " + std::to_string(level) + ", " + std::to_string(items) + " item stacks, " + std::to_string(skills) +
                  " skills, " + std::to_string(unknown) + " unknown, gold " + std::to_string(gold) + ", weapon '" + weaponN + "', armour '" +
                  armourN + "', shield '" + shieldN + "', second weapon '" + offN + "', " + std::to_string(quests) + " quests (last spell " + ps.lastSpell + ") -> " + path);
-  if(!loadGame(-1,path)) { why = "Nie udało się wczytać"; return false; }
+  if(!loadGame(-1,path)) { why = uiText(settings.language,"Не удалось загрузить сохранение","Nie udało się wczytać","Spielstand konnte nicht geladen werden","Could not load save"); return false; }
   return true;
   }
 
@@ -7180,7 +7354,7 @@ void Viewer::equipShield(const std::string& name) {
   if(!name.empty() && !weapon.empty()) {
     for(const auto& e:inventory)
       if(e.tmpl.name==weapon && e.tmpl.useType!=2) {
-        toast = "Tarcza wymaga broni jednoręcznej";
+        toast = uiText(settings.language,"Для щита требуется одноручное оружие","Tarcza wymaga broni jednoręcznej","Für einen Schild wird eine Einhandwaffe benötigt","A shield requires a one-handed weapon");
         toastUntil = Application::tickCount()+2000;
         if(world!=nullptr && world->onLog)
           world->onLog("equipment: refused shield " + name + " with " + weapon + " (UseType " +
@@ -7367,7 +7541,7 @@ bool Viewer::useItem(size_t at, bool fromQuickBar) {
     // (Fix 977) the wisp: let out / called back (kept with the game: wisp.on)
     auto& on = talkState.nums.try_emplace("wisp.on",1).first->second;
     on = on ? 0 : 1;
-    toast = on ? "Ognik leci z tobą" : "Ognik schowany";
+    toast = on ? uiText(settings.language,"Огонёк следует за тобой","Ognik leci z tobą","Irrlicht folgt dir","Wisp is following") : uiText(settings.language,"Огонёк спрятан","Ognik schowany","Irrlicht verborgen","Wisp hidden");
     toastUntil = Application::tickCount()+2000;
     if(world && world->onLog) world->onLog(std::string("wisp: It_Wisp used - ") + (on ? "out" : "called back"));
     return true;
@@ -7622,7 +7796,7 @@ bool Viewer::magicTeleport(const g3::ItemTemplate& tmpl, const std::string& titl
     spell = "Spl_" + nm.substr(k);
     }
   if(!teleportToSpellPlace(spell,by)) {
-    toast = title + ": nie znaleziono celu teleportu";
+    toast = title + ": " + uiText(settings.language,"цель телепортации не найдена","nie znaleziono celu teleportu","Teleportziel nicht gefunden","teleport destination not found");
     toastUntil = Application::tickCount()+2500;
     return false;
     }
@@ -7830,7 +8004,7 @@ void Viewer::quickSave() {
   if(saveGame(slot)) {
     saveThumbnail(slot);
     slotInfoStale = true;
-    toast = "Zapisano (" + name + ")";
+    toast = std::string(uiText(settings.language,"Сохранено (","Zapisano (","Gespeichert (","Saved ("))+name+")";
     if(world && world->onLog) world->onLog("quick save: " + name + " -> " + slotFile(slot) + " (the free or the oldest of " +
                                            std::to_string(kQuickSlots) + ", Fix 1190)");
     }
@@ -7846,14 +8020,14 @@ void Viewer::quickLoad() {
   // (key 0x8002: no info running, no page open - the port: in the game)
   if(slot<0 || world==nullptr || screen!=Screen::Game) {
     if(world && world->onLog) world->onLog(std::string("quick load: ") + (slot<0 ? "no quick save yet" : "not in the game") + " (Fix 1190)");
-    toast = slot<0 ? std::string("Brak szybkiego zapisu") : text("HUD_File_LoadFailed","Nie udało się wczytać");
+    toast = slot<0 ? std::string(uiText(settings.language,"Нет быстрого сохранения","Brak szybkiego zapisu","Kein Schnellspeicherstand","No quick save available")) : text("HUD_File_LoadFailed","Nie udało się wczytać");
     toastUntil = Application::tickCount()+2000;
     return;
     }
   const std::string name = text("HUD_QuickSave_Game","Szybki zapis") + " " + std::to_string(slot-kSlots+1);
   if(loadGame(slot)) {
     if(world->onLog) world->onLog("quick load: " + name + " <- " + slotFile(slot) + " (the newest quick save, Fix 1190)");
-    toast = "Wczytano (" + name + ")";
+    toast = std::string(uiText(settings.language,"Загружено (","Wczytano (","Geladen (","Loaded ("))+name+")";
     startLoading(Vec3(heroPos.x,heroPos.y,heroPos.z),Screen::Game);
     }
   else {
@@ -8207,7 +8381,7 @@ void Viewer::paintEditor(Painter& p) {
     }
   // the panel: a hint, smaller, larger, default, done
   fontSmall.setPixelSize(H*0.034f);
-  const char* labels[] = {"Gotowe","Domyślne","Mniejszy","Większy"};
+  const std::string labels[] = {uiText(settings.language,"Готово","Gotowe","Fertig","Done"),uiText(settings.language,"По умолчанию","Domyślne","Standard","Default"),uiText(settings.language,"Меньше","Mniejszy","Kleiner","Smaller"),uiText(settings.language,"Больше","Większy","Größer","Larger")};
   const float bh = H*0.075f, pad = H*0.02f;
   float total = 0;
   for(auto l:labels) total += textW(fontSmall,l)+pad*2+pad;
@@ -8217,7 +8391,7 @@ void Viewer::paintEditor(Painter& p) {
   p.drawRect(int(x-pad),int(y-H*0.07f),int(total+pad),int(bh+H*0.08f));
   p.setFont(fontSmall);
   p.setBrush(Brush(light));
-  const std::string hint = "Przeciągnij przycisk, drążek albo pasek";
+  const std::string hint = uiText(settings.language,"Перетаскивайте кнопки, джойстик или панель","Przeciągnij przycisk, drążek albo pasek","Ziehe Schaltflächen, Stick oder Leiste","Drag buttons, stick or bar");
   p.drawText(int(W*0.5f-textW(fontSmall,hint)*0.5f),int(y-H*0.02f),hint);
   const int acts[] = {0,1,2,3};
   for(int i=0; i<4; ++i) {
@@ -8669,7 +8843,7 @@ void Viewer::paintHud(Painter& p) {
     }
   if(walk) {
     const Float3 bp = buttonPos(BtnBag);
-    const std::string g = std::to_string(gold) + " złota";
+    const std::string g = std::to_string(gold) + " " + uiText(settings.language,"золота","złota","Gold","gold");
     p.setFont(fontSmall);
     p.setBrush(Brush(goldC));
     p.drawText(int(bp.x-textW(fontSmall,g)*0.5f),int(bp.y+bp.z+H*0.04f),g);
@@ -11597,8 +11771,10 @@ void Viewer::scriptSelfTest() {
     else
       log("scriptdll: WARNING: Script_Game.dll of " + std::to_string(scriptDll->fileSize) + " bytes - the port is made for the one of 1265664 bytes "
           "(Gothic 3 1.75, Community Patch / Enhanced Edition); missing in this one: " + scriptDll->version.missing + " (Fix 1199, 1212)");
-    toast = all ? "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – skrypty znalezione po nazwach, wersja niesprawdzona"
-                : "Inna wersja Script_Game.dll (" + std::to_string(scriptDll->fileSize) + " B) – części brakuje (log), najlepiej Gothic 3 1.75 (Community Patch / Enhanced Edition)";
+    toast = all ? std::string(uiText(settings.language,"Другая версия Script_Game.dll (","Inna wersja Script_Game.dll (","Andere Version von Script_Game.dll (","Different Script_Game.dll version (")) + std::to_string(scriptDll->fileSize) + " B) " +
+                    uiText(settings.language,"скрипты найдены по именам, версия не проверена","skrypty znalezione po nazwach, wersja niesprawdzona","Skripte anhand ihrer Namen gefunden, Version nicht geprüft","scripts found by name, version untested")
+                : std::string(uiText(settings.language,"Другая версия Script_Game.dll (","Inna wersja Script_Game.dll (","Andere Version von Script_Game.dll (","Different Script_Game.dll version (")) + std::to_string(scriptDll->fileSize) + " B) " +
+                    uiText(settings.language,"часть функций отсутствует (см. журнал), рекомендуется Gothic 3 1.75 (Community Patch / Enhanced Edition)","części brakuje (log), najlepiej Gothic 3 1.75 (Community Patch / Enhanced Edition)","einige Funktionen fehlen (siehe Protokoll), empfohlen wird Gothic 3 1.75 (Community Patch / Enhanced Edition)","some functions are missing (see log), Gothic 3 1.75 (Community Patch / Enhanced Edition) recommended");
     toastUntil = Application::tickCount()+(all ? 8000 : 15000);
     }
   // Fix 704: the numbers the spell scripts compare against (the interpreter reads them itself from .rdata; written down
@@ -12375,9 +12551,11 @@ void Viewer::guardsUpdate() {
             }
           else {
             talk.speaker = talk.title;
-            talk.text = g3::lowerName(world->gameLanguage())=="polish"
-                        ? "Stać! Nie wiemy, czy można ci ufać. Nie wejdziesz."
-                        : "Halt! We do not know if we can trust you. You may not enter.";
+            talk.text = uiText(settings.language,
+                        "Стой! Мы не знаем, можно ли тебе доверять. Ты не войдёшь.",
+                        "Stój! Nie wiemy, czy możemy ci zaufać. Nie wejdziesz.",
+                        "Halt! Wir wissen nicht, ob wir dir vertrauen können. Du kommst nicht hinein.",
+                        "Halt! We do not know if we can trust you. You may not enter.");
             talk.focus = 1;
             talk.dur = std::max(3.5f,talk.dur);
             talk.speaking = true;
@@ -12674,7 +12852,7 @@ void Viewer::fightTick(float dt) {
         playDeathMusic();          // (the situation "dead" of HandleMusicSituation; with the sequencer: its own)
         if(ambience) ambience->silence(20.f);
         }
-      toast = "Nie żyjesz";
+      toast = uiText(settings.language,"Ты погиб","Nie żyjesz","Du bist tot","You are dead");
       toastUntil = heroDiedAt+5000;
       if(world->onLog) world->onLog(std::string("fight: the hero is dead for good (") +
                                     (world->heroKilledByScript() ? "script Kill" : "IsDeadlyDamage") + "), the loading of a game in 6 s");
@@ -13140,7 +13318,7 @@ void Viewer::talkBegin(size_t npc, const std::string& title, const std::string& 
       }
     if(npc!=SIZE_MAX && brushOff(npc,title))
       return;
-    toast = title + ": nie ma nic do powiedzenia";
+    toast = title + ": " + uiText(settings.language,"нечего сказать","nie ma nic do powiedzenia","hat nichts zu sagen","has nothing to say");
     toastUntil = Application::tickCount()+1800;
     return;
     }
@@ -13265,8 +13443,8 @@ std::string Viewer::teachPrice(const g3::Info& in) const {
   if(!in.teachAttrib.empty()) lp = in.teachAttribValue;
   else if(const auto* sk = world!=nullptr ? world->skillByGuid(in.teachSkill) : nullptr) lp = sk->learnPoints;
   std::string r;
-  if(lp>0)     r += std::to_string(lp) + " " + text("G3A_LP","PN");
-  if(in.gold>0) r += (r.empty() ? "" : ", ") + std::to_string(in.gold) + " złota";
+  if(lp>0)     r += std::to_string(lp) + " " + text("G3A_LP","ОО");
+  if(in.gold>0) r += (r.empty() ? "" : ", ") + std::to_string(in.gold) + " " + uiText(settings.language,"золота","złota","Gold","gold");
   return r.empty() ? r : " (" + r + ")";
   }
 
@@ -13838,7 +14016,7 @@ bool Viewer::talkSvm(bool hero, const std::string& key) {
                                 (file.empty() ? std::string("no sample") : file) + (txt.empty() ? ", no subtitle" : ""));
   if(file.empty() && txt.empty()) return false;
   talk.text    = txt;
-  talk.speaker = hero ? std::string("Ja") : talk.title;
+  talk.speaker = hero ? std::string(uiText(settings.language,"Я","Ja","Ich","Me")) : talk.title;
   talk.voice   = SoundEffect();          // (played by playFrom already)
   talk.dur     = lips>0.f ? lips+0.3f : txt.empty() ? 2.f : std::clamp(float(txt.size())*0.065f,1.8f,9.f);
   talk.focus   = hero ? -1 : 1;
@@ -14094,7 +14272,7 @@ void Viewer::talkNext() {
         continue;
       talk.text = txt;
       if(lowerEq(l.entity1,"player"))
-        talk.speaker = "Ja";
+        talk.speaker = uiText(settings.language,"Я","Ja","Ich","Me");
       else if(lowerEq(l.entity1,"npc") || l.entity1.empty())
         talk.speaker = talk.title;
       else {
@@ -14613,7 +14791,7 @@ void Viewer::paintDialog(Painter& p) {
   const float W = float(w()), H = float(this->h());
   // the views of the game, larger than on its page: the dialogue as wide as 80% of the screen (the text readable on a
   // phone); X, Y: coordinates of the page as before, around the place of each view
-  // the option "Skala interfejsu": the window grows up to the width of the screen; past that its letters and rows
+  // the option "Масштаб интерфейса": the window grows up to the width of the screen; past that its letters and rows
   // grow inside it (fewer rows at once, the arrows for the rest)
   const float k  = uiK();
   const float S0 = std::min(W*0.80f/980.f,H*0.40f/213.f);
@@ -14687,13 +14865,13 @@ void Viewer::paintDialog(Painter& p) {
     if(in!=nullptr && world!=nullptr)
       s = world->gameText(Dialogs::label(*in));
     if(s.empty() && in!=nullptr && in->cond==17)
-      s = "Pokaż mi swoje towary";
+      s = uiText(settings.language,"Покажи свои товары","Pokaż mi swoje towary","Zeig mir deine Waren","Show me your goods");
     if(in!=nullptr && in->cond==16 && !s.empty())
       s += teachPrice(*in);
     if(s.empty() && in!=nullptr && in->cond!=51)
       s = Dialogs::label(*in);
     if(s.empty())
-      s = "Koniec";
+      s = uiText(settings.language,"Конец","Koniec","Ende","End");
     return s;
     };
   const size_t rows = size_t(std::clamp(int(5.f/fe+0.05f),3,5));
@@ -14955,13 +15133,13 @@ void Viewer::paintFiles(Painter& p) {
       char hh[16];
       std::snprintf(hh,sizeof(hh),"%02d:%02d",int(si.hour),int((si.hour-std::floor(si.hour))*60.f));
       put(15,name,X(px+16),Y(ty+th*0.42f),on ? goldC : light);
-      put(14,std::to_string(si.day) + ". dzień   " + hh + "   " + si.date,X(px+16),Y(ty+th*0.86f),light);
+      put(14,std::to_string(si.day) + uiText(settings.language," день   ",". dzień   ",". Tag   "," day   ") + hh + "   " + si.date,X(px+16),Y(ty+th*0.86f),light);
       }
     else if(si.used) {
       char hh[16];
       std::snprintf(hh,sizeof(hh),"%02d:%02d",int(si.hour),int((si.hour-std::floor(si.hour))*60.f));
       put(16,name,X(px+30),Y(ty+28),on ? goldC : light);
-      put(16,std::to_string(si.day) + ". dzień",X(px+30),Y(ty+49),light);
+      put(16,std::to_string(si.day) + uiText(settings.language," день",". dzień",". Tag"," day"),X(px+30),Y(ty+49),light);
       put(16,hh,X(px+30),Y(ty+70),light);
       put(16,si.date,X(px+160),Y(ty+70),light);
       }
@@ -15006,9 +15184,9 @@ void Viewer::paintFiles(Painter& p) {
     // its own frame below the panel of the two (ours, in the look of the list's rows)
     sprite(p,hud::stoneDark,X(85),Y(363),188*S,44*S,Color(0.20f,0.15f,0.11f,1.f));
     sprite(p,hud::frameThin,X(85),Y(363),188*S,44*S,Color(0.85f,0.75f,0.58f,1.f));
-    button(93,367,265,399,pcSaveSeen.empty() ? std::string("Import z PC (brak)") : "Import z PC",2402,!pcSaveSeen.empty(),false);
+    button(93,367,265,399,pcSaveSeen.empty() ? std::string(uiText(settings.language,"Импорт с ПК (нет файлов)","Import z PC (brak)","Import vom PC (keine Dateien)","Import from PC (no files)")) : uiText(settings.language,"Импорт с ПК","Import z PC","Import vom PC","Import from PC"),2402,!pcSaveSeen.empty(),false);
     }
-  button(462,682,562,714,text("HUD_Menu_Back","Wróć"),ActBack,true,true);
+  button(462,682,562,714,text("HUD_Menu_Back",uiText(settings.language,"Назад","Wróć","Zurück","Back")),ActBack,true,true);
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     fontItem.setPixelSize(17*S);
     put(17,toast,W*0.5f-textW(fontItem,toast)*0.5f,std::min(Y(760),H-S*12.f),goldC);
@@ -15130,7 +15308,7 @@ void Viewer::paintMenu(Painter& p) {
     }
   if(!fontOk)
     return;
-  // Fix 908 (ours): the option "Skala interfejsu" (uiK) enlarges the menus too: the items, the settings, the texts and
+  // Fix 908 (ours): the option "Масштаб интерфейса" (uiK) enlarges the menus too: the items, the settings, the texts and
   // the back button. The rows and letters grow as far as the page still fits the screen; a text wider than the banner
   // shrinks to it. At 100 % everything is as before
   const float uk = uiK();
@@ -15184,42 +15362,42 @@ void Viewer::paintMenu(Painter& p) {
     }
   switch(screen) {
     case Screen::Main:
-      if(started) { item("Kontynuuj",y,ActContinue); y += dy; }
-      item("Nowa gra",y,ActNew); y += dy;
-      item("Wczytaj grę",y,ActLoadMenu); y += dy;
-      item("Opcje",y,ActOptions); y += dy;
-      item("O projekcie",y,ActAbout); y += dy;
-      item("Wyjdź z gry",y,ActExit);
+      if(started) { item(uiText(settings.language,"Продолжить","Kontynuuj","Fortsetzen","Continue"),y,ActContinue); y += dy; }
+      item(uiText(settings.language,"Новая игра","Nowa gra","Neues Spiel","New Game"),y,ActNew); y += dy;
+      item(uiText(settings.language,"Загрузить игру","Wczytaj grę","Spiel laden","Load Game"),y,ActLoadMenu); y += dy;
+      item(uiText(settings.language,"Настройки","Opcje","Einstellungen","Options"),y,ActOptions); y += dy;
+      item(uiText(settings.language,"О проекте","O projekcie","Über das Projekt","About"),y,ActAbout); y += dy;
+      item(uiText(settings.language,"Выйти из игры","Wyjdź z gry","Spiel beenden","Exit Game"),y,ActExit);
       break;
     case Screen::Pause:
-      item("Wróć do gry",y,ActResume); y += dy;
-      item("Przeczekaj 3 godziny",y,ActWait); y += dy;
-      item("Zapisz grę",y,ActSaveMenu); y += dy;
-      item("Wczytaj grę",y,ActLoadMenu); y += dy;
-      item("Opcje",y,ActOptions); y += dy;
-      if(settings.test) { item("Konsola",y,ActConsole); y += dy; }
-      item("Menu główne",y,ActMainMenu);
+      item(uiText(settings.language,"Вернуться в игру","Wróć do gry","Zum Spiel zurückkehren","Resume Game"),y,ActResume); y += dy;
+      item(uiText(settings.language,"Подождать 3 часа","Odczekaj 3 godziny","3 Stunden warten","Wait 3 hours"),y,ActWait); y += dy;
+      item(uiText(settings.language,"Сохранить игру","Zapisz grę","Spiel speichern","Save Game"),y,ActSaveMenu); y += dy;
+      item(uiText(settings.language,"Загрузить игру","Wczytaj grę","Spiel laden","Load Game"),y,ActLoadMenu); y += dy;
+      item(uiText(settings.language,"Настройки","Opcje","Einstellungen","Options"),y,ActOptions); y += dy;
+      if(settings.test) { item(uiText(settings.language,"Консоль","Konsola","Konsole","Console"),y,ActConsole); y += dy; }
+      item(uiText(settings.language,"Главное меню","Menu główne","Hauptmenü","Main Menu"),y,ActMainMenu);
       break;
     case Screen::About:
       p.setFont(fontSmall);
-      centred(fontSmall,"Nowy silnik dla Gothic 3 na Androida.",H*0.38f,light);
-      centred(fontSmall,"Wymaga oryginalnych plików gry.",H*0.44f,light);
-      centred(fontSmall,"Gra należy do jej twórców i wydawców.",H*0.50f,dim);
-      item("Wróć",H*0.70f,ActBack);
+      centred(fontSmall,uiText(settings.language,"Новый движок Gothic 3 для Android.","Nowy silnik Gothic 3 dla Androida.","Neue Gothic-3-Engine für Android.","A new Gothic 3 engine for Android."),H*0.38f,light);
+      centred(fontSmall,uiText(settings.language,"Требуются оригинальные файлы игры.","Wymagane są oryginalne pliki gry.","Die Originaldateien des Spiels werden benötigt.","Original game files are required."),H*0.44f,light);
+      centred(fontSmall,uiText(settings.language,"Права на игру принадлежат её создателям и издателям.","Prawa do gry należą do jej twórców i wydawców.","Die Rechte am Spiel liegen bei den Entwicklern und Herausgebern.","Game rights belong to its creators and publishers."),H*0.50f,dim);
+      item(uiText(settings.language,"Назад","Wróć","Zurück","Back"),H*0.70f,ActBack);
       break;
     case Screen::Save:
     case Screen::Load: {
       // the slots: when it was saved, the hour in the game, the gold; free ones
       dy = H*0.075f;
       y  = menuArt[0]!=nullptr ? H*0.48f : H*0.33f;
-      centred(fontSmall,screen==Screen::Save ? "Zapisz grę" : "Wczytaj grę",y-H*0.07f,gold);
+      centred(fontSmall,screen==Screen::Save ? uiText(settings.language,"Сохранить игру","Zapisz grę","Spiel speichern","Save Game") : uiText(settings.language,"Загрузить игру","Wczytaj grę","Spiel laden","Load Game"),y-H*0.07f,gold);
       for(int i=0; i<kSlots; ++i) {
         const std::string sum = slotSummary(i);
-        const std::string l   = std::to_string(i+1) + ". " + (sum.empty() ? "pusty" : sum);
+        const std::string l   = std::to_string(i+1) + ". " + (sum.empty() ? uiText(settings.language,"пусто","puste","leer","empty") : sum);
         item(l,y,(screen==Screen::Save ? 2000 : 2100)+i,screen==Screen::Save || !sum.empty());
         y += dy;
         }
-      item("Wróć",y+dy*0.3f,ActBack);
+      item(uiText(settings.language,"Назад","Wróć","Zurück","Back"),y+dy*0.3f,ActBack);
       break;
       }
     case Screen::Game:
@@ -15254,7 +15432,7 @@ void Viewer::paintMenu(Painter& p) {
 // _Video / _Audio / _Controls / _Difficulty and HUD_Menu_Back): the picture g3_hud_view_menu_options_video_back
 // (g3_hud_backgrounds_08.dds, read through g3.igl) over the screen; in its panel a row for each setting - the name
 // aligned to the right, a slider of steps (a thin line with a square handle), the value aligned to the left; groups
-// apart by an empty row; "Wróć" on the scroll of the picture at the bottom. OURS (no element of theme_g3.thm read for
+// apart by an empty row; "Назад" on the scroll of the picture at the bottom. OURS (no element of theme_g3.thm read for
 // a slider): the slider and the darker panel under the rows are drawn by the port in that style; the rows are higher
 // than on the PC (to be touched) and scroll when they do not fit
 void Viewer::paintOptions(Painter& p) {
@@ -15302,11 +15480,12 @@ void Viewer::paintOptions(Painter& p) {
     p.drawText(int(tx),int(Y(base)),s);
     };
   const std::string groupName[] = {
-    text("HUD_Menu_Options_Video","Grafika"), text("HUD_Menu_Options_Audio","Dźwięk"),
-    text("HUD_Menu_Options_Performance","Wydajność"), text("HUD_Menu_Options_Controls","Sterowanie"),
-    "Rozgrywka", "Testy i logi", "Ognik" };
-  const std::string back = text("HUD_Menu_Back","Wróć");
-  // "Wróć" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
+    text("HUD_Menu_Options_Video",uiText(settings.language,"Графика","Grafika","Grafik","Graphics")), text("HUD_Menu_Options_Audio",uiText(settings.language,"Звук","Dźwięk","Audio","Audio")),
+    text("HUD_Menu_Options_Performance",uiText(settings.language,"Производительность","Wydajność","Leistung","Performance")), text("HUD_Menu_Options_Controls",uiText(settings.language,"Управление","Sterowanie","Steuerung","Controls")),
+    uiText(settings.language,"Игровой процесс","Rozgrywka","Spielablauf","Gameplay"), uiText(settings.language,"Тесты и журналы","Testy i dzienniki","Tests und Protokolle","Tests and Logs"), uiText(settings.language,"Огонёк","Świetlik","Irrlicht","Wisp"),
+    uiText(settings.language,"Язык","Język","Sprache","Language") };
+  const std::string back = uiText(settings.language,"Назад","Wróć","Zurück","Back");
+  // "Назад" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
   {
     const bool down = menuPressed==ActBack;
     put(24,back,512,706,down ? goldC : light,2,150);
@@ -15314,9 +15493,9 @@ void Viewer::paintOptions(Painter& p) {
   }
   if(optionsPage==0) {
     // the groups: a button for each (the options page of the game: Performance, Video, Audio, Controls, Difficulty)
-    put(28,text("HUD_Menu_Options","Opcje"),512,122,goldC,2,700);
+    put(28,uiText(settings.language,"Настройки","Opcje","Einstellungen","Options"),512,122,goldC,2,700);
     const float bw = 340, bh = 58, bx = 512-bw*0.5f;
-    for(int g=0; g<7; ++g) {
+    for(int g=0; g<8; ++g) {
       const float y = 150+float(g)*68;
       const int   a = ActOptGroup+g;
       const bool  on = menuPressed==a;
@@ -15339,86 +15518,93 @@ void Viewer::paintOptions(Painter& p) {
   auto add = [&](std::string n, std::vector<std::string> v, int* f, int a, bool gap=false, int bit=-1) {
     rows.push_back({std::move(n),std::move(v),f,a,gap,bit});
     };
-  const std::string on  = text("HUD_Slider_Value_On","wł.");
-  const std::string off = text("HUD_Slider_Value_Off","wył.");
+  const std::string on  = text("HUD_Slider_Value_On",uiText(settings.language,"вкл.","wł.","ein","on"));
+  const std::string off = text("HUD_Slider_Value_Off",uiText(settings.language,"выкл.","wył.","aus","off"));
   const std::vector<std::string> onoff = {off,on};
-  const std::vector<std::string> prof = {text("HUD_Performance_Low","niska"),text("HUD_Performance_Medium","średnia"),
-                                         text("HUD_Performance_High","wysoka"),text("HUD_Performance_VeryHigh","bardzo wysoka")};
+  const std::vector<std::string> prof = {text("HUD_Performance_Low",uiText(settings.language,"низкая","niska","niedrig","low")),text("HUD_Performance_Medium",uiText(settings.language,"средняя","średnia","mittel","medium")),
+                                         text("HUD_Performance_High",uiText(settings.language,"высокая","wysoka","hoch","high")),text("HUD_Performance_VeryHigh",uiText(settings.language,"очень высокая","bardzo wysoka","sehr hoch","very high"))};
   auto& st = settings;
   switch(optionsPage) {
     case 1:
-      add("Jakość grafiki",prof,&st.quality,ActQuality);
-      add("Jasność",{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
-      add("Kontrast",{"niski","normalny","wysoki"},&st.contrast,ActContrast);
-      add("Oświetlenie świata",{"słońce x1","słońce x2","słońce x2,5","słońce x3 (jak w grze)"},&st.sunLight,ActSunLight);
-      add("Efekty",{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
-      add("Deszcz",onoff,&st.rain,ActRain);
-      add("Mgła",onoff,&st.fog,ActFog);
-      add("Trawa",{"brak","rzadka, 50 m","pełna, 65 m","pełna, 75 m"},&st.grass,ActGrass,true);
-      add("Cienie",{"wyłączone","włączone"},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Cienie", not the game's "Jakość cieni"
-      add("Odległość widzenia",{"mała","średnia","duża","1 km","2 km"},&st.distance,ActDistance);
-      add("Relief tekstur",onoff,&st.relief,ActRelief,true);
-      add(text("HUD_Performance_TextureQuality","Jakość tekstur"),{"niska (po restarcie)","średnia (po restarcie)","wysoka (po restarcie)"},
+      add(uiText(settings.language,"Качество графики","Jakość grafiki","Grafikqualität","Graphics Quality"),prof,&st.quality,ActQuality);
+      add(uiText(settings.language,"Яркость","Jasność","Helligkeit","Brightness"),{"-100","-50","0","+50","+100"},&st.bright,ActBright,true);
+      add(uiText(settings.language,"Контрастность","Kontrast","Kontrast","Contrast"),{uiText(settings.language,"низкая","niski","niedrig","low"),uiText(settings.language,"обычная","normalny","normal","normal"),uiText(settings.language,"высокая","wysoki","hoch","high")},&st.contrast,ActContrast);
+      add(uiText(settings.language,"Освещение мира","Oświetlenie świata","Weltbeleuchtung","World Lighting"),{uiText(settings.language,"солнце ×1","słońce ×1","Sonne ×1","sun ×1"),uiText(settings.language,"солнце ×2","słońce ×2","Sonne ×2","sun ×2"),uiText(settings.language,"солнце ×2,5","słońce ×2,5","Sonne ×2,5","sun ×2.5"),uiText(settings.language,"солнце ×3 (как в игре)","słońce ×3 (jak w grze)","Sonne ×3 (wie im Spiel)","sun ×3 (game default)")},&st.sunLight,ActSunLight);
+      add(uiText(settings.language,"Эффекты","Efekty","Effekte","Effects"),{off,text("HUD_Slider_Value_Bloom","Bloom"),"HDR"},&st.effects,ActEffects);
+      add(uiText(settings.language,"Дождь","Deszcz","Regen","Rain"),onoff,&st.rain,ActRain);
+      add(uiText(settings.language,"Туман","Mgła","Nebel","Fog"),onoff,&st.fog,ActFog);
+      add(uiText(settings.language,"Трава","Trawa","Gras","Grass"),{uiText(settings.language,"нет","brak","aus","off"),uiText(settings.language,"редкая, 50 м","rzadka, 50 m","dünn, 50 m","sparse, 50 m"),uiText(settings.language,"густая, 65 м","gęsta, 65 m","dicht, 65 m","dense, 65 m"),uiText(settings.language,"густая, 75 м","gęsta, 75 m","dicht, 75 m","dense, 75 m")},&st.grass,ActGrass,true);
+      add(uiText(settings.language,"Тени","Cienie","Schatten","Shadows"),{off,on},&st.shadows,ActShadows);   // (Fix 1269) on/off: "Тени", not the game's "Jakość cieni"
+      add(uiText(settings.language,"Дальность видимости","Zasięg widzenia","Sichtweite","View Distance"),{uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),uiText(settings.language,"высокая","wysoka","hoch","high"),"1 km","2 km"},&st.distance,ActDistance);
+      add(uiText(settings.language,"Рельеф текстур","Wypukłość tekstur","Texturrelief","Texture Relief"),onoff,&st.relief,ActRelief,true);
+      add(text("HUD_Performance_TextureQuality","Качество текстур"),{uiText(settings.language,"низкое (после перезапуска)","niska (po ponownym uruchomieniu)","niedrig (nach Neustart)","low (after restart)"),uiText(settings.language,"среднее (после перезапуска)","średnia (po ponownym uruchomieniu)","mittel (nach Neustart)","medium (after restart)"),uiText(settings.language,"высокое (после перезапуска)","wysoka (po ponownym uruchomieniu)","hoch (nach Neustart)","high (after restart)")},
           &st.textures,ActTextures,true);
-      add(text("HUD_Performance_TextureFiltering","Filtrowanie tekstur"),{"liniowe","anizotropowe"},&st.texFilter,ActTexFilter);
+      add(text("HUD_Performance_TextureFiltering","Фильтрация текстур"),{uiText(settings.language,"билинейная","biliniowa","bilinear","bilinear"),uiText(settings.language,"анизотропная","anizotropowa","anisotrop","anisotropic")},&st.texFilter,ActTexFilter);
       break;
     case 2:
-      add("Muzyka",onoff,&st.music,ActMusic);
+      add(uiText(settings.language,"Музыка","Muzyka","Musik","Music"),onoff,&st.music,ActMusic);
       // (Fix 1120) the reader of the talks: the speech synthesizer of the phone [ours, as in OpenGothic-Android]
-      add("Lektor dialogów",{off,"linie bez nagrań","wszystkie linie"},&st.tts,ActTts,true);
-      add("Tempo lektora",{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
+      add(uiText(settings.language,"Озвучивание диалогов","Czytanie dialogów","Dialogvorlesung","Dialogue Readout"),{off,uiText(settings.language,"только реплики без записи","tylko kwestie bez nagrania","nur nicht aufgenommene Dialoge","only lines without recordings"),uiText(settings.language,"все реплики","wszystkie kwestie","alle Dialoge","all lines")},&st.tts,ActTts,true);
+      add(uiText(settings.language,"Скорость озвучивания","Szybkość czytania","Sprechgeschwindigkeit","Readout Speed"),{"70%","85%","100%","115%","130%","150%"},&st.ttsSpeed,ActTtsSpeed);
       break;
     case 3:
-      add("Licznik klatek",onoff,&st.fps,ActFps);
-      add("Limit klatek",{"bez limitu","30","45","60"},&st.fpsLimit,ActFpsLimit);
-      add("Rozdzielczość 3D",{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
+      add(uiText(settings.language,"Счётчик FPS","Licznik FPS","FPS-Anzeige","FPS Counter"),onoff,&st.fps,ActFps);
+      add(uiText(settings.language,"Ограничение FPS","Limit FPS","FPS-Begrenzung","FPS Limit"),{uiText(settings.language,"без ограничений","bez limitu","unbegrenzt","unlimited"),"30","45","60"},&st.fpsLimit,ActFpsLimit);
+      add(uiText(settings.language,"Разрешение 3D","Rozdzielczość 3D","3D-Auflösung","3D Resolution"),{"100%","85%","70%","55%"},&st.renderScale,ActRenderScale);
       break;
     case 4:
-      add("Czułość kamery",{"niska","średnia","wysoka","bardzo wysoka"},&st.look,ActLook);
-      add("Przyciski",{"małe","średnie","duże","bardzo duże"},&st.ui,ActUi,true);
-      add("Skala interfejsu",{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
-      add("Przewijanie",{"1,5×","2×","2,5×","3×"},&st.speed,ActSpeed,true);
-      add("Pasek szybki",{"ukryty","widoczny"},&st.quickBar,ActQuickBar,true);
-      add("Przyciski mikstur",{"ukryte","widoczne"},&st.potionButtons,ActPotionButtons);
-      add("Przycisk postaci",{"ukryty","widoczny"},&st.charButton,ActCharButton);
-      add("Szybki zapis i wczytanie",{"ukryte","widoczne"},&st.quickSaveButtons,ActQuickSaveButtons);
+      add(uiText(settings.language,"Чувствительность камеры","Czułość kamery","Kameraempfindlichkeit","Camera Sensitivity"),{uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),uiText(settings.language,"высокая","wysoka","hoch","high"),uiText(settings.language,"очень высокая","bardzo wysoka","sehr hoch","very high")},&st.look,ActLook);
+      add(uiText(settings.language,"Размер кнопок","Rozmiar przycisków","Schaltflächengröße","Button Size"),{uiText(settings.language,"маленькие","małe","klein","small"),uiText(settings.language,"средние","średnie","mittel","medium"),uiText(settings.language,"большие","duże","groß","large"),uiText(settings.language,"очень большие","bardzo duże","sehr groß","very large")},&st.ui,ActUi,true);
+      add(uiText(settings.language,"Масштаб интерфейса","Skala interfejsu","UI-Skalierung","UI Scale"),{"100%","115%","130%","150%"},&st.uiScale,ActUiScale);
+      add(uiText(settings.language,"Скорость прокрутки","Szybkość przewijania","Scrollgeschwindigkeit","Scroll Speed"),{"1.5×","2×","2.5×","3×"},&st.speed,ActSpeed,true);
+      add(uiText(settings.language,"Панель быстрого доступа","Pasek szybkiego dostępu","Schnellleiste","Quick Bar"),{uiText(settings.language,"скрыта","ukryty","ausgeblendet","hidden"),uiText(settings.language,"видима","widoczny","sichtbar","visible")},&st.quickBar,ActQuickBar,true);
+      add(uiText(settings.language,"Кнопки зелий","Przyciski mikstur","Trank-Schaltflächen","Potion Buttons"),{uiText(settings.language,"скрыты","ukryte","ausgeblendet","hidden"),uiText(settings.language,"видимы","widoczne","sichtbar","visible")},&st.potionButtons,ActPotionButtons);
+      add(uiText(settings.language,"Кнопка персонажа","Przycisk postaci","Charakter-Schaltfläche","Character Button"),{uiText(settings.language,"скрыта","ukryty","ausgeblendet","hidden"),uiText(settings.language,"видима","widoczny","sichtbar","visible")},&st.charButton,ActCharButton);
+      add(uiText(settings.language,"Быстрое сохранение и загрузка","Szybki zapis i odczyt","Schnellspeichern und -laden","Quick Save and Load"),{uiText(settings.language,"скрыты","ukryte","ausgeblendet","hidden"),uiText(settings.language,"видимы","widoczne","sichtbar","visible")},&st.quickSaveButtons,ActQuickSaveButtons);
       break;
     case 5:
+      add(uiText(settings.language,"Язык","Język","Sprache","Language"),{"Русский","Polski","Deutsch","English"},&st.language,ActLanguage,true);
       // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
-      add(text("HUD_Menu_Options_Difficulty","Poziom trudności"),{text("HUD_Difficulty_Easy","łatwy"),text("HUD_Difficulty_Medium","średni"),
-          text("HUD_Difficulty_Hard","trudny")},&st.difficulty,ActDifficulty);
-      add("Alternatywny balans",onoff,&st.altBalance,ActAltBalance);
-      add("Doba",{"1 godz. / min","1 godz. / 2 min","zatrzymana"},&st.day,ActDay,true);
-      add("Wskazówki",onoff,&st.hints,ActHints);
-      add("Quickloot",{"nie","tak"},&st.quickLoot,ActQuickLoot);
-      add("Drużyna przy teleporcie",{"zostaje (jak w grze)","idzie z bohaterem"},&st.partyTeleport,ActPartyTeleport,true);
+      add(text("HUD_Menu_Options_Difficulty",uiText(settings.language,"Сложность","Poziom trudności","Schwierigkeit","Difficulty")),{text("HUD_Difficulty_Easy",uiText(settings.language,"лёгкая","łatwa","leicht","easy")),text("HUD_Difficulty_Medium",uiText(settings.language,"средняя","średnia","mittel","medium")),
+          text("HUD_Difficulty_Hard",uiText(settings.language,"сложная","trudna","schwer","hard"))},&st.difficulty,ActDifficulty);
+      add(uiText(settings.language,"Альтернативный баланс","Alternatywny balans","Alternative Balance","Alternative Balance"),onoff,&st.altBalance,ActAltBalance);
+      add(uiText(settings.language,"Длительность суток","Długość dnia","Tagesdauer","Day Length"),{uiText(settings.language,"1 час / мин","1 godzina / min","1 Stunde / min","1 hour / min"),uiText(settings.language,"1 час / 2 мин","1 godzina / 2 min","1 Stunde / 2 min","1 hour / 2 min"),uiText(settings.language,"остановлено","zatrzymany","angehalten","paused")},&st.day,ActDay,true);
+      add(uiText(settings.language,"Подсказки","Podpowiedzi","Hinweise","Hints"),onoff,&st.hints,ActHints);
+      add(uiText(settings.language,"Быстрый сбор добычи","Szybkie zbieranie łupów","Schnelles Plündern","Quick Loot"),{off,on},&st.quickLoot,ActQuickLoot);
+      add(uiText(settings.language,"Спутники при телепортации","Towarzysze podczas teleportacji","Begleiter beim Teleportieren","Companions on Teleport"),{uiText(settings.language,"остаются (как в игре)","zostają (jak w grze)","bleiben (wie im Spiel)","stay (game default)"),uiText(settings.language,"следуют за героем","podążają za bohaterem","folgen dem Helden","follow the hero")},&st.partyTeleport,ActPartyTeleport,true);
       break;
     case 6:
-      add("Logowanie",{"wyłączone","normalne","pełne"},&st.logMode,ActLogMode);
-      add("Tryb testowy",onoff,&st.test,ActTest);
-      add("Raport skryptów",onoff,&st.scriptReport,ActScriptReport);
+      add(uiText(settings.language,"Подробность журнала","Szczegółowość dziennika","Protokolldetails","Log Detail"),{off,uiText(settings.language,"обычный","zwykły","normal","normal"),uiText(settings.language,"подробный","szczegółowy","detailliert","detailed")},&st.logMode,ActLogMode);
+      add(uiText(settings.language,"Режим тестирования","Tryb testowy","Testmodus","Test Mode"),onoff,&st.test,ActTest);
+      add(uiText(settings.language,"Отчёт скриптов","Raport skryptów","Skriptbericht","Script Report"),onoff,&st.scriptReport,ActScriptReport);
       // (Fix 1203) a button, no setting: the scenario tests on a copy of the game (src/scenario.cpp)
-      add("Testy scenariuszy",{"uruchom"},nullptr,ActScenarios,true);
+      add(uiText(settings.language,"Тесты сценариев","Testy scenariuszy","Szenariotests","Scenario Tests"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActScenarios,true);
       // (Fix 1205) a button: the walk through the story without playing (story.txt)
-      add("Przejście fabuły",{"uruchom"},nullptr,ActStory,true);
+      add(uiText(settings.language,"Прохождение сюжета","Przejście fabuły","Story-Durchlauf","Story Walkthrough"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActStory,true);
       // (Fix 1264/1265) a button: the performance test where the hero stands (the profiles and each option of the picture)
-      add("Test wydajności",{"uruchom"},nullptr,ActBench,true);
+      add(uiText(settings.language,"Тест производительности","Test wydajności","Leistungstest","Performance Test"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActBench,true);
       // (Fix 1279) the risky parts of the drawing one by one: errors, checks, crashes
-      add("Test renderowania",{"uruchom"},nullptr,ActRTest,true);
+      add(uiText(settings.language,"Тест рендеринга","Test renderowania","Renderingtest","Rendering Test"),{uiText(settings.language,"запустить","uruchom","starten","run")},nullptr,ActRTest,true);
       break;
     case 7: {
       // (Fix 1020) the wisp: the switch (Sebastian of Reddock sells it) and what it takes - the menu of Union_Ognik.vdf
-      add("Ognik (Sebastian, Reddock)",onoff,&st.wisp,ActWisp);
-      static const char* what[10] = {"Bronie","Mikstury","Rośliny i jedzenie","Pancerze","Pierścienie i amulety","Zwoje i runy",
-                                     "Dokumenty","Z martwych","Z pomieszczeń","Złoto i inne"};
+      add(uiText(settings.language,"Огонёк (Себастьян, Реддок)","Świetlik (Sebastian, Reddock)","Irrlicht (Sebastian, Reddock)","Wisp (Sebastian, Reddock)"),onoff,&st.wisp,ActWisp);
+      static const char* what[10][4] = {
+        {"Оружие","Broń","Waffen","Weapons"}, {"Зелья","Mikstury","Tränke","Potions"},
+        {"Растения и еда","Rośliny i jedzenie","Pflanzen und Nahrung","Plants and Food"},
+        {"Доспехи","Zbroje","Rüstungen","Armor"}, {"Кольца и амулеты","Pierścienie i amulety","Ringe und Amulette","Rings and Amulets"},
+        {"Свитки и руны","Zwoje i runy","Schriftrollen und Runen","Scrolls and Runes"},
+        {"Документы","Dokumenty","Dokumente","Documents"}, {"С мёртвых","Z poległych","Von Toten","From Corpses"},
+        {"Из помещений","Z pomieszczeń","Aus Gebäuden","From Containers"}, {"Золото и прочее","Złoto i inne","Gold und Sonstiges","Gold and Other"}
+        };
       for(int k=0; k<10; ++k)
-        add(std::string("Zbiera: ")+what[k],onoff,nullptr,ActWispTake+k,k==0,k);
+        add(std::string(uiText(settings.language,"Собирать: ","Zbieraj: ","Sammeln: ","Collect: "))+what[k][settings.language],onoff,nullptr,ActWispTake+k,k==0,k);
       break;
       }
     }
 
   // the title of the group and the list
-  put(28,groupName[std::clamp(optionsPage,1,7)-1],512,114,goldC,2,700);
+  put(28,groupName[std::clamp(optionsPage,1,8)-1],512,114,goldC,2,700);
   const float rowH = 50, gapH = 18, ly0 = 128, ly1 = 646;
   const float nameR = 440, tx0 = 462, tx1 = 644, valL = 666, valMax = 206;
   int fits = 0;
@@ -15466,7 +15652,7 @@ void Viewer::paintOptions(Painter& p) {
       p.setBrush(Brush(Color(0.38f,0.30f,0.21f,1.f)));
       rect(X(hx-hs*0.5f+4),Y(ly-hs*0.5f+4),(hs-8)*S,(hs-8)*S);
       }
-    const std::string v = cur<0 ? text("HUD_Performance_Custom","własna") : r.vals[size_t(std::clamp(cur,0,n-1))];
+    const std::string v = cur<0 ? text("HUD_Performance_Custom","собственная") : r.vals[size_t(std::clamp(cur,0,n-1))];
     put(22,v,valL,base,held ? goldC : light,0,valMax);
     OptHit h;
     h.y0 = Y(y); h.y1 = Y(y+rowH); h.tx0 = X(tx0); h.tx1 = X(tx1);
@@ -16911,22 +17097,28 @@ void Viewer::startNewGame() {
 // option of the picture alone from the player's settings. The frame limit off for the test; the hero stands, the camera too
 std::vector<std::pair<std::string,std::function<void(Viewer::Opts&)>>> Viewer::benchSteps() const {
   std::vector<std::pair<std::string,std::function<void(Opts&)>>> v;
-  v.push_back({"Twoje ustawienia",[](Opts&){}});
-  static const char* prof[] = {"Profil: niska","Profil: średnia","Profil: wysoka","Profil: bardzo wysoka"};
-  for(int q=0; q<4; ++q)
-    v.push_back({prof[q],[q](Opts& o) { applyQualityProfile(o,q); }});
-  static const char* gr[] = {"brak","rzadka 50 m","pełna 65 m","pełna 75 m"};
-  for(int i=0; i<4; ++i) v.push_back({std::string("Trawa: ")+gr[i],[i](Opts& o){ o.grass = i; }});
-  static const char* sh[] = {"wyłączone","włączone"};
-  for(int i=0; i<2; ++i) v.push_back({std::string("Cienie: ")+sh[i],[i](Opts& o){ o.shadows = i; }});
-  static const char* di[] = {"mała","średnia","duża","1 km","2 km"};
-  for(int i=0; i<5; ++i) v.push_back({std::string("Odległość: ")+di[i],[i](Opts& o){ o.distance = i; }});
-  static const char* rs[] = {"100%","85%","70%","55%"};
-  for(int i=0; i<4; ++i) v.push_back({std::string("Rozdzielczość 3D: ")+rs[i],[i](Opts& o){ o.renderScale = i; }});
-  static const char* ef[] = {"wyłączone","Bloom","HDR"};
-  for(int i=0; i<3; ++i) v.push_back({std::string("Efekty: ")+ef[i],[i](Opts& o){ o.effects = i; }});
-  for(int i=0; i<2; ++i) v.push_back({std::string("Relief tekstur: ")+(i ? "wł." : "wył."),[i](Opts& o){ o.relief = i; }});
-  for(int i=0; i<2; ++i) v.push_back({std::string("Filtrowanie: ")+(i ? "anizotropowe" : "liniowe"),[i](Opts& o){ o.texFilter = i; }});
+  v.push_back({uiText(settings.language,"Ваши настройки","Twoje ustawienia","Deine Einstellungen","Your settings"),[](Opts&){}});
+  const std::vector<std::string> prof = {
+    uiText(settings.language,"Профиль: низкий","Profil: niska","Profil: niedrig","Profile: low"),
+    uiText(settings.language,"Профиль: средний","Profil: średnia","Profil: mittel","Profile: medium"),
+    uiText(settings.language,"Профиль: высокий","Profil: wysoka","Profil: hoch","Profile: high"),
+    uiText(settings.language,"Профиль: очень высокий","Profil: bardzo wysoka","Profil: sehr hoch","Profile: very high")};
+  for(int q=0; q<4; ++q) v.push_back({prof[size_t(q)],[q](Opts& o) { applyQualityProfile(o,q); }});
+  const std::vector<std::string> gr = {
+    uiText(settings.language,"нет","brak","keine","none"),uiText(settings.language,"редкая, 50 м","rzadka 50 m","spärlich, 50 m","sparse, 50 m"),
+    uiText(settings.language,"полная, 65 м","pełna 65 m","voll, 65 m","full, 65 m"),uiText(settings.language,"полная, 75 м","pełna 75 m","voll, 75 m","full, 75 m")};
+  for(int i=0; i<4; ++i) v.push_back({std::string(uiText(settings.language,"Трава: ","Trawa: ","Gras: ","Grass: "))+gr[size_t(i)],[i](Opts& o){ o.grass = i; }});
+  const std::vector<std::string> sh = {uiText(settings.language,"выключены","wyłączone","aus","off"),uiText(settings.language,"включены","włączone","ein","on")};
+  for(int i=0; i<2; ++i) v.push_back({std::string(uiText(settings.language,"Тени: ","Cienie: ","Schatten: ","Shadows: "))+sh[size_t(i)],[i](Opts& o){ o.shadows = i; }});
+  const std::vector<std::string> di = {uiText(settings.language,"низкая","niska","niedrig","low"),uiText(settings.language,"средняя","średnia","mittel","medium"),
+    uiText(settings.language,"высокая","wysoka","hoch","high"),"1 km","2 km"};
+  for(int i=0; i<5; ++i) v.push_back({std::string(uiText(settings.language,"Дальность: ","Odległość: ","Sichtweite: ","Distance: "))+di[size_t(i)],[i](Opts& o){ o.distance = i; }});
+  const std::vector<std::string> rs = {"100%","85%","70%","55%"};
+  for(int i=0; i<4; ++i) v.push_back({std::string(uiText(settings.language,"Разрешение 3D: ","Rozdzielczość 3D: ","3D-Auflösung: ","3D resolution: "))+rs[size_t(i)],[i](Opts& o){ o.renderScale = i; }});
+  const std::vector<std::string> ef = {uiText(settings.language,"выключены","wyłączone","aus","off"),"Bloom","HDR"};
+  for(int i=0; i<3; ++i) v.push_back({std::string(uiText(settings.language,"Эффекты: ","Efekty: ","Effekte: ","Effects: "))+ef[size_t(i)],[i](Opts& o){ o.effects = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string(uiText(settings.language,"Рельеф текстур: ","Relief tekstur: ","Texturrelief: ","Texture relief: "))+uiText(settings.language,i ? "вкл." : "выкл.",i ? "wł." : "wył.",i ? "ein" : "aus",i ? "on" : "off"),[i](Opts& o){ o.relief = i; }});
+  for(int i=0; i<2; ++i) v.push_back({std::string(uiText(settings.language,"Фильтрация: ","Filtrowanie: ","Filterung: ","Filtering: "))+uiText(settings.language,i ? "анизотропная" : "билинейная",i ? "anizotropowa" : "biliniowa",i ? "anisotrop" : "bilinear",i ? "anisotropic" : "bilinear"),[i](Opts& o){ o.texFilter = i; }});
   return v;
   }
 
@@ -16988,8 +17180,8 @@ void Viewer::benchTick() {
   const double fps  = double(bench.frames)/secs;
   const double gf   = double(std::max<uint64_t>(1,bench.gpuFrames));
   char buf[200];
-  std::snprintf(buf,sizeof(buf),"%s: %.0f fps, GPU %.1f ms (świat %.1f, cień %.1f)",steps[bench.step].first.c_str(),fps,
-                double(bench.gpuUs)/gf/1000.0,double(bench.worldUs)/gf/1000.0,double(bench.shadowUs)/gf/1000.0);
+  std::snprintf(buf,sizeof(buf),"%s: %.0f fps, GPU %.1f ms (%s %.1f, %s %.1f)",steps[bench.step].first.c_str(),fps,
+                double(bench.gpuUs)/gf/1000.0,uiText(settings.language,"мир","świat","Welt","world"),double(bench.worldUs)/gf/1000.0,uiText(settings.language,"тени","cień","Schatten","shadow"),double(bench.shadowUs)/gf/1000.0);
   bench.lines.push_back(buf);
   if(world->onLog) world->onLog(std::string("performance test: ") + buf);
   if(++bench.step<steps.size()) {
@@ -17004,7 +17196,7 @@ void Viewer::benchTick() {
   bench.on = false;
   benchApply(bench.base);
   bench.showUntil = Application::tickCount()+60000;
-  benchTitle = "Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):";
+  benchTitle = uiText(settings.language,"Результат теста производительности (также в Gothic3Android/test-wydajnosci.txt):","Wynik testu wydajności (też w Gothic3Android/test-wydajnosci.txt):","Ergebnis des Leistungstests (auch in Gothic3Android/test-wydajnosci.txt):","Performance test result (also in Gothic3Android/test-wydajnosci.txt):");
   if(!saveDir.empty()) {
     if(FILE* f = std::fopen((saveDir+"/test-wydajnosci.txt").c_str(),"w")) {
       std::fprintf(f,"Test wydajnosci Gothic 3 (Fix 1264): %s\n\n",world->heroZoneText().c_str());
@@ -17027,8 +17219,8 @@ void Viewer::benchPaint(Painter& p) {
     p.setBrush(Brush(Color(0,0,0,0.6f)));
     p.drawRect(int(W*0.2f),int(H*0.02f),int(W*0.6f),int(lh*2.4f));
     p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
-    p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),"Test renderowania " + std::to_string(rtest.step+1) + "/" + std::to_string(rtestNames().size()) +
-               ": " + rtestNames()[rtest.step] + " - nie ruszaj się");
+    p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),std::string(uiText(settings.language,"Тест рендеринга ","Test renderowania ","Renderingtest ","Rendering test ")) + std::to_string(rtest.step+1) + "/" + std::to_string(rtestNames().size()) +
+               ": " + rtestNames()[rtest.step] + " - " + uiText(settings.language,"не двигайтесь","nie ruszaj się","nicht bewegen","do not move"));
     return;
     }
   // the running test: a line at the top; the end: the table (the last lines that fit)
@@ -17036,8 +17228,8 @@ void Viewer::benchPaint(Painter& p) {
     p.setBrush(Brush(Color(0,0,0,0.6f)));
     p.drawRect(int(W*0.2f),int(H*0.02f),int(W*0.6f),int(lh*2.4f));
     p.setBrush(Brush(Color(1,0.85f,0.5f,1)));
-    const std::string t = "Test wydajności " + std::to_string(bench.step+1) + "/" + std::to_string(steps) + ": " + benchSteps()[bench.step].first +
-                          " - nie ruszaj się";
+    const std::string t = std::string(uiText(settings.language,"Тест производительности ","Test wydajności ","Leistungstest ","Performance test ")) + std::to_string(bench.step+1) + "/" + std::to_string(steps) + ": " + benchSteps()[bench.step].first +
+                          " - " + uiText(settings.language,"не двигайтесь","nie ruszaj się","nicht bewegen","do not move");
     p.drawText(int(W*0.22f),int(H*0.02f+lh*1.5f),t);
     return;
     }
@@ -17067,12 +17259,19 @@ void Viewer::setSafeRender(int level) {
   }
 
 // ---- (Fix 1279) the drawing test ----
-const std::vector<std::string>& Viewer::rtestNames() {
-  static const std::vector<std::string> n = {
-    "Podstawa (bezpieczne rysowanie, 100%)", "Znaczniki czasu GPU", "Obraz 3D pomniejszony (55%)", "Cienie", "Efekty: Bloom",
-    "Efekty: HDR", "Relief tekstur", "Trawa w dwóch przebiegach", "Shader obliczeniowy (Hi-Z)", "Film (Bink)",
-    "Wszystko razem (pełne rysowanie)"};
-  return n;
+std::vector<std::string> Viewer::rtestNames() const {
+  return {
+    uiText(settings.language,"Базовый режим (безопасная отрисовка, 100%)","Podstawa (bezpieczne rysowanie, 100%)","Basis (sicheres Rendering, 100%)","Baseline (safe rendering, 100%)"),
+    uiText(settings.language,"Таймеры GPU","Znaczniki czasu GPU","GPU-Zeitstempel","GPU timestamps"),
+    uiText(settings.language,"Уменьшенное 3D-изображение (55%)","Obraz 3D pomniejszony (55%)","Verkleinertes 3D-Bild (55%)","Reduced 3D image (55%)"),
+    uiText(settings.language,"Тени","Cienie","Schatten","Shadows"),
+    uiText(settings.language,"Эффекты: Bloom","Efekty: Bloom","Effekte: Bloom","Effects: Bloom"),
+    uiText(settings.language,"Эффекты: HDR","Efekty: HDR","Effekte: HDR","Effects: HDR"),
+    uiText(settings.language,"Рельеф текстур","Relief tekstur","Texturrelief","Texture relief"),
+    uiText(settings.language,"Трава в два прохода","Trawa w dwóch przebiegach","Gras in zwei Durchläufen","Grass in two passes"),
+    uiText(settings.language,"Вычислительный шейдер (Hi-Z)","Shader obliczeniowy (Hi-Z)","Compute-Shader (Hi-Z)","Compute shader (Hi-Z)"),
+    uiText(settings.language,"Видео (Bink)","Film (Bink)","Video (Bink)","Video (Bink)"),
+    uiText(settings.language,"Всё вместе (полная отрисовка)","Wszystko razem (pełne rysowanie)","Alles zusammen (vollständiges Rendering)","All together (full rendering)")};
   }
 
 static std::vector<int> rtestCrashedRead(const std::string& file) {
@@ -17282,6 +17481,7 @@ bool Viewer::attachWorld(bool wait) {
     }
   world      = worldLater;
   worldLater = nullptr;
+  world->setLanguage(gameLanguageName(settings.language));
   // the hero begins where the files of the world have his entity (PC_Hero); else at its place written in (main)
   if(world->heroStartFound) {
     startPos  = world->heroStart;
@@ -17492,11 +17692,11 @@ void Viewer::tradeAction(int a) {
     if(diff>0) {
       const int has = itemCount("It_Gold");
       tradeGold = std::min(diff,std::max(0,has));
-      if(diff>has) { toast = "Za mało złota"; toastUntil = Application::tickCount()+2500; }
+      if(diff>has) { toast = uiText(settings.language,"Недостаточно золота","Za mało złota","Nicht genug Gold","Not enough gold"); toastUntil = Application::tickCount()+2500; }
       }
     else if(diff<0) {
       tradeGoldTrader = traderGold<0 ? -diff : std::min(-diff,std::max(0,traderGold));
-      if(traderGold>=0 && -diff>traderGold) { toast = "Kupiec ma za mało złota"; toastUntil = Application::tickCount()+2500; }
+      if(traderGold>=0 && -diff>traderGold) { toast = uiText(settings.language,"У торговца недостаточно золота","Kupiec ma za mało złota","Der Händler hat nicht genug Gold","The trader does not have enough gold"); toastUntil = Application::tickCount()+2500; }
       }
     if(world->onLog) world->onLog("trade: Dołóż złoto - the hero puts in " + std::to_string(tradeGold) + ", the trader " + std::to_string(tradeGoldTrader) +
                                   " (the trader's things " + std::to_string(sum(0)) + ", the hero's " + std::to_string(sum(1)) + ", Fix 1096)");
@@ -17520,7 +17720,7 @@ void Viewer::tradeAction(int a) {
     const int get = sum(0), give = sum(1)+tradeGold, rest = give-get;
     if(get==0 && give==0) return;
     // (Fix 1096) only an even exchange (the gold put in by Dołóż złoto): else first that button
-    if(rest!=tradeGoldTrader) { toast = "Najpierw dołóż złoto"; toastUntil = Application::tickCount()+2500; return; }
+    if(rest!=tradeGoldTrader) { toast = uiText(settings.language,"Сначала добавь золото","Najpierw dołóż złoto","Lege zuerst Gold dazu","Add gold first"); toastUntil = Application::tickCount()+2500; return; }
     if(world->onLog) world->onLog("trade: the deal (Fix 1091): the trader gives " + std::to_string(tradeOffer[0].size()) + " stacks worth " +
                                   std::to_string(get) + ", the hero " + std::to_string(tradeOffer[1].size()) + " stacks worth " +
                                   std::to_string(sum(1)) + " and " + std::to_string(tradeGold) + " gold");
@@ -17592,8 +17792,8 @@ void Viewer::tradeAction(int a) {
     giveItem("It_Gold",goldDelta);
     for(auto& g:goods) if(g3::lowerName(g.first)=="it_gold") g.second -= goldDelta;
     tradeOffer[0].clear(); tradeOffer[1].clear(); tradeGold = 0; tradeGoldTrader = 0;
-    toast = goldDelta>0 ? "Handel: +" + std::to_string(goldDelta) + " złota" : (goldDelta<0 ? "Handel: " + std::to_string(goldDelta) + " złota" : std::string("Handel"));
-    if(pay<rest) toast += " (kupiec nie miał więcej złota)";
+    toast = goldDelta>0 ? std::string(uiText(settings.language,"Торговля: +","Handel: +","Handel: +","Trade: +")) + std::to_string(goldDelta) + " " + uiText(settings.language,"золота","złota","Gold","gold") : (goldDelta<0 ? std::string(uiText(settings.language,"Торговля: ","Handel: ","Handel: ","Trade: ")) + std::to_string(goldDelta) + " " + uiText(settings.language,"золота","złota","Gold","gold") : std::string(uiText(settings.language,"Торговля","Handel","Handel","Trade")));
+    if(pay<rest) toast += uiText(settings.language," (у торговца не осталось золота)"," (kupiec nie miał więcej złota)"," (der Händler hatte nicht mehr Gold)"," (the trader had no more gold)");
     toastUntil = Application::tickCount()+2500;
     return;
     }
@@ -17605,7 +17805,7 @@ void Viewer::tradeAction(int a) {
     const int price = tradePrice(tradeSelected,true);
     const int quantity = a==5450 ? 1 : stock;
     if(quantity<=0 || price<=0 || int64_t(price)*quantity>itemCount("It_Gold")) {
-      toast = "Za mało złota";
+      toast = uiText(settings.language,"Недостаточно золота","Za mało złota","Nicht genug Gold","Not enough gold");
       toastUntil = Application::tickCount()+2500;
       return;
       }
@@ -17628,12 +17828,12 @@ void Viewer::tradeAction(int a) {
     auto existing = std::find_if(goods.begin(),goods.end(),[&](const auto& g) { return g.first==tradeSelected; });
     if(quantity<=0 || total<=0 || total>int64_t(std::numeric_limits<int>::max())-gold ||
        (existing!=goods.end() && int64_t(existing->second)+quantity>std::numeric_limits<int>::max())) {
-      toast = "Nie można sprzedać tego przedmiotu";
+      toast = uiText(settings.language,"Этот предмет нельзя продать","Nie można sprzedać tego przedmiotu","Dieser Gegenstand kann nicht verkauft werden","This item cannot be sold");
       toastUntil = Application::tickCount()+2500;
       return;
       }
     if(traderGold>=0 && total>traderGold) {
-      toast = "Kupiec ma za mało złota";
+      toast = uiText(settings.language,"У торговца недостаточно золота","Kupiec ma za mało złota","Der Händler hat nicht genug Gold","The trader does not have enough gold");
       toastUntil = Application::tickCount()+2500;
       return;
       }
@@ -17645,7 +17845,7 @@ void Viewer::tradeAction(int a) {
       for(auto& g:goods) if(g3::lowerName(g.first)=="it_gold") { g.second -= int(total); break; }
       }
     giveItem("It_Gold",int(total));
-    toast = "Sprzedano za " + std::to_string(total) + " złota";
+    toast = std::string(uiText(settings.language,"Продано за ","Sprzedano za ","Verkauft für ","Sold for ")) + std::to_string(total) + " " + uiText(settings.language,"золота","złota","Gold","gold");
     toastUntil = Application::tickCount()+2500;
     return;
     }
@@ -17791,11 +17991,11 @@ void Viewer::paintTrade(Painter& p) {
 
   // the heads: name and gold of each side
   const int heroGold = itemCount("It_Gold")-tradeGold;
-  centred(fontTitle,26,talk.title.empty() ? std::string("Kupiec") : talk.title,traderX+pad,traderX+sideW-pad,panelY+panelH*0.075f,head);
-  centred(fontItem,19,"Złoto: "+(traderGold>=0 ? thousands(traderGold) : std::string("-")),traderX+pad,traderX+sideW-pad,
+  centred(fontTitle,26,talk.title.empty() ? std::string(uiText(settings.language,"Торговец","Kupiec","Händler","Trader")) : talk.title,traderX+pad,traderX+sideW-pad,panelY+panelH*0.075f,head);
+  centred(fontItem,19,std::string(uiText(settings.language,"Золото: ","Złoto: ","Gold: ","Gold: "))+(traderGold>=0 ? thousands(traderGold) : std::string("-")),traderX+pad,traderX+sideW-pad,
           panelY+panelH*0.125f,goldC);
-  centred(fontTitle,26,"Twoje rzeczy",heroX+pad,heroX+sideW-pad,panelY+panelH*0.075f,head);
-  centred(fontItem,19,"Złoto: "+thousands(heroGold),heroX+pad,heroX+sideW-pad,panelY+panelH*0.125f,goldC);
+  centred(fontTitle,26,uiText(settings.language,"Ваши вещи","Twoje rzeczy","Deine Gegenstände","Your items"),heroX+pad,heroX+sideW-pad,panelY+panelH*0.075f,head);
+  centred(fontItem,19,std::string(uiText(settings.language,"Золото: ","Złoto: ","Gold: ","Gold: "))+thousands(heroGold),heroX+pad,heroX+sideW-pad,panelY+panelH*0.125f,goldC);
 
   // the hero's tabs (the categories of the bag)
   static const HudSprite* tabIcon[5] = {&hud::tabWeapons,&hud::tabArmor,&hud::tabMagic,&hud::tabAlchemy,&hud::tabMisc};
@@ -17875,7 +18075,7 @@ void Viewer::paintTrade(Painter& p) {
       p.drawRect(int(ax+arrowW*0.3f),int(knobY),int(arrowW*0.4f),int(knobH));
       }
     if(count==0)
-      centred(fontItem,17,side==0 ? "Kupiec nie ma nic na sprzedaż" : "Nic do sprzedania w tej kategorii",x,x+width-arrowW,y+height*0.4f,dim);
+      centred(fontItem,17,side==0 ? uiText(settings.language,"У торговца нечего купить","Kupiec nie ma nic na sprzedaż","Der Händler hat nichts zu verkaufen","Trader has nothing to sell") : uiText(settings.language,"В этой категории нечего продать","Nic do sprzedania w tej kategorii","In dieser Kategorie gibt es nichts zu verkaufen","Nothing to sell in this category"),x,x+width-arrowW,y+height*0.4f,dim);
     };
 
   const float gridY = panelY+panelH*0.235f, gridBottom = panelY+panelH*0.80f;
@@ -17891,9 +18091,9 @@ void Viewer::paintTrade(Painter& p) {
     const float ly = panelY+panelH*0.845f, fy = panelY+panelH*0.86f, fh = panelH*0.085f;
     const int worth = side==0 ? offerTheirs : offerMine;
     const int putGold = side==0 ? tradeGoldTrader : tradeGold;
-    put(fontItem,17,side==0 ? "Kupujesz" : "Sprzedajesz",fx,ly,head);
+    put(fontItem,17,side==0 ? uiText(settings.language,"Покупаете","Kupujesz","Du kaufst","Buying") : uiText(settings.language,"Продаёте","Sprzedajesz","Du verkaufst","Selling"),fx,ly,head);
     {
-      std::string sum = thousands(worth) + " złota" + (putGold>0 ? " + " + thousands(putGold) + " dołożone" : std::string());
+      std::string sum = thousands(worth) + " " + uiText(settings.language,"золота","złota","Gold","gold") + (putGold>0 ? " + " + thousands(putGold) + " " + uiText(settings.language,"добавлено","dołożone","hinzugefügt","added") : std::string());
       fontItem.setPixelSize(17*scale);
       put(fontItem,17,sum,fx+fw-textW(fontItem,sum),ly,goldC);
     }
@@ -17912,7 +18112,7 @@ void Viewer::paintTrade(Painter& p) {
       }
     if(v.size()>size_t(fit)) put(fontSmall,13,"+"+std::to_string(v.size()-size_t(fit)),fx+fw-30.f*scale,fy+fh*0.6f,light);
     if(v.empty())
-      put(fontSmall,14,"pusto - wybierz przedmiot i stuknij DO OFERTY",fx+8.f,fy+fh*0.62f,dim);
+      put(fontSmall,14,uiText(settings.language,"пусто: выберите предмет и добавьте его в сделку","pusto - wybierz przedmiot i stuknij DO OFERTY","leer: Gegenstand wählen und zum Angebot hinzufügen","empty: select an item and add it to the offer"),fx+8.f,fy+fh*0.62f,dim);
     }
 
   // the chosen thing
@@ -17940,11 +18140,11 @@ void Viewer::paintTrade(Painter& p) {
       fontItem.setPixelSize(16*scale);
       put(fontItem,16,value,dR-textW(fontItem,value),sy,c);
       };
-    stat(y+img*0.22f,tradeSelectedFromHero ? "Cena sprzedaży" : "Cena",thousands(selectedPrice),goldC);
-    stat(y+img*0.52f,tradeSelectedFromHero ? "Masz" : "U kupca",
+    stat(y+img*0.22f,tradeSelectedFromHero ? uiText(settings.language,"Цена продажи","Cena sprzedaży","Verkaufspreis","Selling price") : uiText(settings.language,"Цена","Cena","Preis","Price"),thousands(selectedPrice),goldC);
+    stat(y+img*0.52f,tradeSelectedFromHero ? uiText(settings.language,"У вас","U ciebie","Bei dir","You have") : uiText(settings.language,"У торговца","U kupca","Beim Händler","Trader has"),
          std::to_string(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock),light);
-    if(selectedItem->damage>0) stat(y+img*0.82f,"Obrażenia",std::to_string(selectedItem->damage),light);
-    else if(selectedItem->armor) stat(y+img*0.82f,"Ochrona",std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
+    if(selectedItem->damage>0) stat(y+img*0.82f,uiText(settings.language,"Урон","Obrażenia","Schaden","Damage"),std::to_string(selectedItem->damage),light);
+    else if(selectedItem->armor) stat(y+img*0.82f,uiText(settings.language,"Защита","Ochrona","Schutz","Protection"),std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
                                       std::to_string(selectedItem->prot[2]),light);
     y += img+22.f*scale;
     for(auto& l:wrap(fontItem,16,world->itemDescription(*selectedItem),dR-dL)) {
@@ -17954,11 +18154,9 @@ void Viewer::paintTrade(Painter& p) {
       }
     }
   else {
-    centred(fontTitle,23,"Wybierz przedmiot",dL,dR,y,head);
+    centred(fontTitle,23,uiText(settings.language,"Выберите предмет","Wybierz przedmiot","Gegenstand auswählen","Select an item"),dL,dR,y,head);
     y += 40.f*scale;
-    for(auto& l:wrap(fontItem,16,"Stuknij przedmiot kupca albo swój, aby zobaczyć cenę. KUP i SPRZEDAJ działają od razu. "
-                                 "Wymiana: dodaj przedmioty obu stron DO OFERTY, wyrównaj różnicę przyciskiem DOŁÓŻ ZŁOTO "
-                                 "i stuknij HANDLUJ.",dR-dL)) {
+    for(auto& l:wrap(fontItem,16,uiText(settings.language,"Выберите товар продавца или свой предмет, чтобы увидеть цену. Покупка и продажа выполняются сразу. Обмен: добавьте предметы обеих сторон в предложение, уравняйте разницу золотом и нажмите «Обмен».","Wybierz towar kupca lub swój przedmiot, aby zobaczyć cenę. Kupno i sprzedaż odbywają się od razu. Wymiana: dodaj przedmioty obu stron do oferty, wyrównaj różnicę złotem i wybierz „Wymień”.","Wähle einen Gegenstand des Händlers oder deinen eigenen, um den Preis zu sehen. Kauf und Verkauf erfolgen sofort. Tausch: Lege Gegenstände beider Seiten ins Angebot, gleiche den Unterschied mit Gold aus und bestätige den Tausch.","Select the trader’s item or your own to see its price. Buying and selling happen immediately. Trade: add items from both sides to the offer, balance the difference with gold, then confirm."),dR-dL)) {
       put(fontItem,16,l,dL,y,ink);
       y += 22.f*scale;
       }
@@ -17987,16 +18185,16 @@ void Viewer::paintTrade(Painter& p) {
   const float step = bH+bGap;
   float by = panelY+panelH*0.48f;
   if(tradeSelectedFromHero) {
-    button(dL,by,bW,"SPRZEDAJ 1",5452,canSell);
-    button(dL+bW+bGap,by,bW,"SPRZEDAJ WSZ.",5453,canSell);
+    button(dL,by,bW,uiText(settings.language,"ПРОДАТЬ 1","SPRZEDAJ 1","1 VERKAUFEN","SELL 1"),5452,canSell);
+    button(dL+bW+bGap,by,bW,uiText(settings.language,"ПРОДАТЬ ВСЁ","SPRZEDAJ WSZYSTKO","ALLES VERKAUFEN","SELL ALL"),5453,canSell);
     }
   else {
-    button(dL,by,bW,"KUP 1",5450,canBuy);
-    button(dL+bW+bGap,by,bW,"KUP WSZYSTKO",5451,canBuy);
+    button(dL,by,bW,uiText(settings.language,"КУПИТЬ 1","KUP 1","1 KAUFEN","BUY 1"),5450,canBuy);
+    button(dL+bW+bGap,by,bW,uiText(settings.language,"КУПИТЬ ВСЁ","KUP WSZYSTKO","ALLES KAUFEN","BUY ALL"),5451,canBuy);
     }
   by += step;
-  button(dL,by,bW,"DO OFERTY",5415,canOffer);
-  button(dL+bW+bGap,by,bW,"Z OFERTY",5416,canUnoffer);
+  button(dL,by,bW,uiText(settings.language,"В ПРЕДЛОЖЕНИЕ","DO OFERTY","ZUM ANGEBOT","ADD TO OFFER"),5415,canOffer);
+  button(dL+bW+bGap,by,bW,uiText(settings.language,"УБРАТЬ","USUŃ","ENTFERNEN","REMOVE"),5416,canUnoffer);
   by += step+bGap;
   // the balance of the offers
   {
@@ -18006,18 +18204,18 @@ void Viewer::paintTrade(Painter& p) {
       fontItem.setPixelSize(16*scale);
       put(fontItem,16,value,dR-textW(fontItem,value),ly,c);
       };
-    line(by+16.f*scale,"Oferta kupca",thousands(a),goldC);
-    line(by+38.f*scale,"Twoja oferta",thousands(b),goldC);
-    line(by+60.f*scale,!anyOffer ? "Brak wymiany" : even ? "Równo - możesz handlować" : (b<a ? "Brakuje ci" : "Kupcowi brakuje"),
+    line(by+16.f*scale,uiText(settings.language,"Предложение торговца","Oferta kupca","Angebot des Händlers","Trader offer"),thousands(a),goldC);
+    line(by+38.f*scale,uiText(settings.language,"Твоё предложение","Twoja oferta","Dein Angebot","Your offer"),thousands(b),goldC);
+    line(by+60.f*scale,!anyOffer ? uiText(settings.language,"Нет обмена","Brak wymiany","Kein Tausch","No trade") : even ? uiText(settings.language,"Суммы равны, можно обмениваться","Kwoty są równe, można wymieniać","Werte stimmen, Tausch möglich","Balanced, ready to trade") : (b<a ? uiText(settings.language,"Вам не хватает","Brakuje ci","Dir fehlt","You are short") : uiText(settings.language,"Торговцу не хватает","Kupcowi brakuje","Dem Händler fehlt","Trader is short")),
          anyOffer && !even ? thousands(std::abs(a-b)) : std::string(),
          even ? Color(0.45f,0.80f,0.35f,1.f) : Color(0.90f,0.40f,0.30f,1.f));
     by += 74.f*scale;
   }
-  button(dL,by,bW,"DOŁÓŻ ZŁOTO",5410,canAddGold);
-  button(dL+bW+bGap,by,bW,"HANDLUJ",5411,canDeal);
+  button(dL,by,bW,uiText(settings.language,"ДОБАВИТЬ ЗОЛОТО","DODAJ ZŁOTO","GOLD HINZUFÜGEN","ADD GOLD"),5410,canAddGold);
+  button(dL+bW+bGap,by,bW,uiText(settings.language,"ОБМЕН","WYMIANA","TAUSCH","TRADE"),5411,canDeal);
   by += step;
-  button(dL,by,bW,"WYCZYŚĆ",5414,anyOffer);
-  button(dL+bW+bGap,by,bW,"WYJDŹ",5400,true);
+  button(dL,by,bW,uiText(settings.language,"ОЧИСТИТЬ","WYCZYŚĆ","LEEREN","CLEAR"),5414,anyOffer);
+  button(dL+bW+bGap,by,bW,uiText(settings.language,"ВЫЙТИ","WYJDŹ","VERLASSEN","EXIT"),5400,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
     centred(fontItem,17,toast,dL,dR,panelY+panelH*0.94f,goldC);
   }
@@ -18049,32 +18247,32 @@ bool Viewer::canCraftSmithing(const g3::RecipeTemplate& recipe, std::string* rea
     if(say!=nullptr) *say=key;
     return fail(why);
     };
-  if(world==nullptr) return fail("Dane świata są niedostępne");
-  if(itemCount(recipe.name)<=0) return fail("Brak przepisu");
+  if(world==nullptr) return fail(uiText(settings.language,"Данные мира недоступны","Dane świata są niedostępne","Weltdaten sind nicht verfügbar","World data is unavailable"));
+  if(itemCount(recipe.name)<=0) return fail(uiText(settings.language,"Рецепт отсутствует","Brak przepisu","Rezept fehlt","Recipe is missing"));
   if(!recipe.reqSkill.empty()) {
     const auto* skill=world->skillByGuid(recipe.reqSkill);
-    if(skill==nullptr) return fail("Nieznana wymagana umiejętność");
+    if(skill==nullptr) return fail(uiText(settings.language,"Неизвестный требуемый навык","Nieznana wymagana umiejętność","Unbekannte erforderliche Fähigkeit","Unknown required skill"));
     if(!talkState.known.count("G3A_Skill_"+g3::lowerName(skill->name)))
-      return failSay("Brak umiejętności: "+text("FO_It_"+skill->name,skill->name.c_str()),"notenoughlp");
+      return failSay(std::string(uiText(settings.language,"Недостаточно навыка: ","Brak umiejętności: ","Fähigkeit fehlt: ","Missing skill: "))+text("FO_It_"+skill->name,skill->name.c_str()),"notenoughlp");
     }
   if(!recipe.reqAttrib.empty()) {
     const int* value=attribByTag(recipe.reqAttrib);
     if(value==nullptr || *value<recipe.reqAttribValue)
-      return failSay("Wymagana cecha "+recipe.reqAttrib+": "+std::to_string(recipe.reqAttribValue),"notenoughlp");
+      return failSay(std::string(uiText(settings.language,"Требуется характеристика ","Wymagana cecha ","Erforderliches Attribut ","Required attribute "))+recipe.reqAttrib+": "+std::to_string(recipe.reqAttribValue),"notenoughlp");
     }
   std::map<std::string,int> required;
   for(const auto& ingredient:recipe.ingredients) {
     if(ingredient.guid.empty() || ingredient.amount<=0) continue;
     const auto* item=world->itemByGuid(ingredient.guid);
-    if(item==nullptr) return fail("Brak danych składnika "+ingredient.guid);
+    if(item==nullptr) return fail(std::string(uiText(settings.language,"Нет данных об ингредиенте ","Brak danych składnika ","Keine Daten zur Zutat ","No data for ingredient "))+ingredient.guid);
     required[item->name]+=ingredient.amount;
     }
   if(world->itemByGuid(recipe.result)==nullptr || recipe.resultAmount<=0)
-    return fail("Niekompletne dane wyniku przepisu");
-  if(recipe.resultQuality!=0) return fail("Nieobsługiwana jakość wyniku przepisu");
+    return fail(uiText(settings.language,"Неполные данные результата рецепта","Niekompletne dane wyniku przepisu","Unvollständige Daten des Rezept-Ergebnisses","Incomplete recipe result data"));
+  if(recipe.resultQuality!=0) return fail(uiText(settings.language,"Неподдерживаемое качество результата рецепта","Nieobsługiwana jakość wyniku przepisu","Nicht unterstützte Qualität des Rezept-Ergebnisses","Unsupported recipe result quality"));
   for(const auto& [name,amount]:required) {
     if(itemCount(name)<amount)
-      return failSay("Za mało: "+text("FO_"+name,name.c_str())+" ("+std::to_string(amount)+")","missingingredients");
+      return failSay(std::string(uiText(settings.language,"Недостаточно: ","Za mało: ","Nicht genug: ","Not enough: "))+text("FO_"+name,name.c_str())+" ("+std::to_string(amount)+")","missingingredients");
     }
   if(reason!=nullptr) reason->clear();
   return true;
@@ -18135,9 +18333,9 @@ bool Viewer::useOnWeapon(size_t at) {
     return deny(text("HUD_MissingSkill","Brakuje umiejętności: $(name)"),"Perk_PoisonBlade missing",false);
     }
   if(rune && itemCount("Spl_BlessWeapon")<=0 && !talkState.known.count("G3A_Skill_spl_blessweapon") && !talkState.known.count("G3A_Skill_spell_blessweapon"))
-    return deny("Nie znasz tego zaklęcia","Spl_BlessWeapon not learned",false);
+    return deny(uiText(settings.language,"Ты не знаешь это заклинание","Nie znasz tego zaklęcia","Du kennst diesen Zauber nicht","You do not know this spell"),"Spl_BlessWeapon not learned",false);
   const size_t target=qualityTarget();
-  if(target>=inventory.size()) return deny("Nie masz broni","no weapon",false);
+  if(target>=inventory.size()) return deny(uiText(settings.language,"У тебя нет оружия","Nie masz broni","Du hast keine Waffe","You have no weapon"),"no weapon",false);
   InvItem* it=&inventory[target];
   if(it->count>1 && world->onLog) world->onLog("quality: "+it->tmpl.name+" is a stack of "+std::to_string(it->count)+" - the port gives the quality to all of them (the game: one copy)");
   if((it->quality|uint32_t(it->tmpl.quality))&0x18) return deny(text("HUD_AlreadyMagic","Ta broń jest już magiczna"),"quality 8/0x10",true);
@@ -18150,7 +18348,7 @@ bool Viewer::useOnWeapon(size_t at) {
     }
   it->quality|=flag;
   world->startEffect(poison ? "eff_inv_poison_01" : "eff_inv_bless_01",heroPos,"weapon quality");
-  toast=(poison ? "Zatruto: " : "Pobłogosławiono: ")+it->title; toastUntil=Application::tickCount()+3000;
+  toast=std::string(poison ? uiText(settings.language,"Отравлено: ","Zatruto: ","Vergiftet: ","Poisoned: ") : uiText(settings.language,"Благословлено: ","Pobłogosławiono: ","Gesegnet: ","Blessed: "))+it->title; toastUntil=Application::tickCount()+3000;
   if(world->onLog) world->onLog("use on weapon: "+it->tmpl.name+" quality "+std::to_string(it->quality)+" by "+inventory[at].tmpl.name+
                                 (poison ? " (its blows poison)" : ", damage +"+std::to_string(qualityBonus(it->quality|uint32_t(it->tmpl.quality),it->tmpl.damage))));
   if(!rune) {
@@ -18172,10 +18370,10 @@ void Viewer::sharpenWeapon() {
     if(world->onLog) world->onLog(std::string("grindstone: refused (")+why+"), hero says DoesntWork");
     };
   const size_t target=qualityTarget();
-  if(target>=inventory.size()) { refuse("Nie masz broni","no weapon"); return; }
+  if(target>=inventory.size()) { refuse(uiText(settings.language,"У тебя нет оружия","Nie masz broni","Du hast keine Waffe","You have no weapon"),"no weapon"); return; }
   InvItem* it=&inventory[target];
   if(it->count>1 && world->onLog) world->onLog("quality: "+it->tmpl.name+" is a stack of "+std::to_string(it->count)+" - the port gives the quality to all of them (the game: one copy)");
-  if((it->quality|uint32_t(it->tmpl.quality))&0x38) { refuse(it->quality&0x20 ? text("HUD_AlreadySharp","Broń jest już naostrzona") : "Tej broni nie da się ulepszyć","quality"); return; }
+  if((it->quality|uint32_t(it->tmpl.quality))&0x38) { refuse(it->quality&0x20 ? text("HUD_AlreadySharp","Broń jest już naostrzona") : uiText(settings.language,"Это оружие нельзя улучшить","Tej broni nie da się ulepszyć","Diese Waffe kann nicht verbessert werden","This weapon cannot be upgraded"),"quality"); return; }
   if(itemCount("Perk_SharpenBlade")<=0 && !talkState.known.count("G3A_Skill_perk_sharpenblade")) {
     refuse(text("HUD_MissingSkill","Brakuje umiejętności: $(name)"),"Perk_SharpenBlade missing");
     return;
@@ -18183,7 +18381,7 @@ void Viewer::sharpenWeapon() {
   it->quality |= 0x20;
   world->startEffect("eff_inv_sharpen_01",heroPos,"sharpen");
   playSfx("sfx_inv_sharpen_",heroPos);   // inventory/sfx_inv_sharpen_01..06 (which one the game plays is not read)
-  toast="Naostrzono: "+it->title; toastUntil=Application::tickCount()+3000;
+  toast=std::string(uiText(settings.language,"Заточено: ","Naostrzono: ","Geschärft: ","Sharpened: "))+it->title; toastUntil=Application::tickCount()+3000;
   if(world->onLog) world->onLog("grindstone: "+it->tmpl.name+" sharpened, quality "+std::to_string(it->quality)+", damage "+
                                 std::to_string(it->tmpl.damage)+" -> +"+std::to_string(qualityBonus(it->quality|uint32_t(it->tmpl.quality),it->tmpl.damage)));
   }
@@ -18192,7 +18390,7 @@ void Viewer::craftSmithing() {
   const auto list=smithingRecipes();
   const auto it=std::find_if(list.begin(),list.end(),[&](const auto* r) { return r->name==smithSelected; });
   if(it==list.end()) {
-    toast="Nie masz żadnego przepisu do tego stanowiska";
+    toast=uiText(settings.language,"Для этого рабочего места нет подходящих рецептов","Nie masz żadnego przepisu do tego stanowiska","Für diesen Arbeitsplatz hast du keine Rezepte","You have no recipe for this workstation");
     toastUntil=Application::tickCount()+3000;
     return;
     }
@@ -18219,7 +18417,7 @@ void Viewer::craftSmithing() {
   if(craftUse==57) playSfx("sfx_ani_anvil_A00",heroPos);
   else if(craftUse==60) playSfx("sfx_ani_couldron_stir_",heroPos);   // (sic: the files are spelled "couldron")
   else if(world->onLog) world->onLog("station "+std::to_string(craftUse)+": no sound known for this craft");
-  toast=std::string(craftUse==57 ? "Wykuto: " : craftUse==62 ? "Uwarzono: " : "Przygotowano: ")+text("FO_"+world->itemByGuid(recipe.result)->name,
+  toast=std::string(craftUse==57 ? uiText(settings.language,"Изготовлено: ","Wykuto: ","Geschmiedet: ","Forged: ") : craftUse==62 ? uiText(settings.language,"Сварено: ","Uwarzono: ","Gebraut: ","Brewed: ") : uiText(settings.language,"Приготовлено: ","Przygotowano: ","Zubereitet: ","Prepared: "))+text("FO_"+world->itemByGuid(recipe.result)->name,
                         world->itemByGuid(recipe.result)->name.c_str());
   toastUntil=Application::tickCount()+3000;
   if(world->onLog) world->onLog("station "+std::to_string(craftUse)+": crafted "+recipe.name+" -> "+recipe.result+
@@ -18241,7 +18439,7 @@ void Viewer::paintSmithing(Painter& p) {
     p.setFont(font); p.setBrush(Brush(color));
     p.drawText(int(pxX),int(pxY),s);
     };
-  put(fontTitle,25,craftUse==57 ? "KOWALSTWO" : craftUse==62 ? "ALCHEMIA" : "GOTOWANIE",x+24.f*scale,y+40.f*scale,gold);
+  put(fontTitle,25,craftUse==57 ? uiText(settings.language,"КУЗНЕЧНОЕ ДЕЛО","KOWALSTWO","SCHMIEDEKUNST","SMITHING") : craftUse==62 ? uiText(settings.language,"АЛХИМИЯ","ALCHEMIA","ALCHEMIE","ALCHEMY") : uiText(settings.language,"ГОТОВКА","GOTOWANIE","KOCHEN","COOKING"),x+24.f*scale,y+40.f*scale,gold);
   const auto recipes=smithingRecipes();
   const float listX=x+24.f*scale, listY=y+70.f*scale, listW=width*0.42f;
   const int first=std::min(smithScroll,std::max(0,int(recipes.size())-8));
@@ -18260,7 +18458,7 @@ void Viewer::paintSmithing(Painter& p) {
     const auto& recipe=**selected;
     put(fontTitle,22,text("FO_"+recipe.name,recipe.name.c_str()),detailX,y+80.f*scale,gold);
     float lineY=y+120.f*scale;
-    put(fontItem,16,"WYMAGANE SKŁADNIKI",detailX,lineY,gold); lineY+=27.f*scale;
+    put(fontItem,16,uiText(settings.language,"НЕОБХОДИМЫЕ ИНГРЕДИЕНТЫ","WYMAGANE SKŁADNIKI","BENÖTIGTE ZUTATEN","REQUIRED INGREDIENTS"),detailX,lineY,gold); lineY+=27.f*scale;
     for(const auto& ingredient:recipe.ingredients) {
       if(ingredient.guid.empty() || ingredient.amount<=0) continue;
       const auto* item=world->itemByGuid(ingredient.guid);
@@ -18273,10 +18471,10 @@ void Viewer::paintSmithing(Painter& p) {
     lineY+=15.f*scale;
     std::string reason;
     const bool allowed=canCraftSmithing(recipe,&reason);
-    put(fontSmall,15,allowed?(craftUse==57 ? "Gotowy do wykucia" : "Gotowy do przygotowania"):reason,detailX,lineY,allowed?light:Color(0.92f,0.42f,0.34f,1.f));
+    put(fontSmall,15,allowed?(craftUse==57 ? uiText(settings.language,"Можно ковать","Gotowy do wykucia","Bereit zum Schmieden","Ready to forge") : uiText(settings.language,"Можно изготовить","Gotowy do przygotowania","Bereit zur Herstellung","Ready to craft")):reason,detailX,lineY,allowed?light:Color(0.92f,0.42f,0.34f,1.f));
     const auto* result=world->itemByGuid(recipe.result);
     if(result!=nullptr)
-      put(fontItem,17,"WYNIK: "+world->itemTitle(*result)+" x"+std::to_string(recipe.resultAmount),
+      put(fontItem,17,std::string(uiText(settings.language,"РЕЗУЛЬТАТ: ","WYNIK: ","ERGEBNIS: ","RESULT: "))+world->itemTitle(*result)+" x"+std::to_string(recipe.resultAmount),
           detailX,lineY+34.f*scale,gold);
     }
   auto button=[&](float bx,float by,float bw,const std::string& label,int action,bool enabled) {
@@ -18287,10 +18485,10 @@ void Viewer::paintSmithing(Painter& p) {
     };
   const float by=y+height-60.f*scale;
   const bool can=selected!=recipes.end() && canCraftSmithing(**selected);
-  button(x+width-310.f*scale,by,180.f*scale,craftUse==57 ? "WYKUJ" : craftUse==62 ? "WARZ" : "PRZYGOTUJ",5600,can);
-  button(x+width-112.f*scale,by,88.f*scale,"WYJDŹ",5601,true);
-  if(first>0) button(listX,listY+height-115.f*scale,70.f*scale,"GÓRA",5602,true);
-  if(first+count<int(recipes.size())) button(listX+80.f*scale,listY+height-115.f*scale,70.f*scale,"DÓŁ",5603,true);
+  button(x+width-310.f*scale,by,180.f*scale,craftUse==57 ? uiText(settings.language,"КОВАТЬ","WYKUJ","SCHMIEDEN","FORGE") : craftUse==62 ? uiText(settings.language,"СВАРИТЬ","WARZ","BRAUEN","BREW") : uiText(settings.language,"ПРИГОТОВИТЬ","PRZYGOTUJ","ZUBEREITEN","COOK"),5600,can);
+  button(x+width-112.f*scale,by,88.f*scale,uiText(settings.language,"ВЫЙТИ","WYJDŹ","VERLASSEN","EXIT"),5601,true);
+  if(first>0) button(listX,listY+height-115.f*scale,70.f*scale,uiText(settings.language,"ВВЕРХ","GÓRA","HOCH","UP"),5602,true);
+  if(first+count<int(recipes.size())) button(listX+80.f*scale,listY+height-115.f*scale,70.f*scale,uiText(settings.language,"ВНИЗ","DÓŁ","RUNTER","DOWN"),5603,true);
   if(!toast.empty() && Application::tickCount()<toastUntil)
     put(fontSmall,15,toast,detailX,by-16.f*scale,gold);
   }
@@ -18379,7 +18577,7 @@ void Viewer::paintHint(Painter& p) {
     p.drawRect(int(X(bx)),int(Y(by)),int(18*S),int(18*S));
     sprite(p,hud::frameThin,X(bx),Y(by),18*S,18*S);
     if(hintNoMore) put(fontItem,16,"X",X(bx+4),Y(by+15),goldC);
-    put(fontItem,15,"Nie pokazuj wskazówek",X(bx+28),Y(by+15),light);
+    put(fontItem,15,uiText(settings.language,"Не показывать подсказки","Nie pokazuj wskazówek","Hinweise nicht mehr anzeigen","Do not show hints"),X(bx+28),Y(by+15),light);
     menuItems.push_back({X(bx-8),Y(by-6),(240)*S,30*S,6001});
   }
   // OK
@@ -18428,7 +18626,7 @@ void Viewer::paintLoot(Painter& p) {
   p.setBrush(Brush(Color(0.11f,0.11f,0.11f,1.f)));        // the picture is partly transparent: solid under it
   p.drawRect(int(LX(18)),int(Y(20)),int(304*S),int(630*S));
   sprite(p,hud::lootPool,LX(14),Y(16),312*S,638*S);
-  centred(fontItem,19,focus.title.empty() ? std::string("Łup") : focus.title,LX(40),LX(300),Y(16+20),head);
+  centred(fontItem,19,focus.title.empty() ? std::string(uiText(settings.language,"Добыча","Łup","Beute","Loot")) : focus.title,LX(40),LX(300),Y(16+20),head);
   // the buttons: Alles nehmen (26,42..146,78), Schliessen (166,42..286,78)
   auto button = [&](const char* t, float x0, float x1, int action, bool on) {
     sprite(p,menuPressed==action ? hud::buttonDown : hud::button,LX(14+x0),Y(16+42),(x1-x0)*S,36*S);
@@ -18442,13 +18640,13 @@ void Viewer::paintLoot(Painter& p) {
     else things.push_back(e);
     }
   const bool modal = lootFry && !fryPick.name.empty();
-  if(!lootFry) button("Weź wszystko",26,146,2800,!lootList.empty());
-  if(!modal) button("Zamknij",166,286,2801,true);
+  if(!lootFry) button(uiText(settings.language,"Забрать всё","Weź wszystko","Alles nehmen","Take all"),26,146,2800,!lootList.empty());
+  if(!modal) button(uiText(settings.language,"Закрыть","Zamknij","Schließen","Close"),166,286,2801,true);
   // the list (26,88 .. 286,568): rows of 54 with the picture of the thing
   const float rowH = 54;
   float y = 16+92;
   if(things.empty() && gold==0)
-    centred(fontItem,16,"Nic tu nie ma",LX(40),LX(300),Y(y+30),dim);
+    centred(fontItem,16,uiText(settings.language,"Здесь ничего нет","Nic tu nie ma","Hier ist nichts","Nothing here"),LX(40),LX(300),Y(y+30),dim);
   int row = 0;
   for(auto& [name,n]:things) {
     if(y+rowH>16+568) break;
@@ -18485,7 +18683,7 @@ void Viewer::paintLoot(Painter& p) {
     y += rowH;
     }
   // the gold (Gold 34,578 / the amount 118..270)
-  put(fontItem,16,"Złoto",LX(14+34),Y(16+596),head);
+  put(fontItem,16,uiText(settings.language,"Золото","Złoto","Gold","Gold"),LX(14+34),Y(16+596),head);
   {
     const std::string g = std::to_string(gold);
     fontItem.setPixelSize(16*S);
