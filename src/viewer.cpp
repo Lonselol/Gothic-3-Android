@@ -15037,7 +15037,7 @@ void Viewer::paintFiles(Painter& p) {
     sprite(p,hud::frameThin,X(85),Y(363),188*S,44*S,Color(0.85f,0.75f,0.58f,1.f));
     button(93,367,265,399,pcSaveSeen.empty() ? std::string("Import z PC (brak)") : "Import z PC",2402,!pcSaveSeen.empty(),false);
     }
-  button(462,682,562,714,text("HUD_Menu_Back","Назад"),ActBack,true,true);
+  button(462,682,562,714,text("HUD_Menu_Back",uiText(settings.language,"Назад","Wróć","Zurück","Back")),ActBack,true,true);
   if(!toast.empty() && Application::tickCount()<toastUntil) {
     fontItem.setPixelSize(17*S);
     put(17,toast,W*0.5f-textW(fontItem,toast)*0.5f,std::min(Y(760),H-S*12.f),goldC);
@@ -15331,8 +15331,8 @@ void Viewer::paintOptions(Painter& p) {
     p.drawText(int(tx),int(Y(base)),s);
     };
   const std::string groupName[] = {
-    text("HUD_Menu_Options_Video","Графика"), text("HUD_Menu_Options_Audio","Звук"),
-    text("HUD_Menu_Options_Performance","Производительность"), text("HUD_Menu_Options_Controls","Управление"),
+    text("HUD_Menu_Options_Video",uiText(settings.language,"Графика","Grafika","Grafik","Graphics")), text("HUD_Menu_Options_Audio",uiText(settings.language,"Звук","Dźwięk","Audio","Audio")),
+    text("HUD_Menu_Options_Performance",uiText(settings.language,"Производительность","Wydajność","Leistung","Performance")), text("HUD_Menu_Options_Controls",uiText(settings.language,"Управление","Sterowanie","Steuerung","Controls")),
     uiText(settings.language,"Игровой процесс","Rozgrywka","Spielablauf","Gameplay"), uiText(settings.language,"Тесты и журналы","Testy i dzienniki","Tests und Protokolle","Tests and Logs"), uiText(settings.language,"Огонёк","Świetlik","Irrlicht","Wisp") };
   const std::string back = uiText(settings.language,"Назад","Wróć","Zurück","Back");
   // "Назад" on the scroll at the bottom of the picture (as the files screen: 462,682 - 562,714)
@@ -15368,11 +15368,11 @@ void Viewer::paintOptions(Painter& p) {
   auto add = [&](std::string n, std::vector<std::string> v, int* f, int a, bool gap=false, int bit=-1) {
     rows.push_back({std::move(n),std::move(v),f,a,gap,bit});
     };
-  const std::string on  = text("HUD_Slider_Value_On","wł.");
-  const std::string off = text("HUD_Slider_Value_Off","wył.");
+  const std::string on  = text("HUD_Slider_Value_On",uiText(settings.language,"вкл.","wł.","ein","on"));
+  const std::string off = text("HUD_Slider_Value_Off",uiText(settings.language,"выкл.","wył.","aus","off"));
   const std::vector<std::string> onoff = {off,on};
-  const std::vector<std::string> prof = {text("HUD_Performance_Low","niska"),text("HUD_Performance_Medium","средняя"),
-                                         text("HUD_Performance_High","wysoka"),text("HUD_Performance_VeryHigh","bardzo wysoka")};
+  const std::vector<std::string> prof = {text("HUD_Performance_Low",uiText(settings.language,"низкая","niska","niedrig","low")),text("HUD_Performance_Medium",uiText(settings.language,"средняя","średnia","mittel","medium")),
+                                         text("HUD_Performance_High",uiText(settings.language,"высокая","wysoka","hoch","high")),text("HUD_Performance_VeryHigh",uiText(settings.language,"очень высокая","bardzo wysoka","sehr hoch","very high"))};
   auto& st = settings;
   switch(optionsPage) {
     case 1:
@@ -15415,8 +15415,8 @@ void Viewer::paintOptions(Painter& p) {
       break;
     case 5:
       // the names of the game (Game.dll: HUD_Difficulty_Easy / _Medium / _Hard, HUD_Menu_Options_Difficulty)
-      add(text("HUD_Menu_Options_Difficulty","Сложность"),{text("HUD_Difficulty_Easy","лёгкая"),text("HUD_Difficulty_Medium","средняя"),
-          text("HUD_Difficulty_Hard","сложная")},&st.difficulty,ActDifficulty);
+      add(text("HUD_Menu_Options_Difficulty",uiText(settings.language,"Сложность","Poziom trudności","Schwierigkeit","Difficulty")),{text("HUD_Difficulty_Easy",uiText(settings.language,"лёгкая","łatwa","leicht","easy")),text("HUD_Difficulty_Medium",uiText(settings.language,"средняя","średnia","mittel","medium")),
+          text("HUD_Difficulty_Hard",uiText(settings.language,"сложная","trudna","schwer","hard"))},&st.difficulty,ActDifficulty);
       add(uiText(settings.language,"Альтернативный баланс","Alternatywny balans","Alternative Balance","Alternative Balance"),onoff,&st.altBalance,ActAltBalance);
       add(uiText(settings.language,"Длительность суток","Długość dnia","Tagesdauer","Day Length"),{uiText(settings.language,"1 час / мин","1 godzina / min","1 Stunde / min","1 hour / min"),uiText(settings.language,"1 час / 2 мин","1 godzina / 2 min","1 Stunde / 2 min","1 hour / 2 min"),uiText(settings.language,"остановлено","zatrzymany","angehalten","paused")},&st.day,ActDay,true);
       add(uiText(settings.language,"Подсказки","Podpowiedzi","Hinweise","Hints"),onoff,&st.hints,ActHints);
