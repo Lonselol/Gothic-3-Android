@@ -3370,21 +3370,27 @@ bool World::focusVisible(const Float3& from, const Float3& to) const {
   return dist<=1.f || !raycast(from,offset*(1.f/dist),dist,hit);
   }
 
+// Text used by the engine when the matching localized game string is absent.
+static const char* worldText(const std::string& language,const char* ru,const char* pl,const char* de,const char* en) {
+  const auto l = g3::lowerName(language);
+  return l=="polish" ? pl : l=="german" ? de : l=="english" ? en : ru;
+  }
+
 // Treasure sets identify special chests even when their meshes or lock difficulties are shared.
-static const char* chestTypeTitle(const std::vector<std::string>& treasure) {
+static const char* chestTypeTitle(const std::vector<std::string>& treasure,const std::string& language) {
   bool unique = false, old = false, large = false, small = false;
   for(const auto& set:treasure) {
     const auto name = g3::lowerName(set);
-    if(name=="ts_unique_weapons") return "Ciężka skrzynia";
+    if(name=="ts_unique_weapons") return worldText(language,"Тяжёлый сундук","Ciężka skrzynia","Schwere Truhe","Heavy chest");
     unique |= name.starts_with("ts_unique_");
     old |= name=="ts_treasure_old";
     large |= name=="ts_treasure_big";
     small |= name=="ts_treasure_small";
     }
-  if(unique) return "Skrzynia specjalna";
-  if(old) return "Stara skrzynia";
-  if(large) return "Duża skrzynia";
-  if(small) return "Mała skrzynia";
+  if(unique) return worldText(language,"Особый сундук","Skrzynia specjalna","Spezielle Truhe","Special chest");
+  if(old) return worldText(language,"Старый сундук","Stara skrzynia","Alte Truhe","Old chest");
+  if(large) return worldText(language,"Большой сундук","Duża skrzynia","Große Truhe","Large chest");
+  if(small) return worldText(language,"Маленький сундук","Mała skrzynia","Kleine Truhe","Small chest");
   return nullptr;
   }
 
@@ -3445,10 +3451,10 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         if(c.chests[i].loc<c.locations.size()) {
           const auto& chest = c.locations[c.chests[i].loc];
           f.useFunc = chest.useFunc;
-          if(const char* type = chestTypeTitle(chest.treasure)) f.title = type;
+          if(const char* type = chestTypeTitle(chest.treasure,language)) f.title = type;
           }
         if(f.title.empty()) f.title = strings.get("FO_Chest");
-        if(f.title.empty()) f.title = "Skrzynia";
+        if(f.title.empty()) f.title = worldText(language,"Сундук","Skrzynia","Truhe","Chest");
         f.pos   = c.chests[i].pos+Float3{0,60.f,0};
         }
       }
@@ -3479,7 +3485,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f.owner  = c.shrines[i].owner;
         f.title  = strings.get("FO_" + f.owner);
         if(f.title.empty())
-          f.title = g3::lowerName(f.owner).find("beliar")!=std::string::npos ? "Posąg Beliara" : "Posąg Innosa";
+          f.title = g3::lowerName(f.owner).find("beliar")!=std::string::npos ? worldText(language,"Статуя Белиара","Posąg Beliara","Beliar-Statue","Statue of Beliar") : worldText(language,"Статуя Инноса","Posąg Innosa","Innos-Statue","Statue of Innos");
         f.pos    = c.shrines[i].pos+Float3{0,150.f,0};
         }
       }
@@ -3508,7 +3514,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f.cell      = k;
         f.item      = i;
         f.title     = strings.get("FO_Bookstand");   // (a guess of the key)
-        if(f.title.empty()) f.title = "Pulpit";
+        if(f.title.empty()) f.title = worldText(language,"Пюпитр","Pulpit","Lesepult","Lectern");
         f.pos       = c.bookstands[i].pos+Float3{0,100.f,0};
         f.useFunc   = c.bookstands[i].useFunc;
         f.useId     = c.bookstands[i].id;
@@ -3533,7 +3539,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f = Focus{};
         f.valid = true; f.boulder = true; f.cell = k; f.item = i;
         f.title = strings.get("FO_OrcBoulder");   // (a guess of the key)
-        if(f.title.empty()) f.title = "Głaz";
+        if(f.title.empty()) f.title = worldText(language,"Валун","Głaz","Felsblock","Boulder");
         f.pos = c.boulders[i].pos+Float3{0,80.f,0};
         f.useFunc = c.boulders[i].useFunc;
         f.owner = c.boulders[i].mesh;
@@ -3572,7 +3578,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f.owner  = c.beds[i].mesh;
         // gEUseType names (Game.dll): SleepBed, SleepGround; the FO_ keys are a guess (as of the stations)
         f.title = strings.get(f.bedUse==74 ? "FO_Bed" : "FO_SleepGround");
-        if(f.title.empty()) f.title = f.bedUse==74 ? "Łóżko" : "Posłanie";
+        if(f.title.empty()) f.title = f.bedUse==74 ? worldText(language,"Кровать","Łóżko","Bett","Bed") : worldText(language,"Лежанка","Posłanie","Lager","Bedroll");
         f.pos = c.beds[i].pos+Float3{0,80.f,0};
         f.useFunc = c.beds[i].useFunc;
         f.useId = c.beds[i].id;
@@ -3599,10 +3605,13 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         // gEUseType names (Game.dll): Anvil, Cauldron, Barbecue, Alchemy; the FO_ key is a guess
         static const std::pair<int,const char*> stationName[] = {{57,"Anvil"},{59,"GrindStone"},{60,"Cauldron"},{62,"Alchemy"}};
         static const char* stationPl[] = {"Kowadło","Kamień szlifierski","Kocioł","Stół alchemiczny"};
+        static const char* stationRu[] = {"Наковальня","Точильный камень","Котёл","Алхимический стол"};
+        static const char* stationDe[] = {"Amboss","Schleifstein","Kessel","Alchemietisch"};
+        static const char* stationEn[] = {"Anvil","Grindstone","Cauldron","Alchemy table"};
         for(int n=0; n<4; ++n)
           if(stationName[n].first==f.craftUse) {
             f.title = strings.get(std::string("FO_")+stationName[n].second);
-            if(f.title.empty()) f.title = stationPl[n];
+            if(f.title.empty()) f.title = worldText(language,stationRu[n],stationPl[n],stationDe[n],stationEn[n]);
             }
         f.pos = c.anvils[i].pos+Float3{0,100.f,0};
         f.useFunc = c.anvils[i].useFunc;
@@ -3637,10 +3646,16 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
                                                              {101,"Door"}};
         static const char* usePl[] = {"Ruszt","Żyła rudy","Kłoda","Beczka z wodą","Kamienna tablica","Bęben orków",
                                       "Tron","Stołek","Ława","Fajka wodna","Skarb pirata","Ognisko","Drzwi"};
+        static const char* useRu[] = {"Жаровня","Жила руды","Бревно","Бочка с водой","Каменная табличка","Орочий барабан",
+                                      "Трон","Табурет","Скамья","Водяная трубка","Пиратский клад","Костёр","Дверь"};
+        static const char* useDe[] = {"Grill","Erzader","Holzstamm","Wasserfass","Steintafel","Orktrommel",
+                                      "Thron","Hocker","Bank","Wasserpfeife","Piratenschatz","Lagerfeuer","Tür"};
+        static const char* useEn[] = {"Grill","Ore vein","Log","Water barrel","Stone tablet","Orc drum",
+                                      "Throne","Stool","Bench","Water pipe","Pirate treasure","Campfire","Door"};
         for(int n=0; n<13; ++n)
           if(useName[n].first==f.useType) {
             f.title = strings.get(std::string("FO_")+useName[n].second);
-            if(f.title.empty()) f.title = usePl[n];
+            if(f.title.empty()) f.title = worldText(language,useRu[n],usePl[n],useDe[n],useEn[n]);
             }
         f.pos = c.uses[i].pos+Float3{0,100.f,0};
         f.useFunc = c.uses[i].useFunc;
@@ -3676,7 +3691,7 @@ World::Focus World::focusItem(const Float3& feet, const Float3& dir, const Float
         f.valid  = true;
         f.corpse = true;
         f.npc    = i;
-        f.title  = n.title.empty() ? std::string("Zwłoki") : n.title;
+        f.title  = n.title.empty() ? std::string(worldText(language,"Труп","Zwłoki","Leiche","Corpse")) : n.title;
         f.pos    = n.pos;
         }
       continue;
