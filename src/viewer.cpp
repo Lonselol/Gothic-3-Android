@@ -6113,7 +6113,7 @@ void Viewer::paintInventory(Painter& p) {
     // Fix 860: the damage the item view shows is OnPlayerGetDamage (Script_Game.dll 0x1006ae30, called by Game.dll
     // 0x100a4270 with the DamageAmount and the quality of the template | the stack): halved when damaged (0x100), +10 for
     // each of 0x20, 0x40, 0x80 - the same sum as GetQualityBonus
-    if(e.tmpl.damage>0) stat("Урон",std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
+    if(e.tmpl.damage>0) stat(uiText(settings.language,"Урон","Obrażenia","Schaden","Damage"),std::to_string(e.tmpl.damage+qualityBonus(e.quality|uint32_t(e.tmpl.quality),e.tmpl.damage)),light);
     // what it needs (gCItem_PS ReqAttrib): red while the hero has less; each lowered by OnPlayerGetEquipBonus of the
     // quality as CanEquip lowers it (Game.dll 0x100a3720 asks it for the view too)
     const int eqBonus = equipBonus(e.quality|uint32_t(e.tmpl.quality));
@@ -6145,30 +6145,30 @@ void Viewer::paintInventory(Painter& p) {
         if(mana && si->t.minMana>0)
           stat(text("HUD_Req_MP","Mana") + " (" + text("G3A_Needed","potrzebne") + ")",std::to_string(si->t.minMana),now<si->t.minMana ? red : light);
         if(mana && si->t.castType==1 && si->t.maxMana>si->t.minMana)
-          stat("Mana na pełną moc",std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
+          stat(uiText(settings.language,"Мана для полной силы","Mana na pełną moc","Mana für volle Stärke","Mana for full power"),std::to_string(si->t.maxMana),now<si->t.maxMana ? red : light);
         if(e.tmpl.category==9) {
           const bool learned = spellOfItemLearned(e);
-          stat("Znajomość czaru",learned ? "да" : "нет",learned ? green : red);
+          stat(uiText(settings.language,"Знание заклинания","Znajomość czaru","Zauberkenntnis","Spell known"),learned ? uiText(settings.language,"да","tak","ja","yes") : uiText(settings.language,"нет","nie","nein","no"),learned ? green : red);
           }
         const std::string sn = g3::lowerName(si->t.name);
-        if(sn=="spl_animalform") stat("Cel","zwierzę",light);
-        else if(sn=="spl_destroyevil") stat("Cel","istota zła",light);
-        else if(si->t.spellTarget==1 && si->t.castType!=1) stat("Cel","wymagany",light);
-        if(sn=="spl_dusktodawn") stat("Działa","tylko w nocy",light);
+        if(sn=="spl_animalform") stat(uiText(settings.language,"Цель","Cel","Ziel","Target"),uiText(settings.language,"Животное","zwierzę","Tier","Animal"),light);
+        else if(sn=="spl_destroyevil") stat(uiText(settings.language,"Цель","Cel","Ziel","Target"),uiText(settings.language,"Злое существо","istota zła","Böses Wesen","Evil creature"),light);
+        else if(si->t.spellTarget==1 && si->t.castType!=1) stat(uiText(settings.language,"Цель","Cel","Ziel","Target"),uiText(settings.language,"Требуется","wymagany","Erforderlich","Required"),light);
+        if(sn=="spl_dusktodawn") stat(uiText(settings.language,"Действует","Działa","Wirkt","Works"),uiText(settings.language,"Только ночью","tylko w nocy","Nur nachts","At night only"),light);
         if(si->t.deity<3) {
           static const char* dn[3] = {"Adanos","Beliar","Innos"};
           static const char* pk[3] = {"Perk_Watermage","Perk_Darkmage","Perk_Firemage"};
           const bool perk = itemCount(pk[si->t.deity])>0;
-          stat("Bóstwo",std::string(dn[si->t.deity]) + (perk ? " (atut)" : ""),perk ? green : light);
+          stat(uiText(settings.language,"Божество","Bóstwo","Gottheit","Deity"),std::string(dn[si->t.deity]) + (perk ? uiText(settings.language," (умение)"," (atut)"," (Talent)"," (perk)") : ""),perk ? green : light);
           }
         if(si->damage>0) {
           // gEDamageType 4 Fire, 5 Ice (as CanBurn / CanFreeze compare); the others not named here
           const std::string t = si->damageType==4 ? " (ogień)" : si->damageType==5 ? " (lód)" : "";
-          stat("Урон",std::to_string(si->damage) + t,light);
+          stat(uiText(settings.language,"Урон","Obrażenia","Schaden","Damage"),std::to_string(si->damage) + t,light);
           }
         }
     if(e.tmpl.armor) {
-      static const char* pn[3] = {"Ochrona przed ostrzem","Ochrona przed obuchem","Ochrona przed pociskami"};
+      static const char* pn[3] = {"Защита от клинков","Защита от дробящего оружия","Защита от снарядов"};
       for(int k=0; k<3; ++k) if(e.tmpl.prot[k]>0) stat(pn[k],std::to_string(e.tmpl.prot[k]),light);
       }
     if(e.tmpl.category==4 || (e.tmpl.category==2 && !e.tmpl.armor) || (e.tmpl.category==3 && e.tmpl.useType==44))
@@ -18107,7 +18107,7 @@ void Viewer::paintTrade(Painter& p) {
     stat(y+img*0.52f,tradeSelectedFromHero ? uiText(settings.language,"У вас","U ciebie","Bei dir","You have") : uiText(settings.language,"У торговца","U kupca","Beim Händler","Trader has"),
          std::to_string(tradeSelectedFromHero ? selectedHeroStock : selectedTraderStock),light);
     if(selectedItem->damage>0) stat(y+img*0.82f,"Урон",std::to_string(selectedItem->damage),light);
-    else if(selectedItem->armor) stat(y+img*0.82f,"Защита",std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
+    else if(selectedItem->armor) stat(y+img*0.82f,uiText(settings.language,"Защита","Ochrona","Schutz","Protection"),std::to_string(selectedItem->prot[0])+"/"+std::to_string(selectedItem->prot[1])+"/"+
                                       std::to_string(selectedItem->prot[2]),light);
     y += img+22.f*scale;
     for(auto& l:wrap(fontItem,16,world->itemDescription(*selectedItem),dR-dL)) {
