@@ -878,7 +878,7 @@ class Viewer final : public Tempest::Window {
       Float3                   heroAt;
       float                    yawAt = 0, pitchAt = 0;
       } rtest;
-    static const std::vector<std::string>& rtestNames();
+    std::vector<std::string> rtestNames() const;
     void                     rtestStart();
     void                     rtestTick();
     void                     rtestApply(size_t step);
